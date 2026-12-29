@@ -1,8 +1,8 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Action } from '@nive/web-angular/auth/shared/action';
-import { Session } from '@nive/web-angular/auth/session/session';
+import { Session, isAdminSession } from '@nive/web-angular/auth/session/session';
 import { LanguageSwitcher } from '@nive/web-angular/i18n/language-switcher/language-switcher';
 import { PrivacyLink } from '@nive/web-angular/observability/privacy-link/privacy-link';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
@@ -41,9 +41,7 @@ export class Menu {
   protected readonly links = inject(SurfaceLinks);
   protected readonly session = inject(Session);
 
-  protected readonly section = (inject(ActivatedRoute).snapshot.data['menuSection'] ?? 'index') as keyof typeof titles;
-  protected readonly title = titles[this.section];
-  protected readonly items = [
+  protected readonly items = computed(() => [
     {
       path: '/welcome/agent',
       label: $localize`:@@menuAssistant:Your AI assistant`,
@@ -54,6 +52,15 @@ export class Menu {
       label: $localize`:@@authSecurity:Security`,
       icon: 'm12 2 8 4v6c0 5-5 8-8 10-3-2-8-5-8-10V6Zm-3 10 2 2 4-4',
     },
+    ...(isAdminSession(this.session)
+      ? [
+          {
+            path: '/admin/observability',
+            label: $localize`:@@observabilityTitle:Observability`,
+            icon: 'M3 3v18h18M7 13l4-4 4 4 5-6',
+          },
+        ]
+      : []),
     {
       path: '/menu/account',
       label: titles.account,
@@ -69,7 +76,10 @@ export class Menu {
       label: titles.help,
       icon: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Zm-13-3a3 3 0 1 1 4 3c-1 1-1 1-1 2m0 3h.01',
     },
-  ];
+  ]);
+
+  protected readonly section = (inject(ActivatedRoute).snapshot.data['menuSection'] ?? 'index') as keyof typeof titles;
+  protected readonly title = titles[this.section];
   protected readonly accountItems = [
     { path: '/account', label: $localize`:@@menuEmail:Email` },
     { path: '/security/password', label: $localize`:@@authPassword:Password` },

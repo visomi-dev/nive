@@ -17,6 +17,13 @@ const sizes = {
   icon: 'min-h-11 size-11 p-0 text-sm',
 } as const;
 
+const loaders = {
+  sm: 'aria-busy:after:size-3',
+  md: 'aria-busy:after:size-4',
+  lg: 'aria-busy:after:size-4',
+  icon: 'aria-busy:after:size-4 aria-busy:after:-end-1 aria-busy:after:-top-1 aria-busy:after:scale-50',
+} as const;
+
 const linkVariants = {
   primary: 'border-blue-600 bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800',
   secondary:
@@ -53,13 +60,11 @@ export const button = {
       variant === 'secondary'
         ? 'aria-pressed:border-blue-600 aria-pressed:font-semibold dark:aria-pressed:border-blue-400'
         : '',
-      // Place the loader in the button padding and keep the content centered.
-      "[&[aria-busy]]:relative [&[aria-busy]]:after:absolute aria-busy:cursor-wait aria-busy:after:pointer-events-none aria-busy:after:size-4 aria-busy:after:content-[''] aria-busy:after:ui-loader aria-[busy=false]:after:invisible",
+      "[&[aria-busy]]:relative [&[aria-busy]]:after:absolute aria-busy:cursor-wait aria-busy:after:pointer-events-none aria-busy:after:content-[''] aria-busy:after:ui-loader aria-[busy=false]:after:invisible",
+      loaders[size],
       size === 'icon'
-        ? 'aria-busy:after:-end-1 aria-busy:after:-top-1 aria-busy:after:scale-50'
-        : `aria-busy:after:top-1/2 aria-busy:after:-translate-y-1/2 ${
-            size === 'sm' ? 'aria-busy:after:-end-0.5 aria-busy:after:scale-75' : 'aria-busy:after:end-0'
-          }`,
+        ? ''
+        : 'ui-button-loader aria-busy:after:end-(--ui-button-loader-inset) aria-busy:after:top-1/2 aria-busy:after:-translate-y-1/2',
     ]
       .filter(Boolean)
       .join(' ');
