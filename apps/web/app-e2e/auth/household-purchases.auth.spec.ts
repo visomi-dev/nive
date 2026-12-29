@@ -182,6 +182,8 @@ test(
       const scopeId = z.uuid().parse(approval.searchParams.get('scopeId'));
       const code = /^Vault pairing code: (\d{8})$/m.exec(link.output())![1];
 
+      await waitForRequestWindow(30);
+
       await owner.goto(approval.href);
 
       await owner.getByRole('link', { name: 'Unlock your vault', exact: true }).click();
