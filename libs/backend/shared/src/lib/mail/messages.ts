@@ -111,6 +111,12 @@ const footers = {
   },
 } satisfies Record<MailLocale, Record<MessageKind, string>>;
 
+const contactEmail = 'hi@gonive.com';
+const contactLead = {
+  es: 'Puedes responder a este correo o escribirnos a',
+  en: 'You can reply to this email or write to',
+};
+
 const escape = (value: string) =>
   value
     .replaceAll('&', '&amp;')
@@ -132,19 +138,20 @@ export function renderMessage(
     description,
     code,
     footer,
+    contact: `${contactLead[locale]} ${contactEmail}.`,
     locale,
     roleDescription: locale === 'es' ? 'correo electrónico' : 'email',
     origin: new URL(origin).origin,
   };
   const html = templates[kind].replaceAll(
-    /\{\{\s*(title|description|code|footer|locale|roleDescription|origin)\s*\}\}/g,
+    /\{\{\s*(title|description|code|footer|contact|locale|roleDescription|origin)\s*\}\}/g,
     (_match, field: keyof typeof fields) => escape(fields[field]),
   );
 
   return {
     subject: title,
     html,
-    text: [title, description, ...(code ? [code] : []), footer].join('\n\n'),
+    text: [title, description, ...(code ? [code] : []), footer, fields.contact].join('\n\n'),
   };
 }
 
