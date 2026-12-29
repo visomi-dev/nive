@@ -3,7 +3,12 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { createHouseholdLedger, householdLedgerObjectId, type HouseholdLedger } from '@nive/household';
+import {
+  createHouseholdLedger,
+  householdBlockEntryLimit,
+  householdLedgerObjectId,
+  type HouseholdLedger,
+} from '@nive/household';
 import {
   syncCheckpointMessage,
   syncReadSchema,
@@ -248,7 +253,7 @@ async function readImport(directory: string, rows: HouseholdImportRow[]) {
   return { command, inputBytes: Buffer.byteLength(source) };
 }
 
-it('imports 5,000 ordinary rows from one file into one verified revision', async () => {
+it('imports one file at the block-format limit, saves again and skips identical rows', async () => {
   await withHouseholdWriter(async ({ head, open, load, directory, requests }) => {
     const initial = open();
 
@@ -259,12 +264,16 @@ it('imports 5,000 ordinary rows from one file into one verified revision', async
     requests.length = 0;
 
     const started = performance.now();
-    const { command, inputBytes } = await readImport(directory, importRows(5000, 24));
+    const { command, inputBytes } = await readImport(directory, importRows(householdBlockEntryLimit, 24));
     const approve = vi.fn(async (digest: string) => digest);
 
     await expect(runHouseholdLedger(command, load, signal, approve)).resolves.toEqual({
       status: 'imported',
-      data: { added: 5000, skipped: 0 },
+      data: {
+        added: householdBlockEntryLimit,
+        skipped: 0,
+        capacity: [{ kind: 'combined', used: householdBlockEntryLimit, limit: householdBlockEntryLimit, remaining: 0 }],
+      },
     });
 
     const elapsedMs = Math.round(performance.now() - started);
@@ -292,8 +301,17 @@ it('imports 5,000 ordinary rows from one file into one verified revision', async
       command.rows.filter(({ kind }) => kind === 'add-contribution').map(({ value }) => value.id),
     );
 
+    await saved.save({ ...saved.ledger, name: 'Synthetic renamed Household' });
+
+    const afterRename = await load();
+
+    expect(afterRename.revision).toBe(3);
+    expect(afterRename.ledger.name).toBe('Synthetic renamed Household');
+
+    const pushesAfterRename = requests.filter(({ kind }) => kind === 'push');
+
     await expect(runHouseholdLedger(command, load, signal, approve)).resolves.toMatchObject({
-      data: { added: 0, skipped: 5000 },
+      data: { added: 0, skipped: householdBlockEntryLimit },
     });
 
     await expect(
@@ -303,7 +321,7 @@ it('imports 5,000 ordinary rows from one file into one verified revision', async
     });
 
     expect(approve).toHaveBeenCalledOnce();
-    expect(requests.filter(({ kind }) => kind === 'push')).toEqual(pushes);
+    expect(requests.filter(({ kind }) => kind === 'push')).toEqual(pushesAfterRename);
 
     if (process.env['MEASURE_HOUSEHOLD_IMPORT'] === '1') {
       process.stdout.write(
@@ -322,7 +340,7 @@ it('imports 5,000 ordinary rows from one file into one verified revision', async
       );
     }
   });
-}, 60_000);
+}, 120_000);
 
 it('resumes the same file after an interrupted stage and an accepted index with a lost response', async () => {
   await withHouseholdWriter(async ({ directory, head, open, load, pending, attempts, failNext }) => {

@@ -1,13 +1,14 @@
 import type { HouseholdLedger } from './household-ledger';
 
 export const householdEntryLimit = 400;
-export const householdBlockEntryLimit = 5000;
+// Wide block-format imports must leave room for encrypted sync history and later writes.
+export const householdBlockEntryLimit = 15_000;
 export const householdCapacityNoticeAt = 320;
 export const householdCapacityActionNoticeAt = 380;
 
 export type HouseholdEntryKind = 'expense' | 'contribution';
-export const householdBlockNoticeAt = 4000;
-export const householdBlockActionNoticeAt = 4750;
+export const householdBlockNoticeAt = householdBlockEntryLimit * 0.8;
+export const householdBlockActionNoticeAt = householdBlockEntryLimit * 0.95;
 
 export type HouseholdCapacity = {
   kind: HouseholdEntryKind | 'combined';
@@ -29,6 +30,13 @@ export function householdCapacity({
   }
 
   return [entryCapacity('expense', expenses.length), entryCapacity('contribution', contributions.length)] as const;
+}
+
+export function householdCapacityNotices(ledger: Pick<HouseholdLedger, 'version' | 'expenses' | 'contributions'>) {
+  const threshold = ledger.version === 3 ? householdBlockNoticeAt : householdCapacityNoticeAt;
+  const capacity = householdCapacity(ledger).filter(({ used }) => used >= threshold);
+
+  return capacity.length ? { capacity } : {};
 }
 
 function entryCapacity(kind: HouseholdEntryKind, used: number): HouseholdCapacity {

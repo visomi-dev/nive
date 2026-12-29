@@ -1,6 +1,17 @@
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, afterNextRender, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import {
+  Component,
+  LOCALE_ID,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import {
   HouseholdCapacityError,
   HouseholdReadOnly,
@@ -53,6 +64,7 @@ import {
   templateUrl: './household-copy-form.html',
 })
 export class HouseholdCopyForm {
+  private readonly locale = inject(LOCALE_ID);
   private readonly directory = inject(HouseholdDirectoryState);
   private readonly householdStore = inject(HouseholdStore);
   private readonly personal = inject(LedgerStore);
@@ -254,7 +266,7 @@ export class HouseholdCopyForm {
 
   private async handleSaveError(error: unknown): Promise<void> {
     if (error instanceof HouseholdCapacityError) {
-      this.capacityError.set(error.capacity.map(householdCapacityFull).join(' '));
+      this.capacityError.set(error.capacity.map((entry) => householdCapacityFull(entry, this.locale)).join(' '));
     } else if (error instanceof HouseholdStorageLimit) {
       this.capacityError.set(householdStorageLimitMessage());
     } else if (error instanceof HouseholdReadOnly) {

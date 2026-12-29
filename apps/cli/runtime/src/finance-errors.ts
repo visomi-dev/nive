@@ -1,9 +1,9 @@
 import { maxLedgerMovements, maxShoppingItems, maxShoppingLists } from '@nive/finance';
-import { HouseholdCapacityError } from '@nive/household';
+import { householdBlockEntryLimit, HouseholdCapacityError } from '@nive/household';
 import { type z } from 'zod';
 
 import { householdCapacityErrorMessage } from './household-capacity-copy';
-import { HouseholdImportRowsError } from './household-protocol';
+import { householdImportByteLimit, HouseholdImportRowsError } from './household-protocol';
 import { importReviewCopy } from './import-review-copy';
 
 const copy = importReviewCopy();
@@ -154,8 +154,11 @@ export const householdOperationErrors = new Map([
 const householdErrors = new Map([
   ...householdOperationErrors,
   ['household_storage_limit', 'This change would exceed your Household storage limit.'],
-  ['household_import_file', 'Choose a readable UTF-8 JSON file up to 8 MiB.'],
-  ['household_import_format', 'Enter a Household scope ID and an array of 1 to 5,000 rows.'],
+  ['household_import_file', `Choose a readable UTF-8 JSON file up to ${householdImportByteLimit / 1024 ** 2} MiB.`],
+  [
+    'household_import_format',
+    `Enter a Household scope ID and an array of 1 to ${householdBlockEntryLimit.toLocaleString('en-US')} rows.`,
+  ],
   [
     'household_import_locked',
     'Your Household vault locked during review, so unlock it and run the same command again.',

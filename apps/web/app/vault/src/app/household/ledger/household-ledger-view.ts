@@ -28,6 +28,7 @@ import {
 import {
   changeHouseholdLedger,
   householdCapacity,
+  householdEntriesForMonth,
   householdBlockNoticeAt,
   householdBlockActionNoticeAt,
   HouseholdStorageLimit,
@@ -53,10 +54,23 @@ import { LedgerDate, formatLedgerMoney } from '../../finance/personal/ledger-vie
 import { WorkspaceBackLink } from '../../shared/workspace-back-link';
 import { HouseholdStore } from '../household-store';
 
-import { householdCapacityFull, householdStorageLimitMessage } from './household-capacity-message';
+import {
+  householdCapacityFull,
+  householdCombinedCapacityNotice,
+  householdStorageLimitMessage,
+} from './household-capacity-message';
 
 type Entry = HouseholdExpense | HouseholdContribution;
 type ListedEntry = { kind: HouseholdEntryKind; entry: Entry; memberId: string; text: string };
+
+const householdPageSize = 25;
+
+function listedEntry(entry: Entry): ListedEntry {
+  return 'payerId' in entry
+    ? { kind: 'expense', entry, memberId: entry.payerId, text: entry.description }
+    : { kind: 'contribution', entry, memberId: entry.memberId, text: entry.note ?? '' };
+}
+
 type Edit = {
   kind: HouseholdEntryKind;
   date: string;
@@ -99,6 +113,9 @@ export class HouseholdLedgerView {
   private readonly viewKey = computed(() => `${this.screen()}:${this.fragment() ?? ''}`);
   private readonly draftEntryId = linkedSignal({ source: this.viewKey, computation: (): string | null => null });
   private readonly confirmingVoid = linkedSignal({ source: this.viewKey, computation: (): ListedEntry | null => null });
+
+  readonly month = model(localCalendarDate().slice(0, 7));
+  private readonly requestedPage = linkedSignal({ source: this.month, computation: () => 1 });
 
   readonly ledger = input.required<HouseholdLedger>();
   private readonly capacity = computed(() => householdCapacity(this.ledger()));
@@ -154,34 +171,24 @@ export class HouseholdLedgerView {
 
     return { min: start, max: end };
   });
-
-  readonly month = model(localCalendarDate().slice(0, 7));
   protected readonly totals = computed(() => householdMonth(this.ledger(), this.month()));
   protected readonly due = computed(() => dueRecurring(this.ledger(), this.month()));
   protected readonly owner = computed(() => this.ledger().members[0]);
   protected readonly names = computed(() => new Map(this.ledger().members.map(({ id, name }) => [id, name])));
-  protected readonly rows = computed(() => {
-    const { expenses, contributions } = this.ledger();
-    const rows: ListedEntry[] = [
-      ...[...expenses].reverse().map((entry) => ({
-        kind: 'expense' as const,
-        entry,
-        memberId: entry.payerId,
-        text: entry.description,
-      })),
-      ...[...contributions].reverse().map((entry) => ({
-        kind: 'contribution' as const,
-        entry,
-        memberId: entry.memberId,
-        text: entry.note ?? '',
-      })),
-    ];
+  protected readonly monthRows = computed(() => {
+    const { expenses, contributions } = householdEntriesForMonth(this.ledger(), this.month());
 
-    return rows.sort((a, b) => b.entry.date.localeCompare(a.entry.date));
+    return [...expenses.reverse().map(listedEntry), ...contributions.reverse().map(listedEntry)].sort((a, b) =>
+      b.entry.date.localeCompare(a.entry.date),
+    );
   });
-  protected readonly monthRows = computed(() =>
-    this.rows().filter(({ entry }) => entry.date.startsWith(`${this.month()}-`)),
-  );
+  protected readonly pageCount = computed(() => Math.max(1, Math.ceil(this.monthRows().length / householdPageSize)));
+  protected readonly entryPage = computed(() => Math.min(this.requestedPage(), this.pageCount()));
+  protected readonly visibleRows = computed(() => {
+    const start = (this.entryPage() - 1) * householdPageSize;
+
+    return this.monthRows().slice(start, start + householdPageSize);
+  });
   protected readonly recent = computed(() =>
     this.monthRows()
       .filter(({ kind, entry }) => kind === 'expense' && !entry.voided)
@@ -190,7 +197,19 @@ export class HouseholdLedgerView {
   protected readonly selected = computed(() => {
     const fragment = this.fragment();
 
-    return this.rows().find((row) => fragment === this.entryFragment(row));
+    if (fragment?.startsWith('expense-')) {
+      const entry = this.ledger().expenses.find(({ id }) => id === fragment.slice('expense-'.length));
+
+      return entry && listedEntry(entry);
+    }
+
+    if (fragment?.startsWith('contribution-')) {
+      const entry = this.ledger().contributions.find(({ id }) => id === fragment.slice('contribution-'.length));
+
+      return entry && listedEntry(entry);
+    }
+
+    return undefined;
   });
   protected readonly monthName = computed(() =>
     new Intl.DateTimeFormat(this.locale === 'es' ? 'es-MX' : this.locale, {
@@ -233,9 +252,7 @@ export class HouseholdLedgerView {
         return '';
       }
 
-      return remaining
-        ? $localize`:@@householdCombinedCapacityNotice:You’ve used ${used}:used: of ${limit}:limit: entries. Voided ones count.`
-        : householdCapacityFull(entry);
+      return householdCombinedCapacityNotice(entry, this.locale);
     }
 
     if (used < threshold) {
@@ -253,6 +270,10 @@ export class HouseholdLedgerView {
 
   protected entryFragment({ kind, entry }: ListedEntry): string {
     return `${kind}-${entry.id}`;
+  }
+
+  protected moveEntryPage(direction: -1 | 1): void {
+    this.requestedPage.set(this.entryPage() + direction);
   }
 
   protected moveMonth(direction: 'previous' | 'next'): void {
@@ -473,7 +494,7 @@ export class HouseholdLedgerView {
       }
 
       if (error instanceof HouseholdCapacityError) {
-        this.error.set(error.capacity.map(householdCapacityFull).join(' '));
+        this.error.set(error.capacity.map((entry) => householdCapacityFull(entry, this.locale)).join(' '));
 
         return;
       }

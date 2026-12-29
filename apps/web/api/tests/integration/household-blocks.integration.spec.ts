@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { createHouseholdLedger, diffHouseholdLedger, householdMonth, readHouseholdLedger } from '@nive/household';
 import { householdDirectorySchema, householdLedgerObjectId, householdRemovalSchema } from '@nive/household/access';
 import { authSchema, vaultSchema } from '@visomi-stack/backend-db';
 import {
@@ -13,6 +14,9 @@ import {
   retentionDayMs,
   type SyncHead,
 } from '@visomi-stack/shared-db';
+// Decode each member’s encrypted pull with the production browser cipher.
+// eslint-disable-next-line @nx/enforce-module-boundaries
+import { WebCryptoCipher } from '@visomi-stack/web-frontend-db';
 import { eq } from 'drizzle-orm';
 import { afterAll, expect, it, vi } from 'vitest';
 
@@ -191,6 +195,107 @@ it('allows an enrolled member to publish changed blocks and fences a losing conc
     }),
   ).resolves.toMatchObject({ status: 200 });
 });
+
+it('syncs the same large Household totals to both members', async () => {
+  const room = await household();
+  const { owner, member, path, signer, first, target } = room;
+  const enrollment = await joinHousehold(room, member);
+  const {
+    pin: { epoch },
+  } = await membershipHead(owner, target);
+  const payer = { id: owner.actor.principal.id, name: 'Synthetic owner' };
+  const memberId = member.actor.principal.id;
+  const month = '2026-12';
+  const original = createHouseholdLedger('MXN', payer);
+  const date = `${month}-01`;
+  const ledger = {
+    ...original,
+    version: 3 as const,
+    members: [payer, { id: memberId, name: 'Synthetic member' }],
+    expenses: Array.from({ length: 5200 }, () => ({
+      id: randomUUID(),
+      date,
+      payerId: payer.id,
+      description: 'Synthetic purchase',
+      amountMinor: '150',
+    })),
+    contributions: Array.from({ length: 800 }, () => ({
+      id: randomUUID(),
+      date,
+      memberId,
+      note: 'Synthetic contribution',
+      amountMinor: '250',
+    })),
+  };
+  const plan = diffHouseholdLedger(undefined, ledger, 0, randomUUID);
+  let head: SyncHead = { cursor: 0, checkpoint: null };
+
+  for (const writes of [...plan.stage, plan.publish]) {
+    const result = await owner.call(
+      `${path}/sync/push`,
+      'POST',
+      batch(
+        signer,
+        first,
+        head,
+        epoch,
+        writes.map(({ objectId, text, expectedRevision }) => ({
+          id: objectId,
+          plaintext: Buffer.from(text),
+          revision: expectedRevision + 1,
+        })),
+      ),
+    );
+
+    expect(result.status).toBe(200);
+    head = receiptHead(result.body);
+  }
+
+  const cipher = new WebCryptoCipher(crypto);
+  const key = await cipher.importDataKey(Buffer.alloc(32, 7));
+  const decoder = new TextDecoder();
+
+  const totals = async (reader: typeof owner, device: typeof signer, proof: typeof first) => {
+    const units = new Map<string, { text: string; revision: number }>();
+    let position: SyncHead = { cursor: 0, checkpoint: null };
+
+    while (position.cursor < head.cursor) {
+      const response = await reader.call(
+        `${path}/sync/pull`,
+        'POST',
+        signedPull(reader.browserAuth.csrf, device, proof.key, { protocol: 2, head: position }, { epoch }),
+      );
+
+      expect(response.status).toBe(200);
+
+      const page = syncPageSchema.parse(response.body);
+
+      expect(page.head.cursor).toBeGreaterThan(position.cursor);
+
+      for (const { envelope } of page.events) {
+        const { objectId, revision } = envelope.context;
+        const bytes = await cipher.open(key, envelope.context, envelope);
+
+        units.set(objectId, { text: decoder.decode(bytes), revision });
+      }
+
+      position = page.head;
+    }
+
+    const loaded = await readHouseholdLedger(units.get(householdLedgerObjectId)!.text, async (id) => units.get(id));
+
+    expect(loaded.expenses).toHaveLength(ledger.expenses.length);
+    expect(loaded.contributions).toHaveLength(ledger.contributions.length);
+
+    return householdMonth(loaded, month);
+  };
+
+  const ownerTotals = await totals(owner, signer, first);
+
+  expect(ownerTotals).toMatchObject({ spentMinor: '780000', contributedMinor: '200000' });
+
+  await expect(totals(member, enrollment.device, enrollment.proof)).resolves.toEqual(ownerTotals);
+}, 30_000);
 
 it('restores the root and its blocks from an object-backed checkpoint after compaction', async () => {
   const { owner, path, signer, first, target } = await household();

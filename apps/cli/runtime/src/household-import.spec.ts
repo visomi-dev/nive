@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 
-import { createHouseholdLedger, type HouseholdLedger } from '@nive/household';
+import { createHouseholdLedger, householdBlockEntryLimit, type HouseholdLedger } from '@nive/household';
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 
 import { parseHouseholdArgs, runHouseholdLedgerCommand } from './household-cli';
@@ -84,7 +84,10 @@ it('checks file shape, scope, row count, row fields and byte size before dispatc
 
   await expect(parseHouseholdArgs([...args, '--approve'])).rejects.toMatchObject({ field: 'arguments' });
 
-  await writeFile(path, JSON.stringify({ scopeId, rows: Array.from({ length: 5001 }, expense) }));
+  await writeFile(
+    path,
+    JSON.stringify({ scopeId, rows: Array.from({ length: householdBlockEntryLimit + 1 }, expense) }),
+  );
 
   await expect(parseHouseholdArgs(args)).rejects.toThrow('household_import_format');
 
@@ -372,7 +375,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-async function openReviewSocket() {
+async function openReviewSocket(idleMs = connectionIdleMs) {
   const current = snapshot();
   const ended = deferred<void>();
   const regularReviewAborted = deferred<void>();
@@ -405,12 +408,48 @@ async function openReviewSocket() {
     return { status: 'applied' };
   });
 
-  const stop = await startVaultSocket(directory, 'http://localhost:8080', undefined, connectionIdleMs);
+  const stop = await startVaultSocket(directory, 'http://localhost:8080', undefined, idleMs);
 
   onTestFinished(stop);
 
   return { current, ended, regularReviewAborted, importCommand, stop };
 }
+
+it('sends a full-width import and review over chunked IPC', async () => {
+  const description = '\u0001'.repeat(140);
+  const rows = Array.from({ length: householdBlockEntryLimit }, () => {
+    const row = expense();
+
+    return { ...row, value: { ...row.value, description } };
+  });
+
+  await writeFile(path, JSON.stringify({ scopeId, rows }));
+
+  const { command } = await parseHouseholdArgs(['import', '--file', path]);
+  const { current, stop } = await openReviewSocket(30_000);
+  const approve = vi.fn<NonNullable<Parameters<typeof callVault>[3]>>(async (notice) => {
+    expect(current.save).not.toHaveBeenCalled();
+    expect(notice).toHaveProperty('householdReview.lines.length', rows.length);
+
+    return 'approvalDigest' in notice ? notice.approvalDigest : undefined;
+  });
+
+  try {
+    await expect(callVault(directory, command, signal, approve)).resolves.toMatchObject({
+      status: 'imported',
+      data: {
+        added: rows.length,
+        skipped: 0,
+        capacity: [{ kind: 'combined', used: rows.length, limit: rows.length, remaining: 0 }],
+      },
+    });
+
+    expect(approve).toHaveBeenCalledOnce();
+    expect(current.save).toHaveBeenCalledOnce();
+  } finally {
+    stop();
+  }
+}, 30_000);
 
 it('keeps the import review open past the normal connection timeout', async () => {
   const { current, importCommand, stop } = await openReviewSocket();

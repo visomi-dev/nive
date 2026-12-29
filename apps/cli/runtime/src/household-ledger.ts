@@ -2,9 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { canonicalFinanceInput, inCurrentOrPreviousMonth, localCalendarDate, safeTerminalText } from '@nive/finance';
 import {
-  householdCapacity,
-  householdBlockNoticeAt,
-  householdCapacityNoticeAt,
+  householdCapacityNotices,
   planHouseholdLedger,
   dueRecurring,
   householdEntriesForMonth,
@@ -17,6 +15,7 @@ import {
   type HouseholdChange,
   type HouseholdContribution,
   type HouseholdExpense,
+  type HouseholdEntryLookup,
   type HouseholdLedger,
   type HouseholdRecurringExpense,
 } from '@nive/household';
@@ -102,7 +101,7 @@ export function queryHousehold({ ledger, active }: HouseholdSnapshot, query: Hou
       currency,
       totals: { ...totals, members: totals.members.map((member) => ({ ...member, active: active.has(member.id) })) },
       ...householdEntriesForMonth(ledger, month),
-      ...capacityNotices(ledger),
+      ...householdCapacityNotices(ledger),
     },
   });
 }
@@ -130,14 +129,14 @@ type ResolvedChange = {
 };
 
 function editEntry(
-  ledger: HouseholdLedger,
+  entries: HouseholdEntryLookup,
   active: ReadonlySet<string>,
   operation: Extract<HouseholdOperation, { kind: 'edit-expense' | 'edit-contribution' }>,
   today: string,
 ): ResolvedChange {
   switch (operation.kind) {
     case 'edit-expense': {
-      const before = requireEntry(ledger.expenses.find(({ id }) => id === operation.id));
+      const before = requireEntry(entries.expense(operation.id));
       const { voided: _voided, recurringId: _recurringId, ...editable } = before;
       const value = { ...editable, ...operation.changes };
 
@@ -151,7 +150,7 @@ function editEntry(
       };
     }
     case 'edit-contribution': {
-      const before = requireEntry(ledger.contributions.find(({ id }) => id === operation.id));
+      const before = requireEntry(entries.contribution(operation.id));
       const { voided: _voided, ...editable } = before;
       const value = { ...editable, ...operation.changes };
 
@@ -169,6 +168,7 @@ function editEntry(
 
 function resolveChange(
   ledger: HouseholdLedger,
+  entries: HouseholdEntryLookup,
   active: ReadonlySet<string>,
   operation: HouseholdOperation,
   today: string,
@@ -178,8 +178,8 @@ function resolveChange(
     case 'add-contribution': {
       const previous =
         operation.kind === 'add-expense'
-          ? ledger.expenses.find(({ id }) => id === operation.value.id)
-          : ledger.contributions.find(({ id }) => id === operation.value.id);
+          ? entries.expense(operation.value.id)
+          : entries.contribution(operation.value.id);
 
       if (previous) {
         if (canonicalFinanceInput(previous) !== canonicalFinanceInput(operation.value)) {
@@ -197,24 +197,25 @@ function resolveChange(
     }
     case 'edit-expense':
     case 'edit-contribution':
-      return editEntry(ledger, active, operation, today);
+      return editEntry(entries, active, operation, today);
     case 'void-expense':
     case 'void-contribution': {
-      const entries = operation.kind === 'void-expense' ? ledger.expenses : ledger.contributions;
-      const before = requireEntry(entries.find(({ id }) => id === operation.id));
+      const find = operation.kind === 'void-expense' ? entries.expense : entries.contribution;
+      const before = requireEntry(find(operation.id));
 
       return { id: before.id, before, change: operation, reviewed: true };
     }
     case 'post-recurring':
-      return resolveRecurringPost(ledger, operation);
+      return resolveRecurringPost(ledger, entries, operation);
   }
 }
 
 function resolveRecurringPost(
   ledger: HouseholdLedger,
+  entries: HouseholdEntryLookup,
   operation: Extract<HouseholdOperation, { kind: 'post-recurring' }>,
 ): ResolvedChange {
-  const previous = ledger.expenses.find(({ id }) => id === operation.expenseId);
+  const previous = entries.expense(operation.expenseId);
 
   if (previous) {
     throw new Error(
@@ -241,9 +242,15 @@ function prepare(
     after?: Entry;
   })[] = [];
   let changed = false;
-  const updated = planHouseholdLedger(ledger, reviewed, (apply) => {
+  const updated = planHouseholdLedger(ledger, reviewed, (apply, entries) => {
     for (const operation of operations) {
-      const { change, id, before, template, reviewed: needsReview } = resolveChange(current, active, operation, today);
+      const {
+        change,
+        id,
+        before,
+        template,
+        reviewed: needsReview,
+      } = resolveChange(current, entries, active, operation, today);
 
       reviewed ||= needsReview;
 
@@ -253,8 +260,8 @@ function prepare(
       }
 
       current = apply(change);
-      const entries = change.kind.endsWith('-contribution') ? current.contributions : current.expenses;
-      const after = entries.find((entry) => entry.id === id);
+      const find = change.kind.endsWith('-contribution') ? entries.contribution : entries.expense;
+      const after = find(id);
 
       changed ||= canonicalFinanceInput(before) !== canonicalFinanceInput(after);
       changes.push({ operation, id, before, template, after });
@@ -367,13 +374,6 @@ export async function writeHousehold(
 
   return householdReply.parse({
     status: 'applied',
-    data: { entryIds: prepared.changes.map(({ id }) => id), ...capacityNotices(prepared.updated) },
+    data: { entryIds: prepared.changes.map(({ id }) => id), ...householdCapacityNotices(prepared.updated) },
   });
-}
-
-function capacityNotices(ledger: HouseholdLedger) {
-  const threshold = ledger.version === 3 ? householdBlockNoticeAt : householdCapacityNoticeAt;
-  const capacity = householdCapacity(ledger).filter(({ used }) => used >= threshold);
-
-  return capacity.length ? { capacity } : {};
 }
