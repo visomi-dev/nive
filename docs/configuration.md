@@ -59,6 +59,9 @@ The [SMTP adapter](../libs/backend/shared/src/lib/mail/smtp.ts),
 [OTLP adapter](../libs/web/backend/shared/src/lib/observability/lib/otlp.ts)
 validate their own settings.
 
+`SMTP_FROM` sets the sender on outgoing email. Use `Nive <hi@gonive.com>` as the
+verified production sender. Replies go to the address in `SMTP_FROM`.
+
 In production, the gateway requires explicit origins for `auth.<parent>`,
 `app.<parent>` and `vault.<parent>` on the same parent domain, protocol and port.
 Use HTTPS for public hosts. HTTP is allowed when all three hostnames end in

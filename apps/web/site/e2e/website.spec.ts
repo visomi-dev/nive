@@ -3,6 +3,69 @@ import { expect, test, type Response } from '@playwright/test';
 import { initialScriptBudget } from './support/performance';
 import { selectTheme } from './support/theme';
 
+test.describe('contact links without JavaScript', () => {
+  test.use({ javaScriptEnabled: false });
+
+  for (const locale of ['en', 'es']) {
+    test(`renders the ${locale} contact address in built HTML`, { tag: '@site-pages' }, async ({ page }) => {
+      const address = 'hi@gonive.com';
+      const mailto = `mailto:${address}`;
+      const label = locale === 'es' ? `Escríbenos a ${address}` : `Email us at ${address}`;
+      const main = page.getByRole('main');
+      const footer = page.getByRole('contentinfo');
+      const privacyContact = main.getByRole('region', {
+        name: locale === 'es' ? 'Contacto de privacidad' : 'Privacy contact',
+      });
+      const routes = [
+        { path: '', scope: footer, name: label, count: 1 },
+        { path: 'help/', scope: main, name: label, count: 1 },
+        { path: 'privacy/', scope: privacyContact, name: label, count: 2 },
+        { path: 'terms/', scope: main, name: address, count: 2 },
+      ];
+
+      for (const { path, scope, name, count } of routes) {
+        const response = await page.goto(`/${locale}/${path}`);
+        const contact = scope.getByRole('link', { name, exact: true });
+
+        await expect(contact).toBeVisible();
+
+        await expect(contact).toHaveText(name);
+
+        await expect(contact).toHaveAttribute('href', mailto);
+
+        if (count === 2) {
+          await expect(footer.getByRole('link', { name: label, exact: true })).toHaveAttribute('href', mailto);
+        }
+
+        const html = await response?.text();
+
+        expect(html?.split(`href="${mailto}"`)).toHaveLength(count + 1);
+        expect(
+          html?.match(/<!--email_off-->\s*<a\b[^>]*href="mailto:hi@gonive\.com"[^>]*>[^<]+<\/a>\s*<!--\/email_off-->/g),
+        ).toHaveLength(count);
+      }
+
+      const terms = await main.textContent();
+
+      expect(terms?.match(/\[PENDING: [^\]]+\]/g)).toEqual([
+        '[PENDING: legal entity]',
+        '[PENDING: effective date]',
+        '[PENDING: notice process and timing]',
+        '[PENDING: liability limits]',
+        '[PENDING: termination and account closure process]',
+        '[PENDING: jurisdiction]',
+        '[PENDING: legal entity]',
+      ]);
+
+      await expect(main.getByRole('paragraph').last()).toHaveText(
+        locale === 'es'
+          ? 'Estos términos se rigen por la ley de [PENDING: jurisdiction], sin perjuicio de las protecciones obligatorias que te correspondan. Si tienes preguntas sobre el servicio o estos términos, comunícate con [PENDING: legal entity] en hi@gonive.com.'
+          : 'These terms are governed by the law of [PENDING: jurisdiction], subject to any mandatory protections that apply to you. For questions about the service or these terms, contact [PENDING: legal entity] at hi@gonive.com.',
+      );
+    });
+  }
+});
+
 for (const locale of ['en', 'es']) {
   for (const width of [360, 1024, 1440]) {
     test(
