@@ -89,7 +89,7 @@
               <app-pin-input
                 required
                 [digits]="6"
-                [disabled]="!workspace.canUnlockPin() || workspace.busy()"
+                [disabled]="!workspace.canUnlockPin() || workspace.pinUnlockBusy()"
                 [value]="workspace.pinDraft()"
                 (valueChange)="workspace.pinDraft.set($event); workspace.clearPinUnlockError()"
                 (completed)="unlockPin()"

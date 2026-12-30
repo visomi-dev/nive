@@ -62,12 +62,15 @@ export async function startHandoff(page: Page): Promise<void> {
   await resumeLegacyWelcome(page);
 }
 
-export async function reloadGuidedVault(page: Page): Promise<void> {
+export async function reloadGuidedVault(
+  page: Page,
+  copy = { pin: 'Your PIN', unlock: 'Unlock with PIN' },
+): Promise<void> {
   await page.reload();
 
-  await page.getByLabel('Your PIN', { exact: true }).fill(pin);
+  await page.getByLabel(copy.pin, { exact: true }).fill(pin);
 
-  await button(page, 'Unlock with PIN').click();
+  await button(page, copy.unlock).click();
 }
 
 export const householdQuestion = 'Do you organize expenses with family?';

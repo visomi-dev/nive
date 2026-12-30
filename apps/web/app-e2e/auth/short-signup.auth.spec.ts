@@ -373,7 +373,7 @@ test(
 
     await setLedgerDay(page, '2026-12-16');
 
-    await expect(page.getByRole('link', { name: 'Set your plan' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Make your next budget' })).toBeVisible();
 
     await button(page, copy.add).click();
 

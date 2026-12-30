@@ -5716,6 +5716,66 @@
           <context context-type="linenumber">184,188</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="homeSpendingMonth" datatype="html">
+        <source>Spending in <x id="INTERPOLATION" equiv-text="{{ monthName() }}"/></source>
+        <target state="translated">Gastos de <x id="INTERPOLATION" equiv-text="{{ monthName() }}"/></target>
+      </trans-unit>
+      <trans-unit id="homePersonalSpending" datatype="html">
+        <source>Personal</source>
+        <target state="translated">Personal</target>
+      </trans-unit>
+      <trans-unit id="homeHouseholdSpending" datatype="html">
+        <source>Household</source>
+        <target state="translated">Hogar</target>
+      </trans-unit>
+      <trans-unit id="homeOpenHouseholdShort" datatype="html">
+        <source>Open</source>
+        <target state="translated">Abrir</target>
+      </trans-unit>
+      <trans-unit id="homeSpendingChart" datatype="html">
+        <source>Six months of spending</source>
+        <target state="translated">Gastos de seis meses</target>
+      </trans-unit>
+      <trans-unit id="homeChartMonth" datatype="html">
+        <source>Month</source>
+        <target state="translated">Mes</target>
+      </trans-unit>
+      <trans-unit id="homeViewCharts" datatype="html">
+        <source>View charts</source>
+        <target state="translated">Ver gráficas</target>
+      </trans-unit>
+      <trans-unit id="homeUpcomingExpenses" datatype="html">
+        <source>Upcoming expenses</source>
+        <target state="translated">Próximos gastos</target>
+      </trans-unit>
+      <trans-unit id="homeMonthlyExpense" datatype="html">
+        <source>Every month</source>
+        <target state="translated">Cada mes</target>
+      </trans-unit>
+      <trans-unit id="homePlannedPurchase" datatype="html">
+        <source>Planned</source>
+        <target state="translated">Planeado</target>
+      </trans-unit>
+      <trans-unit id="homeEstimatedPurchase" datatype="html">
+        <source>Estimated</source>
+        <target state="translated">Estimado</target>
+      </trans-unit>
+      <trans-unit id="homePlanPayment" datatype="html">
+        <source>Plan payment</source>
+        <target state="translated">Pago del plan</target>
+      </trans-unit>
+      <trans-unit id="homeMinimumPayment" datatype="html">
+        <source>Minimum payment</source>
+        <target state="translated">Pago mínimo</target>
+      </trans-unit>
+      <trans-unit id="homeDebtPayment" datatype="html">
+        <source>Payment</source>
+        <target state="translated">Pago</target>
+      </trans-unit>
+      <trans-unit id="homeSavedExpense" datatype="html">
+        <source>Recorded</source>
+        <target state="translated">Registrado</target>
+      </trans-unit>
       <trans-unit id="homeRecentExpenses" datatype="html">
         <source>Recent expenses</source>
         <target state="translated">Últimos gastos</target>
@@ -12925,6 +12985,130 @@
       <trans-unit id="chartsShared" datatype="html">
         <source>For Household: <x id="INTERPOLATION"/>, separate</source>
         <target state="translated">Para el Hogar: <x id="INTERPOLATION"/>, aparte</target>
+      </trans-unit>
+      <trans-unit id="homeHasDebtPlan" datatype="html">
+        <source>You have a debt payoff plan.</source>
+        <target>Ya tienes un plan para pagar tus deudas.</target>
+      </trans-unit>
+      <trans-unit id="homeHasSavingsGoal" datatype="html">
+        <source>You have a savings goal.</source>
+        <target>Ya tienes una meta de ahorro.</target>
+      </trans-unit>
+      <trans-unit id="homeNextBudget" datatype="html">
+        <source>Make your next budget</source>
+        <target>Haz tu próximo presupuesto</target>
+      </trans-unit>
+      <trans-unit id="homeOpenDebtPlan" datatype="html">
+        <source>View your debt plan</source>
+        <target>Ver mi plan de deuda</target>
+      </trans-unit>
+      <trans-unit id="homeOpenSavingsGoal" datatype="html">
+        <source>View your savings goals</source>
+        <target>Ver mis metas de ahorro</target>
+      </trans-unit>
+      <trans-unit id="homeMixedBudgetDates" datatype="html">
+        <source>Budgets end on different dates</source>
+        <target>Tus presupuestos terminan en fechas distintas</target>
+      </trans-unit>
+      <trans-unit id="homeUpcomingWeek" datatype="html">
+        <source>for the week</source>
+        <target>para la semana</target>
+      </trans-unit>
+      <trans-unit id="homeUpcomingHalfMonth" datatype="html">
+        <source>for the half-month</source>
+        <target>para la quincena</target>
+      </trans-unit>
+      <trans-unit id="homeUpcomingMonth" datatype="html">
+        <source>for the month</source>
+        <target>para el mes</target>
+      </trans-unit>
+      <trans-unit id="homeUpcomingPlanned" datatype="html">
+        <source>planned</source>
+        <target>planeados</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentMissingBudget" datatype="html">
+        <source>You still need a budget.</source>
+        <target>Falta tu presupuesto.</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentMakeBudget" datatype="html">
+        <source>Set your plan</source>
+        <target>Haz tu plan</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentMissingDebt" datatype="html">
+        <source>You still need a debt payoff plan.</source>
+        <target>Falta tu plan para pagar tus deudas.</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentMakeDebt" datatype="html">
+        <source>Make your debt plan</source>
+        <target>Haz tu plan de deuda</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentMissingSavings" datatype="html">
+        <source>You still need a savings goal.</source>
+        <target>Falta tu meta de ahorro.</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentMakeSavings" datatype="html">
+        <source>Set a savings goal</source>
+        <target>Crea una meta de ahorro</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentPastBudget" datatype="html">
+        <source>Your last budget has ended. You still need the next one.</source>
+        <target>Tu último presupuesto terminó. Falta el siguiente.</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentNothingArrived" datatype="html">
+        <source>Nothing has arrived from your assistant yet.</source>
+        <target>Aún no llega nada de tu asistente.</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentAccountsArrived" datatype="html">
+        <source>Your accounts are here.</source>
+        <target>Ya llegaron tus cuentas.</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentMovementArrived" datatype="html">
+        <source>One movement is here.</source>
+        <target>Ya llegó un movimiento.</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentMovementsHere" datatype="html">
+        <source>Your movements are here</source>
+        <target>Ya llegaron tus movimientos</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentDataHere" datatype="html">
+        <source>Your data is here</source>
+        <target>Ya llegaron tus datos</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentLeaveForLater" datatype="html">
+        <source>Leave it for later</source>
+        <target>Dejarlo para después</target>
+      </trans-unit>
+      <trans-unit id="homeOtherOverspent" datatype="html">
+        <source>You went over by <x id="INTERPOLATION"/></source>
+        <target>Te pasaste por <x id="INTERPOLATION"/></target>
+      </trans-unit>
+      <trans-unit id="homeOtherRemaining" datatype="html">
+        <source>Left to spend <x id="INTERPOLATION"/></source>
+        <target>Te quedan <x id="INTERPOLATION"/></target>
+      </trans-unit>
+      <trans-unit id="homeBudgetStarts" datatype="html">
+        <source>Your budget starts <x id="INTERPOLATION"/>.</source>
+        <target>Tu presupuesto empieza el <x id="INTERPOLATION"/>.</target>
+      </trans-unit>
+      <trans-unit id="homeBudgetEnded" datatype="html">
+        <source>Your last budget ended <x id="INTERPOLATION"/>.</source>
+        <target>Tu último presupuesto terminó el <x id="INTERPOLATION"/>.</target>
+      </trans-unit>
+      <trans-unit id="homeUpcomingBudget" datatype="html">
+        <source><x id="INTERPOLATION"/> <x id="INTERPOLATION_1"/></source>
+        <target><x id="INTERPOLATION"/> <x id="INTERPOLATION_1"/></target>
+      </trans-unit>
+      <trans-unit id="guidedAgentMovementsArrived" datatype="html">
+        <source><x id="count" equiv-text="formatted"/> movements are here.</source>
+        <target>Ya llegaron <x id="count" equiv-text="formatted"/> movimientos.</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentCheckedAt" datatype="html">
+        <source>Checked at <x id="time" equiv-text="time"/>.</source>
+        <target>Revisado: <x id="time" equiv-text="time"/>.</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentPlanArrived" datatype="html">
+        <source>Your plan is ready</source>
+        <target>Tu plan está listo</target>
       </trans-unit>
       <trans-unit id="householdRecentExpenses" datatype="html">
         <source>Recent expenses</source>

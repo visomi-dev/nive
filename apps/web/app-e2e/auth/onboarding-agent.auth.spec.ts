@@ -285,6 +285,11 @@ test(
 
     const plan = join(local.directory, 'guided-plan.json');
     const promptText = await prompt.innerText();
+    const oldCheckpoint = await page.evaluate(() => {
+      const key = Object.keys(localStorage).find((candidate) => candidate.startsWith('nive:g1:nive:welcome:'))!;
+
+      return { key, value: localStorage.getItem(key)! };
+    });
 
     await writeFile(
       plan,
@@ -294,7 +299,8 @@ test(
         budgets: [
           {
             account: 'Synthetic checking',
-            month: '2026-12',
+            periodKind: 'biweekly',
+            periodStart: '2026-12-01',
             category: 'Groceries',
             limitMinor: '743250',
             basisMonths: [],
@@ -318,11 +324,13 @@ test(
 
     await expect(waiting).toBeVisible();
 
-    await expect(page.getByRole('status').filter({ hasText: 'Waiting for your plan to sync.' })).toBeVisible();
+    await expect(page.getByText('Waiting for your plan to sync.', { exact: true })).toBeVisible();
 
     await expect(button(page, 'Check progress')).toBeEnabled();
 
-    await expectStackedActions([button(page, 'Check progress')], { quiet: [button(page, 'Back')] });
+    await expectStackedActions([button(page, 'Check progress')], {
+      quiet: [button(page, 'Back'), button(page, 'Go to Home')],
+    });
 
     await waitForRequestWindow(23);
 
@@ -354,7 +362,17 @@ test(
 
     await expect(page).toHaveURL('/app/en/home');
 
+    const balance = page.getByText('Left to spend $7,432.50', { exact: true });
+
+    await expect(balance).toBeVisible();
+
+    await expect(link(page, 'Continue setup')).toHaveCount(0);
+
     await page.setExtraHTTPHeaders(authClientHeaders());
+
+    await page.getByRole('navigation').getByRole('link', { name: 'Personal', exact: true }).click();
+
+    await expect(page.locator('app-personal-index a[href$="/personal/budget"]')).toContainText('$7,432.50');
 
     await personalTopic(page, 'budget');
 
@@ -409,6 +427,16 @@ test(
       await expect(budget.locator('dd')).toHaveText(['$7,432.50', '$85'], { timeout: 35_000 });
 
       await expect(budget.locator('p.tabular-nums')).toHaveText('$7,347.50');
+
+      await page.evaluate(({ key, value }) => localStorage.setItem(key, value), oldCheckpoint);
+
+      await page.getByRole('navigation').getByRole('link', { name: 'Home', exact: true }).click();
+
+      await expect(page.getByText('Left to spend $7,347.50', { exact: true })).toBeVisible();
+
+      await expect(link(page, 'Continue setup')).toHaveCount(0);
+
+      await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), oldCheckpoint.key)).toBeNull();
 
       await verify();
     } finally {
