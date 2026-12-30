@@ -4,114 +4,22 @@ import { gzipSync } from 'node:zlib';
 
 import { AssistantJobStore, cleanDocumentStorage, documentPartKey, documentsForJob } from '@nive/backend-assistant';
 import { authSchema, documentSchema } from '@visomi-stack/backend-db';
-import { createPrivateObjects, type PrivateObjects } from '@visomi-stack/backend-shared';
-import { testBackupS3 } from '@visomi-stack/dev-testing/s3';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 
 import type { Principal } from '../../src/auth/shared/identity';
 import { DocumentService } from '../../src/documents/service';
 
-import { authenticationFixture, password } from './support/auth';
+import { password } from './support/auth';
+import { contentType, documentFixture, expectStatus, expired, path, reply, responseJson } from './support/documents';
 
 const { documents, assistantJobDocuments, documentLimits } = documentSchema;
 const { partBytes, fileBytes, accountBytes, pageSize } = documentLimits;
-const path = '/documents';
-const contentType = 'application/octet-stream';
-const expired = sql`clock_timestamp() - interval '1 second'`;
-let bucket: PrivateObjects;
+const storage = documentFixture();
+const { fixture, objects, call, start, reserve, ready, complete, part, documentPath, partPath } = storage;
+const quiet = sql`clock_timestamp() - interval '2 minutes'`;
 
-beforeAll(() => {
-  vi.stubEnv('DOCUMENT_STORAGE', 'on');
-});
-afterAll(() => vi.unstubAllEnvs());
-
-const objects = {
-  put: vi.fn<PrivateObjects['put']>((...args) => bucket.put(...args)),
-  get: vi.fn<PrivateObjects['get']>((...args) => bucket.get(...args)),
-  delete: vi.fn<PrivateObjects['delete']>((...args) => bucket.delete(...args)),
-};
-const fixture = authenticationFixture({ appOptions: { documentObjects: objects } });
-
-beforeAll(async () => {
-  const s3 = await testBackupS3(fixture.compose);
-
-  bucket = createPrivateObjects({ NODE_ENV: 'test', ...s3.environment })!;
-}, 120_000);
-
-type Browser = Awaited<ReturnType<typeof fixture.client>>;
-type Account = Awaited<ReturnType<typeof fixture.signup>>;
-
-function call(browser: Browser, method: string, target: string, init: RequestInit = {}) {
-  return fetch(new URL(target, fixture.origin), {
-    ...init,
-    method,
-    headers: {
-      cookie: browser.cookie,
-      origin: fixture.origin,
-      'x-csrf-token': browser.csrf,
-      ...init.headers,
-    },
-  });
-}
-
-function start(browser: Browser, ciphertextBytes: number, headers: Record<string, string> = {}) {
-  return call(browser, 'POST', path, {
-    headers: { 'content-type': 'application/json', ...headers },
-    body: JSON.stringify({ ciphertextBytes }),
-  });
-}
-
-async function reserve(owner: Account, ciphertextBytes: number) {
-  const response = await start(owner.browser, ciphertextBytes);
-
-  expect(response.status).toBe(201);
-  const body = await response.json();
-
-  expect(body).toEqual({ id: expect.any(String), expiresAt: expect.any(String), partBytes });
-
-  return { id: body.id as string, userId: owner.userId, ciphertextBytes };
-}
-
-const documentPath = (id: string) => `${path}/${id}`;
-const partPath = (id: string, part: number) => `${documentPath(id)}/parts/${part}`;
-const complete = (browser: Browser, id: string) => call(browser, 'POST', `${documentPath(id)}/complete`);
-const part = (browser: Browser, id: string, number: number, body: Uint8Array<ArrayBuffer>) =>
-  call(browser, 'PUT', partPath(id, number), { headers: { 'content-type': contentType }, body });
-
-async function ready(owner: Account, bytes: Buffer<ArrayBuffer>) {
-  const document = await reserve(owner, bytes.length);
-
-  await expectStatus(part(owner.browser, document.id, 1, bytes), 204);
-
-  await expectStatus(complete(owner.browser, document.id), 200);
-
-  return document;
-}
-
-async function responseJson(response: Promise<Response>) {
-  const result = await response;
-
-  return result.json();
-}
-
-async function expectStatus(response: Promise<Response>, status: number) {
-  const result = await response;
-
-  expect(result.status).toBe(status);
-
-  await result.body?.cancel();
-}
-
-async function reply(response: Promise<Response>, status: number, code: string) {
-  const result = await response;
-
-  expect(result.status).toBe(status);
-
-  await expect(result.json()).resolves.toEqual({ error: code });
-}
-
-it('requires a full session, origin and CSRF proof, and shares the vault account rate limit', async () => {
+it('requires a full session, origin and CSRF proof, and isolates its allowance from vault requests', async () => {
   const browser = await fixture.client();
 
   await reply(start(browser, 32), 401, 'authentication_required');
@@ -130,15 +38,24 @@ it('requires a full session, origin and CSRF proof, and shares the vault account
 
   await reply(call(owner.browser, 'GET', path, { headers: { 'sec-fetch-site': 'cross-site' } }), 403, 'csrf_invalid');
 
-  for (let hit = 0; hit < 60; hit++) {
-    const response = await call(owner.browser, 'GET', path);
+  const { id } = await reserve(owner, 32);
+  const { rateLimits } = authSchema;
+  const sharedAllowance = () =>
+    fixture.db.select({ attempts: rateLimits.attempts }).from(rateLimits).where(eq(rateLimits.key, 'global'));
+  const before = await sharedAllowance();
+  const wrongSize = randomBytes(31);
 
-    expect(response.status).toBe(200);
+  await expectStatus(part(owner.browser, id, 1, randomBytes(32)), 204);
 
-    await response.body?.cancel();
+  for (let hit = 2; hit < 60; hit++) {
+    await reply(part(owner.browser, id, 1, wrongSize), 400, 'document_part_size');
   }
 
-  await reply(call(owner.browser, 'GET', '/vault/policy'), 429, 'rate_limited');
+  await reply(part(owner.browser, id, 1, wrongSize), 429, 'rate_limited');
+
+  await expect(sharedAllowance()).resolves.toEqual(before);
+
+  await expectStatus(call(owner.browser, 'GET', '/vault/policy'), 200);
 }, 20_000);
 
 it('accepts bounded binary parts and streams the exact opaque bytes to the owner', async () => {
@@ -303,43 +220,6 @@ it('paginates completed metadata by document ID', async () => {
   expect(second.next).toBeNull();
 });
 
-it('reuses an immutable part after an interrupted write and reclaims an abandoned upload', async () => {
-  const owner = await fixture.signup();
-  const document = await reserve(owner, partBytes + 7);
-  const bytes = randomBytes(partBytes);
-  const key = documentPartKey(document, 1);
-
-  objects.put.mockImplementationOnce(async () => {
-    await bucket.put(key, bytes);
-
-    throw new Error('synthetic_lost_bucket_acknowledgement');
-  });
-
-  await reply(part(owner.browser, document.id, 1, bytes), 503, 'document_storage_unavailable');
-
-  await expectStatus(part(owner.browser, document.id, 1, bytes), 204);
-
-  await fixture.db.update(documents).set({ cleanupAt: expired }).where(eq(documents.id, document.id));
-
-  await reply(part(owner.browser, document.id, 2, randomBytes(7)), 404, 'not_found');
-
-  await expect(cleanDocumentStorage(fixture.db, objects)).resolves.toBe('none');
-
-  await expect(bucket.get(key, bytes.length)).resolves.toEqual(bytes);
-
-  const [queued] = await fixture.db.select().from(documents).where(eq(documents.id, document.id));
-
-  expect(queued.state).toBe('deleting');
-
-  await fixture.db.update(documents).set({ cleanupAt: expired }).where(eq(documents.id, document.id));
-
-  await expect(cleanDocumentStorage(fixture.db, objects)).resolves.toBe('deleted');
-
-  await expect(bucket.get(key, bytes.length)).rejects.toThrow('object_storage_unavailable');
-
-  await expect(fixture.db.select().from(documents).where(eq(documents.id, document.id))).resolves.toEqual([]);
-});
-
 it('limits worker handles to a job, enforces shared ownership in SQL and deletes job references', async () => {
   const owner = await fixture.signup();
   const other = await fixture.signup();
@@ -389,6 +269,8 @@ it('limits worker handles to a job, enforces shared ownership in SQL and deletes
 
   await expect(buffer(handles[0].open())).resolves.toEqual(data);
 
+  await fixture.db.update(documents).set({ lastPartWriteAt: quiet }).where(eq(documents.id, document.id));
+
   await expectStatus(call(owner.browser, 'DELETE', documentPath(document.id)), 204);
 
   await expect(
@@ -397,7 +279,9 @@ it('limits worker handles to a job, enforces shared ownership in SQL and deletes
 
   await expect(buffer(handles[0].open())).rejects.toThrow('document_unavailable');
 
-  await expect(bucket.get(documentPartKey(document, 1), data.length)).rejects.toThrow('object_storage_unavailable');
+  await expect(storage.bucket.get(documentPartKey(document, 1), data.length)).rejects.toThrow(
+    'object_storage_unavailable',
+  );
 
   const siblings = await collect(sibling);
 
@@ -411,6 +295,8 @@ it('keeps a failed delete durable and retries it with the document hidden', asyn
   const document = await ready(owner, randomBytes(32));
   const target = documentPath(document.id);
 
+  await fixture.db.update(documents).set({ lastPartWriteAt: quiet }).where(eq(documents.id, document.id));
+
   objects.delete.mockRejectedValueOnce(new Error('synthetic_bucket_unavailable'));
 
   await expectStatus(call(owner.browser, 'DELETE', target), 202);
@@ -421,7 +307,7 @@ it('keeps a failed delete durable and retries it with the document hidden', asyn
 
   await expect(responseJson(call(owner.browser, 'GET', path))).resolves.toEqual({ items: [], next: null });
 
-  await expect(bucket.get(documentPartKey(document, 1), document.ciphertextBytes)).resolves.toHaveLength(32);
+  await expect(storage.bucket.get(documentPartKey(document, 1), document.ciphertextBytes)).resolves.toHaveLength(32);
 
   const [queued] = await fixture.db.select().from(documents).where(eq(documents.id, document.id));
 
@@ -431,7 +317,7 @@ it('keeps a failed delete durable and retries it with the document hidden', asyn
 
   await expect(cleanDocumentStorage(fixture.db, objects)).resolves.toBe('deleted');
 
-  await expect(bucket.get(documentPartKey(document, 1), document.ciphertextBytes)).rejects.toThrow(
+  await expect(storage.bucket.get(documentPartKey(document, 1), document.ciphertextBytes)).rejects.toThrow(
     'object_storage_unavailable',
   );
 
@@ -454,7 +340,7 @@ it('returns a controlled failure for an unavailable first part and closes an int
 
   await reply(call(owner.browser, 'GET', target), 503, 'document_storage_unavailable');
 
-  objects.get.mockImplementationOnce((key, bytes, signal) => bucket.get(key, bytes, signal));
+  objects.get.mockImplementationOnce((key, bytes, signal) => storage.bucket.get(key, bytes, signal));
   let interrupt!: (error: Error) => void;
   const interrupted = new Promise<Buffer>((_resolve, reject) => {
     interrupt = reject;

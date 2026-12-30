@@ -2,6 +2,8 @@ import { S3Client } from '@bradenmacdonald/s3-lite-client';
 
 const railwayHost = 't3.storageapi.dev';
 
+export const privateObjectSignatureSeconds = 15;
+
 function privateOrigin(url: URL, environment: string | undefined) {
   const hostname = url.hostname.replace(/\.$/, '');
   const railway = hostname === railwayHost;
@@ -21,7 +23,7 @@ function privateOrigin(url: URL, environment: string | undefined) {
 }
 
 export type PrivateObjects = {
-  put: (key: string, body: string | Uint8Array<ArrayBuffer>) => Promise<boolean>;
+  put: (key: string, body: string | Uint8Array<ArrayBuffer>, issuedAt?: Date) => Promise<boolean>;
   get: (key: string, bytes: number, signal?: AbortSignal) => Promise<Buffer>;
   delete: (key: string) => Promise<void>;
 };
@@ -82,6 +84,7 @@ export function createPrivateObjects(environment: NodeJS.ProcessEnv): PrivateObj
     key: string,
     body?: string | Uint8Array<ArrayBuffer>,
     cancelled?: AbortSignal,
+    issuedAt?: Date,
   ) {
     if (!/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(key)) {
       throw new ObjectStorageError();
@@ -96,7 +99,11 @@ export function createPrivateObjects(environment: NodeJS.ProcessEnv): PrivateObj
     }
 
     // Keep the short-lived signature server-side. Native fetch controls cancellation and redirects.
-    const signed = await client.getPresignedUrl(method, key, { expirySeconds: 15, extraHeaders: headers });
+    const signed = await client.getPresignedUrl(method, key, {
+      expirySeconds: privateObjectSignatureSeconds,
+      extraHeaders: headers,
+      requestDate: issuedAt,
+    });
     const destination = URL.parse(signed);
     const path = railway ? `/${key}` : `/${bucket}/${key}`;
 
@@ -105,7 +112,8 @@ export function createPrivateObjects(environment: NodeJS.ProcessEnv): PrivateObj
       destination.pathname !== path ||
       destination.username ||
       destination.password ||
-      destination.hash
+      destination.hash ||
+      (issuedAt && Date.now() >= issuedAt.getTime() + privateObjectSignatureSeconds * 1_000)
     ) {
       throw new ObjectStorageError();
     }
@@ -127,10 +135,10 @@ export function createPrivateObjects(environment: NodeJS.ProcessEnv): PrivateObj
 
       await response.body?.cancel();
     },
-    async put(key, body) {
-      const response = await request('PUT', key, body);
+    async put(key, body, issuedAt) {
+      const response = await request('PUT', key, body, undefined, issuedAt);
 
-      if (response.status !== 412) {
+      if (response.status !== 412 && response.status !== 409) {
         await expectStatus(response, 200);
       }
 

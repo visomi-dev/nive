@@ -37,6 +37,7 @@ export const documents = pgTable(
       .notNull()
       .default('pending'),
     cleanupAt: timestamp('cleanup_at', { withTimezone: true }),
+    lastPartWriteAt: timestamp('last_part_write_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

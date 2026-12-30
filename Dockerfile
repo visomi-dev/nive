@@ -61,6 +61,8 @@ FROM deps AS test-runtime
 ARG APP_NAME=web-gateway
 
 ENV APP_NAME=${APP_NAME}
+# The same jobs-worker image supports payment delivery in the production runtime.
+ENV PAYMENT_REMINDERS=off
 
 COPY tsconfig.base.json ./
 COPY apps ./apps

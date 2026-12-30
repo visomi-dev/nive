@@ -37,6 +37,7 @@ const linkedAuth = {
   auth_challenges: `subject_id = $1 OR email = $2 OR session_id IN (${userSessions})`,
   auth_totp_enrollments: `user_id = $1 OR session_id IN (${userSessions})`,
   auth_credentials: 'user_id = $1',
+  notification_payment_reminders: 'user_id = $1',
   notification_push_subscriptions: `user_id = $1 OR session_id IN (${userSessions})`,
   auth_federated_identities: 'user_id = $1',
   auth_recovery_codes: 'user_id = $1',
@@ -46,9 +47,9 @@ const linkedAuth = {
 // Deleting the user cascades through its jobs, checkpoints, documents and links.
 const linkedData = {
   assistant_jobs: 'user_id = $1',
+  assistant_job_steps: 'job_id IN (SELECT id FROM assistant_jobs WHERE user_id = $1)',
   documents: 'user_id = $1',
   assistant_job_documents: 'user_id = $1',
-  assistant_job_steps: 'job_id IN (SELECT id FROM assistant_jobs WHERE user_id = $1)',
 };
 
 // Review each new table and relationship before the operator command can use the revised schema.
@@ -92,7 +93,7 @@ const supportedTables = [
   .map((table) => `public.${table}`)
   .toSorted();
 const expectedTables = [...keep, ...supportedTables].toSorted();
-const reviewedReferences = 'c010f422f004420b4f38b4723d8be67f564b86a7f15b991bb582b210f3c48b4f';
+const reviewedReferences = 'd5c9f1211139239dcdedd03abc5f0755bdd079ceda5951c9a49347bc52b37ece';
 const schemaMatches =
   JSON.stringify(supportedTables) === JSON.stringify(wipeTables) &&
   createHash('sha256').update(JSON.stringify(expectedReferences)).digest('hex') === reviewedReferences;

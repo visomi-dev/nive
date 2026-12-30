@@ -1,35 +1,88 @@
 import { expect, it } from 'vitest';
+import { generateVAPIDKeys } from 'web-push';
 
 import { workerConfig } from './config';
 
-const enabled = {
+const databaseUrl = 'postgresql://postgres@127.0.0.1/fixture';
+const redisUrl = 'redis://127.0.0.1:6379/1';
+const assistant = {
   ASSISTANT_JOBS: 'on',
-  DATABASE_URL: 'postgresql://postgres@127.0.0.1/fixture',
-  QUEUE_REDIS_URL: 'redis://127.0.0.1:6379/1',
+  DATABASE_URL: databaseUrl,
+  QUEUE_REDIS_URL: redisUrl,
   REALTIME_REDIS_URL: 'redis://127.0.0.1:6379/0',
 };
+const { publicKey, privateKey } = generateVAPIDKeys();
+const payments = {
+  PAYMENT_REMINDERS: 'on',
+  DATABASE_URL: databaseUrl,
+  WEB_PUSH_PUBLIC_KEY: publicKey,
+  WEB_PUSH_PRIVATE_KEY: privateKey,
+};
 
-it('requires an explicit opt-in in every environment', () => {
+it('requires an explicit opt-in for each mode', () => {
   expect(workerConfig({ NODE_ENV: 'production' })).toBeUndefined();
-  expect(workerConfig({ ...enabled, ASSISTANT_JOBS: 'true' })).toBeUndefined();
-  expect(workerConfig(enabled)).toEqual({
-    databaseUrl: enabled.DATABASE_URL,
-    redisUrl: enabled.QUEUE_REDIS_URL,
-    concurrency: 2,
+  expect(workerConfig({ ...assistant, ASSISTANT_JOBS: 'true', PAYMENT_REMINDERS: 'true' })).toBeUndefined();
+  expect(workerConfig(assistant)).toEqual({
+    databaseUrl,
+    assistant: { redisUrl, concurrency: 2 },
+    payments: undefined,
+    documents: false,
+  });
+  expect(workerConfig({ ...assistant, ...payments, NODE_ENV: 'test' })).toMatchObject({
+    databaseUrl,
+    assistant: { redisUrl, concurrency: 2 },
+    payments: { publicKey, privateKey },
   });
 });
 
-it('refuses the synthetic handler in production', () => {
-  expect(() => workerConfig({ ...enabled, NODE_ENV: 'production' })).toThrow('assistant_synthetic_in_production');
+it('enables documents independently of the consumer and payment delivery', () => {
+  expect(workerConfig({ DATABASE_URL: databaseUrl, DOCUMENT_STORAGE: 'on' })).toEqual({
+    databaseUrl,
+    assistant: undefined,
+    payments: undefined,
+    documents: true,
+  });
+  expect(workerConfig({ ...assistant, ...payments, DOCUMENT_STORAGE: 'on' })).toMatchObject({
+    assistant: { redisUrl, concurrency: 2 },
+    payments: { publicKey, privateKey },
+    documents: true,
+  });
+});
+
+it('allows reminders in production with only the database and VAPID keys', () => {
+  expect(workerConfig({ ...payments, NODE_ENV: 'production', QUEUE_REDIS_URL: 'not a URL' })).toEqual({
+    databaseUrl,
+    assistant: undefined,
+    payments: { publicKey, privateKey, subject: 'https://gonive.com' },
+    documents: false,
+  });
+});
+
+it('refuses the synthetic handler in production even when reminders are enabled', () => {
+  expect(() => workerConfig({ ...assistant, ...payments, NODE_ENV: 'production' })).toThrow(
+    'assistant_synthetic_in_production',
+  );
 });
 
 it.each([
   { QUEUE_REDIS_URL: '' },
   { QUEUE_REDIS_URL: 'https://example.test' },
-  { DATABASE_URL: 'postgresql:///bad' },
   { ASSISTANT_JOB_CONCURRENCY: '0' },
   { ASSISTANT_JOB_CONCURRENCY: '11' },
   { ASSISTANT_JOB_CONCURRENCY: '1.5' },
-])('rejects invalid runtime settings %j', (override) => {
-  expect(() => workerConfig({ ...enabled, ...override })).toThrow('assistant_worker_configuration_invalid');
+])('rejects invalid assistant settings %j', (override) => {
+  expect(() => workerConfig({ ...assistant, ...override })).toThrow('assistant_worker_configuration_invalid');
+});
+
+it('rejects a missing or invalid worker database or VAPID pair', () => {
+  expect(() => workerConfig({ PAYMENT_REMINDERS: 'on' })).toThrow('worker_database_configuration_invalid');
+  expect(() => workerConfig({ ...assistant, DATABASE_URL: 'postgresql:///bad' })).toThrow(
+    'worker_database_configuration_invalid',
+  );
+  expect(() => workerConfig({ PAYMENT_REMINDERS: 'on', DATABASE_URL: databaseUrl })).toThrow(
+    'payment_reminders_configuration_invalid',
+  );
+  expect(() => workerConfig({ ...payments, WEB_PUSH_PRIVATE_KEY: 'invalid' })).toThrow(
+    'web_push_configuration_invalid',
+  );
 });

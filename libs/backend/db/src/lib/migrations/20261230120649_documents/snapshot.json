@@ -2,8 +2,8 @@
   "type": "diff",
   "version": "9",
   "dialect": "postgres",
-  "id": "cd836d3c-ae4c-44f6-8d4f-f3bd399c4069",
-  "prevIds": ["947f49b6-f52f-404e-8ad4-d7c0dca73d76"],
+  "id": "7111f35b-f928-403e-ad4f-a383680e0bec",
+  "prevIds": ["c249723b-cecb-4171-8be1-4064e0215c86"],
   "footprints": [
     {
       "statementType": "create_table",
@@ -290,6 +290,22 @@
         "schema": "public",
         "table": "documents",
         "name": "cleanup_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "documents",
+        "name": "last_part_write_at",
         "type": "timestamp with time zone",
         "typeSchema": null,
         "notNull": false,

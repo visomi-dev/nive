@@ -1,11 +1,13 @@
 import { documentSchema, type Database } from '@visomi-stack/backend-db';
-import type { PrivateObjects } from '@visomi-stack/backend-shared';
+import { privateObjectSignatureSeconds, type PrivateObjects } from '@visomi-stack/backend-shared';
 import { and, asc, eq, gt, lte, sql } from 'drizzle-orm';
 
 const { documents, assistantJobDocuments, documentLimits } = documentSchema;
 const { partBytes, pageSize } = documentLimits;
 const now = sql`clock_timestamp()`;
-const settleAt = sql`clock_timestamp() + interval '1 minute'`;
+const settleSeconds = 60;
+const settleAt = sql`clock_timestamp() + ${settleSeconds} * interval '1 second'`;
+const writeGraceSeconds = privateObjectSignatureSeconds + settleSeconds;
 
 type StoredDocument = typeof documents.$inferSelect;
 type Location = Pick<StoredDocument, 'id' | 'userId' | 'ciphertextBytes'>;
@@ -90,8 +92,11 @@ export async function markDocumentForDeletion(tx: Transaction, document: StoredD
     .update(documents)
     .set({
       state: 'deleting',
-      // A timed-out conditional write can reach the bucket after the client loses its response.
-      cleanupAt: document.state === 'pending' ? settleAt : now,
+      // Completion can race another admitted PUT. Keep its signature expiry and the bucket's settle window.
+      cleanupAt: sql`greatest(
+        ${document.state === 'pending' ? settleAt : now},
+        ${documents.lastPartWriteAt} + ${writeGraceSeconds} * interval '1 second'
+      )`,
     })
     .where(eq(documents.id, document.id));
 

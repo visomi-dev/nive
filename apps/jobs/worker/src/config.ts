@@ -1,21 +1,46 @@
+import { documentStorageEnabled } from '@nive/backend-assistant/documents';
+import { webPushConfig } from '@nive/backend-notifications';
+
 export function workerConfig(environment: NodeJS.ProcessEnv) {
-  if (environment['ASSISTANT_JOBS'] !== 'on') {
+  const assistantEnabled = environment['ASSISTANT_JOBS'] === 'on';
+  const paymentsEnabled = environment['PAYMENT_REMINDERS'] === 'on';
+  const documents = documentStorageEnabled(environment);
+
+  if (!assistantEnabled && !paymentsEnabled && !documents) {
     return undefined;
   }
 
-  if (environment['NODE_ENV'] === 'production') {
+  if (assistantEnabled && environment['NODE_ENV'] === 'production') {
     throw new Error('assistant_synthetic_in_production');
   }
 
   const databaseUrl = environment['DATABASE_URL'] ?? '';
-  const redisUrl = environment['QUEUE_REDIS_URL'] ?? '';
   const database = URL.parse(databaseUrl);
+
+  if (!database?.hostname || !['postgres:', 'postgresql:'].includes(database.protocol)) {
+    throw new Error('worker_database_configuration_invalid');
+  }
+
+  const payments = paymentsEnabled ? webPushConfig(environment) : undefined;
+
+  if (paymentsEnabled && !payments) {
+    throw new Error('payment_reminders_configuration_invalid');
+  }
+
+  return {
+    databaseUrl,
+    assistant: assistantEnabled ? assistantConfig(environment) : undefined,
+    payments,
+    documents,
+  };
+}
+
+function assistantConfig(environment: NodeJS.ProcessEnv) {
+  const redisUrl = environment['QUEUE_REDIS_URL'] ?? '';
   const redis = URL.parse(redisUrl);
   const concurrency = Number(environment['ASSISTANT_JOB_CONCURRENCY'] ?? '2');
 
   if (
-    !database?.hostname ||
-    !['postgres:', 'postgresql:'].includes(database.protocol) ||
     !redis?.hostname ||
     !['redis:', 'rediss:'].includes(redis.protocol) ||
     !Number.isInteger(concurrency) ||
@@ -25,5 +50,5 @@ export function workerConfig(environment: NodeJS.ProcessEnv) {
     throw new Error('assistant_worker_configuration_invalid');
   }
 
-  return { databaseUrl, redisUrl, concurrency };
+  return { redisUrl, concurrency };
 }

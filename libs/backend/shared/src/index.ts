@@ -13,4 +13,9 @@ export {
 export type { RealtimePublisher, RealtimeRuntime, RealtimeTransport, VaultWatchTarget } from './lib/realtime';
 export { createRedisRealtimeTransport } from './lib/realtime-redis';
 
-export { createPrivateObjects, ObjectStorageError, type PrivateObjects } from './lib/storage/private-objects';
+export {
+  createPrivateObjects,
+  ObjectStorageError,
+  privateObjectSignatureSeconds,
+  type PrivateObjects,
+} from './lib/storage/private-objects';

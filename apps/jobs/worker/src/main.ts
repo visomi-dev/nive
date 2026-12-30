@@ -1,20 +1,19 @@
 import {
   AssistantJobStore,
-  cleanDocumentStorage,
-  documentStorageEnabled,
   createAssistantConsumer,
   createAssistantQueue,
   runAssistantJob,
 } from '@nive/backend-assistant';
+import { documentStorageEnabled } from '@nive/backend-assistant/documents';
+import { startPaymentReminderSender } from '@nive/backend-notifications';
 import { createDatabase, type DatabaseResource } from '@visomi-stack/backend-db';
-import { createPrivateObjects } from '@visomi-stack/backend-shared';
 import { initializeObservability } from '@visomi-stack/web-backend-shared';
 import { Redis } from 'ioredis';
 
 import packageJson from '../package.json' with { type: 'json' };
 
 import { workerConfig } from './config';
-import { syntheticJob } from './synthetic';
+import { workerSweep } from './sweep';
 
 async function within<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -34,9 +33,10 @@ async function within<T>(work: Promise<T>, ms: number): Promise<T> {
 }
 
 async function main() {
-  const documentsEnabled = documentStorageEnabled(process.env);
+  const assistantEnabled = process.env.ASSISTANT_JOBS === 'on';
+  const paymentsEnabled = process.env.PAYMENT_REMINDERS === 'on';
 
-  if (process.env.ASSISTANT_JOBS !== 'on' && !documentsEnabled) {
+  if (!assistantEnabled && !paymentsEnabled && !documentStorageEnabled(process.env)) {
     return;
   }
 
@@ -49,8 +49,9 @@ async function main() {
   let database: DatabaseResource | undefined;
   let queue: ReturnType<typeof createAssistantQueue> | undefined;
   let consumer: ReturnType<typeof createAssistantConsumer> | undefined;
-  let sweepTimer: ReturnType<typeof setTimeout> | undefined;
-  let sweeping: Promise<void> | undefined;
+  const sweep = workerSweep(reportFailure);
+  let sweepAssistant: (() => Promise<void>) | undefined;
+  let stopReminders: (() => Promise<void>) | undefined;
   let stopping = false;
   const connections: Redis[] = [];
 
@@ -74,13 +75,12 @@ async function main() {
     }
 
     stopping = true;
-    clearTimeout(sweepTimer);
 
     try {
       // Drain the consumer before closing Redis or PostgreSQL. A crash leaves the lease for the sweep.
       await within(
         (async () => {
-          const drain = await Promise.allSettled([sweeping, consumer?.close()]);
+          const drain = await Promise.allSettled([sweep.stop(), consumer?.close(), stopReminders?.()]);
           const close = await Promise.allSettled([queue?.close(), database?.close()]);
 
           requireSettled([...drain, ...close]);
@@ -103,122 +103,108 @@ async function main() {
     process.exit(flushed ? exitCode : 1);
   }
 
+  async function prepareAssistant(db: DatabaseResource['db'], config: { redisUrl: string; concurrency: number }) {
+    const { redisUrl, concurrency } = config;
+    const { syntheticJob } = await import('./synthetic');
+
+    if (stopping) {
+      return;
+    }
+
+    const store = new AssistantJobStore(db);
+    const producerConnection = redis(redisUrl, false);
+
+    await within(producerConnection.connect(), 5_000);
+
+    if (stopping) {
+      return;
+    }
+
+    const policy = await producerConnection.config('GET', 'maxmemory-policy');
+
+    if (stopping) {
+      return;
+    }
+
+    if (policy[0] !== 'maxmemory-policy' || policy[1] !== 'noeviction') {
+      throw new Error('assistant_redis_policy_invalid');
+    }
+
+    const producer = (queue = createAssistantQueue(producerConnection, reportFailure));
+    const worker = (consumer = createAssistantConsumer(
+      redis(redisUrl, true),
+      concurrency,
+      (id) =>
+        telemetry.runJob(
+          undefined,
+          async () => {
+            const result = await runAssistantJob(store, syntheticJob, id);
+
+            if (result === 'failed' || result === 'queued' || result === 'interrupted') {
+              throw new Error('assistant_job_attempt_failed');
+            }
+          },
+          { logCorrelation: false },
+        ),
+      reportFailure,
+    ));
+
+    await within(worker.waitUntilReady(), 5_000);
+
+    sweepAssistant = async () => {
+      const due = await store.sweep();
+
+      if (!stopping) {
+        await producer.enqueue(due.map(({ id }) => id));
+      }
+    };
+  }
+
   process.once('SIGTERM', () => void stop(0));
   process.once('SIGINT', () => void stop(0));
 
   try {
     const config = workerConfig(process.env);
 
-    const objects = documentsEnabled ? createPrivateObjects(process.env) : undefined;
+    if (!config) {
+      await telemetry.shutdown();
 
-    if (documentsEnabled && !objects) {
-      throw new Error('document_storage_configuration_invalid');
+      return;
     }
 
-    const resource = (database = createDatabase(config?.databaseUrl ?? process.env.DATABASE_URL ?? '', reportFailure));
-    const store = new AssistantJobStore(resource.db);
+    database = createDatabase(config.databaseUrl, reportFailure);
 
-    await startConsumer();
-
-    async function startConsumer() {
-      if (!config) {
-        return;
-      }
-
-      const producerConnection = redis(config.redisUrl, false);
-
-      await within(producerConnection.connect(), 5_000);
-
-      if (stopping) {
-        return;
-      }
-
-      const policy = await producerConnection.config('GET', 'maxmemory-policy');
-
-      if (stopping) {
-        return;
-      }
-
-      if (policy[0] !== 'maxmemory-policy' || policy[1] !== 'noeviction') {
-        throw new Error('assistant_redis_policy_invalid');
-      }
-
-      queue = createAssistantQueue(producerConnection, reportFailure);
-      consumer = createAssistantConsumer(
-        redis(config.redisUrl, true),
-        config.concurrency,
-        (id) =>
-          telemetry.runJob(
-            undefined,
-            async () => {
-              const result = await runAssistantJob(store, syntheticJob, id);
-
-              if (result === 'failed' || result === 'queued' || result === 'interrupted') {
-                throw new Error('assistant_job_attempt_failed');
-              }
-            },
-            { logCorrelation: false },
-          ),
-        reportFailure,
-      );
-
-      await within(consumer.waitUntilReady(), 5_000);
-    }
-
-    async function sweepJobs() {
-      if (!queue) {
-        return;
-      }
-
-      const due = await store.sweep();
-
-      if (!stopping) {
-        await queue.enqueue(due.map(({ id }) => id));
-      }
-    }
-
-    async function sweepDocuments() {
-      if (!objects) {
-        return;
-      }
-
-      const result = await cleanDocumentStorage(resource.db, objects);
-
-      if (result === 'retry') {
-        reportFailure();
-      }
-    }
-
-    async function sweep() {
-      const results = await Promise.allSettled([sweepJobs(), sweepDocuments().catch(reportFailure)]);
-
-      requireSettled(results);
-    }
-
-    function scheduleSweep() {
-      if (stopping) {
-        return;
-      }
-
-      sweepTimer = setTimeout(() => {
-        sweeping = sweep().catch(reportFailure).finally(scheduleSweep);
-      }, 2_000);
+    if (config.payments) {
+      await within(database.pool.query('SELECT 1'), 5_000);
     }
 
     if (stopping) {
       return;
     }
 
-    sweeping = sweep();
-
-    await within(sweeping, 5_000);
-
-    if (!stopping) {
-      telemetry.event('runtime.started');
-      scheduleSweep();
-
-      await consumer?.run();
+    if (config.assistant) {
+      await prepareAssistant(database.db, config.assistant);
     }
+
+    if (stopping) {
+      return;
+    }
+
+    await within(sweep.start(database.db, config.documents, sweepAssistant), 5_000);
+
+    if (stopping) {
+      return;
+    }
+
+    if (config.payments) {
+      stopReminders = startPaymentReminderSender(database.db, config.payments, reportFailure, (deliver) =>
+        telemetry.runJob(undefined, deliver, { logCorrelation: false }),
+      );
+    }
+
+    telemetry.event('runtime.started');
+
+    await consumer?.run();
   } catch {
     if (!stopping) {
       telemetry.event('runtime.failed', 'startup_failed');

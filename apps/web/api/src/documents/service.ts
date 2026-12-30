@@ -8,7 +8,7 @@ import {
 import { documentSchema, type Database } from '@visomi-stack/backend-db';
 import type { PrivateObjects } from '@visomi-stack/backend-shared';
 import { HttpError } from '@visomi-stack/web-backend-shared';
-import { and, asc, eq, gt, or, sql, sum } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, or, sql, sum } from 'drizzle-orm';
 
 import { lockIdentity, type Principal, type Transaction } from '../auth/shared/identity';
 
@@ -55,18 +55,14 @@ export class DocumentService {
   }
 
   async uploadPart(actor: Actor, id: string, part: number, bytes: Buffer<ArrayBuffer>) {
-    return this.withAccount(actor, async (tx, userId) => {
-      const [document] = await tx
-        .select()
-        .from(documents)
-        .where(and(ownedBy(userId, id), pending))
-        .for('update');
+    const offset = (part - 1) * partBytes;
+    const { objectKey, issuedAt } = await this.withAccount(actor, async (tx, userId) => {
+      const match = and(ownedBy(userId, id), pending);
+      const [document] = await tx.select().from(documents).where(match).for('update');
 
       if (!document) {
         throw new HttpError(404, 'not_found');
       }
-
-      const offset = (part - 1) * partBytes;
 
       if (offset > document.receivedBytes || offset >= document.ciphertextBytes) {
         throw new HttpError(409, 'document_part_order');
@@ -76,31 +72,25 @@ export class DocumentService {
         throw new HttpError(400, 'document_part_size');
       }
 
-      const key = documentPartKey(document, part);
-      const next = offset === document.receivedBytes;
-      let written = false;
+      const partKey = documentPartKey(document, part);
 
-      if (next) {
-        const stored = await this.objects.put(key, bytes);
-
-        written = stored;
+      if (offset < document.receivedBytes) {
+        return { objectKey: partKey, issuedAt: null };
       }
 
-      if (!written) {
-        const existing = await this.objects.get(key, bytes.length);
+      // Commit the signing time before releasing the row lock. Cleanup can then wait out this PUT.
+      const [grant] = await tx
+        .update(documents)
+        .set({ lastPartWriteAt: sql`greatest(${documents.lastPartWriteAt}, clock_timestamp())` })
+        .where(eq(documents.id, id))
+        .returning({ issuedAt: documents.lastPartWriteAt });
 
-        if (!bytes.equals(existing)) {
-          throw new HttpError(409, 'document_part_conflict');
-        }
-      }
-
-      if (next) {
-        await tx
-          .update(documents)
-          .set({ receivedBytes: offset + bytes.length })
-          .where(eq(documents.id, id));
-      }
+      return { objectKey: partKey, issuedAt: grant.issuedAt };
     });
+
+    await this.storePart(objectKey, bytes, issuedAt);
+
+    await this.recordPart(actor, id, offset, bytes.length);
   }
 
   async complete(actor: Actor, id: string) {
@@ -175,6 +165,48 @@ export class DocumentService {
     const result = await cleanDocumentStorage(this.db, this.objects, id);
 
     return result === 'deleted';
+  }
+
+  private async storePart(key: string, bytes: Buffer<ArrayBuffer>, issuedAt: Date | null) {
+    if (issuedAt) {
+      const written = await this.objects.put(key, bytes, issuedAt);
+
+      if (written) {
+        return;
+      }
+    }
+
+    const existing = await this.objects.get(key, bytes.length);
+
+    if (!bytes.equals(existing)) {
+      throw new HttpError(409, 'document_part_conflict');
+    }
+  }
+
+  private async recordPart(actor: Actor, id: string, offset: number, length: number) {
+    await this.withAccount(actor, async (tx, userId) => {
+      const end = offset + length;
+      const match = and(ownedBy(userId, id), pending);
+      const [updated] = await tx
+        .update(documents)
+        .set({ receivedBytes: end })
+        .where(and(match, eq(documents.receivedBytes, offset)))
+        .returning({ id: documents.id });
+
+      if (updated) {
+        return;
+      }
+
+      // The immutable bytes were checked against storage, so another successful writer can satisfy this retry.
+      const [current] = await tx
+        .select({ id: documents.id })
+        .from(documents)
+        .where(and(match, gte(documents.receivedBytes, end)));
+
+      if (!current) {
+        throw new HttpError(404, 'not_found');
+      }
+    });
   }
 
   private withAccount<T>(actor: Actor, work: (tx: Transaction, userId: string) => Promise<T>) {

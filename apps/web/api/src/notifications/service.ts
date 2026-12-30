@@ -1,44 +1,33 @@
 import {
-  authSchema,
-  notificationSchema,
-  persistenceSchema,
-  vaultSchema,
-  type Database,
-} from '@visomi-stack/backend-db';
+  PushDelivery,
+  pushEndpoint,
+  type PushOutcome,
+  type PushSender,
+  type WebPushConfig,
+} from '@nive/backend-notifications';
+import { notificationSchema, persistenceSchema, vaultSchema, type Database } from '@visomi-stack/backend-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
-import { and, eq, isNull, ne, sql, type SQL } from 'drizzle-orm';
+import { and, eq, isNull, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { lockIdentity, type Principal } from '../auth/shared/identity';
 
-import type { WebPushConfig } from './config';
 import type { PushRegistration } from './contract';
-import { pushEndpoint } from './endpoint';
-import { sendPush, type PushNotice, type PushSender } from './sender';
 
 const { pushSubscriptions: subscriptions } = notificationSchema;
-const { sessions, users } = authSchema;
 const { keyDevices } = vaultSchema;
 const { scopes, tenants } = persistenceSchema;
-const storedPrincipal = sql`${sessions.sess}->'passport'->'user'`;
-const liveSession = and(
-  isNull(sessions.revokedAt),
-  sql`${sessions.expire} > statement_timestamp()`,
-  sql`${storedPrincipal}->>'id' = ${subscriptions.userId}::text`,
-  sql`${storedPrincipal}->>'level' = 'full'`,
-  sql`${storedPrincipal}->>'method' <> 'local-agent'`,
-  sql`${storedPrincipal}->'version' = to_jsonb(${users.authVersion})`,
-  sql`${users.emailVerifiedAt} IS NOT NULL`,
-);
-
-type Outcome = { sent: number; expired: number; failed: number };
 
 export class PushNotifications {
+  private readonly delivery: PushDelivery;
+
   constructor(
     private readonly database: Database,
     private readonly config?: WebPushConfig,
-    private readonly send: PushSender = sendPush,
-  ) {}
+    send?: PushSender,
+  ) {
+    this.delivery = new PushDelivery(database, send);
+  }
 
   async status(sessionId: string, userId: string) {
     const [subscription] = await this.database
@@ -127,7 +116,12 @@ export class PushNotifications {
 
   async test(sessionId: string, userId: string): Promise<void> {
     const config = this.requireConfigured();
-    const result = await this.deliver(config, { v: 1, kind: 'test' }, userId, eq(subscriptions.sessionId, sessionId));
+    const result = await this.delivery.deliver(
+      config,
+      { v: 1, kind: 'test' },
+      userId,
+      eq(subscriptions.sessionId, sessionId),
+    );
 
     if (result.expired) {
       throw new HttpError(410, 'push_expired');
@@ -142,83 +136,19 @@ export class PushNotifications {
     }
   }
 
-  jobFinished(userId: string, jobId: string): Promise<Outcome> {
+  jobFinished(userId: string, jobId: string): Promise<PushOutcome> {
     return this.jobNotice(userId, jobId, 'job-finished');
   }
 
-  jobWaiting(userId: string, jobId: string): Promise<Outcome> {
+  jobWaiting(userId: string, jobId: string): Promise<PushOutcome> {
     return this.jobNotice(userId, jobId, 'job-waiting');
   }
 
-  private jobNotice(userId: string, jobId: string, kind: 'job-finished' | 'job-waiting'): Promise<Outcome> {
+  private jobNotice(userId: string, jobId: string, kind: 'job-finished' | 'job-waiting'): Promise<PushOutcome> {
     const job = z.uuid().length(36).parse(jobId).toLowerCase();
 
     return this.config
-      ? this.deliver(this.config, { v: 1, kind, job }, userId)
+      ? this.delivery.deliver(this.config, { v: 1, kind, job }, userId)
       : Promise.resolve({ sent: 0, expired: 0, failed: 0 });
-  }
-
-  private async deliver(config: WebPushConfig, notice: PushNotice, userId: string, target?: SQL): Promise<Outcome> {
-    const recipient = and(eq(subscriptions.userId, userId), target);
-    const rows = await this.database
-      .select({ id: subscriptions.id })
-      .from(subscriptions)
-      .innerJoin(sessions, eq(sessions.sid, subscriptions.sessionId))
-      .innerJoin(users, eq(users.id, subscriptions.userId))
-      .where(and(recipient, liveSession));
-    const result: Outcome = { sent: 0, expired: 0, failed: 0 };
-
-    for (const { id } of rows) {
-      try {
-        const outcome = await this.database.transaction(async (tx) => {
-          // Recheck each recipient and hold its row through the bounded POST. A takeover cannot
-          // commit while a send to the previous owner is starting or still in flight.
-          const [row] = await tx
-            .select({ endpoint: subscriptions.endpoint, p256dh: subscriptions.p256dh, auth: subscriptions.auth })
-            .from(subscriptions)
-            .innerJoin(sessions, eq(sessions.sid, subscriptions.sessionId))
-            .innerJoin(users, eq(users.id, subscriptions.userId))
-            .where(and(eq(subscriptions.id, id), recipient, liveSession))
-            .for('update', { of: subscriptions });
-
-          if (!row) {
-            return;
-          }
-
-          const { endpoint, p256dh, auth } = row;
-
-          if (!pushEndpoint(endpoint)) {
-            return 'failed';
-          }
-
-          const status = await this.send(config, { endpoint, keys: { p256dh, auth } }, notice);
-
-          if (status === 404 || status === 410) {
-            await tx
-              .delete(subscriptions)
-              .where(
-                and(
-                  eq(subscriptions.id, id),
-                  eq(subscriptions.endpoint, endpoint),
-                  eq(subscriptions.p256dh, p256dh),
-                  eq(subscriptions.auth, auth),
-                ),
-              );
-
-            return 'expired';
-          }
-
-          return status >= 200 && status < 300 ? 'sent' : 'failed';
-        });
-
-        if (outcome) {
-          result[outcome]++;
-        }
-      } catch {
-        result.failed++;
-      }
-    }
-
-    return result;
   }
 }

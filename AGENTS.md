@@ -36,6 +36,7 @@ On viserver, run dependency services through rootless Podman Compose using a uni
 
 - This agreement and the current user request take precedence over generic skill examples. Skills provide techniques, not authority to expand the task.
 - Load only the skills relevant to the current step. Available skills are not a checklist to execute together.
+- Use the local [e2e-impact skill](.agents/skills/e2e-impact/SKILL.md) when changing Playwright specs, E2E impact mappings, or CI grouping.
 - Use the local kiss skill for simplicity decisions; see .agents/skills/README.md for routing and optional workflows.
 - Check installed versions, actual files, and configured targets before copying commands or examples. Do not downgrade or migrate tooling merely to match a skill.
 - UI accessibility and the existing design system take precedence over decorative recipes. Financial UX, marketing animation, SEO, PRDs, and exhaustive plans are conditional, not universal requirements.

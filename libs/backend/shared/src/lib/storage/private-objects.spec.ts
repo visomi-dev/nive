@@ -227,8 +227,8 @@ it('rejects redirects and aborts an in-progress download on the transport deadli
   }
 });
 
-it('signs binary creates and reports an existing immutable object', async () => {
-  const request = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 412 }));
+it.each([409, 412])('signs binary creates and reports a conditional write conflict (%s)', async (status) => {
+  const request = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status }));
   const controller = new AbortController();
   const bytes = Uint8Array.of(0, 255);
 
@@ -251,4 +251,30 @@ it('signs binary creates and reports an existing immutable object', async () => 
   controller.abort();
 
   expect(signal?.aborted).toBe(true);
+});
+
+it('bounds a deferred PUT by the time it was authorized, including a delayed signer', async () => {
+  const request = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 200 }));
+  const issuedAt = new Date('2026-10-01T12:00:00.000Z');
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(issuedAt.getTime() + 10_000);
+  const storage = createPrivateObjects(env)!;
+  const bytes = Uint8Array.of(0, 255);
+
+  vi.stubGlobal('fetch', request);
+
+  await expect(storage.put('documents/fixture/1', bytes, issuedAt)).resolves.toBe(true);
+
+  const [signed] = request.mock.calls[0];
+
+  expect((signed as URL).searchParams.get('X-Amz-Date')).toBe('20261001T120000Z');
+  expect((signed as URL).searchParams.get('X-Amz-Expires')).toBe('15');
+  vi.spyOn(S3Client.prototype, 'getPresignedUrl').mockImplementationOnce(() => {
+    clock.mockReturnValue(issuedAt.getTime() + 15_000);
+
+    return Promise.resolve(String(signed));
+  });
+
+  await expect(storage.put('documents/fixture/1', bytes, issuedAt)).rejects.toThrow('object_storage_unavailable');
+
+  expect(request).toHaveBeenCalledOnce();
 });

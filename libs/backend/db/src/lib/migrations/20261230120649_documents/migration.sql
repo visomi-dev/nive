@@ -12,6 +12,7 @@ CREATE TABLE "documents" (
 	"received_bytes" integer DEFAULT 0 NOT NULL,
 	"state" text DEFAULT 'pending' NOT NULL,
 	"cleanup_at" timestamp with time zone,
+	"last_part_write_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "documents_owner_id" UNIQUE("user_id","id"),
 	CONSTRAINT "documents_size" CHECK ("ciphertext_bytes" BETWEEN 1 AND 10065536

@@ -30,7 +30,7 @@ const documentErrors: ErrorRequestHandler = (error, _request, response, next) =>
 export function createDocumentRouter(auth: AuthRuntime, objects: PrivateObjects | undefined) {
   const router = Router();
 
-  router.use(...persistenceGuards(auth));
+  router.use(...persistenceGuards(auth, 'documents'));
 
   if (!objects) {
     router.use(() => {

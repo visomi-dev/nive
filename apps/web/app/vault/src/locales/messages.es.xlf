@@ -2084,6 +2084,150 @@
           <context context-type="linenumber">255,256</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="paymentReminderTitle" datatype="html">
+        <source>Reminder</source>
+        <target state="translated">Recordatorio</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderUnsupportedDebt" datatype="html">
+        <source>Reminders aren’t available for this debt.</source>
+        <target state="translated">Los recordatorios no están disponibles para esta deuda.</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderOffline" datatype="html">
+        <source>Connect to the internet to manage your reminder.</source>
+        <target state="translated">Conéctate a internet para gestionar tu recordatorio.</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderPaused" datatype="html">
+        <source>Payment reminders are turned off.</source>
+        <target state="translated">Los recordatorios de pago están desactivados.</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderIntroPhone" datatype="html">
+        <source> We’ll remind you on your phone so you don’t miss the payment. </source>
+        <target state="translated">Te avisamos en este teléfono para que no se te pase.</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderIntroDevice" datatype="html">
+        <source> We’ll remind you on this device so you don’t miss the payment. </source>
+        <target state="translated">Te avisamos en este dispositivo para que no se te pase.</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderEnableNotifications" datatype="html">
+        <source> Turn on notifications </source>
+        <target state="translated">Activar avisos</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderNoSubscription" datatype="html">
+        <source> This device won’t get reminders until you turn on notifications. </source>
+        <target state="translated">Activa los avisos para recibir recordatorios en este dispositivo.</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderPaidConfirmation" datatype="html">
+        <source>We updated your reminder. No movement was recorded.</source>
+        <target state="translated">Actualizamos tu recordatorio. No registramos ningún movimiento.</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderRecord" datatype="html">
+        <source> Record the payment </source>
+        <target state="translated">Registrar el pago</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderTomorrowConfirmation" datatype="html">
+        <source>Your reminder is set for tomorrow.</source>
+        <target state="translated">Te recordaremos mañana.</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderWhen" datatype="html">
+        <source>When should we remind you?</source>
+        <target state="translated">¿Cuándo te avisamos?</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderDay" datatype="html">
+        <source>Day</source>
+        <target state="translated">Día</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderTime" datatype="html">
+        <source>Time</source>
+        <target state="translated">Hora</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderRepeat" datatype="html">
+        <source>Repeat</source>
+        <target state="translated">Se repite</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderOnce" datatype="html">
+        <source>Once</source>
+        <target state="translated">Una vez</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderMonthly" datatype="html">
+        <source>Every month</source>
+        <target state="translated">Cada mes</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderPreview" datatype="html">
+        <source>Here’s how it will look</source>
+        <target state="translated">Así se verá</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderDisclosure" datatype="html">
+        <source> To remind you, Nive stores the date and time outside your vault. The name and amount stay inside. </source>
+        <target state="translated">Para avisarte, Nive guarda la fecha y la hora fuera de tu bóveda. El nombre y el monto se quedan dentro.</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderPermissionPhone" datatype="html">
+        <source> When you save, your phone will ask to allow notifications. </source>
+        <target state="translated">Al guardar, tu teléfono te pedirá permiso para avisarte.</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderPermissionDevice" datatype="html">
+        <source> When you save, this device will ask to allow notifications. </source>
+        <target state="translated">Al guardar, este dispositivo te pedirá permiso para avisarte.</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderSave" datatype="html">
+        <source> Save reminder </source>
+        <target state="translated">Guardar recordatorio</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderPaid" datatype="html">
+        <source> I paid it </source>
+        <target state="translated">Ya lo pagué</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderTomorrow" datatype="html">
+        <source> Remind me tomorrow </source>
+        <target state="translated">Recordarme mañana</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderNext" datatype="html">
+        <source>Next reminder <x id="INTERPOLATION" equiv-text="{{ next }}"/></source>
+        <target state="translated">Próximo recordatorio <x id="INTERPOLATION" equiv-text="{{ next }}"/></target>
+      </trans-unit>
+      <trans-unit id="paymentReminderMonthlySummary" datatype="html">
+        <source>Every month on day <x id="INTERPOLATION" equiv-text="{{ current.originalDay }}"/></source>
+        <target state="translated">Cada mes, día <x id="INTERPOLATION" equiv-text="{{ current.originalDay }}"/></target>
+      </trans-unit>
+      <trans-unit id="paymentReminderChange" datatype="html">
+        <source>Change reminder</source>
+        <target state="translated">Cambiar recordatorio</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderRemove" datatype="html">
+        <source>Remove reminder</source>
+        <target state="translated">Quitar recordatorio</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderChangeShort" datatype="html">
+        <source> Change </source>
+        <target state="translated">Cambiar</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderRemoveShort" datatype="html">
+        <source> Remove </source>
+        <target state="translated">Quitar</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderAdd" datatype="html">
+        <source> Remind me about this payment </source>
+        <target state="translated">Recordarme este pago</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderRetry" datatype="html">
+        <source>Try again</source>
+        <target state="translated">Volver a intentar</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderLoadFailed" datatype="html">
+        <source>We couldn’t open your reminder. Try again.</source>
+        <target state="translated">No pudimos abrir tu recordatorio. Vuelve a intentar.</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderPast" datatype="html">
+        <source>Choose a date and time in the future.</source>
+        <target state="translated">Elige una fecha y hora futuras.</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderLimit" datatype="html">
+        <source>Remove another reminder before adding this one.</source>
+        <target state="translated">Quita otro recordatorio para agregar este.</target>
+      </trans-unit>
+      <trans-unit id="paymentReminderChangeFailed" datatype="html">
+        <source>We couldn’t update your reminder. Try again.</source>
+        <target state="translated">No pudimos actualizar tu recordatorio. Vuelve a intentar.</target>
+      </trans-unit>
       <trans-unit id="personalBuildDebtPlan" datatype="html">
         <source> Build your payment plan </source>
         <target state="translated"> Armar plan de pago </target>
@@ -12933,6 +13077,14 @@
       <trans-unit id="pushNoticeWaiting" datatype="html">
         <source>Your assistant needs you to open Nive to continue.</source>
         <target state="translated">Tu asistente necesita que abras Nive para continuar.</target>
+      </trans-unit>
+      <trans-unit id="paymentNoticeText" datatype="html">
+        <source>You have a payment to review.</source>
+        <target state="translated">Tienes un pago por revisar.</target>
+      </trans-unit>
+      <trans-unit id="pushPreferencePaymentHelp" datatype="html">
+        <source> Get payment reminders on this device, even when Nive is closed. They don’t show amounts or accounts. </source>
+        <target state="translated">Recibe tus recordatorios de pago en este dispositivo, aunque cierres Nive. No muestran montos ni cuentas.</target>
       </trans-unit>
       <trans-unit id="pushNoticeTest" datatype="html">
         <source>Notifications work on this device.</source>

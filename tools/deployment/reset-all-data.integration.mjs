@@ -109,6 +109,13 @@ test(
     );
 
     await pg.query(
+      `INSERT INTO notification_payment_reminders
+         (user_id, reference, local_date, local_time, time_zone, repeat, original_day, next_send_at)
+       VALUES ($1, $2, '2099-01-15', '09:00', 'UTC', 'none', 15, '2099-01-15T09:00:00Z')`,
+      [owner, randomUUID()],
+    );
+
+    await pg.query(
       `WITH added AS (
          INSERT INTO assistant_jobs (user_id, next_step, expires_at)
          VALUES ($1, 2, now() + interval '1 hour') RETURNING id
@@ -159,6 +166,7 @@ test(
 
     match(dry.stdout, /"public.auth_users": 1 rows/);
     match(dry.stdout, /"public.notification_push_subscriptions": 1 rows/);
+    match(dry.stdout, /"public.notification_payment_reminders": 1 rows/);
     match(dry.stdout, /"public.assistant_jobs": 1 rows/);
     match(dry.stdout, /"public.assistant_job_steps": 1 rows/);
     match(dry.stdout, /"public.documents": 1 rows/);

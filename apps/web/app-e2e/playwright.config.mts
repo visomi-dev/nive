@@ -5,17 +5,17 @@ import { join } from 'node:path';
 import '../../../libs/development/testing/src/loopback-origins.cjs';
 
 import { workspaceRoot } from '@nx/devkit';
-import { nxE2EPreset } from '@nx/playwright/preset';
 import { defineConfig, devices } from '@playwright/test';
 
 import { playwrightPortCheck, resolvePorts } from '../../../libs/development/testing/src/lib/ports.cjs';
+import { e2ePreset } from '../../../tools/e2e-impact/playwright-preset.mjs';
 
 const { ports } = resolvePorts();
 const gatewayOrigin = `http://www.nive.localhost:${ports.e2eAppGateway}`;
 const authSuiteOrigin = `http://www.nive.localhost:${ports.e2eAuth}`;
 
 const publicPages = defineConfig({
-  ...nxE2EPreset(import.meta.dirname, { testDir: './src' }),
+  ...e2ePreset(import.meta.dirname, { testDir: './src' }),
   use: { baseURL: gatewayOrigin, trace: 'off', serviceWorkers: 'allow' },
   webServer: [
     playwrightPortCheck('e2eAppGateway'),
@@ -56,6 +56,11 @@ const authMode = process.env['E2E_AUTH'] === 'true';
 const composeProvider = process.env['TEST_COMPOSE_CLI'];
 const composeEnvironment: Record<string, string> = composeProvider ? { TEST_COMPOSE_CLI: composeProvider } : {};
 const windows = process.platform === 'win32';
+const chromiumOnlyAuthSpecs = [
+  '**/passkeys.auth.spec.ts',
+  '**/push-notifications.auth.spec.ts',
+  '**/payment-reminders.auth.spec.ts',
+];
 
 if (authMode) {
   const temporaryRoot = join(workspaceRoot, 'tmp/auth-ui-e2e');
@@ -67,12 +72,12 @@ if (authMode) {
 export default defineConfig(
   authMode
     ? {
-        ...nxE2EPreset(import.meta.dirname, { testDir: './auth' }),
+        ...e2ePreset(import.meta.dirname, { testDir: './auth' }),
         testMatch: '**/*.auth.spec.ts',
         outputDir: join(workspaceRoot, 'dist/.playwright/apps/web/app-e2e/auth-output'),
         workers: 3,
         retries: 0,
-        // Keep each spec in a single shard while workers run separate files concurrently.
+        // Keep each spec in a single CI group while workers run separate files concurrently.
         fullyParallel: false,
         timeout: 60000,
         // Tests using network routes need the browser's direct requests. Worker specs opt in.
@@ -112,12 +117,12 @@ export default defineConfig(
           },
           {
             name: 'auth-firefox',
-            testIgnore: ['**/passkeys.auth.spec.ts', '**/push-notifications.auth.spec.ts'],
+            testIgnore: chromiumOnlyAuthSpecs,
             use: { ...devices['Desktop Firefox'] },
           },
           {
             name: 'auth-webkit',
-            testIgnore: ['**/passkeys.auth.spec.ts', '**/push-notifications.auth.spec.ts'],
+            testIgnore: chromiumOnlyAuthSpecs,
             use: { ...devices['Desktop Safari'] },
           },
         ],
