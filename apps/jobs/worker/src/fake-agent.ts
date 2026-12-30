@@ -1,4 +1,4 @@
-import { createAssistantJobHandler, createScriptedModel, type AssistantProposal } from '@nive/backend-assistant';
+import { createAssistantJobHandler, createScriptedModel, type AssistantProposal } from '@nive/backend-assistant/agent';
 import { z } from 'zod';
 
 const proposal: AssistantProposal = {
@@ -39,7 +39,5 @@ export const fakeAgentJob = createAssistantJobHandler({
       { stopReason: 'tool_calls', calls: [{ name: 'read_fixture', input: {} }], usage },
       { stopReason: 'complete', result: proposal, usage },
     ]),
-  maxCallCost: () => 0,
-  reportUsage: () => undefined,
   sink: async () => undefined,
 });

@@ -42,8 +42,11 @@ test.each<CiSelection & { specs: string[] }>([
   {
     project: 'web-app-e2e',
     browser: 'auth-chromium',
-    shard: '1/2',
-    specs: ['apps/web/app-e2e/auth/access.auth.spec.ts'],
+    group: '1/3',
+    specs: [
+      'apps/web/app-e2e/auth/vault-recovery-device-lost.auth.spec.ts',
+      'apps/web/app-e2e/auth/vault-recovery-device-retired.auth.spec.ts',
+    ],
   },
   stressSelection,
 ])(

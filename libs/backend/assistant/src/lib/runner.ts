@@ -1,3 +1,4 @@
+import type { ModelCallMaximum, ModelUsage } from './balance/prices';
 import { leaseMs, type JobOutcome } from './policy';
 import type { AssistantJobStore, Lease } from './store';
 
@@ -6,10 +7,17 @@ export type JobHandler = (job: {
   nextStep: number;
   signal: AbortSignal;
   recordStep: (number: number) => Promise<boolean>;
-  reserveUsage: (modelCalls: number, costMicroUsd: number) => Promise<boolean>;
+  authorizeModelCall: (
+    callId: string,
+    maximum: ModelCallMaximum,
+  ) => Promise<'authorized' | 'already_authorized' | false>;
+  settleModelCall: (callId: string, usage: ModelUsage) => Promise<boolean>;
 }) => Promise<JobOutcome>;
 
-type RunnerStore = Pick<AssistantJobStore, 'claim' | 'finish' | 'recordStep' | 'renew' | 'reserveUsage'>;
+type RunnerStore = Pick<
+  AssistantJobStore,
+  'claim' | 'finish' | 'recordStep' | 'renew' | 'authorizeModelCall' | 'settleModelCall'
+>;
 type Interruption = 'time_limit' | 'lease_lost';
 
 function resultOf(outcome: JobOutcome) {
@@ -49,18 +57,18 @@ export async function runAssistantJob(store: RunnerStore, handler: JobHandler, i
   let leaseLimit = setTimeout(abort, leaseMs, 'lease_lost');
   let heartbeat: ReturnType<typeof setTimeout>;
 
-  async function bound(write: () => Promise<boolean>) {
+  async function bound<T>(write: () => Promise<T | false>): Promise<T | false> {
     if (signal.aborted) {
       return false;
     }
 
     const accepted = await write();
 
-    if (!accepted) {
+    if (accepted === false) {
       abort('lease_lost');
     }
 
-    return accepted && !signal.aborted;
+    return signal.aborted ? false : accepted;
   }
 
   async function renew(heldLease: Lease) {
@@ -87,7 +95,8 @@ export async function runAssistantJob(store: RunnerStore, handler: JobHandler, i
           nextStep: lease.nextStep,
           signal,
           recordStep: (number) => bound(() => store.recordStep(lease, number)),
-          reserveUsage: (calls, cost) => bound(() => store.reserveUsage(lease, calls, cost)),
+          authorizeModelCall: (callId, maximum) => bound(() => store.authorizeModelCall(lease, callId, maximum)),
+          settleModelCall: (callId, usage) => bound(() => store.settleModelCall(lease, callId, usage)),
         }),
       )
       .then(resultOf)

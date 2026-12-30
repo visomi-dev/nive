@@ -8,7 +8,7 @@ site, authenticated app, API and realtime notifications.
 ```text
 apps/
   jobs/
-    worker/       # jobs-worker: standalone assistant job processor
+    worker/       # jobs-worker: standalone assistant and reminder processing
   web/
     api/          # web-api: application factory and standalone startup
     gateway/      # web-gateway: ESM host for compiled API, Angular and Astro
@@ -24,6 +24,7 @@ apps/
 libs/
   backend/
     assistant/    # backend-assistant: assistant jobs, checkpoints and limits
+    notifications/ # backend-notifications: Web Push delivery and reminder schedules
     shared/       # backend-shared: HTTP-independent database and email capabilities
   web/backend/
     shared/       # web-backend-shared: shared infrastructure and observability
@@ -140,6 +141,60 @@ checks the current session and accepts only approved push service hosts. The
 locale-scoped app worker presents a notice with its kind and optional job ID.
 The test action sends only to the requesting browser session.
 
+### Payment reminders
+
+Personal debt reminders store the owner, the existing debt reference, the chosen
+local date, time, IANA time zone and repeat setting, the original monthly day,
+and the timestamps needed to schedule and claim delivery. Each owner can save
+up to 100 reminders. The server never receives the debt name, amount, balance or
+payment due date. Account closing and the approved data reset remove reminders.
+
+The app and server accept only canonical lowercase version 4 UUIDs. Normal
+account creation uses a random UUID. A connected assistant can supply the UUID
+in an approved change plan. The app cannot tell whether a supplied version 4
+UUID was generated randomly. Someone could deliberately encode private details
+in one, and this design accepts that residual risk. Debts with other UUID
+versions cannot use payment reminders.
+
+Monthly reminders keep the chosen calendar day and use the last day in a shorter
+month. Each occurrence is resolved in its stored time zone. If the clock moves
+forward across the chosen time, delivery moves forward by the size of the gap.
+If the time occurs twice, delivery uses the first occurrence. Postponing uses
+tomorrow at the chosen local time and keeps the monthly day for future reminders.
+Marking a reminder paid dismisses the occurrence without recording a movement.
+
+With `PAYMENT_REMINDERS=on`, the standalone `jobs-worker` checks its database
+and VAPID configuration, starts the sender and drains it before closing its pool.
+This mode can run independently of the assistant handler and Redis. The web server
+uses its own switch and VAPID configuration to advertise and accept new reminders.
+Existing reminders can be read and removed even with delivery turned off. There
+is one poll in flight per process, with a 30-second interval after each batch and
+up to 12 claims per batch. The poll has an 11-second delivery budget and stops
+claiming when fewer than seven seconds remain. This reserves time for database
+work and pool closure under the worker's 15-second stop deadline. Each push POST
+has its own five-second maximum. On SIGTERM, the worker stops claiming and
+waits for the occurrence already claimed to finish under its delivery deadline.
+The database uses `FOR UPDATE SKIP LOCKED` and consumes each due occurrence in
+the transaction that advances a monthly schedule. Reminders more than 24 hours
+late are skipped.
+The claim commits before contacting any push provider. If no device accepted
+the push and at least one attempt failed, the worker retries in the same process
+up to twice after short waits within the same budget. An expired subscription
+does not count as a failure. A provider can accept a push before the worker sees
+a failure. A retry uses the same Web Push topic and system notification tag so
+the provider or browser can replace a queued or displayed duplicate. There are
+no persistent retries. A crash after the claim, an exhausted deadline or a
+lasting outage can lose the push. The debt still shows the actions to mark it
+paid or postpone it. No active subscription means no delivery attempt.
+
+The push payload contains the protocol version, payment kind and reference. The
+worker displays generic localized copy. It asks an open app to navigate through
+the Router and opens a document for a cold launch, where the existing vault gate
+preserves the destination through unlock. An unavailable debt is handled by the
+existing detail route. After Personal sync confirms an archive or removal,
+the app removes the matching saved reminder separately from the ledger write.
+Server telemetry uses allowlisted operation names and outcomes only.
+
 The container runtime defaults to the gateway. The `APP_NAME` build argument
 also supports `web-api`, `web-realtime` and `jobs-worker`. Compose applies migrations through
 a one-shot database initializer. The HTTP executables own startup and shutdown.
@@ -147,8 +202,7 @@ a one-shot database initializer. The HTTP executables own startup and shutdown.
 ## Assistant jobs
 
 `jobs-worker` owns its PostgreSQL pool, Redis connections, sweep and telemetry.
-It runs the scripted fake model in development or test. Importing the domain
-library is safe without configuring or starting any service.
+Only the assistant mode loads the scripted fake model in development or test.
 
 PostgreSQL persists job state, attempt, usage and numbered checkpoints. The
 partial unique index permits one running job per person. Among a person's
@@ -165,24 +219,76 @@ failure. Retries wait 10, 40 and 160 seconds respectively, plus up to 50%
 jitter. Scheduling a retry advances the attempt number. A fourth failed
 attempt ends the job in `failed`. Jobs resumed from `waiting_app` or
 `changes_requested` retain their retry allowance, checkpoints and usage.
-Each checkpoint and the next step number commit together.
-Every running write checks the lease token and expiry while holding the job row
-lock. The agent rebuilds the conversation for the same document on every resume
-and reserves usage for every repeated call. Its numbered checkpoint records
-completion of a proposal handoff.
+The proposal handoff checkpoint and next step number commit together. Every
+running write checks the lease token and expiry while holding the job row lock.
 
 Each job has 600,000 milliseconds of active time, 30 model calls and 100,000
-micro-USD of cost. The store charges a crashed attempt through its last lease
-expiry, capped by the job expiry and remaining time. Queueing, backoff and time
-spent waiting for the app do not count. The runner aborts at its active deadline
-and settles the job even when the handler's promise is still pending. Handlers
-must reserve calls and estimated maximum cost before incurring them. Usage
-reservations are durable and are not refunded after a crash.
+micro-USD of model cost. Queueing, backoff and time waiting for the app do not
+count as active time. The store charges a crashed run through the last lease
+expiry, bounded by the job expiry and remaining active time. The runner aborts
+at its active deadline even if the handler's promise is pending.
 
-An upload can create 2 to 1,000 jobs as one batch. Every part has its own budget.
-The owner's batch is finished when every part is ready or terminal. Account
-closure cascades through jobs and checkpoints. The tables hold no uploaded
-material, prompt text, keys or account fields beyond the owner's foreign key.
+Before creating or enqueueing a job, the authenticated application caller can
+call `grantAssistantBalance(db, userId)` and then `readAssistantBalance(db, userId, budget)`.
+The read returns available micro-USD and whether one new job fits at that moment.
+It is advisory, including for batches. Each part of a batch of 2 to 1,000 jobs
+has its own budget. The owner can review the batch when every part is ready or
+terminal. This change exposes the read and grant as server functions.
+
+Claiming locks the job and the UTC calendar-month row, debits the full remaining
+job maximum from the person's available balance and reserves remaining server
+time. The lease and reservation commit together. The person has a lifetime
+5,000,000 micro-USD grant. The service admits up to 50,000,000 micro-USD of
+monthly model exposure, including active reservations and conservatively charged
+calls. It tracks server milliseconds separately against a configured monthly
+cap. The worker defers claims that cannot fit, without advancing attempts, and
+checks capacity again after a short delay. Near midnight UTC, a run whose full
+remaining time could cross the boundary waits for the new month. Model
+authorization and server time are attributed to the UTC month of the lease.
+
+The agent sends a fresh call UUID and hard limits on total input and output to
+`authorizeModelCall(callId, maximum)`. Only `authorized` permits dispatch with
+the job's abort signal. A refusal preserves the store's limit failure or lease
+interruption. Each dispatch during a retry counts toward the same job caps.
+
+Authorization charges the maximum and increments the job's call count. With a
+live lease, `settleModelCall(callId, usage)` records known usage, including
+usage from an error, before processing the response. Repeated settlement leaves
+the charge unchanged. A timeout, loss of lease, worker crash or unknown usage
+keeps the maximum if settlement did not commit. Every lease exit releases
+unused balance and server time with the state change. Deletion during a lease
+keeps the conservative server-time reservation in the anonymous monthly total.
+
+Uncached input, cache reads and cache writes are disjoint. Authorization prices
+the total input limit at the highest input rate in that tier, plus the output
+limit at the tier's output rate. Settlement prices the actual split and rejects
+usage above either token limit or the authorized cost. The high tier applies
+to the whole call above 100,000 input tokens. Charges round up to whole micro-USD.
+
+The ledger holds the account, timestamps, operation and lease references,
+numeric event kinds and amounts, and token counts. The kinds are grant (0),
+reserve (1), authorize (2), settle (3) and release (4). Available balance is
+grant minus reserves plus releases. Authorization rows store the total input
+bound, while settlement rows store actual bucket counts. The database rejects
+negative available balance and direct edits or deletes of ledger rows. Account closure cascades
+through jobs, checkpoints, balance and ledger. The only former-account record
+retained for this feature is the HMAC of the grant-time email already
+normalized and verified by auth, with no account link or timestamp. Global monthly totals and
+the notice marker contain no account identifiers.
+
+The worker records one `assistant.monthly_model_cap` event per UTC month when
+charged exposure blocks admission or reaches the cap during authorization. The
+database deduplicates across workers. A process exit after claiming the notice
+and before writing the log can lose that event. The repository has no owner
+delivery mechanism for this alert.
+
+The owner must approve retention of the detached email fingerprint, including
+its lifetime and treatment in backups, and approve provisioning and custody of
+the dedicated `ASSISTANT_GRANT_HMAC_SECRET`. Keep that secret stable across
+deployments and restores. Replacing or losing it without a migration permits
+repeat grants for old emails. Set the separate monthly server-minute allowance
+before enabling the worker. Real provider operation requires agreed hard token
+bounds, a verified rate card, and owner alert routing.
 
 ## Screaming Architecture and Domain-Driven Design
 

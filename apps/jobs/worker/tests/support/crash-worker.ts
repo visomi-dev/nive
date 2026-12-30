@@ -1,15 +1,19 @@
+import { randomUUID } from 'node:crypto';
+
 import { runAssistantJob, AssistantJobStore } from '@nive/backend-assistant';
 import { createDatabase } from '@visomi-stack/backend-db';
 
+import { inventedBudget, maximum } from './assistant-budget';
+
 const database = createDatabase(process.env.DATABASE_URL ?? '');
-const store = new AssistantJobStore(database.db);
+const store = new AssistantJobStore(database.db, inventedBudget);
 
 void runAssistantJob(
   store,
-  async ({ nextStep, recordStep, reserveUsage }) => {
-    const reserved = await reserveUsage(1, 100);
+  async ({ nextStep, recordStep, authorizeModelCall }) => {
+    const reserved = await authorizeModelCall(randomUUID(), maximum(100));
 
-    if (reserved) {
+    if (reserved === 'authorized') {
       await recordStep(nextStep);
     }
 

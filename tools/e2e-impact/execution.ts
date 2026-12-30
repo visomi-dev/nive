@@ -1,12 +1,12 @@
 import type { Selection } from './impact';
 
-export type CiSelection = Selection & { shard?: string; repeatEach?: number };
+export type CiSelection = Selection & { group?: string; repeatEach?: number };
 
 export function specFilters(specs: Selection['specs']): string[] {
   return Array.isArray(specs) ? specs.map((file) => `/${RegExp.escape(file)}$`) : [];
 }
 
-export function e2eNxArgs({ project, browser, specs, shard, repeatEach }: CiSelection): string[] {
+export function e2eNxArgs({ project, browser, specs, repeatEach }: CiSelection): string[] {
   const nxArgs = ['nx', 'run', `${project}:e2e`];
   const playwrightArgs: string[] = [];
 
@@ -20,14 +20,6 @@ export function e2eNxArgs({ project, browser, specs, shard, repeatEach }: CiSele
       }
 
       playwrightArgs.push(`--repeat-each=${repeatEach}`, '--retries=0');
-    }
-
-    if (shard) {
-      if (!/^\d+\/\d+$/.test(shard)) {
-        throw new Error('Expected the auth shard as index/total.');
-      }
-
-      playwrightArgs.push(`--shard=${shard}`);
     }
   }
 

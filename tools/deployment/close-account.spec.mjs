@@ -2,7 +2,7 @@ import { deepEqual, equal, notEqual, rejects, throws } from 'node:assert/strict'
 import { test } from 'node:test';
 
 import { checkMemberships, countAccountRows } from './close-account-db.mjs';
-import { backupKeys, closeArgs, closeEmail, closeToken } from './close-account.mjs';
+import { backupKeys, closeArgs, closeEmail, closeToken, documentKeys } from './close-account.mjs';
 import { readTargets } from './data-operation-storage.mjs';
 
 const environment = {
@@ -100,11 +100,11 @@ test('requires exact scoped prefixes from object storage', async () => {
       },
       [id],
     ),
-    /outside an account backup prefix/,
+    /outside an account storage prefix/,
   );
 });
 
-test('counts subscriptions linked to the account and its sessions', async () => {
+test('counts notifications owned by the account or linked to its sessions', async () => {
   const db = {
     query: async (statement, args) => {
       if (statement.includes('FROM notification_push_subscriptions')) {
@@ -114,6 +114,13 @@ test('counts subscriptions linked to the account and its sessions', async () => 
         return { rows: [{ count: '2' }] };
       }
 
+      if (statement.includes('FROM notification_payment_reminders')) {
+        equal(statement.includes('WHERE user_id = $1'), true);
+        deepEqual(args, [id]);
+
+        return { rows: [{ count: '1' }] };
+      }
+
       return { rows: [{ count: '0' }] };
     },
   };
@@ -121,6 +128,7 @@ test('counts subscriptions linked to the account and its sessions', async () => 
   const counts = new Map(rows);
 
   equal(counts.get('public.notification_push_subscriptions'), '2');
+  equal(counts.get('public.notification_payment_reminders'), '1');
 });
 
 test('counts assistant jobs and checkpoints by the account that owns the job', async () => {
@@ -148,4 +156,33 @@ test('counts assistant jobs and checkpoints by the account that owns the job', a
 
   equal(counts.get('public.assistant_jobs'), '2');
   equal(counts.get('public.assistant_job_steps'), '3');
+});
+
+test('uses an exact account document prefix and refuses sibling account keys', async () => {
+  const prefix = `documents/${id}/`;
+  const key = `${prefix}${id}/1`;
+
+  const keys = await documentKeys(
+    {
+      async *listObjects(options) {
+        equal(options.prefix, prefix);
+        yield { key };
+      },
+    },
+    id,
+  );
+
+  deepEqual(keys, [key]);
+
+  await rejects(
+    documentKeys(
+      {
+        async *listObjects() {
+          yield { key: `documents/${id}-other/${id}/1` };
+        },
+      },
+      id,
+    ),
+    /outside an account storage prefix/,
+  );
 });

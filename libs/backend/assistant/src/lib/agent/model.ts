@@ -1,11 +1,5 @@
+import type { ModelUsage } from '../balance/prices';
 import type { TemporaryFailure } from '../policy';
-
-export type ModelUsage = {
-  inputTokens: number;
-  cacheReadTokens: number;
-  cacheWriteTokens: number;
-  outputTokens: number;
-};
 
 export type ModelToolCall = { readonly name: string; readonly input: unknown };
 

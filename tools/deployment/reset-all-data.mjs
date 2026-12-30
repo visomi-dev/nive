@@ -10,6 +10,7 @@ import {
   keep,
   readTargets,
   refuse,
+  schema,
   StorageError as ResetError,
   verifyUnversioned,
   wipeTables,
@@ -17,7 +18,7 @@ import {
 
 export { readTargets, wipeTables };
 
-const prefix = 'vault-backups/';
+const prefixes = ['vault-backups/', schema.documentPrefix];
 
 export const traceReset =
   'Jaeger requires a manual reset. Stop Jaeger, delete the jaeger-data volume and any retained snapshots, attach an empty volume at /badger, then restart Jaeger before restarting the gateway.';
@@ -97,7 +98,9 @@ export function printPlan(tables, keys, objects, emit) {
 
   emit(`Keep ${keep.join(', ')} and the database schema.`);
   emit(`Redis DB 0: ${keys} keys`);
-  emit(`Backup prefix ${prefix}: ${objects} objects`);
+  for (const { prefix, count } of objects) {
+    emit(`Bucket prefix ${prefix}: ${count} objects`);
+  }
 }
 
 async function postgresReset(db, apply) {
@@ -142,24 +145,24 @@ async function postgresReset(db, apply) {
   }
 }
 
-async function countObjects(objects) {
+async function countObjects(objects, prefix) {
   let count = 0;
 
   for await (const object of objects.listObjects({ prefix })) {
-    requireBackupKey(object.key);
+    requireScopedKey(object.key, prefix);
     count++;
   }
 
   return count;
 }
 
-function requireBackupKey(key) {
+function requireScopedKey(key, prefix) {
   if (typeof key !== 'string' || !key.startsWith(prefix)) {
     refuse('Object storage returned a key outside the reset prefix.');
   }
 }
 
-async function deleteObjects(objects, planned) {
+async function deleteObjects(objects, { prefix, count: planned }) {
   let deleted = 0;
 
   // Restart listing at the prefix after each page so deletions cannot invalidate continuation tokens.
@@ -167,12 +170,12 @@ async function deleteObjects(objects, planned) {
     const keys = [];
 
     for await (const entry of objects.listObjects({ prefix, pageSize: 100, maxResults: 100 })) {
-      requireBackupKey(entry.key);
+      requireScopedKey(entry.key, prefix);
       keys.push(entry.key);
     }
 
     if (!keys.length || keys.length + deleted > planned) {
-      refuse('The backup prefix changed after inspection. Keep writers stopped before retrying.');
+      refuse('The bucket prefix changed after inspection. Keep writers stopped before retrying.');
     }
 
     for (const key of keys) {
@@ -182,13 +185,21 @@ async function deleteObjects(objects, planned) {
     }
   }
 
-  const remaining = await countObjects(objects);
+  const remaining = await countObjects(objects, prefix);
 
   if (remaining !== 0) {
-    refuse('The backup prefix changed during deletion. Keep writers stopped before retrying.');
+    refuse('The bucket prefix changed during deletion. Keep writers stopped before retrying.');
   }
 
   return deleted;
+}
+
+async function resetBucket(objects, planned, emit) {
+  for (const plan of planned) {
+    const deleted = await deleteObjects(objects, plan);
+
+    emit(`Bucket prefix ${plan.prefix}: deleted ${deleted} objects.`);
+  }
 }
 
 async function flushRedis(redis) {
@@ -223,9 +234,7 @@ async function run(args, environment, emit = console.log) {
       ? 'Apply reset. The gateway, trace ingestion, and other writers must be stopped.'
       : 'Dry-run. Storage is read-only.',
   );
-  emit(
-    `Postgres ${targets.pg.host}${targets.pg.pathname}, Redis ${targets.redis.host}/0, bucket ${targets.bucket}/${prefix}`,
-  );
+  emit(`Postgres ${targets.pg.host}${targets.pg.pathname}, Redis ${targets.redis.host}/0, bucket ${targets.bucket}`);
   emit(`Confirmation token: ${targets.confirmation}`);
   emit(traceReset);
 
@@ -253,7 +262,13 @@ async function run(args, environment, emit = console.log) {
 
       await verifyUnversioned(objects, environment.NODE_ENV === 'production');
 
-      const planned = await countObjects(objects);
+      const planned = [];
+
+      for (const prefix of prefixes) {
+        const count = await countObjects(objects, prefix);
+
+        planned.push({ prefix, count });
+      }
 
       printPlan(tables, keys, planned, emit);
 
@@ -270,10 +285,10 @@ async function run(args, environment, emit = console.log) {
 
         emit(`Redis: cleared DB 0 (inspected ${keys} keys).`);
 
-        stage = 'backup bucket';
-        const deleted = await deleteObjects(objects, planned);
+        stage = 'private bucket';
 
-        emit(`Backup bucket: deleted ${deleted} objects.`);
+        await resetBucket(objects, planned, emit);
+
         emit('Complete the Jaeger volume reset before restarting the gateway. Everyone must register again.');
       }
     } finally {

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { TemporaryFailure } from '../policy';
 import type { JobHandler } from '../runner';
 
-import type { AssistantModel, Correction, ModelRequest, ModelResponse, ModelUsage } from './model';
+import type { AssistantModel, Correction, ModelRequest, ModelResponse } from './model';
 import { assistantProposal, type AssistantProposal, type ProposalSink } from './proposal';
 import { prepareTools, registerTools, untrustedEnvelope, type AssistantTool, type DocumentContent } from './tools';
 
@@ -37,20 +37,18 @@ type Failure =
         | 'input_limit'
         | 'model_call_limit'
         | 'tool_call_limit'
-        | 'reservation_rejected'
+        | 'authorization_rejected'
+        | 'settlement_rejected'
         | 'checkpoint_rejected'
         | 'agent_failed';
     };
 type AttemptResult = Failure | { proposal: AssistantProposal };
-type UsageReceipt = { readonly jobId: string; readonly callId: string; readonly usage: ModelUsage };
 
 export type AssistantJobOptions = {
   readonly openDocument: (jobId: string, signal: AbortSignal) => Promise<DocumentContent>;
   // Bind the bytes in tool implementations. The model sees the code-owned names, descriptions and schemas.
   readonly toolsFor: (document: DocumentContent) => readonly AssistantTool[];
   readonly createModel: () => AssistantModel;
-  readonly maxCallCost: (limit: { inputTokens: number; maxOutputTokens: number }) => number;
-  readonly reportUsage: (receipt: UsageReceipt) => void | Promise<void>;
   readonly sink: ProposalSink;
 };
 
@@ -60,7 +58,6 @@ function fail(code: Extract<Failure, { state: 'permanent_failure' }>['code']) {
 
 async function callModel(
   job: Job,
-  options: AssistantJobOptions,
   model: AssistantModel,
   tools: ModelRequest['tools'],
   messages: readonly Message[],
@@ -74,27 +71,31 @@ async function callModel(
     maxOutputTokens,
   } as const satisfies Omit<ModelRequest, 'signal'>;
   // Count one token per serialized UTF-8 byte and leave room for adapter framing.
-  const inputTokens = Buffer.byteLength(JSON.stringify(request)) + 1024 + 32 * (messages.length + tools.length);
+  const totalInputTokens = Buffer.byteLength(JSON.stringify(request)) + 1024 + 32 * (messages.length + tools.length);
 
-  if (inputTokens >= maxInputTokens) {
+  if (totalInputTokens >= maxInputTokens) {
     return fail('input_limit');
   }
 
-  const maxCostMicroUsd = options.maxCallCost({ inputTokens, maxOutputTokens });
-  const reserved = await job.reserveUsage(1, maxCostMicroUsd);
+  const callId = randomUUID();
+  const authorization = await job.authorizeModelCall(callId, { totalInputTokens, outputTokens: maxOutputTokens });
 
   job.signal.throwIfAborted();
 
-  if (!reserved) {
-    return fail('reservation_rejected');
+  if (authorization !== 'authorized') {
+    return fail('authorization_rejected');
   }
 
-  const callId = randomUUID();
   const response = await model.call({ ...request, signal: job.signal });
 
-  // The runner can finish the job before a billed response arrives. Settlement is independent of the lease.
+  job.signal.throwIfAborted();
+
   if (response.usage !== null) {
-    await options.reportUsage({ jobId: job.id, callId, usage: response.usage });
+    const settled = await job.settleModelCall(callId, response.usage);
+
+    if (!settled) {
+      return fail('settlement_rejected');
+    }
   }
 
   job.signal.throwIfAborted();
@@ -133,7 +134,7 @@ async function runAttempt(job: Job, options: AssistantJobOptions, document: Docu
   let corrections = 0;
 
   for (let call = 0; call < maxModelCalls; call++) {
-    const response = await callModel(job, options, model, definitions, messages);
+    const response = await callModel(job, model, definitions, messages);
 
     if ('state' in response) {
       return response;
@@ -203,7 +204,7 @@ export function createAssistantJobHandler(options: AssistantJobOptions) {
       await options.sink(job.id, result.proposal, job.signal);
 
       job.signal.throwIfAborted();
-      // A numbered checkpoint records a completed handoff. Rebuild the proposal on every resume.
+      // A numbered checkpoint records a completed handoff.
       const recorded = await job.recordStep(job.nextStep);
 
       return recorded ? { state: 'ready' } : fail('checkpoint_rejected');

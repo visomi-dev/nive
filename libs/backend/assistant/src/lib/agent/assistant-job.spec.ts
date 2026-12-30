@@ -2,10 +2,10 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { leaseMs } from '../policy';
-import { runAssistantJob } from '../runner';
+import { runAssistantJob, type JobHandler } from '../runner';
 import type { AssistantJobStore } from '../store';
 
-import { createAssistantJobHandler, type AssistantJobOptions } from './assistant-job';
+import { createAssistantJobHandler } from './assistant-job';
 import type { Correction, ModelRequest, ModelResponse, ModelToolCall } from './model';
 import type { AssistantProposal } from './proposal';
 import { createScriptedModel, type ScriptedStep } from './scripted-model';
@@ -34,6 +34,8 @@ const final = (result: unknown = proposal): ModelResponse => ({ stopReason: 'com
 const read = { name: 'read_document', input: { label: ' fixture ' } };
 const batch = (...calls: ModelToolCall[]): ModelResponse => ({ stopReason: 'tool_calls', calls, usage });
 
+type Job = Parameters<JobHandler>[0];
+
 function fixture(script: readonly ScriptedStep[], contents = 'synthetic') {
   const controller = new AbortController();
   const job = {
@@ -41,11 +43,10 @@ function fixture(script: readonly ScriptedStep[], contents = 'synthetic') {
     nextStep: 1,
     signal: controller.signal,
     recordStep: vi.fn(async (_number: number) => true),
-    reserveUsage: vi.fn(async (_calls: number, _cost: number) => true),
+    authorizeModelCall: vi.fn<Job['authorizeModelCall']>().mockResolvedValue('authorized'),
+    settleModelCall: vi.fn<Job['settleModelCall']>().mockResolvedValue(true),
   };
   const proposals = new Map<string, AssistantProposal>();
-  const reportUsage = vi.fn<AssistantJobOptions['reportUsage']>();
-  const maxCallCost = vi.fn<AssistantJobOptions['maxCallCost']>(() => 17);
   const openDocument = vi.fn(async () => ({
     mediaType: 'text/csv',
     bytes: new TextEncoder().encode(contents),
@@ -62,14 +63,12 @@ function fixture(script: readonly ScriptedStep[], contents = 'synthetic') {
       },
     ],
     createModel: () => createScriptedModel(script),
-    maxCallCost,
-    reportUsage,
     sink: async (id, result) => {
       proposals.set(id, result);
     },
   });
 
-  return { handler, job, controller, readDocument, proposals, reportUsage, maxCallCost, openDocument };
+  return { handler, job, controller, readDocument, proposals, openDocument };
 }
 
 afterEach(() => {
@@ -90,14 +89,19 @@ it('reads one document with parsed input and hands off Personal import rows befo
 
   expect(h.openDocument).toHaveBeenCalledExactlyOnceWith(h.job.id, h.job.signal);
   expect(h.readDocument).toHaveBeenCalledExactlyOnceWith({ label: 'fixture' }, { signal: h.job.signal });
-  expect(h.job.reserveUsage.mock.calls).toEqual([
-    [1, 17],
-    [1, 17],
+  const [[firstCallId, maximum], [secondCallId]] = h.job.authorizeModelCall.mock.calls;
+
+  expect(firstCallId).not.toBe(secondCallId);
+  expect(maximum).toEqual({
+    totalInputTokens: expect.any(Number),
+    outputTokens: 4096,
+  });
+  expect(h.job.authorizeModelCall.mock.invocationCallOrder[0]).toBeLessThan(observe.mock.invocationCallOrder[0]);
+  expect(h.job.settleModelCall.mock.calls).toEqual([
+    [firstCallId, usage],
+    [secondCallId, usage],
   ]);
-  expect(h.job.reserveUsage.mock.invocationCallOrder[0]).toBeLessThan(observe.mock.invocationCallOrder[0]);
-  expect(h.maxCallCost).toHaveBeenCalledWith({ inputTokens: expect.any(Number), maxOutputTokens: 4096 });
-  expect(h.reportUsage.mock.calls.map(([receipt]) => receipt.usage)).toEqual([usage, usage]);
-  expect(new Set(h.reportUsage.mock.calls.map(([receipt]) => receipt.callId)).size).toBe(2);
+  expect(h.job.settleModelCall.mock.invocationCallOrder[1]).toBeLessThan(h.job.recordStep.mock.invocationCallOrder[0]);
   expect(h.job.recordStep).toHaveBeenCalledExactlyOnceWith(1);
 });
 
@@ -129,7 +133,7 @@ it.each<[Correction, ModelResponse]>([
   expect(h.readDocument).not.toHaveBeenCalled();
   expect(h.job.recordStep).not.toHaveBeenCalled();
   expect(h.proposals.size).toBe(0);
-  expect(h.reportUsage).toHaveBeenCalledTimes(3);
+  expect(h.job.settleModelCall).toHaveBeenCalledTimes(3);
 });
 
 it('accepts a corrected final result after an output limit', async () => {
@@ -137,7 +141,7 @@ it('accepts a corrected final result after an output limit', async () => {
 
   await expect(h.handler(h.job)).resolves.toEqual({ state: 'ready' });
 
-  expect(h.reportUsage).toHaveBeenCalledTimes(2);
+  expect(h.job.settleModelCall).toHaveBeenCalledTimes(2);
 });
 
 it('bounds tool calls across batches and starts none from an over-budget batch', async () => {
@@ -147,7 +151,7 @@ it('bounds tool calls across batches and starts none from an over-budget batch',
   await expect(h.handler(h.job)).resolves.toEqual({ state: 'permanent_failure', code: 'tool_call_limit' });
 
   expect(h.readDocument).toHaveBeenCalledTimes(7);
-  expect(h.job.reserveUsage).toHaveBeenCalledTimes(2);
+  expect(h.job.authorizeModelCall).toHaveBeenCalledTimes(2);
 });
 
 it('bounds model calls even when every turn uses a valid tool', async () => {
@@ -156,7 +160,7 @@ it('bounds model calls even when every turn uses a valid tool', async () => {
   await expect(h.handler(h.job)).resolves.toEqual({ state: 'permanent_failure', code: 'model_call_limit' });
 
   expect(h.readDocument).toHaveBeenCalledTimes(8);
-  expect(h.job.reserveUsage).toHaveBeenCalledTimes(8);
+  expect(h.job.authorizeModelCall).toHaveBeenCalledTimes(8);
 });
 
 it('keeps hidden instructions and forged delimiters inside the untrusted data value', async () => {
@@ -190,15 +194,15 @@ it('keeps hidden instructions and forged delimiters inside the untrusted data va
   );
 });
 
-it('rejects oversized UTF-8 tool results before reserving or making the next model call', async () => {
+it('rejects oversized UTF-8 tool results before authorizing or making the next model call', async () => {
   const observe = vi.fn(() => final());
   const h = fixture([batch(read), observe], '€'.repeat(34_000));
 
   await expect(h.handler(h.job)).resolves.toEqual({ state: 'permanent_failure', code: 'input_limit' });
 
   expect(observe).not.toHaveBeenCalled();
-  expect(h.job.reserveUsage).toHaveBeenCalledExactlyOnceWith(1, 17);
-  expect(h.reportUsage).toHaveBeenCalledTimes(1);
+  expect(h.job.authorizeModelCall).toHaveBeenCalledOnce();
+  expect(h.job.settleModelCall).toHaveBeenCalledTimes(1);
 });
 
 it('stops without opening the document if the job is already aborted', async () => {
@@ -209,7 +213,7 @@ it('stops without opening the document if the job is already aborted', async () 
   await expect(h.handler(h.job)).resolves.toEqual({ state: 'permanent_failure', code: 'aborted' });
 
   expect(h.openDocument).not.toHaveBeenCalled();
-  expect(h.job.reserveUsage).not.toHaveBeenCalled();
+  expect(h.job.authorizeModelCall).not.toHaveBeenCalled();
 });
 
 it('stops between sequential tools if a read is interrupted', async () => {
@@ -224,19 +228,35 @@ it('stops between sequential tools if a read is interrupted', async () => {
   await expect(h.handler(h.job)).resolves.toEqual({ state: 'permanent_failure', code: 'aborted' });
 
   expect(h.readDocument).toHaveBeenCalledTimes(1);
-  expect(h.reportUsage).toHaveBeenCalledTimes(1);
+  expect(h.job.settleModelCall).toHaveBeenCalledTimes(1);
 });
 
-it('makes no model call when the job reservation is refused', async () => {
+it.each([false, 'already_authorized'] as const)('makes no model call when authorization returns %s', async (result) => {
   const observe = vi.fn(() => final());
   const h = fixture([observe]);
 
-  h.job.reserveUsage.mockResolvedValueOnce(false);
+  h.job.authorizeModelCall.mockResolvedValueOnce(result);
 
-  await expect(h.handler(h.job)).resolves.toEqual({ state: 'permanent_failure', code: 'reservation_rejected' });
+  await expect(h.handler(h.job)).resolves.toEqual({ state: 'permanent_failure', code: 'authorization_rejected' });
 
   expect(observe).not.toHaveBeenCalled();
-  expect(h.reportUsage).not.toHaveBeenCalled();
+  expect(h.job.settleModelCall).not.toHaveBeenCalled();
+});
+
+it('does not dispatch when the job aborts during authorization', async () => {
+  const observe = vi.fn(() => final());
+  const h = fixture([observe]);
+
+  h.job.authorizeModelCall.mockImplementationOnce(async () => {
+    h.controller.abort();
+
+    return 'authorized';
+  });
+
+  await expect(h.handler(h.job)).resolves.toEqual({ state: 'permanent_failure', code: 'aborted' });
+
+  expect(observe).not.toHaveBeenCalled();
+  expect(h.job.settleModelCall).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -247,7 +267,7 @@ it.each([
 
   await expect(h.handler(h.job)).resolves.toEqual({ state: 'temporary_failure', code: response.stopReason });
 
-  expect(h.reportUsage).toHaveBeenCalledTimes(response.usage ? 1 : 0);
+  expect(h.job.settleModelCall).toHaveBeenCalledTimes(response.usage ? 1 : 0);
   expect(h.job.recordStep).not.toHaveBeenCalled();
 });
 
@@ -256,24 +276,55 @@ it('returns an aborted model outcome while settling any known usage', async () =
 
   await expect(h.handler(h.job)).resolves.toEqual({ state: 'permanent_failure', code: 'aborted' });
 
-  expect(h.reportUsage).toHaveBeenCalledTimes(1);
+  expect(h.job.settleModelCall).toHaveBeenCalledTimes(1);
 });
 
-it('settles a late billed reply after lease loss and repeats the conversation under a new lease', async () => {
+it.each(['temporary_network', 'temporary_provider'] as const)(
+  'uses a new call ID to recover from %s',
+  async (stopReason) => {
+    const observe = vi
+      .fn<() => ModelResponse>()
+      .mockReturnValueOnce({ stopReason, usage })
+      .mockReturnValueOnce(final());
+    const h = fixture([observe]);
+
+    await expect(h.handler(h.job)).resolves.toEqual({ state: 'temporary_failure', code: stopReason });
+
+    await expect(h.handler({ ...h.job, signal: new AbortController().signal })).resolves.toEqual({ state: 'ready' });
+
+    expect(h.job.authorizeModelCall).toHaveBeenCalledTimes(2);
+
+    const [[firstCallId, maximum], [retryCallId, retryMaximum]] = h.job.authorizeModelCall.mock.calls;
+
+    expect(retryCallId).not.toBe(firstCallId);
+    expect(retryMaximum).toEqual(maximum);
+    expect(observe).toHaveBeenCalledTimes(2);
+    expect(h.job.settleModelCall.mock.calls).toEqual([
+      [firstCallId, usage],
+      [retryCallId, usage],
+    ]);
+    expect(h.job.recordStep).toHaveBeenCalledExactlyOnceWith(1);
+  },
+);
+
+it('fences a late billed reply after lease loss and completes the retry on a new lease', async () => {
   vi.useFakeTimers();
   let deliver!: (reply: ModelResponse) => void;
   const late = new Promise<ModelResponse>((resolve) => {
     deliver = resolve;
   });
-  const start = vi.fn(() => batch(read));
-  const finish = vi.fn().mockReturnValueOnce(late).mockReturnValueOnce(final());
-  const h = fixture([start, finish]);
+  const call = vi
+    .fn<() => ModelResponse | Promise<ModelResponse>>()
+    .mockReturnValueOnce(late)
+    .mockReturnValueOnce(final());
+  const h = fixture([call]);
   const lease = { id: h.job.id, token: 'fixture-lease', nextStep: 2, remainingMs: 60_000 };
   const resumed = { ...lease, token: 'resumed-fixture-lease' };
   const store = {
     claim: vi.fn<AssistantJobStore['claim']>().mockResolvedValueOnce(lease).mockResolvedValueOnce(resumed),
     recordStep: vi.fn<AssistantJobStore['recordStep']>().mockResolvedValue(true),
-    reserveUsage: vi.fn<AssistantJobStore['reserveUsage']>().mockResolvedValue(true),
+    authorizeModelCall: vi.fn<AssistantJobStore['authorizeModelCall']>().mockResolvedValue('authorized'),
+    settleModelCall: vi.fn<AssistantJobStore['settleModelCall']>().mockResolvedValue(true),
     renew: vi.fn<AssistantJobStore['renew']>().mockResolvedValueOnce(false),
     finish: vi.fn<AssistantJobStore['finish']>().mockResolvedValue('ready'),
   };
@@ -293,31 +344,24 @@ it('settles a late billed reply after lease loss and repeats the conversation un
   await expect(running).resolves.toBe('interrupted');
 
   expect(store.finish).not.toHaveBeenCalled();
-  expect(h.reportUsage).toHaveBeenCalledTimes(1);
+  expect(call).toHaveBeenCalledOnce();
+
+  await expect(runAssistantJob(store, h.handler, lease.id)).resolves.toBe('ready');
 
   deliver(final());
 
   await expect(interrupted).resolves.toEqual({ state: 'permanent_failure', code: 'aborted' });
 
-  expect(h.reportUsage).toHaveBeenCalledTimes(2);
-  expect(h.reportUsage).toHaveBeenLastCalledWith({ jobId: lease.id, callId: expect.any(String), usage });
-  expect(h.proposals.size).toBe(0);
-  expect(store.recordStep).not.toHaveBeenCalled();
+  expect(store.authorizeModelCall).toHaveBeenCalledTimes(2);
 
-  await expect(runAssistantJob(store, h.handler, lease.id)).resolves.toBe('ready');
+  const [[, firstCallId], [, retryCallId, maximum]] = store.authorizeModelCall.mock.calls;
 
-  expect(store.reserveUsage.mock.calls).toEqual([
-    [lease, 1, 17],
-    [lease, 1, 17],
-    [resumed, 1, 17],
-    [resumed, 1, 17],
-  ]);
+  expect(retryCallId).not.toBe(firstCallId);
+  expect(store.authorizeModelCall).toHaveBeenLastCalledWith(resumed, retryCallId, maximum);
+  expect(store.settleModelCall).toHaveBeenCalledExactlyOnceWith(resumed, retryCallId, usage);
+  expect(store.finish).toHaveBeenCalledExactlyOnceWith(resumed, 'ready');
   expect(store.recordStep).toHaveBeenCalledExactlyOnceWith(resumed, 2);
-  expect(h.openDocument).toHaveBeenCalledTimes(2);
-  expect(h.readDocument).toHaveBeenCalledTimes(2);
-  expect(h.reportUsage).toHaveBeenCalledTimes(4);
-  expect(h.proposals.get(lease.id)).toEqual(proposal);
-  expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ conversation: { cache: 'never', messages: [] } }));
+  expect(h.proposals.get(h.job.id)).toEqual(proposal);
 });
 
 it('handles a refused checkpoint and an exhausted script with controlled codes', async () => {
@@ -330,4 +374,7 @@ it('handles a refused checkpoint and an exhausted script with controlled codes',
   const exhausted = fixture([]);
 
   await expect(exhausted.handler(exhausted.job)).resolves.toEqual({ state: 'permanent_failure', code: 'agent_failed' });
+
+  expect(exhausted.job.authorizeModelCall).toHaveBeenCalledOnce();
+  expect(exhausted.job.settleModelCall).not.toHaveBeenCalled();
 });

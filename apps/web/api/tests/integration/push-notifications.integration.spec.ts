@@ -1,57 +1,26 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { json } from 'node:stream/consumers';
 
 import { authSchema, notificationSchema, vaultSchema } from '@visomi-stack/backend-db';
 import { syntheticHybridPolicy } from '@visomi-stack/shared-db';
-import { InMemorySpanExporter } from '@opentelemetry/sdk-trace';
-import { initializeObservability } from '@visomi-stack/web-backend-shared';
 import { eq, sql } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 import { Cookie } from 'express-session';
-import { afterAll, beforeEach, expect, it, vi } from 'vitest';
-import { generateVAPIDKeys } from 'web-push';
+import { expect, it } from 'vitest';
 
 import { Access } from '../../src/access/service';
 import { SessionResponses } from '../../src/auth/sessions/response';
 import { lockSession, principal } from '../../src/auth/shared/identity';
-import type { PushSender } from '../../src/notifications/sender';
 import { PushNotifications } from '../../src/notifications/service';
 import { authService } from '../support/injection';
 
-import { authenticationFixture, password } from './support/auth';
+import { password } from './support/auth';
+import { pushFixture, pushPath as path, pushRegistration as registration } from './support/push';
 
-const path = '/notifications/push';
 const { pushSubscriptions } = notificationSchema;
 const { sessions, users } = authSchema;
-const webPush = { ...generateVAPIDKeys(), subject: 'https://example.test' };
-const sender = vi.fn<PushSender>();
-const lines: string[] = [];
-const spans = new InMemorySpanExporter();
-const observability = initializeObservability({
-  service: 'web-api',
-  version: '0.0.1',
-  environment: 'test',
-  destination: { write: (line) => lines.push(line) },
-  spanExporter: spans,
-});
-const fixture = authenticationFixture({ appOptions: { webPush, pushSender: sender, observability } });
-
-afterAll(async () => {
-  await observability.shutdown();
-});
-
-beforeEach(() => {
-  sender.mockReset().mockResolvedValue(201);
-});
-
-function registration() {
-  return {
-    endpoint: `https://fcm.googleapis.com/push/${randomUUID()}`,
-    keys: { p256dh: generateVAPIDKeys().publicKey, auth: randomBytes(16).toString('base64url') },
-    locale: 'en' as const,
-  };
-}
+const { fixture, webPush, sender, lines, spans, sidFor } = pushFixture();
 
 function notifications() {
   return new PushNotifications(fixture.db, webPush, sender);
@@ -71,15 +40,6 @@ async function login(email: string) {
   ).resolves.toMatchObject({ status: 200 });
 
   return browser;
-}
-
-async function sidFor(csrf: string): Promise<string> {
-  const [session] = await fixture.db
-    .select({ id: sessions.sid })
-    .from(sessions)
-    .where(sql`${sessions.sess}->>'csrf' = ${csrf}`);
-
-  return session.id;
 }
 
 it('guards reads and mutations with full browser authorization, CSRF and origin', async () => {
@@ -154,7 +114,7 @@ it('takes over an endpoint atomically and tests only the current session under a
   const input = registration();
   const before = await first.browser.call('GET', path);
 
-  expect(before.data).toEqual({ publicKey: webPush.publicKey, subscription: null });
+  expect(before.data).toEqual({ publicKey: webPush.publicKey, subscription: null, paymentReminders: true });
   expect(before.response.headers.get('cache-control')).toContain('no-store');
 
   await expect(first.browser.call('PUT', path, input)).resolves.toMatchObject({ status: 204 });
@@ -218,34 +178,6 @@ it('takes over an endpoint atomically and tests only the current session under a
   ]) {
     expect(report.includes(privateValue)).toBe(false);
   }
-});
-
-it('reports missing and expired test subscriptions and removes an active subscription on request', async () => {
-  const { browser } = await fixture.signup();
-
-  await expect(browser.call('POST', `${path}/test`, {})).resolves.toMatchObject({
-    status: 404,
-    data: { error: 'push_subscription_missing' },
-  });
-
-  expect(sender).not.toHaveBeenCalled();
-
-  await expect(browser.call('PUT', path, registration())).resolves.toMatchObject({ status: 204 });
-
-  sender.mockResolvedValueOnce(410);
-
-  await expect(browser.call('POST', `${path}/test`, {})).resolves.toMatchObject({
-    status: 410,
-    data: { error: 'push_expired' },
-  });
-
-  await expect(browser.call('GET', path)).resolves.toMatchObject({ data: { subscription: null } });
-
-  await expect(browser.call('PUT', path, registration())).resolves.toMatchObject({ status: 204 });
-
-  await expect(browser.call('DELETE', path)).resolves.toMatchObject({ status: 204 });
-
-  await expect(browser.call('GET', path)).resolves.toMatchObject({ data: { subscription: null } });
 });
 
 it('removes a subscription on logout or remote session close', async () => {

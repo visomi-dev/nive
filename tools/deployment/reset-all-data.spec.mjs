@@ -25,8 +25,11 @@ test('classifies every schema table, keeping only the Drizzle migration journal'
 
   equal(wipe.length, new Set(wipeTables).size);
   equal(wipeTables.includes('public.notification_push_subscriptions'), true);
+  equal(wipeTables.includes('public.notification_payment_reminders'), true);
   equal(wipeTables.includes('public.assistant_jobs'), true);
   equal(wipeTables.includes('public.assistant_job_steps'), true);
+  equal(wipeTables.includes('public.documents'), true);
+  equal(wipeTables.includes('public.assistant_job_documents'), true);
   deepEqual(classifyTables([journal, ...wipe]), wipe);
   throws(() => classifyTables([journal, ...wipe, table('future.users')]), /future\.users/);
   throws(() => classifyTables(wipe), /drizzle\.__drizzle_migrations/);
@@ -51,13 +54,22 @@ test('dry-run is the default and apply requires the target-bound token', () => {
 test('prints the dry-run inventory and counts without exposing stored values', () => {
   const lines = [];
 
-  printPlan([{ table: 'public.auth_users', count: '2' }], 3, 4, (line) => lines.push(line));
+  printPlan(
+    [{ table: 'public.auth_users', count: '2' }],
+    3,
+    [
+      { prefix: 'vault-backups/', count: 4 },
+      { prefix: 'documents/', count: 2 },
+    ],
+    (line) => lines.push(line),
+  );
 
   deepEqual(lines, [
     '"public.auth_users": 2 rows',
     'Keep drizzle.__drizzle_migrations and the database schema.',
     'Redis DB 0: 3 keys',
-    'Backup prefix vault-backups/: 4 objects',
+    'Bucket prefix vault-backups/: 4 objects',
+    'Bucket prefix documents/: 2 objects',
   ]);
 });
 

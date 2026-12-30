@@ -6,6 +6,16 @@ import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 
 import {
+  authorizeCall,
+  databaseTime,
+  releaseRun,
+  reserveRun,
+  settleCall,
+  takeMonthlyCapNotices,
+  type Transaction,
+} from './balance/budget';
+import type { AssistantBudget, ModelCallMaximum, ModelUsage } from './balance/prices';
+import {
   finishedPartStates,
   isJobId,
   leaseMs,
@@ -22,7 +32,6 @@ const { assistantJobs: jobs, assistantJobSteps: steps, jobLimits } = assistantSc
 type Job = typeof jobs.$inferSelect;
 type JobUpdate = Partial<typeof jobs.$inferInsert>;
 type RunUpdate = JobUpdate & Pick<Job, 'state'>;
-type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 
 export type Lease = { id: string; token: string; nextStep: number; remainingMs: number };
 type RunResult = 'ready' | 'waiting_app' | 'temporary_network' | 'temporary_provider' | 'handler_failed' | 'time_limit';
@@ -41,14 +50,6 @@ const due = sql`${jobs.state} = 'queued' AND ${jobs.nextRunAt} <= ${now} AND ${j
 const leaseConflict = z.object({
   cause: z.object({ code: z.literal('23505'), constraint: z.literal('assistant_jobs_one_running_per_user') }),
 });
-
-async function databaseTime(tx: Transaction) {
-  const { rows } = await tx.execute<{ ms: number }>(
-    sql`SELECT floor(extract(epoch FROM clock_timestamp()) * 1000)::double precision AS ms`,
-  );
-
-  return rows[0].ms;
-}
 
 function activeMs(job: Job, at: number) {
   if (!job.runStartedAt || !job.leaseExpiresAt) {
@@ -93,6 +94,10 @@ function retry(job: Job, at: number, code: JobFailureCode): RunUpdate {
 }
 
 async function save(tx: Transaction, job: Job, patch: JobUpdate) {
+  if (job.state === 'running' && patch.state && patch.state !== 'running') {
+    await releaseRun(tx, job, patch.activeMs ?? job.activeMs);
+  }
+
   await tx
     .update(jobs)
     .set(patch)
@@ -100,7 +105,11 @@ async function save(tx: Transaction, job: Job, patch: JobUpdate) {
 }
 
 export class AssistantJobStore {
-  constructor(private readonly db: Database) {}
+  constructor(
+    private readonly db: Database,
+    private readonly budget: AssistantBudget,
+    private readonly reportMonthlyCap?: () => void,
+  ) {}
 
   async create(userId: string, expiresAt: Date) {
     const [job] = await this.db.insert(jobs).values({ userId, expiresAt }).returning({ id: jobs.id });
@@ -167,20 +176,49 @@ export class AssistantJobStore {
     const token = randomUUID();
 
     try {
-      const [job] = await this.db
-        .update(jobs)
-        .set({
-          state: 'running',
-          attempt: sql`greatest(${jobs.attempt}, 1)`,
-          leaseToken: token,
-          leaseExpiresAt: sql`${now} + ${leaseMs}::integer * interval '1 millisecond'`,
-          runStartedAt: now,
-          updatedAt: now,
-        })
-        .where(and(eq(jobs.id, id), due))
-        .returning({ nextStep: jobs.nextStep, activeMs: jobs.activeMs });
+      const lease = await this.db.transaction(async (tx) => {
+        const [job] = await tx
+          .select()
+          .from(jobs)
+          .where(and(eq(jobs.id, id), due))
+          .for('update');
 
-      return job && { id, token, nextStep: job.nextStep, remainingMs: jobLimits.activeMs - job.activeMs };
+        if (!job) {
+          return undefined;
+        }
+
+        const initialAt = await databaseTime(tx);
+        const admission = await reserveRun(tx, job, token, this.budget, initialAt);
+
+        if (admission.at === undefined) {
+          if (admission.waitUntil) {
+            await save(tx, job, { nextRunAt: admission.waitUntil, updatedAt: new Date(initialAt) });
+          }
+
+          return undefined;
+        }
+
+        const at = admission.at;
+        const startedAt = new Date(at);
+
+        await save(tx, job, {
+          state: 'running',
+          attempt: Math.max(job.attempt, 1),
+          leaseToken: token,
+          leaseExpiresAt: new Date(at + leaseMs),
+          runStartedAt: startedAt,
+          updatedAt: startedAt,
+        });
+
+        return {
+          id,
+          token,
+          nextStep: job.nextStep,
+          remainingMs: jobLimits.activeMs - job.activeMs,
+        };
+      });
+
+      return lease;
     } catch (error) {
       if (!leaseConflict.safeParse(error).success) {
         throw error;
@@ -214,25 +252,46 @@ export class AssistantJobStore {
     });
   }
 
-  async reserveUsage(lease: Lease, modelCalls: number, costMicroUsd: number) {
-    if ([modelCalls, costMicroUsd].some((amount) => !Number.isSafeInteger(amount) || amount < 0)) {
-      throw new Error('assistant_usage_invalid');
+  authorizeModelCall(lease: Lease, callId: string, maximum: ModelCallMaximum) {
+    if (!isJobId(callId)) {
+      throw new Error('assistant_call_id_invalid');
     }
 
     return this.withLease(lease, async (tx, job, at) => {
-      const calls = job.modelCalls + modelCalls;
-      const cost = job.costMicroUsd + costMicroUsd;
-      const callLimit = calls > jobLimits.modelCalls ? 'call_limit' : null;
-      const costLimit = cost > jobLimits.costMicroUsd ? 'cost_limit' : null;
-      const limit = callLimit ?? costLimit;
+      const result = await authorizeCall(tx, job, this.budget, callId, maximum);
 
-      if (limit) {
-        await save(tx, job, endRun(job, at, 'failed', limit));
+      switch (result.status) {
+        case 'authorized':
+          await save(tx, job, {
+            modelCalls: job.modelCalls + 1,
+            costMicroUsd: job.costMicroUsd + result.amount,
+            updatedAt: new Date(at),
+          });
 
-        return false;
+          return 'authorized' as const;
+        case 'already_authorized':
+          return result.status;
+        case 'lease_lost':
+          return false as const;
+        default:
+          await save(tx, job, endRun(job, at, 'failed', result.status));
+
+          return false as const;
       }
+    });
+  }
 
-      await save(tx, job, { modelCalls: calls, costMicroUsd: cost, updatedAt: new Date(at) });
+  settleModelCall(lease: Lease, callId: string, usage: ModelUsage) {
+    if (!isJobId(callId)) {
+      throw new Error('assistant_call_id_invalid');
+    }
+
+    return this.withLease(lease, async (tx, job, at) => {
+      const savings = await settleCall(tx, job, this.budget, callId, usage);
+
+      if (savings > 0) {
+        await save(tx, job, { costMicroUsd: job.costMicroUsd - savings, updatedAt: new Date(at) });
+      }
 
       return true;
     });
@@ -262,25 +321,43 @@ export class AssistantJobStore {
   }
 
   async sweep() {
-    await this.db.transaction(async (tx) => {
-      const candidates = await tx
-        .select()
-        .from(jobs)
-        .where(
-          and(
-            notInArray(jobs.state, terminalStates),
-            or(sql`${jobs.expiresAt} <= ${now}`, sql`${jobs.leaseExpiresAt} <= ${now}`),
-          ),
-        )
-        .orderBy(sql`least(${jobs.expiresAt}, ${jobs.leaseExpiresAt})`)
-        .limit(100)
-        .for('update', { skipLocked: true });
-      const at = await databaseTime(tx);
+    const stale = and(
+      notInArray(jobs.state, terminalStates),
+      or(sql`${jobs.expiresAt} <= ${now}`, sql`${jobs.leaseExpiresAt} <= ${now}`),
+    );
+    const candidates = await this.db
+      .select({ id: jobs.id })
+      .from(jobs)
+      .where(stale)
+      .orderBy(sql`least(${jobs.expiresAt}, ${jobs.leaseExpiresAt})`)
+      .limit(100);
 
-      for (const job of candidates) {
+    // One job and month per transaction keeps recovery and claims in the same lock order.
+    for (const { id } of candidates) {
+      await this.db.transaction(async (tx) => {
+        const [job] = await tx
+          .select()
+          .from(jobs)
+          .where(and(eq(jobs.id, id), stale))
+          .for('update', { skipLocked: true });
+
+        if (!job) {
+          return;
+        }
+
+        const at = await databaseTime(tx);
+
         await save(tx, job, expired(job, at) ?? retry(job, at, 'lease_expired'));
+      });
+    }
+
+    if (this.reportMonthlyCap) {
+      const notices = await takeMonthlyCapNotices(this.db);
+
+      for (const _notice of notices) {
+        this.reportMonthlyCap();
       }
-    });
+    }
 
     return this.db
       .select({ id: jobs.id })

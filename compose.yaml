@@ -100,6 +100,7 @@ services:
       - AUTH_ORIGIN
       - WEB_PUSH_PUBLIC_KEY=${WEB_PUSH_PUBLIC_KEY:-}
       - WEB_PUSH_PRIVATE_KEY=${WEB_PUSH_PRIVATE_KEY:-}
+      - PAYMENT_REMINDERS=${PAYMENT_REMINDERS:-off}
       - SESSION_SECRET=${SESSION_SECRET:?Set a high-entropy SESSION_SECRET of at least 32 bytes}
       - SMTP_HOST=${SMTP_HOST:-}
       - SMTP_PORT=${SMTP_PORT:-587}
@@ -133,6 +134,8 @@ services:
       NODE_ENV: development
       ASSISTANT_JOBS: ${ASSISTANT_JOBS:-off}
       ASSISTANT_JOB_CONCURRENCY: ${ASSISTANT_JOB_CONCURRENCY:-2}
+      ASSISTANT_MODEL_PRICES: ${ASSISTANT_MODEL_PRICES:-}
+      ASSISTANT_MONTHLY_SERVER_MINUTES: ${ASSISTANT_MONTHLY_SERVER_MINUTES:-}
       QUEUE_REDIS_URL: ${QUEUE_REDIS_URL:-redis://redis:6379/1}
       DATABASE_URL: ${APP_DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-local-development-only}@postgres:5432/${POSTGRES_DB:-visomi}}
     depends_on:
@@ -140,6 +143,24 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+    stop_grace_period: 17s
+
+  payment-reminders-worker:
+    profiles: ['reminders']
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+      args:
+        APP_NAME: jobs-worker
+    environment:
+      PAYMENT_REMINDERS: ${PAYMENT_REMINDERS:-off}
+      WEB_PUSH_PUBLIC_KEY: ${WEB_PUSH_PUBLIC_KEY:-}
+      WEB_PUSH_PRIVATE_KEY: ${WEB_PUSH_PRIVATE_KEY:-}
+      DATABASE_URL: ${APP_DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-local-development-only}@postgres:5432/${POSTGRES_DB:-visomi}}
+    depends_on:
+      database-init:
+        condition: service_completed_successfully
     stop_grace_period: 17s
 
 volumes:

@@ -1,0 +1,269 @@
+@if (push.paymentReminders() || reminder()) {
+  <section appUI="card" layout="plain" padding="md" class="space-y-4" aria-labelledby="debt-reminder-title">
+    <h2 #title id="debt-reminder-title" appUI uiSize="md" tabindex="-1" i18n="@@paymentReminderTitle">Reminder</h2>
+
+    @if (!eligible()) {
+      <p appUI tone="muted" i18n="@@paymentReminderUnsupportedDebt">Reminders aren’t available for this debt.</p>
+    } @else if (!push.connected()) {
+      <p appUI tone="muted" i18n="@@paymentReminderOffline">Connect to the internet to manage your reminder.</p>
+    } @else if (!push.paymentReminders()) {
+      <p appUI tone="muted" i18n="@@paymentReminderPaused">Payment reminders are turned off.</p>
+
+      <div class="ui-stacked-actions flex flex-wrap">
+        <button appUI class="min-h-11 w-full" type="button" [disabled]="busy()" (click)="remove()">
+          <ng-container i18n="@@paymentReminderRemove">Remove reminder</ng-container>
+        </button>
+      </div>
+
+      @if (failure()) {
+        <p appUI role="alert">{{ failure() }}</p>
+      }
+    } @else {
+      @if (!push.on() && !needsRegistration()) {
+        <app-push-guidance />
+      }
+
+      <div role="status" class="empty:sr-only">
+        @if (confirmation() === 'paid') {
+          <p appUI i18n="@@paymentReminderPaidConfirmation">We updated your reminder. No movement was recorded.</p>
+
+          <a
+            appUI
+            class="inline-flex min-h-11 items-center"
+            routerLink="/personal/movements/add/transfer"
+            i18n="@@paymentReminderRecord"
+          >
+            Record the payment
+          </a>
+        } @else if (confirmation() === 'tomorrow') {
+          <p appUI i18n="@@paymentReminderTomorrowConfirmation">Your reminder is set for tomorrow.</p>
+        }
+      </div>
+
+      @if (editor(); as draft) {
+        <form #form class="space-y-4" (submit)="save($event, form)">
+          <h3 appUI uiSize="sm" i18n="@@paymentReminderWhen">When should we remind you?</h3>
+
+          <app-field control-id="payment-reminder-day" label="Day" i18n-label="@@paymentReminderDay">
+            <input
+              #dateInput
+              appUI
+              class="min-h-11"
+              id="payment-reminder-day"
+              name="day"
+              type="date"
+              [value]="draft.localDate"
+              required
+            />
+          </app-field>
+
+          <app-field control-id="payment-reminder-time" label="Time" i18n-label="@@paymentReminderTime">
+            <input
+              appUI
+              class="min-h-11"
+              id="payment-reminder-time"
+              name="time"
+              type="time"
+              [value]="draft.localTime"
+              required
+            />
+          </app-field>
+
+          <app-field control-id="payment-reminder-repeat" label="Repeat" i18n-label="@@paymentReminderRepeat">
+            <select appUI class="min-h-11" id="payment-reminder-repeat" name="repeat">
+              <option value="none" [selected]="draft.repeat === 'none'" i18n="@@paymentReminderOnce">Once</option>
+
+              <option value="monthly" [selected]="draft.repeat === 'monthly'" i18n="@@paymentReminderMonthly">
+                Every month
+              </option>
+            </select>
+          </app-field>
+
+          <div class="space-y-2">
+            <p appUI i18n="@@paymentReminderPreview">Here’s how it will look</p>
+
+            <div appUI="card" tone="raised" padding="sm" layout="plain">
+              <strong>Nive</strong>
+
+              <p appUI>{{ noticeText }}</p>
+            </div>
+          </div>
+
+          <p appUI tone="muted" i18n="@@paymentReminderDisclosure">
+            To remind you, Nive stores the date and time outside your vault. The name and amount stay inside.
+          </p>
+
+          @if (needsRegistration() && push.permission() === 'default') {
+            @if (push.handheld()) {
+              <p appUI tone="muted" i18n="@@paymentReminderPermissionPhone">
+                When you save, your phone will ask to allow notifications.
+              </p>
+            } @else {
+              <p appUI tone="muted" i18n="@@paymentReminderPermissionDevice">
+                When you save, this device will ask to allow notifications.
+              </p>
+            }
+          }
+
+          <div class="ui-stacked-actions flex flex-wrap gap-2">
+            <button
+              appUI
+              class="min-h-11 w-full"
+              type="submit"
+              [disabled]="busy() || push.busy() || (needsRegistration() && !push.ready())"
+              i18n="@@paymentReminderSave"
+            >
+              Save reminder
+            </button>
+
+            <button
+              appUI
+              class="min-h-11 max-sm:w-full"
+              type="button"
+              variant="secondary"
+              [disabled]="busy()"
+              (click)="closeEditor()"
+              i18n="@@personalCancel"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      } @else if (reminder(); as current) {
+        @if (current.awaitingReview) {
+          <div class="ui-stacked-actions flex flex-wrap gap-2">
+            <button
+              appUI
+              class="min-h-11 w-full"
+              type="button"
+              [disabled]="busy()"
+              (click)="review('paid')"
+              i18n="@@paymentReminderPaid"
+            >
+              I paid it
+            </button>
+
+            <button
+              appUI
+              class="min-h-11 w-full"
+              variant="secondary"
+              type="button"
+              [disabled]="busy()"
+              (click)="review('tomorrow')"
+              i18n="@@paymentReminderTomorrow"
+            >
+              Remind me tomorrow
+            </button>
+          </div>
+        }
+
+        <div class="space-y-2 wrap-anywhere">
+          <div class="space-y-1">
+            @if (current.repeat === 'monthly') {
+              <p appUI i18n="@@paymentReminderMonthlySummary">Every month on day {{ current.originalDay }}</p>
+            } @else {
+              <p appUI i18n="@@paymentReminderOnce">Once</p>
+            }
+
+            @if (summary(); as next) {
+              <p appUI tone="muted" i18n="@@paymentReminderNext">Next reminder {{ next }}</p>
+            }
+          </div>
+
+          <div class="flex flex-wrap justify-between gap-x-2 border-t border-zinc-200 dark:border-zinc-700">
+            <button
+              appUI
+              class="max-w-full"
+              variant="ghost"
+              size="sm"
+              type="button"
+              [disabled]="busy()"
+              (click)="edit()"
+              aria-label="Change reminder"
+              i18n-aria-label="@@paymentReminderChange"
+              i18n="@@paymentReminderChangeShort"
+            >
+              Change
+            </button>
+
+            <button
+              appUI
+              class="max-w-full"
+              variant="ghost"
+              size="sm"
+              type="button"
+              [disabled]="busy()"
+              (click)="remove()"
+              aria-label="Remove reminder"
+              i18n-aria-label="@@paymentReminderRemove"
+              i18n="@@paymentReminderRemoveShort"
+            >
+              Remove
+            </button>
+          </div>
+        </div>
+
+        @if (needsRegistration()) {
+          <div class="space-y-2">
+            <p appUI tone="muted" i18n="@@paymentReminderNoSubscription">
+              This device won’t get reminders until you turn on notifications.
+            </p>
+
+            <button
+              appUI
+              class="max-w-full wrap-anywhere"
+              variant="secondary"
+              type="button"
+              [disabled]="!push.ready() || busy()"
+              [uiBusy]="push.busy()"
+              (click)="enableNotifications()"
+              i18n="@@paymentReminderEnableNotifications"
+            >
+              Turn on notifications
+            </button>
+
+            <div role="status" class="empty:sr-only">
+              @if (!push.busy() && push.error()) {
+                <p appUI i18n="@@pushFailed">We couldn’t update notifications. Try again.</p>
+              }
+            </div>
+          </div>
+        }
+      } @else if (reminder() === null) {
+        @if (push.on() || needsRegistration()) {
+          @if (push.handheld()) {
+            <p appUI tone="muted" i18n="@@paymentReminderIntroPhone">
+              We’ll remind you on your phone so you don’t miss the payment.
+            </p>
+          } @else {
+            <p appUI tone="muted" i18n="@@paymentReminderIntroDevice">
+              We’ll remind you on this device so you don’t miss the payment.
+            </p>
+          }
+        }
+
+        <div class="ui-stacked-actions flex flex-wrap">
+          <button
+            appUI
+            class="min-h-11 w-full"
+            variant="secondary"
+            type="button"
+            [disabled]="busy()"
+            (click)="edit()"
+            i18n="@@paymentReminderAdd"
+          >
+            Remind me about this payment
+          </button>
+        </div>
+      } @else if (failure()) {
+        <button appUI class="min-h-11 w-full" type="button" (click)="load()" i18n="@@paymentReminderRetry">
+          Try again
+        </button>
+      }
+
+      @if (failure()) {
+        <p appUI role="alert">{{ failure() }}</p>
+      }
+    }
+  </section>
+}

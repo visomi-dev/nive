@@ -1,14 +1,16 @@
-import { Service, computed, effect, inject } from '@angular/core';
+import { Injector, Service, computed, effect, inject } from '@angular/core';
 import { emptyLedger, LedgerUpgradeRequired, parseLedger, type Ledger } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
 import { VaultWorkspace } from '../../db/vault-workspace';
+import { PaymentReminders } from '../../notifications/payment-reminders';
 
 import { PersonalCurrency } from './personal-currency';
 
 @Service({ autoProvided: false })
 export class LedgerStore {
   private readonly workspace = inject(VaultWorkspace);
+  private readonly injector = inject(Injector);
   private readonly personalCurrency = inject(PersonalCurrency);
 
   private readonly resource = this.workspace.privateResource;
@@ -30,6 +32,8 @@ export class LedgerStore {
       return error instanceof LedgerUpgradeRequired ? error : null;
     }
   });
+
+  private seenDebts?: { scopeId: string; active: Set<string>; archived: Set<string> };
 
   readonly unlockMethod = computed(() => (this.workspace.bindingLoaded() ? this.workspace.unlockMethod() : undefined));
   readonly configured = computed(() => {
@@ -172,6 +176,39 @@ export class LedgerStore {
 
     if (ledger) {
       this.personalCurrency.remember(ledger.accounts);
+    }
+  });
+
+  private readonly removeRetiredDebtReminders = effect(() => {
+    const ledger = this.ledger();
+    const target = this.workspace.target();
+
+    if (!ledger || !target) {
+      this.seenDebts = undefined;
+
+      return;
+    }
+
+    if (!this.workspace.syncAvailable() || !this.resource.synchronized() || this.resource.object()?.draft) {
+      return;
+    }
+
+    const debts = ledger.accounts.filter(({ profile }) => profile?.kind === 'debt');
+    const active = new Set(debts.filter(({ archived }) => !archived).map(({ id }) => id));
+    const archived = new Set(debts.filter((debt) => debt.archived).map(({ id }) => id));
+    const before = this.seenDebts?.scopeId === target.scopeId ? this.seenDebts : undefined;
+    const retired = new Set([
+      ...[...archived].filter((id) => !before?.archived.has(id)),
+      ...[...(before?.active ?? [])].filter((id) => !active.has(id)),
+    ]);
+
+    this.seenDebts = { scopeId: target.scopeId, active, archived };
+
+    if (retired.size) {
+      // Only delete approved references already present on the server. Ledger writes never await this request.
+      void Promise.resolve()
+        .then(() => this.injector.get(PaymentReminders).removeScheduled(retired))
+        .catch(() => undefined);
     }
   });
 }

@@ -35,11 +35,12 @@ bytes and HTTP behavior. See [email branding and BIMI](email-branding.md) for th
 mail-origin configuration, immutable URLs, rollback constraints and separate BIMI
 activation requirements.
 
-## Assistant worker
+## Jobs worker
 
-The Railway assistant worker service does not exist. Creating the service
-incurs a cost and requires separate approval. The scripted fake model runs
-only with `NODE_ENV=development` or `NODE_ENV=test`.
+The Railway jobs worker service is not declared in the production project. The
+scripted fake model runs only with `NODE_ENV=development` or `NODE_ENV=test`.
+Payment reminders and document cleanup can run in production with assistant
+processing off. Creating the service incurs a cost and requires separate approval.
 
 The image build selects the standalone worker with `APP_NAME=jobs-worker`.
 It owns no HTTP listener and needs no public ingress. Apply the PostgreSQL
@@ -48,13 +49,24 @@ migration before starting it. Allow 17 seconds for shutdown, including up to
 
 For synthetic local development on a free port block, use the checkout's
 rootless Podman Compose launcher. The local profile uses Redis database 1 for
-wake-ups and publishes no worker port.
+wake-ups and publishes no worker port. Supply invented prices in
+`ASSISTANT_MODEL_PRICES` and a positive whole-minute
+`ASSISTANT_MONTHLY_SERVER_MINUTES` value in the local environment before starting.
 
 ```sh
 ASSISTANT_JOBS=on pnpm dev:compose --profile assistant up -d --build jobs-worker
 ```
 
-See [worker configuration](configuration.md) and [job recovery and limits](architecture.md#assistant-jobs).
+For payment reminders, supply the same Web Push key pair to the web server and
+worker. The Compose `reminders` profile uses PostgreSQL and exposes no worker
+port. It does not depend on Redis.
+
+```sh
+PAYMENT_REMINDERS=on pnpm dev:compose --profile reminders up -d --build app payment-reminders-worker
+```
+
+See [worker configuration](configuration.md), [payment reminder delivery](architecture.md#payment-reminders)
+and [assistant job recovery and limits](architecture.md#assistant-jobs).
 
 ## Web Push
 
@@ -431,7 +443,7 @@ verification or recovery code, PIN, or the 12 recovery words.
    unset account_email
    ```
 
-2. Review the account UUID, affected row counts, backup object count, and
+2. Review the account UUID, affected row counts, backup and document object counts, and
    confirmation token with the owner. The token binds the PostgreSQL host
    and database, backup endpoint and bucket, and account UUID. An
    administrator is refused. If a Household still has another active
@@ -456,7 +468,7 @@ verification or recovery code, PIN, or the 12 recovery words.
    confirmed command. It can resume after the address has been detached
    or the PostgreSQL row has been deleted. Successful completion means
    the database deletion committed and a final listing found the owned
-   backup prefixes empty. Run the read-only command again for the address
+   backup and document prefixes empty. Run the read-only command again for the address
    and confirm it reports no matching verified account before restoring
    service. Then reply to the verified address to confirm closure.
    A person who registers again with that address creates a new account.
@@ -518,10 +530,11 @@ Auth, App and Vault origins to share a parent domain, protocol and port.
 | PostgreSQL authentication        | `auth_users`, `auth_credentials` with one active passkey per account, `auth_sessions`, `auth_challenges`, `auth_flows` including email, Google and recovery flows, `auth_federated_identities`, `auth_totp_enrollments`, `auth_recovery_codes`, `auth_device_approvals`, and `auth_rate_limits`.                                                                                                                                              |
 | PostgreSQL workspaces and access | `persistence_tenants`, `persistence_memberships`, `persistence_scopes`, `persistence_grants`, `persistence_records`, `persistence_commands`, and `cloud_share_links`.                                                                                                                                                                                                                                                                         |
 | PostgreSQL vaults and runtime    | `vault_key_scopes`, `vault_key_membership`, `vault_key_devices`, `vault_key_challenges`, `vault_recovery_copies`, `vault_household_invites`, `vault_opaque_streams`, `vault_opaque_units`, `vault_opaque_events`, `vault_opaque_commands`, `vault_sync_publish_proofs`, `vault_backup_staging`, and `vault_backup_reclamation`. These include encrypted ledger history, runtime pairing and grants, backup references, and queued operations. |
-| PostgreSQL assistant             | `assistant_jobs` and `assistant_job_steps`, including all jobs and checkpoints. Any remaining queue wake-ups refer to deleted jobs and have no effect.                                                                                                                                                                                                                                                                                        |
+| PostgreSQL notifications         | `notification_push_subscriptions` and `notification_payment_reminders`.                                                                                                                                                                                                                                                                                                                                                                       |
+| PostgreSQL assistant             | `assistant_jobs` and `assistant_job_steps`, including all jobs and checkpoints. The reset also clears `documents` and `assistant_job_documents`. Any remaining queue wake-ups refer to deleted jobs and have no effect.                                                                                                                                                                                                                       |
 | PostgreSQL observability         | `site_visit_days`. Administrator roles and sessions are cleared along with all other accounts.                                                                                                                                                                                                                                                                                                                                                |
 | Redis                            | All keys in database 0 of the dedicated standalone app broker, including realtime state, using synchronous `FLUSHDB`. Postgres holds Express sessions and auth rate limits.                                                                                                                                                                                                                                                                   |
-| Private S3 bucket                | Every object under `vault-backups/`, the app's user-data prefix. Listing and deletion are paginated. The production target is Railway's `private-files` bucket, which supports unversioned objects. The script refuses a bucket that reports versioning.                                                                                                                                                                                      |
+| Private S3 bucket                | Every object under `vault-backups/` and `documents/`. Listing and deletion are paginated. The production target is Railway's `private-files` bucket, which supports unversioned objects. The script refuses a bucket that reports versioning.                                                                                                                                                                                                 |
 | Jaeger                           | All stored traces after the operator replaces the Badger volume as described below.                                                                                                                                                                                                                                                                                                                                                           |
 
 Railway's managed buckets have no object versioning. [Railway bucket compatibility](https://docs.railway.com/storage-buckets#s3-compatibility)
@@ -530,7 +543,7 @@ The PostgreSQL wipe list comes from the Drizzle schema. The script inventories
 tables across the database, refuses unknown or missing tables and out-of-scope
 cascade targets, and applies `TRUNCATE … RESTART IDENTITY CASCADE` in one
 transaction. It retains the schema and `drizzle.__drizzle_migrations`. It also
-retains other Redis databases, bucket objects outside the backup prefix,
+retains other Redis databases, bucket objects outside those prefixes,
 service configuration, and browser and runtime files on user devices.
 Browser consent and stored passkeys are device data. Cleared server registrations
 and grants invalidate them for account sign-in and vault access.
