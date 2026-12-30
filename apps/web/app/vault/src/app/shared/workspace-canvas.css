@@ -47,7 +47,8 @@
 }
 
 @media (width < 64rem) {
-  .household-page:has([data-household-field]) {
+  .household-page:has([data-household-field]),
+  .personal-page:has([data-personal-field]) {
     max-inline-size: none;
   }
 
@@ -170,5 +171,124 @@ app-shell.workspace-frame [data-slot='shell-panel'] {
   .workspace-card-grid :is(a, button).workspace-row:hover:not(:disabled),
   .workspace-panel-action:hover {
     background: color-mix(in srgb, var(--nive-brand) 10%, var(--nive-surface));
+  }
+}
+
+/* Use equal-height rows for a group even when a translated button wraps. */
+.household-stacked-actions {
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: 0.5rem;
+}
+
+.household-stacked-actions > :is(a, button) {
+  min-block-size: 3.125rem;
+  white-space: normal;
+}
+
+@media (width >= 40rem) {
+  .household-stacked-actions {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
+
+.workspace-field-total {
+  margin-block-start: 0.5rem;
+}
+
+.workspace-overview .workspace-field h1 {
+  color: inherit;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.workspace-field-label {
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+
+.workspace-comparison {
+  color: var(--color-accent);
+  font-weight: 700;
+}
+
+.workspace-shortcut {
+  display: grid;
+  min-block-size: 44px;
+  justify-items: center;
+  align-content: start;
+  gap: 0.375rem;
+  border-radius: 0.875rem;
+  text-align: center;
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.workspace-shortcut-icon {
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--nive-brand) 10%, var(--nive-canvas));
+  color: var(--nive-brand);
+}
+
+.workspace-shortcut-icon {
+  inline-size: min(100%, 3.25rem);
+  block-size: 3.25rem;
+  border-radius: 1rem;
+}
+
+.workspace-shortcut:hover .workspace-shortcut-icon {
+  background: color-mix(in srgb, var(--nive-brand) 22%, var(--nive-canvas));
+}
+
+.dark .workspace-shortcut-icon {
+  background: color-mix(in srgb, var(--nive-brand) 23%, var(--nive-canvas));
+}
+
+.dark .workspace-shortcut:hover .workspace-shortcut-icon {
+  background: color-mix(in srgb, var(--nive-brand) 31%, var(--nive-canvas));
+}
+
+.workspace-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+}
+
+.workspace-day {
+  color: var(--nive-muted);
+  font-size: 0.875rem;
+  font-weight: 750;
+}
+
+.workspace-overview-main,
+.workspace-overview-body {
+  display: grid;
+  min-inline-size: 0;
+  gap: 1.25rem;
+}
+
+.workspace-overview-body {
+  overflow-wrap: anywhere;
+}
+
+@media (width < 64rem) {
+  .workspace-overview {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .workspace-overview-body,
+  .personal-page:has([data-personal-field]) > .personal-notices {
+    padding-inline: max(1.5rem, env(safe-area-inset-left)) max(1.5rem, env(safe-area-inset-right));
+  }
+}
+
+@media (width >= 64rem) {
+  .workspace-split.workspace-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

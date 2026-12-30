@@ -82,6 +82,7 @@ export const recordPurchaseInput = z.strictObject({
   payerId: z.uuid(),
   date: z.iso.date(),
   account: householdAccountSchema.optional(),
+  accountId: z.uuid().optional(),
 });
 
 export type PlannedPurchase = z.infer<typeof plannedPurchaseSchema>;

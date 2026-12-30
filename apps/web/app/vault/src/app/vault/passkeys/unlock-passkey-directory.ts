@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { DOCUMENT } from '@angular/common';
 import { Service, inject } from '@angular/core';
 import type { ChangeProofRef } from '@nive/web-angular/auth/shared/change-proof/change-proof';
 import { Session } from '@nive/web-angular/auth/session/session';
@@ -11,6 +12,7 @@ import { VaultWorkspaces } from '../../db/vault-workspaces';
 import { ClientDatabase } from '../../shared/db/database';
 import { VaultSession } from '../../shared/vault/vault-session';
 import { DatabaseHttp } from '../../shared/db/http';
+import { clearCombinedPrf } from '../../shared/passkey/combined-prf';
 
 export type UnlockPasskey = {
   id: string;
@@ -26,6 +28,7 @@ export type UnlockPasskey = {
 
 @Service({ autoProvided: false })
 export class UnlockPasskeyDirectory {
+  private readonly document = inject(DOCUMENT);
   private readonly http = inject(DatabaseHttp);
   private readonly database = inject(ClientDatabase);
   private readonly vault = inject(VaultSession);
@@ -87,6 +90,8 @@ export class UnlockPasskeyDirectory {
 
   async revoke(id: string, proof: ChangeProofRef): Promise<void> {
     await this.http.vault(`/unlock-passkeys/${id}`, { proof }, undefined, 'DELETE');
+
+    clearCombinedPrf(this.document.defaultView);
   }
 
   private async requiresBackup(

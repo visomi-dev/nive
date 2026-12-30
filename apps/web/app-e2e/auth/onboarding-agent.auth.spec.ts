@@ -258,7 +258,7 @@ test(
 
     expect(goHome!.y).toBeGreaterThanOrEqual(reviewPlan!.y + reviewPlan!.height);
 
-    await expectStackedActions(button(page, 'Check for your plan'), link(page, 'Go to Home'));
+    await expectStackedActions([button(page, 'Check for your plan')], { quiet: [link(page, 'Go to Home')] });
 
     await button(page, 'Check for your plan').click();
 
@@ -285,6 +285,11 @@ test(
 
     const plan = join(local.directory, 'guided-plan.json');
     const promptText = await prompt.innerText();
+    const oldCheckpoint = await page.evaluate(() => {
+      const key = Object.keys(localStorage).find((candidate) => candidate.startsWith('nive:g1:nive:welcome:'))!;
+
+      return { key, value: localStorage.getItem(key)! };
+    });
 
     await writeFile(
       plan,
@@ -294,7 +299,8 @@ test(
         budgets: [
           {
             account: 'Synthetic checking',
-            month: '2026-12',
+            periodKind: 'biweekly',
+            periodStart: '2026-12-01',
             category: 'Groceries',
             limitMinor: '743250',
             basisMonths: [],
@@ -318,11 +324,13 @@ test(
 
     await expect(waiting).toBeVisible();
 
-    await expect(page.getByRole('status').filter({ hasText: 'Waiting for your plan to sync.' })).toBeVisible();
+    await expect(page.getByText('Waiting for your plan to sync.', { exact: true })).toBeVisible();
 
     await expect(button(page, 'Check progress')).toBeEnabled();
 
-    await expectStackedActions(button(page, 'Check progress'), button(page, 'Back'));
+    await expectStackedActions([button(page, 'Check progress')], {
+      quiet: [button(page, 'Back'), button(page, 'Go to Home')],
+    });
 
     await waitForRequestWindow(23);
 
@@ -354,14 +362,24 @@ test(
 
     await expect(page).toHaveURL('/app/en/home');
 
+    const balance = page.getByText('Left to spend $7,432.50', { exact: true });
+
+    await expect(balance).toBeVisible();
+
+    await expect(link(page, 'Continue setup')).toHaveCount(0);
+
     await page.setExtraHTTPHeaders(authClientHeaders());
+
+    await page.getByRole('navigation').getByRole('link', { name: 'Personal', exact: true }).click();
+
+    await expect(page.locator('app-personal-index').getByRole('link', { name: 'Budget', exact: true })).toBeVisible();
 
     await personalTopic(page, 'budget');
 
     const category = page
       .getByRole('list', { name: 'Budget lines' })
       .getByRole('listitem')
-      .filter({ has: page.getByRole('link', { name: /^Groceries\b/ }) });
+      .filter({ has: page.getByText('Groceries', { exact: true }) });
 
     await expect(category).toHaveCount(1);
 
@@ -371,7 +389,7 @@ test(
 
     await expect(budget.locator('dd')).toHaveText(['$7,432.50', '$0']);
 
-    await expect(budget.locator('p.tabular-nums')).toHaveText('$7,432.50');
+    await expect(budget.locator('.workspace-summary-amount')).toHaveText('$7,432.50');
 
     const mcp = await local.connectMcp();
 
@@ -408,7 +426,17 @@ test(
 
       await expect(budget.locator('dd')).toHaveText(['$7,432.50', '$85'], { timeout: 35_000 });
 
-      await expect(budget.locator('p.tabular-nums')).toHaveText('$7,347.50');
+      await expect(budget.locator('.workspace-summary-amount')).toHaveText('$7,347.50');
+
+      await page.evaluate(({ key, value }) => localStorage.setItem(key, value), oldCheckpoint);
+
+      await page.getByRole('navigation').getByRole('link', { name: 'Home', exact: true }).click();
+
+      await expect(page.getByText('Left to spend $7,347.50', { exact: true })).toBeVisible();
+
+      await expect(link(page, 'Continue setup')).toHaveCount(0);
+
+      await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), oldCheckpoint.key)).toBeNull();
 
       await verify();
     } finally {
@@ -524,7 +552,9 @@ test(
 
     await personalTopic(page, 'movements');
 
-    await expect(movements.getByRole('listitem').filter({ hasText: 'Synthetic first movement' })).toHaveCount(1);
+    await expect(movements.locator('[data-movement-row]').filter({ hasText: 'Synthetic first movement' })).toHaveCount(
+      1,
+    );
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 

@@ -40,28 +40,36 @@
               Your device will ask for your fingerprint, face or PIN.
             </p>
 
-            <button
-              appUI
-              #passkeyButton="appButton"
-              uiBusyDelay="300"
-              type="button"
-              class="w-full"
-              [class.workspace-primary]="workspace.household"
-              [disabled]="
-                !passkeyButton.pending() &&
-                (!workspace.available() || !workspace.canUnlockPasskey() || workspace.busy())
-              "
-              (click)="passkeyButton.track(workspace.unlock())"
-              i18n="@@vaultUsePasskey"
-            >
-              Use a passkey
-            </button>
-          }
+            <div class="contents max-sm:ui-stacked-actions max-sm:gap-4!">
+              <button
+                appUI
+                #passkeyButton="appButton"
+                uiBusyDelay="300"
+                type="button"
+                class="w-full"
+                [class.workspace-primary]="workspace.household"
+                [disabled]="
+                  !passkeyButton.pending() &&
+                  (!workspace.available() || !workspace.canUnlockPasskey() || workspace.busy())
+                "
+                (click)="passkeyButton.track(workspace.unlock())"
+                i18n="@@vaultUsePasskey"
+              >
+                Use a passkey
+              </button>
 
-          @if (workspace.showPin() && usePasskey && !pinSelected()) {
-            <button appUI variant="secondary" type="button" (click)="showPinFallback()" i18n="@@vaultAlternativePin">
-              Use a PIN
-            </button>
+              @if (workspace.showPin() && !pinSelected()) {
+                <button
+                  appUI
+                  variant="secondary"
+                  type="button"
+                  (click)="showPinFallback()"
+                  i18n="@@vaultAlternativePin"
+                >
+                  Use a PIN
+                </button>
+              }
+            </div>
           }
 
           @if (enteringPin) {
@@ -81,7 +89,7 @@
               <app-pin-input
                 required
                 [digits]="6"
-                [disabled]="!workspace.canUnlockPin() || workspace.busy()"
+                [disabled]="!workspace.canUnlockPin() || workspace.pinUnlockBusy()"
                 [value]="workspace.pinDraft()"
                 (valueChange)="workspace.pinDraft.set($event); workspace.clearPinUnlockError()"
                 (completed)="unlockPin()"

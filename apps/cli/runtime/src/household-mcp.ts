@@ -40,7 +40,7 @@ function tool<T extends { scopeId?: string }>(
 const monthSelection = householdScopeSelection.extend({ month: householdMonthSchema.optional() });
 const write = (...operations: HouseholdOperation[]) => ({ kind: 'household-write' as const, operations });
 const accountLabelInstructions =
-  'Optional account is a label visible to Household members. Use only a label the person explicitly provides. Never fill it from a Personal account.';
+  'Optional account is a label visible to Household members. Use only a label the person explicitly provides. To use a balance, choose accountId from nive_household_accounts with the person and omit account. Never infer a Household account from a Personal account.';
 const tools = new Map(
   Object.entries({
     nive_household_status: tool(
@@ -48,6 +48,12 @@ const tools = new Map(
       householdScopeSelection,
       true,
       () => ({ kind: 'vault-status' }),
+    ),
+    nive_household_accounts: tool(
+      'Read Household account IDs, names, opening dates, archive status and current balances in exact minor units.',
+      householdScopeSelection,
+      true,
+      () => ({ kind: 'household-read', read: { query: 'accounts' } }),
     ),
     nive_household_item_history: tool(
       'Read the latest Household expense item price or amount and purchase count. Match one item name. Defaults to 3 calendar months, up to 12.',
@@ -106,7 +112,7 @@ const tools = new Map(
       ({ value }) => write({ kind: 'add-expense', value }),
     ),
     nive_household_expense_edit: tool(
-      `Edit selected expense fields. Set account to null to clear the label. Changing the label or editing outside the current and previous month requires human approval. ${accountLabelInstructions}`,
+      `Edit selected expense fields. Set account to null to clear the label or accountId to null to remove the balance link. Changing an account or label or editing outside the current and previous month requires human approval. ${accountLabelInstructions}`,
       householdScopeSelection.extend(householdOperations['edit-expense'].omit({ kind: true }).shape),
       false,
       ({ id, changes }) => write({ kind: 'edit-expense', id, changes }),
@@ -119,13 +125,13 @@ const tools = new Map(
       { destructiveHint: true },
     ),
     nive_household_contribution_add: tool(
-      'Record a Household contribution in exact minor units. Supply a stable UUID for value.id and reuse it on retry.',
+      'Record a Household contribution in exact minor units. Choose an optional accountId from nive_household_accounts with the person. Supply a stable UUID for value.id and reuse it on retry.',
       householdScopeSelection.extend(householdOperations['add-contribution'].omit({ kind: true }).shape),
       false,
       ({ value }) => write({ kind: 'add-contribution', value }),
     ),
     nive_household_contribution_edit: tool(
-      'Edit selected contribution fields. Changes outside the current and previous month require human approval.',
+      'Edit selected contribution fields. Set accountId to null to remove the balance link. Account-linked changes and edits outside the current and previous month require human approval.',
       householdScopeSelection.extend(householdOperations['edit-contribution'].omit({ kind: true }).shape),
       false,
       ({ id, changes }) => write({ kind: 'edit-contribution', id, changes }),
@@ -136,6 +142,25 @@ const tools = new Map(
       false,
       ({ id }) => write({ kind: 'void-contribution', id }),
       { destructiveHint: true },
+    ),
+    nive_household_transfer_add: tool(
+      'Move money between two Household accounts after approval. Supply a stable value.id and choose both account IDs with the person.',
+      householdScopeSelection.extend(householdOperations['add-transfer'].omit({ kind: true }).shape),
+      false,
+      ({ value }) => write({ kind: 'add-transfer', value }),
+    ),
+    nive_household_transfer_edit: tool(
+      'Edit a Household transfer after approval. Read transfer IDs from nive_household_month.',
+      householdScopeSelection.extend(householdOperations['edit-transfer'].omit({ kind: true }).shape),
+      false,
+      ({ id, changes }) => write({ kind: 'edit-transfer', id, changes }),
+    ),
+    nive_household_transfer_void: tool(
+      'Void a Household transfer after approval and reverse its effect on both balances.',
+      householdScopeSelection.extend(householdOperations['void-transfer'].omit({ kind: true }).shape),
+      false,
+      ({ id }) => write({ kind: 'void-transfer', id }),
+      { destructiveHint: true, idempotentHint: false },
     ),
     nive_household_recurring_list: tool(
       'List Household recurring expense templates, including paused templates.',

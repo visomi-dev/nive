@@ -1,99 +1,151 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, LOCALE_ID, computed, inject, linkedSignal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { actionRowIcons, chartIconPath } from '@nive/web-angular/shared/action-row/action-row';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { Heading } from '@nive/web-angular/ui';
+import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
+import { Heading, Link, LinkButton, Text } from '@nive/web-angular/ui';
+import {
+  compareSpending,
+  listMovements,
+  movementReportKind,
+  personalSpending,
+  shiftSpendingMonth,
+  type Currency,
+  type SpendingSeries,
+} from '@nive/finance';
 
+import { VaultWorkspace } from '../../../db/vault-workspace';
+import { PeriodControl } from '../../../shared/period-control/period-control';
+import { spendingComparisonText } from '../../../shared/spending-charts/spending-presentation';
+import { WorkspaceShortcut } from '../../../shared/workspace-shortcut/workspace-shortcut';
 import { LedgerDay } from '../ledger-day';
 import { LedgerStore } from '../ledger-store';
-import { LedgerMoney } from '../ledger-view';
+import { formatLedgerDate, ledgerCurrencyDisplay, LedgerMoney } from '../ledger-view';
+import { MovementRow } from '../movements/movement-row/movement-row';
+import { personalMonthChoices } from '../personal-period';
 import { personalSummary } from '../personal-summary';
 
 @Component({
   selector: 'app-personal-index',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Heading, LedgerMoney, NavigationHeading, RouterLink],
+  imports: [
+    Heading,
+    LedgerMoney,
+    Link,
+    LinkButton,
+    MovementRow,
+    NavigationHeading,
+    PeriodControl,
+    RouterLink,
+    Text,
+    WelcomeArt,
+    WorkspaceShortcut,
+  ],
   templateUrl: './personal-index.html',
 })
 export class PersonalIndex {
-  private readonly store = inject(LedgerStore);
+  private readonly ledger = inject(LedgerStore).ledger;
+  private readonly workspace = inject(VaultWorkspace);
   private readonly today = inject(LedgerDay).today;
+  private readonly locale = inject(LOCALE_ID);
 
-  protected readonly multipleCurrencies = computed(
-    () =>
-      new Set(
-        this.store
-          .ledger()
-          ?.accounts.filter(({ archived }) => !archived)
-          .map(({ currency }) => currency),
-      ).size > 1,
+  private readonly currentMonth = computed(() => this.today().slice(0, 7));
+  private readonly series = computed<SpendingSeries>(() => {
+    const ledger = this.ledger();
+
+    return ledger ? personalSpending(ledger) : new Map();
+  });
+
+  private readonly longMonth = new Intl.DateTimeFormat(this.locale, { month: 'long', timeZone: 'UTC' });
+
+  protected readonly month = linkedSignal(this.currentMonth);
+
+  protected readonly canAdd = computed(() => Boolean(this.workspace.canWriteObject()));
+  protected readonly accounts = computed(
+    () => new Map(this.ledger()?.accounts.map((account) => [account.id, account])),
   );
-  protected readonly rows = computed(() => {
-    const ledger = this.store.ledger();
+  protected readonly display = computed(() => ledgerCurrencyDisplay(this.ledger()?.accounts ?? []));
+  protected readonly balanceDisplay = computed(() =>
+    ledgerCurrencyDisplay(this.ledger()?.accounts.filter(({ archived }) => !archived) ?? []),
+  );
+  protected readonly monthLabel = computed(() => formatLedgerDate(this.month(), this.locale, true));
+  protected readonly months = computed(() => {
+    const ledger = this.ledger();
+    const choices = ledger ? personalMonthChoices(ledger, this.locale) : [];
+    const current = this.currentMonth();
+
+    return choices.some(({ value }) => value === current)
+      ? choices
+      : [...choices, { value: current, label: formatLedgerDate(current, this.locale, true), total: '' }].sort(
+          (left, right) => right.value.localeCompare(left.value),
+        );
+  });
+  protected readonly canGoEarlier = computed(() => this.month() > this.months().at(-1)!.value);
+  protected readonly canGoLater = computed(() => this.month() < this.months()[0].value);
+  protected readonly spent = computed(() => {
+    const series = this.series();
+    const month = this.month();
+    const today = this.today();
+    const previous = this.longMonth.format(new Date(`${shiftSpendingMonth(month, -1)}-01T00:00:00Z`));
+    const rows = [...series]
+      .map(([currency, months]) => {
+        const comparison = compareSpending(months, month, today);
+        const hasSpending = comparison.total !== 0n || comparison.previousTotal !== 0n;
+
+        return {
+          currency,
+          minor: comparison.total.toString(),
+          comparison: hasSpending
+            ? spendingComparisonText(comparison, previous, currency, this.locale, this.display())
+            : '',
+        };
+      })
+      .filter(({ comparison }) => comparison);
+
+    const defaultCurrency: Currency = this.ledger()?.accounts[0]?.currency ?? 'MXN';
+
+    return rows.length ? rows : [{ currency: defaultCurrency, minor: '0', comparison: '' }];
+  });
+  protected readonly hasMovements = computed(() => Boolean(this.ledger()?.movements.length));
+  protected readonly recent = computed(() => {
+    const ledger = this.ledger();
 
     if (!ledger) {
       return [];
     }
 
-    const summary = personalSummary(ledger, this.today());
+    const month = this.month();
 
-    return [
-      {
-        path: 'movements',
-        title: $localize`:@@personalMovements:Movements`,
-        meaning: $localize`:@@personalIndexThisMonth:This month`,
-        empty: $localize`:@@personalAddMovement:Add movement`,
-        count: summary.movements,
-        icon: 'M3 8h17l-4-4M21 16H4l4 4',
-      },
-      {
-        path: 'accounts',
-        title: $localize`:@@personalTopicAccounts:Accounts`,
-        meaning: $localize`:@@personalIndexYouHave:You have`,
-        empty: summary.missingBalances
-          ? $localize`:@@personalAddWhatYouHave:Add what you have`
-          : $localize`:@@personalAccountAdd:Add account`,
-        amounts: summary.accounts,
-        icon: 'M20 8V5L4 8v12h17V8H4m17 4h-6v4h6',
-      },
-      {
-        path: 'budget',
-        title: $localize`:@@personalTopicBudget:Budget`,
-        meaning: $localize`:@@personalIndexBudgetLeft:Left for categories`,
-        empty: $localize`:@@personalCreateBudget:Create budget`,
-        amounts: summary.budgets,
-        overspent: summary.budgets.some(({ minor }) => minor.startsWith('-')),
-        icon: 'M12 3a9 9 0 1 0 9 9A9 9 0 0 0 12 3Zm0 0v9l6 6M3 12h9',
-      },
-      {
-        path: 'goals',
-        title: $localize`:@@personalTopicGoals:Goals`,
-        meaning: $localize`:@@personalIndexSetAside:Set aside`,
-        empty: $localize`:@@personalGoalAdd:Add goal`,
-        amounts: summary.goals,
-        icon: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-5 0a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
-      },
-      {
-        path: 'debts',
-        title: $localize`:@@personalTopicDebts:Debts`,
-        meaning: $localize`:@@personalIndexOwed:Still to pay`,
-        empty: $localize`:@@personalAddDebt:Add debt`,
-        amounts: summary.debts,
-        icon: 'M3 6h18v13H3zM3 10h18m-15 5h4',
-      },
-      {
-        path: 'charts',
-        title: $localize`:@@spendingCharts:Charts`,
-        icon: chartIconPath,
-      },
-      {
-        path: 'shopping',
-        title: $localize`:@@personalTopicShopping:Shopping`,
-        meaning: $localize`:@@personalIndexToBuy:To buy`,
-        empty: $localize`:@@shoppingCreateList:Create list`,
-        count: summary.shopping,
-        icon: actionRowIcons.basket,
-      },
-    ];
+    return listMovements(ledger, { month })
+      .reverse()
+      .filter((entry) => entry.movement.date <= this.today() && movementReportKind(entry) !== 'household-expense')
+      .sort((left, right) => right.movement.date.localeCompare(left.movement.date))
+      .slice(0, 3);
   });
+  protected readonly summary = computed(() => {
+    const ledger = this.ledger();
+
+    return ledger ? personalSummary(ledger, this.today()) : undefined;
+  });
+
+  protected readonly shortcuts = [
+    { path: 'accounts', label: $localize`:@@personalTopicAccounts:Accounts`, icon: actionRowIcons.account },
+    {
+      path: 'budget',
+      label: $localize`:@@personalTopicBudget:Budget`,
+      icon: 'M12 3a9 9 0 1 0 9 9A9 9 0 0 0 12 3Zm0 0v9l6 6M3 12h9',
+    },
+    {
+      path: 'goals',
+      label: $localize`:@@personalTopicGoals:Goals`,
+      icon: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-5 0a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
+    },
+    { path: 'debts', label: $localize`:@@personalTopicDebts:Debts`, icon: 'M3 6h18v13H3zM3 10h18m-15 5h4' },
+    { path: 'charts', label: $localize`:@@spendingCharts:Charts`, icon: chartIconPath },
+    { path: 'shopping', label: $localize`:@@personalTopicShopping:Shopping`, icon: actionRowIcons.basket },
+  ];
+
+  protected stepMonth(direction: -1 | 1): void {
+    this.month.update((month) => shiftSpendingMonth(month, direction));
+  }
 }

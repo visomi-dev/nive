@@ -55,6 +55,7 @@ export {
   ledgerLabel,
   parseMoney,
   positiveMinor,
+  signedMinor,
   type AccountProfile,
   type Currency,
 } from './accounts';

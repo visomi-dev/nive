@@ -199,6 +199,7 @@ export const vaultContracts = {
         objectBackup: z.literal(true).optional(),
         household: z.literal(true).optional(),
         householdBlocks: z.literal(true).optional(),
+        householdAccounts: z.literal(true).optional(),
         membership: membershipLogSchema,
         history: z.array(version).max(66),
         devices: z.array(

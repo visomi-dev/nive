@@ -181,7 +181,7 @@ test(
     const movement = (p: Page) =>
       p
         .getByRole('list', { name: 'Movement list' })
-        .getByRole('listitem')
+        .locator('[data-movement-row]')
         .filter({ has: p.getByText(movementNote, { exact: true }) });
     const pin = '048261';
     let exposedSecret = false;

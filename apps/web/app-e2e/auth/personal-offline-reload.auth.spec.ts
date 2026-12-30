@@ -6,6 +6,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { waitForAppShellPrefetch } from '../support/app-worker';
 
+import { openMoreOptions } from './support/more-options';
 import {
   authClientHeaders,
   expect,
@@ -266,7 +267,7 @@ test(
     const movements = page.locator('app-personal-movements');
     const expense = movements
       .getByRole('list', { name: 'Movement list' })
-      .getByRole('listitem')
+      .locator('[data-movement-row]')
       .filter({ hasText: note });
 
     await setOffline(true);
@@ -348,7 +349,9 @@ test(
 
     await expense.getByRole('link').click();
 
-    await movements.getByRole('button', { name: 'Edit', exact: true }).click();
+    const movementOptions = await openMoreOptions(movements);
+
+    await movementOptions.getByRole('button', { name: 'Edit', exact: true }).click();
 
     await expect(movements.getByRole('heading', { name: 'Edit movement', exact: true, level: 1 })).toBeFocused();
 
@@ -545,7 +548,9 @@ test(
       const localName = 'Synthetic cold draft';
       const remoteName = 'Synthetic remote account';
 
-      await original.getByRole('button', { name: `Rename ${account}`, exact: true }).click();
+      const accountOptions = await openMoreOptions(page);
+
+      await accountOptions.getByRole('button', { name: `Rename ${account}`, exact: true }).click();
 
       await original.getByLabel('Account name', { exact: true }).fill(localName);
 
@@ -746,7 +751,9 @@ test(
 
     const original = page.locator('app-personal-accounts');
 
-    await original.getByRole('button', { name: `Rename ${initialName}`, exact: true }).click();
+    const accountOptions = await openMoreOptions(original);
+
+    await accountOptions.getByRole('button', { name: `Rename ${initialName}`, exact: true }).click();
 
     const name = original.getByRole('textbox', { name: 'Account name', exact: true });
 

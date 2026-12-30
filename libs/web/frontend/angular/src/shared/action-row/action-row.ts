@@ -34,6 +34,7 @@ export const actionRowIcons = {
       border-inline-width: 0;
       border-block-start-width: 0;
       border-radius: 0;
+      padding-inline: 0;
     }
     :host:is(summary) {
       cursor: pointer;

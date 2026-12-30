@@ -18,8 +18,10 @@ import { personalTopic, createLedgerAccount, setupPersonalVault, vaultSync } fro
 import {
   button,
   completeGuidedPinSetup,
+  editWelcomeBudget,
   finishWithoutHousehold,
   heading,
+  householdQuestion,
   pin,
   radio,
   reloadGuidedVault,
@@ -54,6 +56,7 @@ const monthlyPlans = [
     setPin: 'Create PIN',
     locked: 'Unlock your vault',
     unlock: 'Unlock with PIN',
+    household: householdQuestion,
     acknowledge: 'Confirm vault backup',
     wordsSaved: 'I saved all 12 words',
     achievement: 'Your budget is ready',
@@ -88,6 +91,7 @@ const monthlyPlans = [
     setPin: 'Crear PIN',
     locked: 'Desbloquea tu bóveda',
     unlock: 'Desbloquear con PIN',
+    household: '¿Organizas gastos con tu familia?',
     acknowledge: 'Confirma el respaldo',
     wordsSaved: 'Ya guardé las 12 palabras',
     achievement: 'Tu presupuesto está listo',
@@ -190,7 +194,7 @@ for (const copy of plans) {
 
       await expect(heading(page, copy.period)).toBeFocused();
 
-      await expectStackedActions(button(page, copy.advance), button(page, copy.back));
+      await expectStackedActions([button(page, copy.advance)], { quiet: [button(page, copy.back)] });
 
       await radio(page, copy.periodOption).check();
 
@@ -246,6 +250,12 @@ for (const copy of plans) {
 
       await button(page, copy.acknowledge).click();
 
+      await expect(heading(page, copy.household)).toBeVisible();
+
+      await reloadGuidedVault(page, copy);
+
+      await expect(heading(page, copy.household)).toBeVisible();
+
       await finishWithoutHousehold(page, copy.locale);
 
       await expect(heading(page, copy.achievement)).toBeFocused();
@@ -290,9 +300,7 @@ for (const copy of plans) {
 
       await expect(budgets.locator('dd')).toHaveText(['$12,000', '$0']);
 
-      await budgets.getByRole('button', { name: copy.editBudget, exact: true }).click();
-
-      await expect(budgets.getByRole('heading', { name: copy.editBudget, exact: true })).toBeVisible();
+      await editWelcomeBudget(budgets, copy.editBudget);
 
       await personalTopic(page, 'accounts');
 
@@ -460,7 +468,7 @@ test(
 
     await personalTopic(page, 'goals');
 
-    const goalRow = page.locator('app-personal-goals').getByRole('link', { name: /^My savings goal/ });
+    const goalRow = page.locator('app-personal-goals').getByRole('link', { name: 'My savings goal' });
 
     await expect(goalRow).toHaveCount(1);
 
@@ -485,7 +493,7 @@ test(
 
     await personalTopic(page, 'accounts');
 
-    const savingsAccounts = page.locator('app-personal-accounts').getByRole('link', { name: /^Savings\b/ });
+    const savingsAccounts = page.locator('app-personal-accounts').getByRole('link', { name: /\bSavings\b/ });
 
     await expect(savingsAccounts).toHaveCount(1);
   },
@@ -561,7 +569,7 @@ test(
 
     await personalTopic(page, 'debts');
 
-    const card = page.locator('app-personal-accounts').getByRole('link', { name: /^Credit card/ });
+    const card = page.locator('app-personal-accounts').getByRole('link', { name: 'Credit card' });
 
     await expect(card).toHaveCount(1);
 
@@ -663,7 +671,7 @@ test('waits for workspace discovery before showing resumed debt details', { tag:
 
   const retry = button(page, 'Try again');
 
-  await expectStackedActions(retry, page.getByRole('link', { name: 'Go to Home', exact: true }));
+  await expectStackedActions([retry], { quiet: [page.getByRole('link', { name: 'Go to Home', exact: true })] });
 
   await page.unroute(workspaces);
 
@@ -771,5 +779,24 @@ test('keeps Continue focused while a welcome vault refresh is pending', { tag: '
 
   await next.click();
 
-  await expect(heading(page, 'Do you organize expenses with family?')).toBeFocused();
+  await expect(heading(page, householdQuestion)).toBeFocused();
+
+  const checkpointKeys = () =>
+    page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('nive:g1:nive:welcome:')));
+
+  await expect.poll(checkpointKeys).toHaveLength(1);
+
+  await reloadGuidedVault(page);
+
+  await expect(heading(page, householdQuestion)).toBeVisible();
+
+  await page.goto('/app/en/home');
+
+  await page.getByLabel('Your PIN', { exact: true }).fill(pin);
+
+  await expect(heading(page, 'Home')).toBeVisible();
+
+  await expect.poll(checkpointKeys).toEqual([]);
+
+  await expect(page.getByRole('link', { name: 'Continue setup', exact: true })).toHaveCount(0);
 });

@@ -314,7 +314,7 @@ test(
 
     await expect(page.getByText(movement, { exact: false })).toHaveCount(0);
 
-    await expect(page.getByRole('region', { name: 'Accounts', exact: true })).toHaveCount(0);
+    await expect(page.locator('app-personal-accounts')).toHaveCount(0);
 
     await expect(page.getByRole('region', { name: 'Movements' })).toHaveCount(0);
 
@@ -597,7 +597,7 @@ test(
     await personalTopic(page, 'movements');
 
     const movements = page.getByRole('list', { name: 'Movement list' });
-    const row = (note: string) => movements.getByRole('listitem').filter({ hasText: note });
+    const row = (note: string) => movements.locator('[data-movement-row]').filter({ hasText: note });
 
     const personal = page.locator('app-personal-movements');
 

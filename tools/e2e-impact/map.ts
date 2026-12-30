@@ -284,7 +284,7 @@ export const sourceTags = {
   'apps/web/app/vault/src/app/vault/ceremony/recovery-reminder.*': ['@welcome', '@recovery', '@personal'],
   'apps/web/app/vault/src/app/db/**': vaultTags,
   'apps/web/app/vault/src/app/shared/**': vaultTags,
-  'apps/web/app/vault/src/app/shared/workspace-{back-link.ts,canvas.css}': ['@shell', '@personal', '@i18n'],
+  'apps/web/app/vault/src/app/shared/workspace-*': ['@household', '@shell', '@personal', '@i18n'],
   'apps/web/app/vault/src/app/vault/**': vaultTags,
   'apps/web/app/vault/src/app/vault/{devices/**,vault-page.*,vault-routes.ts,vault-selection.ts}': [
     '@shell',
@@ -305,7 +305,7 @@ export const sourceTags = {
   'libs/web/frontend/angular/src/shared/welcome-art/**': ['@sign-up', '@welcome', '@recovery', '@onboarding-agent'],
   'libs/web/frontend/angular/src/{ui,layouts,not-found,observability,shared}/**': ['@shell', '@i18n'],
   'libs/web/frontend/angular/tsconfig.json': ['@shell'],
-  'apps/web/app/src/app/{foundations,home,not-found}/**': ['@shell'],
+  'apps/web/app/src/app/{app-update-notice,foundations,home,not-found}/**': ['@shell'],
   'apps/web/app/src/app/i18n/**': ['@i18n'],
   'apps/web/app/src/{server,ssr-*}.ts': ['@gateway'],
   'apps/web/api/src/openapi*.ts': ['@api'],
@@ -459,7 +459,7 @@ export const globalEntrypoints = [
 ] as const;
 
 export const viaImportGraph = [
-  'apps/web/app/src/app/{layouts,ui}/**',
+  '{apps/web/app/src/app/{layouts,ui},libs/web/frontend/angular/src/shared/more-options}/**',
   'libs/{backend/shared,development/testing,web/backend/shared,web/frontend/ui,web/shared/observability}/**',
   'apps/web/app-e2e/{auth,src}/{fixtures,support}/**',
   'apps/web/app-e2e/support/**',
