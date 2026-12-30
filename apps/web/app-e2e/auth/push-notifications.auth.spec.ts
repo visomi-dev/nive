@@ -10,6 +10,18 @@ import { expect, isolatedPool, signup, surfacePath, test } from './support/fixtu
 const api = '/api/notifications/push';
 const preferenceName = 'Notifications on this device';
 
+type NotificationWorkerScope = EventTarget & {
+  registration: ServiceWorkerRegistration;
+  clients: {
+    matchAll: (options: {
+      type: 'window';
+      includeUncontrolled?: boolean;
+    }) => Promise<{ url: string; visibilityState: DocumentVisibilityState }[]>;
+  };
+  WindowClient: { prototype: { focus: () => Promise<unknown> } };
+  NotificationEvent: new (type: string, init: { notification: Notification }) => Event;
+};
+
 test.use({ serviceWorkers: 'allow' });
 
 async function fakePush(context: BrowserContext, permission: NotificationPermission) {
@@ -90,16 +102,34 @@ async function subscription(page: Page): Promise<{ endpoint: string; locale: str
   return status.subscription;
 }
 
-async function clickSystemNotification(worker: Worker): Promise<void> {
-  await worker.evaluate(async () => {
-    const scope = globalThis as unknown as EventTarget & {
-      registration: ServiceWorkerRegistration;
-      clients: { matchAll: (options: { type: string }) => Promise<{ focus: () => Promise<unknown> }[]> };
-      NotificationEvent: new (type: string, init: { notification: Notification }) => Event;
-    };
-    const [notification] = await scope.registration.getNotifications();
-    const [client] = await scope.clients.matchAll({ type: 'window' });
-    const prototype = Object.getPrototypeOf(client) as { focus: () => Promise<unknown> };
+async function waitForAppWorker(context: BrowserContext, url: string): Promise<Worker> {
+  let worker: Worker | undefined;
+
+  await expect
+    .poll(() => {
+      worker = context.serviceWorkers().find((candidate) => candidate.url() === url);
+
+      return worker?.url();
+    })
+    .toBe(url);
+
+  if (!worker) {
+    throw new Error(`Playwright did not attach to ${url}`);
+  }
+
+  return worker;
+}
+
+async function clickSystemNotification(worker: Worker, tag: string): Promise<void> {
+  await worker.evaluate(async (notificationTag) => {
+    const scope = globalThis as unknown as NotificationWorkerScope;
+    const [notification] = await scope.registration.getNotifications({ tag: notificationTag });
+
+    if (!notification) {
+      throw new Error(`Expected a system notification tagged ${notificationTag}`);
+    }
+
+    const prototype = scope.WindowClient.prototype;
     const focus = prototype.focus;
 
     try {
@@ -109,6 +139,7 @@ async function clickSystemNotification(worker: Worker): Promise<void> {
       const event = new scope.NotificationEvent('notificationclick', { notification });
       let completion: Promise<void> | undefined;
 
+      // A synthetic event cannot extend the worker lifetime through native waitUntil().
       Object.defineProperty(event, 'waitUntil', {
         value: (work: Promise<void>) => {
           completion = work;
@@ -116,11 +147,15 @@ async function clickSystemNotification(worker: Worker): Promise<void> {
       });
       scope.dispatchEvent(event);
 
+      if (!completion) {
+        throw new Error('Expected the notification click handler to call waitUntil()');
+      }
+
       await completion;
     } finally {
       prototype.focus = focus;
     }
-  });
+  }, tag);
 }
 
 test(
@@ -304,12 +339,17 @@ test(
 
     await publicPage.goto(surfacePath('site', '/en/'));
 
+    // Keep CDP attached to a page outside the worker scope while app pages close.
     const cdp = await context.newCDPSession(publicPage);
-    let registrationId: string | undefined;
+    const workerScope = `${origin}/app/en/`;
+    let registrationId = '';
 
     cdp.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
-      registrationId =
-        registrations.find(({ scopeURL }) => scopeURL === `${origin}/app/en/`)?.registrationId ?? registrationId;
+      const registration = registrations.find(({ scopeURL }) => scopeURL === workerScope);
+
+      if (registration) {
+        registrationId = registration.isDeleted ? '' : registration.registrationId;
+      }
     });
 
     await cdp.send('ServiceWorker.enable');
@@ -324,23 +364,41 @@ test(
 
     await page.bringToFront();
 
-    await expect.poll(() => registrationId).toBeDefined();
+    await expect.poll(() => registrationId).not.toBe('');
 
-    const worker = context.serviceWorkers().find(({ url }) => url() === `${origin}/app/en/app-shell-worker.js`)!;
+    const appWorker = () => waitForAppWorker(context, `${workerScope}app-shell-worker.js`);
     const job = randomUUID();
+    const tag = `job-finished:${job}`;
     const deliver = () =>
       cdp.send('ServiceWorker.deliverPushMessage', {
         origin,
-        registrationId: registrationId!,
+        registrationId,
         data: JSON.stringify({ v: 1, kind: 'job-finished', job }),
       });
-    const systemNotifications = () =>
-      worker.evaluate(async () => {
-        const scope = globalThis as unknown as { registration: ServiceWorkerRegistration };
+    const systemNotifications = async () => {
+      const worker = await appWorker();
+
+      return worker.evaluate(async () => {
+        const scope = globalThis as unknown as NotificationWorkerScope;
         const notifications = await scope.registration.getNotifications();
 
         return notifications.map(({ title, body }) => ({ title, body }));
       });
+    };
+    const scopedWindows = async () => {
+      const worker = await appWorker();
+
+      return worker.evaluate(async () => {
+        const { clients, registration } = globalThis as unknown as NotificationWorkerScope;
+        const windows = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+
+        return windows
+          .filter(({ url }) => url.startsWith(registration.scope))
+          .map(({ visibilityState }) => visibilityState);
+      });
+    };
+
+    await expect.poll(scopedWindows).toEqual(['visible']);
 
     await deliver();
 
@@ -369,6 +427,8 @@ test(
 
     await page.close();
 
+    await expect.poll(scopedWindows).toEqual([]);
+
     await deliver();
 
     await expect.poll(systemNotifications).toEqual([{ title: 'Nive', body: text }]);
@@ -378,9 +438,15 @@ test(
 
     await expect(reopenedToggle).toBeChecked();
 
+    await reopened.bringToFront();
+
+    await expect.poll(scopedWindows).toEqual(['visible']);
+
     await reopened.locator('html').evaluate((element) => element.setAttribute('data-push-document', 'background'));
 
-    await clickSystemNotification(worker);
+    const reopenedWorker = await appWorker();
+
+    await clickSystemNotification(reopenedWorker, tag);
 
     await expect(reopened).toHaveURL(target);
 
@@ -389,6 +455,8 @@ test(
     await expect.poll(systemNotifications).toEqual([]);
 
     await reopened.close();
+
+    await expect.poll(scopedWindows).toEqual([]);
 
     await deliver();
 
@@ -408,11 +476,15 @@ test(
       );
     });
 
-    await preferences(unresponsive);
+    const unresponsiveToggle = await preferences(unresponsive);
+
+    await expect(unresponsiveToggle).toBeChecked();
 
     await unresponsive.locator('html').evaluate((element) => element.setAttribute('data-push-document', 'fallback'));
 
-    await clickSystemNotification(worker);
+    const unresponsiveWorker = await appWorker();
+
+    await clickSystemNotification(unresponsiveWorker, tag);
 
     await expect(unresponsive).toHaveURL(target);
 
