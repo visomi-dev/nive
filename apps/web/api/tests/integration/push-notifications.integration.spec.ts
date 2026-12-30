@@ -1,4 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { request as httpRequest, type IncomingMessage } from 'node:http';
+import { json } from 'node:stream/consumers';
 
 import { authSchema, notificationSchema, vaultSchema } from '@visomi-stack/backend-db';
 import { syntheticHybridPolicy } from '@visomi-stack/shared-db';
@@ -102,7 +104,21 @@ it('guards reads and mutations with full browser authorization, CSRF and origin'
     account.browser.call('PUT', path, input, { origin: 'https://another.example.test' }),
   ).resolves.toMatchObject({ status: 403 });
 
-  await expect(account.browser.call('GET', path, undefined, { host: 'another.example.test' })).resolves.toMatchObject({
+  const url = new URL(path, fixture.origin);
+  const readWithHost = async (host: string) => {
+    const response = await new Promise<IncomingMessage>((resolve, reject) => {
+      httpRequest(url, { headers: { host, cookie: account.browser.cookie, origin: fixture.origin } }, resolve)
+        .on('error', reject)
+        .end();
+    });
+    const data = await json(response);
+
+    return { status: response.statusCode, data };
+  };
+
+  await expect(readWithHost(url.host)).resolves.toMatchObject({ status: 200 });
+
+  await expect(readWithHost('another.example.test')).resolves.toMatchObject({
     status: 403,
     data: { error: 'permission_denied' },
   });
