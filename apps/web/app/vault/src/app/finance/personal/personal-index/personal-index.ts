@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { chartIconPath } from '@nive/web-angular/shared/action-row/action-row';
+import { actionRowIcons, chartIconPath } from '@nive/web-angular/shared/action-row/action-row';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Heading } from '@nive/web-angular/ui';
 
@@ -92,7 +92,7 @@ export class PersonalIndex {
         meaning: $localize`:@@personalIndexToBuy:To buy`,
         empty: $localize`:@@shoppingCreateList:Create list`,
         count: summary.shopping,
-        icon: 'M3 10h18l-3 10H6zM7 10l5-7 5 7m-7 3v4m4-4v4',
+        icon: actionRowIcons.basket,
       },
     ];
   });

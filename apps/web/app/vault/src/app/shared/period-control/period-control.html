@@ -1,0 +1,77 @@
+<div class="period-surface">
+  <button
+    type="button"
+    class="period-arrow ui-focus-ring"
+    [disabled]="previousDisabled()"
+    [attr.aria-label]="previousLabel()"
+    (click)="stepPeriod.emit(-1)"
+  >
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6" /></svg>
+  </button>
+
+  @if (choices()) {
+    <button
+      #toggle
+      type="button"
+      class="period-label ui-focus-ring"
+      [id]="controlId() + '-toggle'"
+      [attr.aria-expanded]="open()"
+      [attr.aria-controls]="controlId()"
+      (click)="open.set(!open())"
+    >
+      <span aria-live="polite" aria-atomic="true">{{ monthLabel(label()) }}</span>
+
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
+    </button>
+  } @else {
+    <p class="period-label" aria-live="polite" aria-atomic="true">{{ monthLabel(label()) }}</p>
+  }
+
+  <button
+    type="button"
+    class="period-arrow ui-focus-ring"
+    [disabled]="nextDisabled()"
+    [attr.aria-label]="nextLabel()"
+    (click)="stepPeriod.emit(1)"
+  >
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
+  </button>
+</div>
+
+@if (choices(); as months) {
+  <div class="period-list workspace-list-card" [id]="controlId()" [hidden]="!open()">
+    @if (open()) {
+      @if (months.length) {
+        <ul>
+          @for (choice of months; track choice.value) {
+            <li>
+              <button
+                type="button"
+                class="workspace-entry-row period-choice ui-focus-ring"
+                [attr.aria-current]="value() === choice.value ? 'date' : null"
+                (click)="choose(choice.value)"
+              >
+                <time [attr.datetime]="choice.value">{{ monthLabel(choice.label) }}</time>
+
+                <span class="workspace-entry-value">
+                  {{ choice.total }}
+                  @if (choice.contribution; as amount) {
+                    <span class="block text-xs font-normal" i18n="@@ledgerMonthContributed">
+                      Contributions {{ amount }}
+                    </span>
+                  }
+                </span>
+
+                <svg aria-hidden="true" viewBox="0 0 24 24" [class.invisible]="value() !== choice.value">
+                  <path d="m5 12 5 5 9-10" />
+                </svg>
+              </button>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="py-3" i18n="@@ledgerMonthsEmpty">No months with transactions yet.</p>
+      }
+    }
+  </div>
+}

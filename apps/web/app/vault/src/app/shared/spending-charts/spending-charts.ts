@@ -8,9 +8,10 @@ import { LedgerDay } from '../../finance/personal/ledger-day';
 import { LedgerDate, LedgerMoney } from '../../finance/personal/ledger-view';
 import { WorkspaceBackLink } from '../workspace-back-link';
 
+import { extent, magnitude, spendingComparisonText } from './spending-presentation';
+
 const windowSize = 6;
 const groupLimit = 8;
-const magnitude = (value: bigint) => (value < 0n ? -value : value);
 
 @Component({
   selector: 'app-spending-charts',
@@ -101,18 +102,10 @@ export class SpendingCharts {
     })),
   );
   protected readonly plotMax = computed(() => this.maximum(this.columns().map(({ total }) => total)));
-  protected readonly difference = computed(() => magnitude(this.comparison().difference).toString());
-  protected readonly comparisonPeriod = computed(() => {
-    const { throughDay } = this.comparison();
-    const month = this.previousMonthName();
+  protected readonly comparisonText = computed(() => {
+    const currency = this.currency()?.code;
 
-    if (throughDay === undefined) {
-      return $localize`:@@chartsFullPreviousMonth:in ${month}:month:`;
-    }
-
-    return throughDay === 1
-      ? $localize`:@@chartsFirstDay:on ${month}:month: 1`
-      : $localize`:@@chartsThroughDay:from ${month}:month: 1 to ${throughDay}:day:`;
+    return currency ? spendingComparisonText(this.comparison(), this.previousMonthName(), currency, this.locale) : '';
   });
   protected readonly groupComparison = computed(() => {
     const { throughDay } = this.comparison();
@@ -147,6 +140,7 @@ export class SpendingCharts {
   );
   protected readonly moreGroups = computed(() => this.groups().length > groupLimit);
 
+  protected readonly extent = extent;
   protected readonly zero = 0n;
 
   readonly area = input.required<'personal' | 'household'>();
@@ -172,10 +166,6 @@ export class SpendingCharts {
     const afterStart = candidate < earliest ? earliest : candidate;
 
     this.windowEnd.set(afterStart > latest ? latest : afterStart);
-  }
-
-  protected extent(value: bigint, max: bigint): number {
-    return max === 0n ? 0 : Number((magnitude(value) * 10_000n) / max) / 100;
   }
 
   private maximum(values: bigint[]): bigint {

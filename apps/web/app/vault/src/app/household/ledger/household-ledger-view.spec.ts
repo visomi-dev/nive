@@ -253,7 +253,7 @@ it('edits and voids entries from labeled controls and updates the monthly totals
   await open('');
 
   expect(host.querySelector('[data-household-spent]')?.textContent?.trim()).toBe('$0');
-  expect(host.querySelector('#household-recent-heading + ul')).toBeNull();
+  expect(host.querySelector('[aria-labelledby="household-recent-heading"] li')?.textContent).toContain('Voided');
 
   await open('expenses');
 
@@ -358,7 +358,7 @@ it('edits, pauses and resumes a recurring expense and records it during backgrou
 
   await render();
 
-  expect(host.querySelector('.workspace-period [aria-live]')?.textContent).toContain('February 2026');
+  expect(host.querySelector('app-period-control [aria-live]')?.textContent).toContain('February 2026');
 
   await click('Add recurring expense');
 
@@ -427,7 +427,7 @@ it('edits, pauses and resumes a recurring expense and records it during backgrou
   expect(getLedger().expenses[0].date).toBe('2026-02-08');
 });
 
-it('shows the three newest active expenses while keeping voided entries in the monthly list', async () => {
+it('shows the three newest expenses and marks voided entries in both views', async () => {
   let ledger = createHouseholdLedger('MXN', owner);
 
   for (const day of ['04', '02', '05', '03', '01']) {
@@ -453,7 +453,7 @@ it('shows the three newest active expenses while keeping voided entries in the m
     [...host.querySelectorAll('section[aria-labelledby="household-recent-heading"] li')].map((row) =>
       row.querySelector('strong')?.textContent?.trim(),
     ),
-  ).toEqual(['Expense 04', 'Expense 03', 'Expense 02']);
+  ).toEqual(['Expense 05', 'Expense 04', 'Expense 03']);
 
   expect(host.querySelector('[data-household-spent]')?.textContent?.trim()).toBe('$400');
 

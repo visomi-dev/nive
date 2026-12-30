@@ -45,12 +45,15 @@ import {
   type PurchaseItem,
 } from '@nive/household';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { ActionRow, actionRowIcons } from '@nive/web-angular/shared/action-row/action-row';
 import { Button, Field, Heading, Input, Link, Select, Text } from '@nive/web-angular/ui';
+import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 
 import { HouseholdSaveDeferred } from '../../db/vault-contracts';
 import { isSyncConflict } from '../../db/vault-sync-conflict';
-import { formatLedgerRange, LedgerDate, LedgerMoney } from '../../finance/personal/ledger-view';
+import { LedgerDate, LedgerMoney } from '../../finance/personal/ledger-view';
 import { ItemIdentityFields } from '../../shared/item-identity-fields/item-identity-fields';
+import { PeriodControl } from '../../shared/period-control/period-control';
 import { WorkspaceBackLink } from '../../shared/workspace-back-link';
 import { HouseholdExpenseAccount } from '../expense-account/expense-account';
 import { HouseholdStore } from '../household-store';
@@ -82,6 +85,7 @@ const purchaseDetails = (purchase: PlannedPurchase | undefined) =>
 @Component({
   selector: 'app-household-purchases',
   imports: [
+    ActionRow,
     NgTemplateOutlet,
     RouterLink,
     NavigationHeading,
@@ -96,9 +100,12 @@ const purchaseDetails = (purchase: PlannedPurchase | undefined) =>
     LedgerDate,
     LedgerMoney,
     ItemIdentityFields,
+    PeriodControl,
+    WelcomeArt,
     HouseholdExpenseAccount,
   ],
   templateUrl: './household-purchases.html',
+  styleUrl: './household-purchases.css',
 })
 export class HouseholdPurchases {
   private readonly locale = inject(LOCALE_ID);
@@ -143,11 +150,44 @@ export class HouseholdPurchases {
 
   readonly day = model.required<string>();
   protected readonly period = computed(() => budgetPeriodContaining('biweekly', this.day()));
+  protected readonly previousDisabled = computed(() => this.period().start === '0000-01-01');
+  protected readonly nextDisabled = computed(() => this.period().end === '9999-12-31');
   protected readonly plan = computed(() => householdPurchasePlan(this.ledger(), this.day()));
+  protected readonly recorded = computed(() =>
+    this.plan().purchases.some(({ actualMinor }) => actualMinor !== undefined),
+  );
+  protected readonly purchaseSections = computed(() => {
+    const { purchases } = this.plan();
+
+    return [
+      {
+        id: 'to-buy',
+        title: $localize`:@@householdShoppingToBuy:To buy`,
+        rows: purchases.filter(({ archived, expenseId }) => !archived && !expenseId),
+      },
+      {
+        id: 'bought',
+        title: $localize`:@@householdShoppingBought:Bought`,
+        rows: purchases.filter(({ expenseId }) => Boolean(expenseId)),
+      },
+      {
+        id: 'archived',
+        title: $localize`:@@householdPurchaseArchived:Archived`,
+        rows: purchases.filter(({ archived, expenseId }) => archived && !expenseId),
+      },
+    ];
+  });
   protected readonly range = computed(() => {
     const { start, end } = this.period();
+    const locale = this.locale === 'es' ? 'es-MX' : this.locale;
+    const range = new Intl.DateTimeFormat(locale, {
+      day: 'numeric',
+      month: 'long',
+      ...(start.slice(0, 4) !== localCalendarDate().slice(0, 4) && { year: 'numeric' }),
+      timeZone: 'UTC',
+    }).formatRange(new Date(`${start}T00:00:00Z`), new Date(`${end}T00:00:00Z`));
 
-    return formatLedgerRange(start, end, this.locale, true);
+    return locale.startsWith('es') ? range.replace('–', ' al ') : range;
   });
   protected readonly actual = computed(() => {
     const expense = this.selected()?.expenseId;
@@ -163,8 +203,10 @@ export class HouseholdPurchases {
   protected readonly items = computed(() => {
     const purchase = this.selected();
 
-    return purchase ? this.checklist.items(purchase).sort((left, right) => Number(left.done) - Number(right.done)) : [];
+    return purchase ? this.checklist.items(purchase) : [];
   });
+  protected readonly toBuy = computed(() => this.items().filter(({ done }) => !done));
+  protected readonly inCart = computed(() => this.items().filter(({ done }) => done));
   protected readonly suggestedPrice = computed(() => {
     if (!this.itemName().trim() || this.typedPrice().trim()) {
       return undefined;
@@ -175,15 +217,23 @@ export class HouseholdPurchases {
     return expenseItemHistory(this.ledger().expenses, this.itemName(), itemHistoryStart(today), today)?.unitPriceMinor;
   });
 
+  protected readonly previousLabel = $localize`:@@householdPreviousHalf:Previous half-month`;
+  protected readonly nextLabel = $localize`:@@householdNextHalf:Next half-month`;
   protected readonly itemLimit = maxPurchaseItems;
   protected readonly itemNameLimit = maxPurchaseItemNameLength;
   protected readonly cancelled = $localize`:@@householdCancel:Cancel`;
+  protected readonly checkedLabel = $localize`:@@householdItemChecked:Checked`;
+  protected readonly icons = actionRowIcons;
 
   focusHeading(): void {
     this.heading()?.nativeElement.focus();
   }
 
-  protected movePeriod(direction: number): void {
+  protected movePeriod(direction: -1 | 1): void {
+    if (direction < 0 ? this.previousDisabled() : this.nextDisabled()) {
+      return;
+    }
+
     const period = direction < 0 ? previousBudgetPeriod(this.period()) : nextBudgetPeriod(this.period());
 
     if (!householdMonthSchema.safeParse(period.start.slice(0, 7)).success) {
@@ -193,6 +243,14 @@ export class HouseholdPurchases {
     this.day.set(period.start);
     this.editor.set(null);
     this.error.set('');
+  }
+
+  protected checkedCount(purchase: PlannedPurchase): number {
+    return this.checklist.items(purchase).filter(({ done }) => done).length;
+  }
+
+  protected editItemLabel(item: PurchaseItem): string {
+    return $localize`:@@householdEditPurchaseItem:Edit ${item.name}:ITEM:`;
   }
 
   protected edit(kind: Editor['kind'], purchase?: PlannedPurchase, item?: PurchaseItem): void {

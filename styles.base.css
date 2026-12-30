@@ -191,8 +191,13 @@ body:has(.document-startup-loader) {
   --ui-button-loader-inset: 0.5rem;
   --ui-button-loader-space: calc(var(--ui-button-loader-inset) + 1.125rem);
 
-  &:is(.w-full, .workspace-row) {
+  &.w-full {
     --ui-button-loader-inset: 1rem;
+  }
+
+  /* The loader takes the place of the row's arrow. */
+  &.workspace-row {
+    --ui-button-loader-inset: 0rem;
   }
 
   /* Reserve space in both states and keep the label centered. */
