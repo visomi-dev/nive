@@ -44,6 +44,13 @@ Use `nive household accounts add|edit|archive` in a terminal or the MCP tools
 For an add, provide a stable UUID and choose the account name and opening balance with
 the person. Before adding the first account, everyone should update the Nive app and agent.
 
+Use `nive tx share --id <movement-id> --kind expense` or `nive_share_household_expenses`
+to share Personal expenses with a Household. Unlock both vaults and identify the Household
+when you have several. You can select multiple expenses and approve the Household entries
+together. Run the same command to finish an interrupted share. To mark Personal income as
+a Household withdrawal, use `nive tx mark-household-withdrawal --id <movement-id>`,
+`nive_mark_household_withdrawal`, or `nive_apply_plan`.
+
 Use `nive household purchase item-add|item-edit|item-remove|item-tick|item-untick`
 or the `nive_household_purchase_item_*` tools to manage purchase items. Use
 `nive household purchase archive|restore` or `nive_household_purchase_archive` and

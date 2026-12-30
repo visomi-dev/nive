@@ -33,6 +33,14 @@ export function registerHouseholdRoutes(router: Router, access: Access, realtime
       },
     },
     {
+      contract: contracts.self,
+      handler: async (req, res, { params }) => {
+        const result = await vault.self({ sessionId: req.sessionID, principal: requireFull(req.user) }, params);
+
+        return res.json(result);
+      },
+    },
+    {
       contract: contracts.directory,
       handler: async (req, res, { params }) => {
         const result = await vault.directory(actor(req), params);

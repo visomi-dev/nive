@@ -410,6 +410,38 @@ record operation. Set it to `null` to clear it on an edit. An assistant uses onl
 the person explicitly supplies. A new or changed label requires approval. The review
 shows the shared label before saving.
 
+### Share Personal expenses with a Household
+
+Unlock both vaults with `nive unlock` and `nive household unlock`. Choose a Household with
+`--scope <scope-id>` (`scopeId` in MCP) when you belong to several. The runtime shares entries
+as your own Household member.
+
+```sh
+nive tx share --id <movement-id> --id <movement-id> --kind expense --account-label "Synthetic card"
+nive tx share --id <movement-id> --kind contribution --receiving-account <household-account-id>
+nive tx mark-household-withdrawal --id <income-movement-id>
+```
+
+Use `nive_share_household_expenses` with `movementIds` and `kind` (`expense` or `contribution`).
+Repeat `--id` or pass distinct IDs in `movementIds`. The optional expense `account`
+is a label visible to members. The optional contribution `accountId` must be an active
+receiving Household account opened on or before the transaction date. Choose unshared,
+active Personal expenses in the Household currency. Expenses with items can be shared as
+expenses.
+
+Review the Personal transactions and the entries Household members will see. One approval
+covers the batch and both ledger revisions. If either ledger changed or either vault locked
+during review, run the same command to get a fresh review. In MCP, use a client that can ask
+for form approval. The same command can finish an interrupted share using the pending entry
+IDs, even after an agent restart. Unlock both vaults again after the restart. `nive tx list`
+and `nive_list_transactions` show pending and completed shares. If the link was already saved,
+the runtime reports that the transaction already has a Household link.
+
+To mark Personal income as a Household withdrawal, use `nive_mark_household_withdrawal`
+with `requestId` and `movementId`, or a `mark_household_withdrawal` operation in `nive_apply_plan`.
+Approve the edit in the terminal or MCP client. The Personal income is reported as a
+transfer and keeps its account balance effect. This action uses only the Personal vault.
+
 ### Use Household accounts
 
 Run `nive household accounts` or call `nive_household_accounts` for account IDs, opening
@@ -749,11 +781,11 @@ single-object writes receive `sync_protocol_unsupported`. Update the runtime
 for full write support. If the runtime reports an unsupported local vault,
 link it again.
 
-| Approval                              | Operations                                                                                                                                                                                                                                                    |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Daily, applies immediately            | Read queries, add one standard account or rename one account, add one income, expense or transfer, change a category or note, set one budget line, create or update one shopping list, or record one purchase                                                 |
-| Daily, within the two eligible months | Edit the amount, date, source account or transfer destination when the stored date and any proposed date are both in the current or previous local calendar month                                                                                             |
-| Sensitive, review and approve         | Add an account with a profile, change or clear an account profile, void a transaction, archive an account, edit the amount, date or accounts when either date is outside the two eligible months, apply any multi-write batch or import, or approve carryover |
+| Approval                              | Operations                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Daily, applies immediately            | Read queries, add one standard account or rename one account, add one income, expense or transfer, change a category or note, set one budget line, create or update one shopping list, or record one purchase                                                                                                       |
+| Daily, within the two eligible months | Edit the amount, date, source account or transfer destination when the stored date and any proposed date are both in the current or previous local calendar month                                                                                                                                                   |
+| Sensitive, review and approve         | Add an account with a profile, change or clear an account profile, void a transaction, archive an account, edit the amount, date or accounts when either date is outside the two eligible months, share Personal expenses, mark a Household withdrawal, apply any multi-write batch or import, or approve carryover |
 
 ### Account profiles and debt registration
 
@@ -1035,7 +1067,8 @@ synthetic plan and run `nive apply --plan change.json`.
 The operation kinds are `add_account` with `account` (including an optional `profile`), `rename_account` with `accountId` and
 `name`, `archive_account` with `accountId`, `set_account_profile` with `accountId` and nullable `profile`, `add_transaction` with `movement` and optional
 `category`, `edit_transaction` with `movementId` and `changes`, `categorize_transaction` with
-`movementId` and nullable `category`, `void_transaction` with `movementId`, `set_budget`
+`movementId` and nullable `category`, `void_transaction` and `mark_household_withdrawal` each
+with `movementId`, `set_budget`
 with `budget`, `apply_carryover` with a returned `proposal`, `create_shopping_list` with a
 `list` of `name`, `accountId` and `category`, `update_shopping_list` with `listId` and a
 `change`, and `record_purchase` with `listId`, `itemIds`, `amountMinor`, `date` and optional

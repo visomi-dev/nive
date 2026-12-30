@@ -1,17 +1,22 @@
-import { bootstrapDigest } from '@nive/finance';
 import { keyDomainId, vaultLocalKey, VaultError, syncBatchPushTimeoutMs, syncWatchBody } from '@visomi-stack/shared-db';
 import { signSyncRequest } from '@visomi-stack/web-frontend-db';
 import { type z } from 'zod';
 
 import type { AccountCredentials } from './account-credential';
 import { financeInput } from './finance-errors';
-import { financePlanDigest } from './finance-protocol';
-import { loadHousehold, runHouseholdLedger } from './household-ledger';
+import { readHouseholdSession, runHouseholdLedger } from './household-ledger';
+import { runHouseholdShare } from './household-share';
 import { newBinding, RuntimeCustody } from './vault-custody';
 import { signedOut, VaultHttp, VaultHttpError, vaultPath, type Target } from './vault-http';
 import type { RuntimeKeychain } from './vault-keychain';
 import type { BatchNotice } from './vault-outbox';
 import { VaultLedger } from './vault-ledger';
+import {
+  applyReviewedVaultPlan,
+  runFinanceLedgerCommand,
+  vaultLedgerSession,
+  type VaultLedgerSession,
+} from './vault-ledger-session';
 import {
   approvePairing,
   awaitPairing,
@@ -32,9 +37,8 @@ import {
   revokedVaultReply,
   vaultCommand,
   type Approve,
-  type HouseholdLedgerCommand,
   type Notice,
-  type VaultCommand,
+  type HouseholdLedgerCommand,
 } from './vault-protocol';
 import type { Enrollment, FileVaultStorage } from './vault-storage';
 
@@ -76,7 +80,12 @@ export class VaultAgent {
     notify: (value: Notice) => void,
     confirmSaved: (signal: AbortSignal, passphrase: string) => Promise<void>,
     signal: AbortSignal,
-    options: { approve?: Approve; target?: Target; onBatchNotices?: (notices: readonly BatchNotice[]) => void } = {},
+    options: {
+      approve?: Approve;
+      target?: Target;
+      householdAgent?: (scopeId: string) => Promise<VaultAgent>;
+      onBatchNotices?: (notices: readonly BatchNotice[]) => void;
+    } = {},
   ) {
     const value = financeInput(vaultCommand, input);
 
@@ -98,6 +107,57 @@ export class VaultAgent {
       return revokedVaultReply(value.kind);
     }
 
+    try {
+      const result = await this.withOperation(signal, async (lifetime) => {
+        if (value.kind === 'vault-status' && !this.custody) {
+          return { status: this.lockedState(), ...this.pinWrapping() };
+        }
+
+        if (isHouseholdLedgerCommand(value)) {
+          return this.runHouseholdLedger(value, lifetime, options.approve);
+        }
+
+        const api = await VaultHttp.open(this.credentials, this.origin, lifetime);
+
+        if (value.kind === 'share-household' && !this.household) {
+          return runHouseholdShare(
+            value.share,
+            this.ledgerSession(api, lifetime),
+            options.householdAgent,
+            options.approve,
+          );
+        }
+
+        return 'pin' in value
+          ? this.usePin(value, { api, signal: lifetime, confirmSaved, notify, target: options.target })
+          : this.runCommand(value, api, lifetime, options.approve);
+      });
+
+      return result;
+    } catch (error) {
+      if (reportsVaultRevocation(value.kind, this.storage.revoked, this.household)) {
+        return revokedVaultReply(value.kind, error);
+      }
+
+      throw error;
+    } finally {
+      options.onBatchNotices?.(this.storage.batchNotices);
+    }
+  }
+
+  withHouseholdShare<T>(api: VaultHttp, signal: AbortSignal, run: (session: VaultLedgerSession) => Promise<T>) {
+    return this.withOperation(signal, (lifetime) => {
+      if (this.household && this.custody && !this.storage.revoked) {
+        return run(this.ledgerSession(api, lifetime));
+      }
+
+      const status = this.household ? this.lockedState() : 'invalid';
+
+      throw new Error(status === 'locked' || status === 'not_enrolled' ? `household_${status}` : status);
+    });
+  }
+
+  private async withOperation<T>(signal: AbortSignal, run: (lifetime: AbortSignal) => Promise<T>): Promise<T> {
     if (this.operation) {
       throw new Error('busy');
     }
@@ -111,32 +171,14 @@ export class VaultAgent {
 
       lifetime.throwIfAborted();
 
-      if (value.kind === 'vault-status' && !this.custody) {
-        return { status: this.lockedState(), ...this.pinWrapping() };
-      }
-
-      if (isHouseholdLedgerCommand(value)) {
-        const result = await this.runHouseholdLedger(value, lifetime, options.approve);
-
-        return result;
-      }
-
-      const api = await VaultHttp.open(this.credentials, this.origin, lifetime);
-      const result = await ('pin' in value
-        ? this.usePin(value, { api, signal: lifetime, confirmSaved, notify, target: options.target })
-        : this.runCommand(value, api, lifetime, options.approve));
+      const result = await run(lifetime);
 
       return result;
     } catch (error) {
       await this.lockForFailure(error);
 
-      if (reportsVaultRevocation(value.kind, this.storage.revoked, this.household)) {
-        return revokedVaultReply(value.kind, error);
-      }
-
       throw error;
     } finally {
-      options.onBatchNotices?.(this.storage.batchNotices);
       this.opening = undefined;
       this.operation = undefined;
     }
@@ -194,16 +236,14 @@ export class VaultAgent {
       return { status: 'available' };
     }
 
-    const custody = this.requireCustody(api);
+    const session = this.ledgerSession(api, signal);
 
     if (value.kind === 'bootstrap' || value.kind === 'apply-plan') {
-      return this.applyReviewed(value, { api, custody, signal }, approve);
+      return applyReviewedVaultPlan(value, session, approve);
     }
 
-    const { head, records, roster } = await this.refresh(api, custody, signal);
-    const ledger = new VaultLedger(this.storage, custody, { head, records, roster }, api, signal);
-
-    this.touch();
+    const { membership, replica: ledger } = await session.load();
+    const { head, roster } = membership;
 
     if (value.kind === 'discard-pending-batch') {
       return ledger.discardPendingBatch();
@@ -216,26 +256,13 @@ export class VaultAgent {
     }
 
     if (value.kind === 'pair') {
-      await approvePairing(api, custody, { roster, head, id: value.requestId, code: value.code }, signal);
+      await approvePairing(api, session.custody, { roster, head, id: value.requestId, code: value.code }, signal);
 
       return { status: 'paired' };
     }
 
-    if (value.kind === 'finance-read') {
-      return ledger.query(value.read);
-    }
-
-    if (value.kind === 'finance-write') {
-      return ledger.change(
-        head,
-        { requestId: value.requestId, operations: [value.operation] },
-        undefined,
-        value.requireApproval,
-      );
-    }
-
-    if (value.kind === 'prepare-import') {
-      return ledger.prepareImport(head, value.batch, value.readOnly, value.expectedOwnerRfc);
+    if (value.kind === 'finance-read' || value.kind === 'finance-write' || value.kind === 'prepare-import') {
+      return runFinanceLedgerCommand(value, ledger, head);
     }
 
     const counts = await ledger.counts();
@@ -249,55 +276,21 @@ export class VaultAgent {
     }
 
     const api = await VaultHttp.open(this.credentials, this.origin, signal);
+    const session = this.ledgerSession(api, signal);
+
+    return runHouseholdLedger(value, () => readHouseholdSession(session), signal, approve);
+  }
+
+  private ledgerSession(api: VaultHttp, signal: AbortSignal) {
     const custody = this.requireCustody(api);
-    const load = async () => {
-      const membership = await this.refresh(api, custody, signal);
-      const replica = new VaultLedger(this.storage, custody, membership, api, signal);
+
+    return vaultLedgerSession(this.storage, api, custody, signal, async (lifetime) => {
+      const membership = await this.refresh(api, custody, lifetime);
 
       this.touch();
 
-      return loadHousehold(replica, membership, api, custody, signal);
-    };
-
-    return runHouseholdLedger(value, load, signal, approve);
-  }
-
-  private async applyReviewed(
-    value: Extract<VaultCommand, { kind: 'bootstrap' | 'apply-plan' }>,
-    { api, custody, signal }: { api: VaultHttp; custody: RuntimeCustody; signal: AbortSignal },
-    approve?: Approve,
-  ) {
-    const digest = await (value.kind === 'bootstrap'
-      ? bootstrapDigest(value.plan)
-      : financePlanDigest(value.plan, value.importSelections));
-    const approved = await approve?.(digest, signal);
-
-    signal.throwIfAborted();
-
-    if (!approved) {
-      return { status: 'declined' };
-    }
-
-    if (approved !== digest) {
-      throw new Error('plan_changed');
-    }
-
-    const { head, records, roster } = await this.refresh(api, custody, signal);
-    const ledger = new VaultLedger(this.storage, custody, { head, records, roster }, api, signal);
-
-    this.touch();
-
-    if (value.kind === 'bootstrap') {
-      const status = await ledger.bootstrap(head, value.plan, approved);
-
-      return { status };
-    }
-
-    if ('batch' in value.plan) {
-      return ledger.applyImport(head, value.plan, approved, value.importSelections);
-    }
-
-    return ledger.change(head, value.plan, approved);
+      return membership;
+    });
   }
 
   private async init(

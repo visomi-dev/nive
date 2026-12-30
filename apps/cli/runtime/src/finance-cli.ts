@@ -11,11 +11,18 @@ import {
 import { z } from 'zod';
 
 import { runtimeErrorOutcome, runtimeResultOutcome } from './runtime-telemetry';
-import { transactionReadQuery, transactionWriteOperation } from './finance-cli-transactions';
+import { parseTransactionArgs, runShareCommand, transactionWriteOperation } from './finance-cli-transactions';
 import { formatFinanceData } from './finance-cli-views';
-import { financeFailure, financeInput, InvalidFinanceInput, stringOption } from './finance-errors';
+import {
+  financeFailure,
+  financeInput,
+  householdShareFailure,
+  InvalidFinanceInput,
+  stringOption,
+} from './finance-errors';
 import { financePlan, financeQuery, writeFinanceCommand, type FinanceQuery } from './finance-protocol';
 import { importBatchInput, importReview, serializeRuntimeImportPlan, type RuntimeImportPlan } from './import-plan';
+import type { HouseholdShareInput } from './household-protocol';
 import { shoppingWriteOperation } from './shopping-cli';
 import { requireTerminal, reviewInTerminal, reviewTerminal } from './terminal';
 import { readPlan, reportCliBatchNotice, reviewVaultPlan } from './vault-cli';
@@ -52,6 +59,8 @@ const commands = {
     'plan-out',
   ],
   'tx void': ['id', 'plan-out'],
+  'tx share': ['id', 'scope', 'kind', 'account-label', 'receiving-account'],
+  'tx mark-household-withdrawal': ['id', 'plan-out'],
   'tx categorize': ['id', 'category', 'clear'],
   'budget list': ['month', 'period-kind', 'date'],
   'budget set': [
@@ -87,7 +96,9 @@ export const financeCommands = new Set([
   'apply',
 ]);
 export const financeUsage =
-  'Use nive accounts [list|add|rename|archive|record-valuation|add-goal], debt [list|propose|cancel], goals [list|propose], tx [list|add|edit|void|categorize|history], budget [list|set|carryover], shopping [list|create|edit|purchase], summary [--month YYYY-MM | --today], import --batch <file.json>, or apply --plan <file.json>.';
+  'Use nive accounts [list|add|rename|archive|record-valuation|add-goal], debt [list|propose|cancel], goals [list|propose], tx [list|add|edit|void|categorize|history], budget [list|set|carryover], shopping [list|create|edit|purchase], summary [--month YYYY-MM | --today], import --batch <file.json>, or apply --plan <file.json>.\n' +
+  'Use nive tx share --id <movement-id> [--id <movement-id>] --kind expense|contribution [--scope <id>] [--account-label <label> | --receiving-account <id>] to share Personal expenses.\n' +
+  'Use nive tx mark-household-withdrawal --id <movement-id> to mark Personal income.';
 
 function parseOptions(args: string[], allowed: string[], multiple: string[]) {
   const options: Record<string, { type: 'boolean' | 'string'; multiple?: boolean }> = {};
@@ -115,6 +126,7 @@ type ParsedCommand =
   | { json: boolean; read: FinanceQuery; planOut?: string }
   | { json: boolean; path: string }
   | { json: boolean; batchPath: string; planOut?: string }
+  | { json: boolean; share: HouseholdShareInput }
   | { json: boolean; plan: ChangePlan; planOut?: string };
 
 function summarySelection(month: string | undefined, today: boolean) {
@@ -145,6 +157,7 @@ function commandOptions(args: string[]) {
     'goals propose',
     'tx list',
     'tx history',
+    'tx share',
     'budget list',
     'budget carryover',
     'shopping list',
@@ -157,6 +170,8 @@ function commandOptions(args: string[]) {
 
   if (command === 'shopping purchase') {
     multiple.push('item');
+  } else if (command === 'tx share') {
+    multiple.push('id');
   }
 
   const values = parseOptions(action ? rest : args.slice(1), allowed, multiple);
@@ -171,10 +186,10 @@ export function parseFinanceArgs(args: string[], newId = () => crypto.randomUUID
   const json = values['json'] === true;
   const read = (value: unknown) => ({ json, read: financeInput(financeQuery, value) });
 
-  const transactionQuery = transactionReadQuery(command, option);
+  const transaction = parseTransactionArgs(command, option, values);
 
-  if (transactionQuery) {
-    return read(transactionQuery);
+  if (transaction) {
+    return { json, ...transaction };
   }
 
   switch (command) {
@@ -258,6 +273,8 @@ function writeOperation(command: string, option: StringOption, values: Options) 
         kind: 'add_account',
         account: { name: option('name'), currency: option('currency'), openingMinor: option('opening-minor') ?? '0' },
       };
+    case 'tx mark-household-withdrawal':
+      return { kind: 'mark_household_withdrawal', movementId: option('id') };
     case 'accounts rename':
       return { kind: 'rename_account', accountId, name: option('name') };
     case 'accounts archive':
@@ -408,7 +425,8 @@ export async function runFinanceCommand(
 
     return 0;
   } catch (error) {
-    const result = financeFailure(error);
+    const share = args[0] === 'tx' && args[1] === 'share';
+    const result = share ? householdShareFailure(error) : financeFailure(error);
 
     finish?.(runtimeErrorOutcome(result.error, signal));
 
@@ -431,6 +449,10 @@ export async function runFinanceCommand(
 }
 
 async function invokeFinanceCommand(parsed: ParsedCommand, directory: string, signal: AbortSignal): Promise<Result> {
+  if ('share' in parsed) {
+    return runShareCommand(directory, parsed.share, parsed.json, signal);
+  }
+
   if ('read' in parsed) {
     const result = await callVault(
       directory,

@@ -41,7 +41,7 @@ export async function readAfterNotice(
   signal: AbortSignal,
   onNotice?: OnNotice,
 ) {
-  if (!('approvalDigest' in notice) || !notice.householdReview?.summaryLines) {
+  if (!('approvalDigest' in notice) || !(notice.householdReview?.summaryLines || notice.householdReview?.personal)) {
     const proceed = await answerNotice(socket, notice, signal, onNotice);
 
     return proceed ? iterator.next() : undefined;
@@ -77,10 +77,11 @@ export async function waitForApproval(
     connectionIdleMs: number;
   },
 ) {
-  let waitingForImport = false;
+  const lockError = notice.householdReview?.personal ? 'household_share_locked' : 'household_import_locked';
+  let waitingForReview = false;
   const cancel = () => {
-    if (waitingForImport && !connectionSignal.aborted && !socket.destroyed) {
-      send(socket, { error: 'household_import_locked' });
+    if (waitingForReview && !connectionSignal.aborted && !socket.destroyed) {
+      send(socket, { error: lockError });
       socket.destroySoon();
     } else {
       socket.destroy();
@@ -96,8 +97,8 @@ export async function waitForApproval(
 
     signal.throwIfAborted();
 
-    if (notice.householdReview?.summaryLines) {
-      waitingForImport = true;
+    if (notice.householdReview?.summaryLines || notice.householdReview?.personal) {
+      waitingForReview = true;
       socket.setTimeout(0);
     }
 
@@ -109,7 +110,7 @@ export async function waitForApproval(
   } finally {
     signal.removeEventListener('abort', cancel);
 
-    if (waitingForImport && !socket.destroyed) {
+    if (waitingForReview && !socket.destroyed) {
       socket.setTimeout(connectionIdleMs);
     }
   }

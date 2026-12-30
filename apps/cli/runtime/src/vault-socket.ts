@@ -201,7 +201,7 @@ export async function callVault(
   try {
     const capacity = command.kind === 'household' && isHouseholdLedgerCommand(command.command);
 
-    if (capacity) {
+    if (capacity || command.kind === 'share-household') {
       const frame = { acceptBatchNotices: true, acceptHouseholdCapacity: true, command };
       const options = { frame, reportBatch, retryHouseholdFrame: true as const };
       const result = await requestVault(directory, command, signal, onNotice, options);
@@ -462,7 +462,7 @@ export async function startVaultSocket(
     const lifetime = AbortSignal.any([signal, operations.signal]);
 
     if (!input || typeof input !== 'object' || !('kind' in input) || input.kind !== 'household') {
-      return personal!.invoke(input, notify, confirm, lifetime, options);
+      return personal!.invoke(input, notify, confirm, lifetime, { ...options, householdAgent });
     }
 
     const { command, scopeId: requested } = financeInput(householdCommand, input);
