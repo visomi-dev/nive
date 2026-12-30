@@ -79,6 +79,9 @@ export class PersonalFinance {
   protected readonly indexRoute = computed(
     () => this.router.lastSuccessfulNavigation()?.finalUrl?.root.children['primary']?.segments.length === 1,
   );
+  protected readonly chartsRoute = computed(
+    () => this.router.lastSuccessfulNavigation() && this.route.firstChild?.snapshot.data['charts'] === true,
+  );
   protected readonly fragment = computed(() => this.navigation.fragmentFocus().fragment);
   protected readonly requested = computed((): ImportStep | null => {
     const value = this.params()?.get('setup');

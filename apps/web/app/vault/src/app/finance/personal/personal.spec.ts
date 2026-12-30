@@ -107,7 +107,7 @@ it('explains why adding a transaction failed at capacity', () => {
   );
 });
 
-it('opens a short index with six actionable empty topics', async () => {
+it('opens the index with Charts and the six topic actions', async () => {
   const { fixture, host, ready } = await personal(emptyLedger(), '/personal', false);
   const rows = () => [...host.querySelectorAll('app-personal-index li')];
 
@@ -119,7 +119,7 @@ it('opens a short index with six actionable empty topics', async () => {
   await fixture.whenStable();
 
   expect(rows().map((row) => row.querySelector('a')?.getAttribute('href'))).toEqual(
-    ['movements', 'accounts', 'budget', 'goals', 'debts', 'shopping'].map((topic) => `/personal/${topic}`),
+    ['movements', 'accounts', 'budget', 'goals', 'debts', 'charts', 'shopping'].map((topic) => `/personal/${topic}`),
   );
 
   expect(rows().map((row) => row.querySelector('span.flex-1 span:last-child')?.textContent?.trim())).toEqual([
@@ -128,6 +128,7 @@ it('opens a short index with six actionable empty topics', async () => {
     'Create budget',
     'Add goal',
     'Add debt',
+    'Charts',
     'Create list',
   ]);
 

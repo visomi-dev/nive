@@ -31,15 +31,17 @@
           <span class="min-w-0 flex-1 basis-24">
             <span class="block font-semibold">{{ row.title }}</span>
 
-            <span class="block text-sm text-zinc-600 dark:text-zinc-300">
-              @if (row.count || row.amounts?.length) {
-                @if (!row.overspent) {
-                  {{ row.meaning }}
+            @if (row.meaning) {
+              <span class="block text-sm text-zinc-600 dark:text-zinc-300">
+                @if (row.count || row.amounts?.length) {
+                  @if (!row.overspent) {
+                    {{ row.meaning }}
+                  }
+                } @else {
+                  {{ row.empty }}
                 }
-              } @else {
-                {{ row.empty }}
-              }
-            </span>
+              </span>
+            }
           </span>
 
           <span class="ms-auto grid text-end font-semibold tabular-nums lg:min-w-0">

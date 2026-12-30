@@ -1,4 +1,10 @@
+import { spendingSeries } from '@nive/finance';
+
 import { householdMonthSchema, type HouseholdLedger } from './household-ledger';
+
+function countedAmount({ amountMinor, voided }: { amountMinor: string; voided?: boolean }): bigint {
+  return voided ? 0n : BigInt(amountMinor);
+}
 
 function totalsByParticipant<Entry extends { amountMinor: string; voided?: boolean }>(
   entries: Entry[],
@@ -10,7 +16,7 @@ function totalsByParticipant<Entry extends { amountMinor: string; voided?: boole
   for (const entry of entries) {
     if (!entry.voided) {
       const id = participant(entry);
-      const amount = BigInt(entry.amountMinor);
+      const amount = countedAmount(entry);
 
       total += amount;
       byMember.set(id, (byMember.get(id) ?? BigInt(0)) + amount);
@@ -50,13 +56,12 @@ export function householdMonths(ledger: HouseholdLedger) {
     entries: { date: string; amountMinor: string; voided?: boolean }[],
     field: 'spent' | 'contributed',
   ) => {
-    for (const { date, amountMinor, voided } of entries) {
+    for (const entry of entries) {
+      const { date } = entry;
       const month = date.slice(0, 7);
       const totals = months.get(month) ?? { spent: 0n, contributed: 0n };
 
-      if (!voided) {
-        totals[field] += BigInt(amountMinor);
-      }
+      totals[field] += countedAmount(entry);
 
       months.set(month, totals);
     }
@@ -72,4 +77,19 @@ export function householdMonths(ledger: HouseholdLedger) {
       spentMinor: spent.toString(),
       contributedMinor: contributed.toString(),
     }));
+}
+
+export function householdSpending(ledger: HouseholdLedger) {
+  function* expenses() {
+    // Only posted expenses enter the months list, including posted recurring expenses.
+    for (const entry of ledger.expenses) {
+      const amount = countedAmount(entry);
+
+      if (amount !== 0n) {
+        yield { date: entry.date, currency: ledger.currency, groups: [[entry.group, amount] as const] };
+      }
+    }
+  }
+
+  return spendingSeries(expenses());
 }

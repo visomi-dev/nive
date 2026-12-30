@@ -1,5 +1,6 @@
-import { rememberWorkspaceFragment, takeWorkspaceReturn } from '@nive/web-angular/auth/session/workspace-return';
 import { DefaultUrlSerializer, PRIMARY_OUTLET } from '@angular/router';
+import { safeReturnTo } from '@nive/web-angular/auth/session/navigation';
+import { rememberWorkspaceFragment, takeWorkspaceReturn } from '@nive/web-angular/auth/session/workspace-return';
 
 import { householdMatcher, householdReadScreen } from './household-route';
 
@@ -15,6 +16,7 @@ it.each([
   'expenses/edit',
   'expenses/recurring',
   'expenses/copy',
+  'expenses/charts',
   'settings',
   'settings/people',
   'settings/invitations',
@@ -44,11 +46,17 @@ it.each([
 it('distinguishes screens that can reuse a read-only view', () => {
   expect(householdReadScreen('')).toBe(true);
   expect(householdReadScreen('expenses/detail')).toBe(true);
+  expect(householdReadScreen('expenses/charts')).toBe(true);
   expect(householdReadScreen('settings')).toBe(true);
   expect(householdReadScreen('expenses/add')).toBe(false);
   expect(householdReadScreen('expenses/edit')).toBe(false);
   expect(householdReadScreen('expenses/recurring')).toBe(false);
   expect(householdReadScreen('settings/profile')).toBe(false);
+});
+
+it.each(['/personal/charts', '/household/expenses/charts'])('allows the vault to return to %s', (path) => {
+  expect(safeReturnTo(path, '/')).toBe(path);
+  expect(safeReturnTo(`${path}/unknown`, '/')).toBeNull();
 });
 
 it('keeps a Household entry in this tab and consumes it only for the matching destination', () => {

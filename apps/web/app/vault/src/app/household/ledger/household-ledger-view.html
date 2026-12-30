@@ -237,6 +237,17 @@
         <a
           app-action-row
           class="workspace-panel-action"
+          icon="chart"
+          routerLink="/household/expenses/charts"
+          queryParamsHandling="preserve"
+          i18n="@@spendingCharts"
+        >
+          Charts
+        </a>
+
+        <a
+          app-action-row
+          class="workspace-panel-action"
           icon="settings"
           routerLink="/household/settings"
           queryParamsHandling="preserve"
@@ -255,7 +266,21 @@
   }
   @case ('expenses') {
     <section class="grid gap-3" aria-labelledby="household-view">
-      <ng-container [ngTemplateOutlet]="monthControl" />
+      <div class="flex flex-wrap items-center justify-between gap-x-3">
+        <ng-container [ngTemplateOutlet]="monthControl" />
+
+        @if (screen() === 'expenses/months') {
+          <a
+            appUI
+            class="inline-flex min-h-11 items-center"
+            routerLink="/household/expenses/charts"
+            queryParamsHandling="preserve"
+            i18n="@@spendingCharts"
+          >
+            Charts
+          </a>
+        }
+      </div>
 
       <app-ledger-months
         [months]="months()"

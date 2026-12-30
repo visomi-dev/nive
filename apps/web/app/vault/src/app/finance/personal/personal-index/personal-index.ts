@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { chartIconPath } from '@nive/web-angular/shared/action-row/action-row';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Heading } from '@nive/web-angular/ui';
 
@@ -79,6 +80,11 @@ export class PersonalIndex {
         empty: $localize`:@@personalAddDebt:Add debt`,
         amounts: summary.debts,
         icon: 'M3 6h18v13H3zM3 10h18m-15 5h4',
+      },
+      {
+        path: 'charts',
+        title: $localize`:@@spendingCharts:Charts`,
+        icon: chartIconPath,
       },
       {
         path: 'shopping',
