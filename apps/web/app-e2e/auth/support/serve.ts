@@ -215,6 +215,7 @@ async function serve(): Promise<void> {
         SESSION_SECRET: authFixtureSessionSecret,
         WEB_PUSH_PUBLIC_KEY: webPush.publicKey,
         WEB_PUSH_PRIVATE_KEY: webPush.privateKey,
+        PAYMENT_REMINDERS: 'on',
         AUTH_TRUST_PROXY: '127.0.0.1',
         GOOGLE_AUTH_CLIENT_ID: 'nive-e2e-synthetic.apps.googleusercontent.com',
         GOOGLE_AUTH_CLIENT_SECRET: 'nive-e2e-synthetic-google-secret',

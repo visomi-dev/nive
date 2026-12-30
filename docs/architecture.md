@@ -8,7 +8,7 @@ site, authenticated app, API and realtime notifications.
 ```text
 apps/
   jobs/
-    worker/       # jobs-worker: standalone assistant job processor
+    worker/       # jobs-worker: standalone assistant and reminder processing
   web/
     api/          # web-api: application factory and standalone startup
     gateway/      # web-gateway: ESM host for compiled API, Angular and Astro
@@ -24,6 +24,7 @@ apps/
 libs/
   backend/
     assistant/    # backend-assistant: assistant jobs, checkpoints and limits
+    notifications/ # backend-notifications: Web Push delivery and reminder schedules
     shared/       # backend-shared: HTTP-independent database and email capabilities
   web/backend/
     shared/       # web-backend-shared: shared infrastructure and observability
@@ -139,6 +140,60 @@ Personal vault device removes the subscription. Jobs can use the exported
 checks the current session and accepts only approved push service hosts. The
 locale-scoped app worker presents a notice with its kind and optional job ID.
 The test action sends only to the requesting browser session.
+
+### Payment reminders
+
+Personal debt reminders store the owner, the existing debt reference, the chosen
+local date, time, IANA time zone and repeat setting, the original monthly day,
+and the timestamps needed to schedule and claim delivery. Each owner can save
+up to 100 reminders. The server never receives the debt name, amount, balance or
+payment due date. Account closing and the approved data reset remove reminders.
+
+The app and server accept only canonical lowercase version 4 UUIDs. Normal
+account creation uses a random UUID. A connected assistant can supply the UUID
+in an approved change plan. The app cannot tell whether a supplied version 4
+UUID was generated randomly. Someone could deliberately encode private details
+in one, and this design accepts that residual risk. Debts with other UUID
+versions cannot use payment reminders.
+
+Monthly reminders keep the chosen calendar day and use the last day in a shorter
+month. Each occurrence is resolved in its stored time zone. If the clock moves
+forward across the chosen time, delivery moves forward by the size of the gap.
+If the time occurs twice, delivery uses the first occurrence. Postponing uses
+tomorrow at the chosen local time and keeps the monthly day for future reminders.
+Marking a reminder paid dismisses the occurrence without recording a movement.
+
+With `PAYMENT_REMINDERS=on`, the standalone `jobs-worker` checks its database
+and VAPID configuration, starts the sender and drains it before closing its pool.
+This mode can run independently of the assistant handler and Redis. The web server
+uses its own switch and VAPID configuration to advertise and accept new reminders.
+Existing reminders can be read and removed even with delivery turned off. There
+is one poll in flight per process, with a 30-second interval after each batch and
+up to 12 claims per batch. The poll has an 11-second delivery budget and stops
+claiming when fewer than seven seconds remain. This reserves time for database
+work and pool closure under the worker's 15-second stop deadline. Each push POST
+has its own five-second maximum. On SIGTERM, the worker stops claiming and
+waits for the occurrence already claimed to finish under its delivery deadline.
+The database uses `FOR UPDATE SKIP LOCKED` and consumes each due occurrence in
+the transaction that advances a monthly schedule. Reminders more than 24 hours
+late are skipped.
+The claim commits before contacting any push provider. If no device accepted
+the push and at least one attempt failed, the worker retries in the same process
+up to twice after short waits within the same budget. An expired subscription
+does not count as a failure. A provider can accept a push before the worker sees
+a failure. A retry uses the same Web Push topic and system notification tag so
+the provider or browser can replace a queued or displayed duplicate. There are
+no persistent retries. A crash after the claim, an exhausted deadline or a
+lasting outage can lose the push. The debt still shows the actions to mark it
+paid or postpone it. No active subscription means no delivery attempt.
+
+The push payload contains the protocol version, payment kind and reference. The
+worker displays generic localized copy. It asks an open app to navigate through
+the Router and opens a document for a cold launch, where the existing vault gate
+preserves the destination through unlock. An unavailable debt is handled by the
+existing detail route. After Personal sync confirms an archive or removal,
+the app removes the matching saved reminder separately from the ledger write.
+Server telemetry uses allowlisted operation names and outcomes only.
 
 The container runtime defaults to the gateway. The `APP_NAME` build argument
 also supports `web-api`, `web-realtime` and `jobs-worker`. Compose applies migrations through

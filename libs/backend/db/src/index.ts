@@ -2,6 +2,7 @@ export { createDatabase } from './lib/database';
 export type { Database, DatabaseResource } from './lib/database';
 export * as assistantSchema from './lib/schema-assistant';
 export * as authSchema from './lib/schema-auth';
+export * as documentSchema from './lib/schema-documents';
 export * as notificationSchema from './lib/schema-notifications';
 export * as persistenceSchema from './lib/schema-persistence';
 export * as vaultSchema from './lib/schema-vault';

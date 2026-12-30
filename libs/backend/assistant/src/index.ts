@@ -5,3 +5,13 @@ export type { JobFailureCode, JobOutcome, JobState, PersonTransition } from './l
 export { readAssistantBalance } from './lib/balance/budget';
 export { grantAssistantBalance } from './lib/balance/grant';
 export { assistantBudgetConfig, type ModelUsage } from './lib/balance/prices';
+export {
+  cleanDocumentStorage,
+  documentPartKey,
+  documentPartSize,
+  documentsForJob,
+  documentStorageEnabled,
+  markDocumentForDeletion,
+  readDocumentParts,
+  type JobDocument,
+} from './lib/documents';

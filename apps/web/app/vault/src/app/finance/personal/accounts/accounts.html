@@ -264,6 +264,10 @@
             }
 
             @if (account.profile?.kind === 'debt' && !account.archived) {
+              @if (debts && route.view() === 'detail' && fragmentInView() !== debtPlanFragment(account.id)) {
+                <app-debt-reminder [reference]="account.id" [payment-day]="account.profile.paymentDay" />
+              }
+
               @if (fragmentInView() === debtPlanFragment(account.id)) {
                 <app-account-debt-plan
                   [currency-display]="currencyDisplay()"

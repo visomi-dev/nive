@@ -107,6 +107,9 @@ async function expectStableVaultBrand(page: Page, destination: string, action: s
   const waiting = page.locator('[data-vault-return-waiting]');
   const brand = page.getByRole('main').getByRole('img', { name: 'Nive', exact: true });
   const brandPosition = async () => {
+    // Every logo variant is visible until the stylesheet applies.
+    await expect(brand).toHaveCount(1);
+
     await expect(brand).toBeVisible();
 
     return brand.evaluate(async (image: HTMLImageElement) => {

@@ -158,6 +158,13 @@ async function authRows(pg, id, email, sid, guest) {
   );
 
   await pg.query(
+    `INSERT INTO notification_payment_reminders
+       (user_id, reference, local_date, local_time, time_zone, repeat, original_day, next_send_at)
+     VALUES ($1, $2, '2099-01-15', '09:00', 'UTC', 'monthly', 15, '2099-01-15T09:00:00Z')`,
+    [id, randomUUID()],
+  );
+
+  await pg.query(
     `WITH added AS (
        INSERT INTO assistant_jobs (user_id, next_step, expires_at)
        VALUES ($1, 2, now() + interval '1 hour') RETURNING id
@@ -283,6 +290,7 @@ test(
 
     const controlKey = `${scopeKey(sibling)}retained`;
     const boundaryKey = `vault-backups/${scope}-different/retained`;
+    const controlDocument = `documents/${control}/${randomUUID()}/1`;
 
     const put = async (key, value) => {
       const response = await request('PUT', key, value);
@@ -299,6 +307,10 @@ test(
     await pg.query(
       "INSERT INTO assistant_balance_months (month, model_micro_usd, server_ms) VALUES ('2026-01-01', 10, 100)",
     );
+
+    const controlBytes = randomBytes(32);
+
+    await objects.putObject(controlDocument, controlBytes);
 
     // The account row was inserted first to keep fixture setup simple.
     const controlRows = await snapshot(pg);
@@ -318,6 +330,25 @@ test(
       'INSERT INTO assistant_balance_ledger (operation_id, user_id, kind, amount_micro_usd) VALUES ($1, $1, 0, 5000000)',
       [id],
     );
+
+    const ready = randomUUID();
+    const pending = randomUUID();
+    const ciphertext = randomBytes(32);
+
+    await pg.query(
+      `INSERT INTO documents (id, user_id, ciphertext_bytes, received_bytes, state, cleanup_at)
+       VALUES ($1, $3, $4, $4, 'ready', null), ($2, $3, $4 * 2, $4, 'pending', now() + interval '1 hour')`,
+      [ready, pending, id, ciphertext.length],
+    );
+
+    await pg.query(
+      'INSERT INTO assistant_job_documents (user_id, job_id, document_id) SELECT user_id, id, $2 FROM assistant_jobs WHERE user_id = $1',
+      [id, ready],
+    );
+
+    await objects.putObject(`documents/${id}/${ready}/1`, ciphertext);
+
+    await objects.putObject(`documents/${id}/${pending}/1`, ciphertext);
 
     await devices(pg, tenant, scope, id);
 
@@ -371,10 +402,14 @@ test(
     equal(dry.code, 0, dry.stderr);
     match(dry.stdout, /auth_credentials: 1 rows/);
     match(dry.stdout, /notification_push_subscriptions: 1 rows/);
+    match(dry.stdout, /notification_payment_reminders: 1 rows/);
     match(dry.stdout, /assistant_jobs: 1 rows/);
     match(dry.stdout, /assistant_job_steps: 1 rows/);
     match(dry.stdout, /assistant_balance_accounts: 1 rows/);
     match(dry.stdout, /assistant_balance_ledger: 1 rows/);
+    match(dry.stdout, /public.documents: 2 rows/);
+    match(dry.stdout, /assistant_job_documents: 1 rows/);
+    match(dry.stdout, /Account document objects: 2/);
     match(dry.stdout, /vault_sync_publish_proofs: 1 rows/);
     match(dry.stdout, /Account backup objects: 3/);
     match(dry.stdout, new RegExp(id));
@@ -432,6 +467,8 @@ test(
 
             if (stage === 'database') {
               await put(`${scopeKey(scope)}late`, privateValue);
+
+              await objects.putObject(`documents/${id}/${pending}/2`, randomBytes(32));
             }
 
             throw interrupt;
@@ -467,7 +504,7 @@ test(
     const boundaryBody = await boundaryObject.text();
 
     deepEqual(remainingRows, controlRows);
-    deepEqual(remainingKeys, [controlKey, boundaryKey].toSorted());
+    deepEqual(remainingKeys, [controlKey, boundaryKey, controlDocument].toSorted());
     equal(controlBody, 'synthetic-control-object');
     equal(boundaryBody, 'synthetic-boundary-object');
 

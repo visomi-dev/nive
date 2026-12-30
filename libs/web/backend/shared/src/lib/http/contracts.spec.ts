@@ -292,6 +292,24 @@ describe('typed HTTP route contracts', () => {
     expect(Object.keys(first.paths!)).toEqual(['/example/{id}']);
   });
 
+  it('documents a binary request body using the declared media type', () => {
+    const specification = document([
+      {
+        ...contract,
+        request: z.object({}),
+        requestBody: {
+          required: true,
+          content: { 'application/octet-stream': { schema: z.string().meta({ format: 'binary' }) } },
+        },
+      },
+    ]);
+
+    expect(specification.paths?.['/example/{id}']?.post?.requestBody).toEqual({
+      required: true,
+      content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } },
+    });
+  });
+
   it('rejects duplicate routes and operation identifiers during composition', () => {
     expect(() => document([contract, { ...contract, operationId: 'duplicate' }])).toThrow('api_contract_duplicate');
     expect(() => document([contract, { ...contract, path: '/other' }])).toThrow('api_contract_duplicate');

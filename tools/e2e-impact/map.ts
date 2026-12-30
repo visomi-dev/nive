@@ -91,6 +91,7 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
   'apps/web/app-e2e/auth/vault-discovery.auth.spec.ts': ['@vault-unlock', '@shell', '@onboarding-agent'],
   'apps/web/app-e2e/auth/vault-demo.auth.spec.ts': ['@vault-setup', '@i18n', '@backup', '@sync'],
   'apps/web/app-e2e/auth/personal-statement-payment.auth.spec.ts': ['@personal-import', '@runtime'],
+  'apps/web/app-e2e/auth/payment-reminders.auth.spec.ts': ['@shell', '@personal', '@i18n'],
   'apps/web/app-e2e/auth/personal-offline-sync.auth.spec.ts': ['@personal', '@sync'],
   'apps/web/app-e2e/auth/personal-offline-reload.auth.spec.ts': [
     '@personal',
@@ -292,7 +293,11 @@ export const sourceTags = {
     '@i18n',
   ],
   'apps/web/app/vault/src/app/layouts/**': ['@shell', '@i18n', '@pairing'],
-  '{apps/web/api/src/notifications/**,libs/backend/db/src/lib/schema-notifications.ts}': ['@shell'],
+  '{apps/web/api/src/notifications/**,libs/backend/notifications/**,libs/backend/db/src/lib/schema-notifications.ts}': [
+    '@shell',
+    '@personal',
+    '@i18n',
+  ],
   'apps/web/app/vault/src/app/{menu,notifications}/**': ['@shell', '@i18n', '@unlock-methods', '@recovery', '@pairing'],
   'apps/web/app/vault/src/app/shared/vault/vault-sync-indicator/**': ['@shell', '@sync', '@pairing'],
   'apps/web/app/vault/src/app/shared/vault/vault-sign-out.ts': ['@shell', '@session'],
@@ -302,9 +307,10 @@ export const sourceTags = {
   'libs/web/frontend/angular/src/server/**': ['@gateway'],
   'libs/web/frontend/angular/src/i18n/**': ['@i18n'],
   'libs/web/frontend/angular/src/auth/**': [...authTags, ...vaultTags],
-  'libs/web/frontend/angular/{src/app.*,tsconfig.json}': ['@shell'],
+  'libs/web/frontend/angular/src/app.*': ['@shell'],
   'libs/web/frontend/angular/src/shared/welcome-art/**': ['@sign-up', '@welcome', '@recovery', '@onboarding-agent'],
   'libs/web/frontend/angular/src/{ui,layouts,not-found,observability,shared}/**': ['@shell', '@i18n'],
+  'libs/web/frontend/angular/tsconfig.json': ['@shell'],
   'apps/web/app/src/app/{foundations,home,not-found}/**': ['@shell'],
   'apps/web/app/src/app/i18n/**': ['@i18n'],
   'apps/web/app/src/{server,ssr-*}.ts': ['@gateway'],
@@ -338,7 +344,7 @@ export const sourceTags = {
   ],
   'apps/web/api/src/auth/{router,runtime}*.ts': ['@api', ...authTags],
   'apps/web/api/src/auth/shared/**': ['@api', ...authTags],
-  'apps/web/api/src/db/{backup-payload,s3-backup*}.ts': ['@backup'],
+  '{apps/web/api/src/db/{backup-payload,s3-backup*},libs/backend/shared/**/private-objects*}.ts': ['@backup'],
   'apps/web/api/src/db/passkey-removal.ts': ['@passkeys', '@backup', '@vault-unlock'],
   'apps/web/api/src/db/pairing-origin*.ts': ['@pairing', '@household'],
   'apps/web/api/src/db/{devices,device-schemas}.ts': ['@vault-setup', '@pairing', '@recovery', '@household'],
@@ -469,18 +475,7 @@ export const viaImportGraph = [
 // Only this test project's Playwright and TypeScript commands consume its tsconfig.
 export const projectConfig = 'apps/web/app-e2e/tsconfig.json';
 
-// The host and fixture commands load .env or their own compose.env, respectively.
-export const noE2e = [
-  'docs/**',
-  '**/*.md',
-  '.env.example',
-  '**/eslint.config.{js,cjs,mjs,ts,cts,mts}',
-  '{tools/lint-rules/**,apps/jobs/worker/**,libs/backend/assistant/**,libs/backend/db/src/lib/schema-assistant{,-balance}.ts}',
-  // These scripts are exercised by deployment, operator, and unit checks.
-  'tools/deployment/{affected.spec,bimi-check,bimi-check.spec,close-account,close-account-db,close-account.integration,close-account.spec,data-operation-storage,jaeger-check,reset-all-data,reset-all-data.integration,reset-all-data.spec,resolve-browser-error,resolve-browser-error.spec,smoke,telemetry-report,telemetry-report.spec}.mjs',
-  'tools/deployment/container.sh',
-  'tools/vault-review/**',
-] as const;
+export { noE2e } from './no-e2e';
 
 export const nxProjectConfig = '{apps,libs}/**/project.json';
 

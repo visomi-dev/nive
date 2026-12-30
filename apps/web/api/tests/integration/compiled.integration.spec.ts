@@ -53,6 +53,7 @@ describe('API process and compiled boundaries', () => {
         providers: 0,
         intervals: 0,
         exports: [
+          'PushNotifications',
           'anonymous',
           'authConfig',
           'createApp',

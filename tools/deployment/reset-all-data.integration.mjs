@@ -12,6 +12,7 @@ import { runTestCompose } from '../../libs/development/testing/src/lib/compose';
 import { testPostgres } from '../../libs/development/testing/src/lib/postgres';
 import { backupS3Client, testBackupS3 } from '../../libs/development/testing/src/lib/s3';
 
+import { connectBackup } from './data-operation-storage.mjs';
 import { readTargets, wipeTables } from './reset-all-data.mjs';
 
 const execute = promisify(execFile);
@@ -108,6 +109,13 @@ test(
     );
 
     await pg.query(
+      `INSERT INTO notification_payment_reminders
+         (user_id, reference, local_date, local_time, time_zone, repeat, original_day, next_send_at)
+       VALUES ($1, $2, '2099-01-15', '09:00', 'UTC', 'none', 15, '2099-01-15T09:00:00Z')`,
+      [owner, randomUUID()],
+    );
+
+    await pg.query(
       `WITH added AS (
          INSERT INTO assistant_jobs (user_id, next_step, expires_at)
          VALUES ($1, 2, now() + interval '1 hour') RETURNING id
@@ -115,6 +123,22 @@ test(
        INSERT INTO assistant_job_steps (job_id, number) SELECT id, 1 FROM added`,
       [owner],
     );
+
+    const document = randomUUID();
+    const ciphertext = randomBytes(32);
+    const targets = readTargets(environment);
+
+    await pg.query(
+      "INSERT INTO documents (id, user_id, ciphertext_bytes, received_bytes, state) VALUES ($1, $2, $3, $3, 'ready')",
+      [document, owner, ciphertext.length],
+    );
+
+    await pg.query(
+      'INSERT INTO assistant_job_documents (user_id, job_id, document_id) SELECT user_id, id, $2 FROM assistant_jobs WHERE user_id = $1',
+      [owner, document],
+    );
+
+    await connectBackup(targets, environment).putObject(`documents/${owner}/${document}/1`, ciphertext);
 
     await pg.query("INSERT INTO auth_rate_limits VALUES ($1, 1, now() + interval '1 hour')", [name]);
 
@@ -142,18 +166,22 @@ test(
 
     match(dry.stdout, /"public.auth_users": 1 rows/);
     match(dry.stdout, /"public.notification_push_subscriptions": 1 rows/);
+    match(dry.stdout, /"public.notification_payment_reminders": 1 rows/);
     match(dry.stdout, /"public.assistant_jobs": 1 rows/);
     match(dry.stdout, /"public.assistant_job_steps": 1 rows/);
+    match(dry.stdout, /"public.documents": 1 rows/);
+    match(dry.stdout, /"public.assistant_job_documents": 1 rows/);
     match(dry.stdout, /"public.auth_credentials": 2 rows/);
     match(dry.stdout, /"public.vault_sync_publish_proofs": 0 rows/);
     match(dry.stdout, /Redis DB 0: 1 keys/);
-    match(dry.stdout, /Backup prefix vault-backups\/: 101 objects/);
+    match(dry.stdout, /Bucket prefix vault-backups\/: 101 objects/);
+    match(dry.stdout, /Bucket prefix documents\/: 1 objects/);
     equal(dry.stdout.includes(name), false);
     const beforeApply = await redis.get(name);
 
     equal(beforeApply, name);
 
-    const { confirmation } = readTargets(environment);
+    const { confirmation } = targets;
 
     await rejects(run('--apply'), { code: 1 });
 
@@ -199,6 +227,7 @@ test(
     const empty = await run();
 
     equal(preservedObject, 'ready');
-    match(empty.stdout, /Backup prefix vault-backups\/: 0 objects/);
+    match(empty.stdout, /Bucket prefix vault-backups\/: 0 objects/);
+    match(empty.stdout, /Bucket prefix documents\/: 0 objects/);
   },
 );
