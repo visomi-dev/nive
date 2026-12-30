@@ -1,6 +1,7 @@
 .push-preference {
   display: grid;
   gap: 0.5rem;
+  font-weight: normal;
 }
 
 .push-toggle {
@@ -13,7 +14,7 @@
 }
 
 .push-label {
-  font-weight: 600;
+  font-weight: 650;
 }
 
 .push-install {
@@ -24,4 +25,5 @@
 button {
   min-height: 44px;
   justify-self: start;
+  font-weight: inherit;
 }
