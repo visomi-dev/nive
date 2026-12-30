@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { isJobId } from '../policy';
+
 import type { Correction, ModelToolCall } from './model';
 
 export type DocumentContent = {
@@ -71,9 +73,11 @@ export async function prepareTools(
   return prepared;
 }
 
-export function untrustedEnvelope(data: unknown): string {
+export function untrustedEnvelope(data: unknown, jobId: string): string {
+  const serialized = JSON.stringify(data) ?? 'null';
+
   return JSON.stringify({
     untrusted: { provenance: 'possibly-imported-file', paths: ['/data'] },
-    data: JSON.stringify(data) ?? 'null',
+    data: isJobId(jobId) ? serialized.replace(new RegExp(jobId, 'gi'), '[redacted]') : serialized,
   });
 }

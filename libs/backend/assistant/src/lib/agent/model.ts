@@ -6,6 +6,7 @@ export type ModelToolCall = { readonly name: string; readonly input: unknown };
 export type Correction = 'unknown_tool' | 'invalid_tool_input' | 'invalid_proposal';
 
 type JobMessage =
+  | { readonly kind: 'change_input'; readonly envelope: string }
   | { readonly kind: 'tool_result'; readonly tool: string; readonly envelope: string }
   | { readonly kind: 'correction'; readonly code: Correction };
 

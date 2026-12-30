@@ -47,7 +47,7 @@ export const errors: ErrorRequestHandler = (error, _request, _response, next) =>
 
 export function persistenceGuards(
   auth: Pick<AuthRuntime, 'config' | 'requestLimits' | 'requireInitialized' | 'requireVerifiedSession'>,
-  surface: 'vault' | 'documents' = 'vault',
+  surface: 'vault' | 'documents' | 'assistant' = 'vault',
 ) {
   const guards = Router();
   const byAddress = rateLimit(auth.requestLimits, auth.config, `${surface}-address`);
@@ -59,14 +59,14 @@ export function persistenceGuards(
     byAddress(request, response, (limitError) => next(limitError ?? error));
   }) satisfies ErrorRequestHandler);
 
-  if (surface === 'documents') {
-    guards.use(byAccount);
-  } else {
+  if (surface === 'vault') {
     const activity = rateLimit(auth.requestLimits, auth.config, 'vault-activity');
 
     guards.use((request, response, next) =>
       (isSyncActivityRequest(request) ? activity : byAccount)(request, response, next),
     );
+  } else {
+    guards.use(byAccount);
   }
 
   return [
