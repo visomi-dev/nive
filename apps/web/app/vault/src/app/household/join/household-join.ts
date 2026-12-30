@@ -37,6 +37,7 @@ import { type ExamplePairingEnrollment, withPairingPin } from '../../db/example-
 import { ExamplePairingExchange } from '../../db/example-pairing-exchange';
 import { ExamplePairingPasskey } from '../../db/example-pairing-passkey';
 import { clearCombinedPrf } from '../../shared/passkey/combined-prf';
+import { pairedHouseholdReturn } from '../../vault/vault-navigation';
 import { CreatePasskeyLink } from '../../shared/passkey/create-passkey-link';
 import { VaultPinHelpLink } from '../../shared/vault/vault-pin-help-link/vault-pin-help-link';
 import type { VaultTarget } from '../../db/vault-contracts';
@@ -279,6 +280,7 @@ export class HouseholdJoin {
           await this.router.navigate(['/household'], {
             queryParams: { tenantId: target.tenantId, scopeId: target.scopeId },
             replaceUrl: true,
+            info: pairedHouseholdReturn,
           });
         } finally {
           prf?.cancel();

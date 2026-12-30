@@ -69,7 +69,7 @@ export class BrowserVault implements VaultPort {
   constructor(
     private readonly ownerId: string,
     private readonly storage: VaultStorage & { readonly localPasskeys?: LocalPasskeyStorage },
-    private readonly unlocker: BrowserVaultUnlock,
+    private unlocker: BrowserVaultUnlock,
     private readonly crypto: WebCryptoCipher,
     options: { changed?: (state: VaultState) => void; channel?: BroadcastChannel } = {},
   ) {
@@ -157,6 +157,11 @@ export class BrowserVault implements VaultPort {
 
   unlock(context: WrappingContext, unlock = this.unlocker): Promise<void> {
     return this.unlockKey(context, (id) => this.storage.getKey(id), unlock);
+  }
+
+  /** Take ownership of a PIN credential only after it has authenticated the primary wrapper. */
+  openWithPinKey(context: WrappingContext, unlock: BrowserVaultUnlock): Promise<void> {
+    return this.unlockKey(context, (id) => this.storage.getKey(id), unlock, true, true);
   }
 
   async unlockLocalPasskey(context: WrappingContext): Promise<void> {
@@ -441,6 +446,7 @@ export class BrowserVault implements VaultPort {
     load: (id: string) => Promise<WrappedKey | undefined>,
     unlock = this.unlocker,
     primary = true,
+    retainUnlock = false,
   ): Promise<void> {
     this.lock(false);
     const epoch = this.epoch;
@@ -461,6 +467,10 @@ export class BrowserVault implements VaultPort {
         current: () => this.current(epoch),
         work: (raw) => this.crypto.importDataKey(raw),
       });
+
+      if (retainUnlock) {
+        this.unlocker = unlock;
+      }
 
       this.selectKey(binding, key, primary ? wrapped : undefined);
     } catch (error) {

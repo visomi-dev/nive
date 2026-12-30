@@ -113,7 +113,7 @@ export class PendingUploadError extends Error {
 
 type RestoreOptions = Pick<
   Parameters<typeof openLocalVault>[0],
-  'pin' | 'ownerId' | 'allowPasskey' | 'method' | 'accepted'
+  'pin' | 'ownerId' | 'allowPasskey' | 'method' | 'accepted' | 'localGesture' | 'waitingPin' | 'waitingPasskey'
 > & {
   abortSignal: AbortSignal;
   returnRequest?: AbortSignal;
@@ -125,6 +125,8 @@ type UnlockOptions = {
   deferred?: boolean;
   returnRequest?: AbortSignal;
   accepted?: () => void;
+  localGesture?: boolean;
+  waitingPin?: boolean;
 };
 
 const personalMembershipFreshFor = 10_000;
@@ -1614,18 +1616,22 @@ export class VaultResource {
 
       await this.openResource(target, rpId, initialize, pin, { ...options, abortSignal });
     } catch (error) {
-      if (!abortSignal.aborted && this.controller.signal === abortSignal) {
-        if (error instanceof VaultUnlockPaused) {
-          this.lockScope();
-        } else if (this.onlineHousehold && !isTransientVaultFailure(error) && !this.keepHouseholdOpen(error)) {
-          this.close();
-          this.vault.release();
-        }
-      }
+      this.handleOpenFailure(error, abortSignal, options?.waitingPin);
 
       throw error;
     } finally {
       cancellation?.removeEventListener('abort', cancelOpen);
+    }
+  }
+
+  private handleOpenFailure(error: unknown, abortSignal: AbortSignal, waitingPin?: boolean): void {
+    if (!abortSignal.aborted && this.controller.signal === abortSignal) {
+      if (error instanceof VaultUnlockPaused || waitingPin) {
+        this.lockScope();
+      } else if (this.onlineHousehold && !isTransientVaultFailure(error) && !this.keepHouseholdOpen(error)) {
+        this.close();
+        this.vault.release();
+      }
     }
   }
 
@@ -1634,16 +1640,10 @@ export class VaultResource {
     rpId: string,
     initialize: boolean,
     pin: Uint8Array | undefined,
-    {
-      mode = 'sync',
-      method,
-      deferred,
-      heldPasskeyOnly,
-      abortSignal,
-      returnRequest,
-      accepted,
-    }: UnlockOptions & { abortSignal: AbortSignal },
+    options: UnlockOptions & { abortSignal: AbortSignal },
   ) {
+    const { mode = 'sync', abortSignal, deferred, heldPasskeyOnly } = options;
+
     this.target = { ...target };
     this.version = this.session.operationVersion();
     const view = this.document.defaultView;
@@ -1655,32 +1655,7 @@ export class VaultResource {
     }
 
     if (!initialize) {
-      this.verifyingUnlock.set(Boolean(method));
-
-      try {
-        await this.restoreLocal(target, rpId, {
-          pin,
-          ownerId,
-          abortSignal,
-          returnRequest,
-          allowPasskey: mode === 'verify' || !pin,
-          method,
-          accepted,
-        });
-
-        if (pin) {
-          accepted?.();
-        }
-
-        await finishLocalOpen(mode, pin, {
-          sync: () => this.synchronize(target, false, true),
-          verify: () => this.refreshOnOpen(target, Boolean(pin), !pin, Boolean(method)),
-        });
-      } finally {
-        if (!abortSignal.aborted) {
-          this.verifyingUnlock.set(false);
-        }
-      }
+      await this.openRetainedResource(target, rpId, pin, ownerId, options);
 
       return;
     }
@@ -1730,6 +1705,63 @@ export class VaultResource {
 
     if (!this.backupPage) {
       await this.synchronize(target, false);
+    }
+  }
+
+  private async openRetainedResource(
+    target: VaultTarget,
+    rpId: string,
+    pin: Uint8Array | undefined,
+    ownerId: string,
+    {
+      mode = 'sync',
+      method,
+      abortSignal,
+      returnRequest,
+      accepted,
+      localGesture,
+      waitingPin,
+    }: UnlockOptions & { abortSignal: AbortSignal },
+  ) {
+    const pinUnlock = Boolean(pin ?? waitingPin);
+
+    this.verifyingUnlock.set(Boolean(method));
+    let publish: (() => void) | undefined;
+    let discard: (() => void) | undefined;
+
+    try {
+      await this.restoreLocal(target, rpId, {
+        pin,
+        ownerId,
+        abortSignal,
+        returnRequest,
+        allowPasskey: !waitingPin && (mode === 'verify' || !pin),
+        method,
+        accepted,
+        localGesture,
+        waitingPin,
+        waitingPasskey: (keep, clear) => {
+          publish = keep;
+          discard = clear;
+        },
+      });
+
+      if (pin) {
+        accepted?.();
+      }
+
+      await finishLocalOpen(mode, pin, {
+        sync: () => this.synchronize(target, false, true),
+        verify: () => this.refreshOnOpen(target, pinUnlock, !pinUnlock, Boolean(method)),
+      });
+
+      publish?.();
+    } finally {
+      discard?.();
+
+      if (!abortSignal.aborted) {
+        this.verifyingUnlock.set(false);
+      }
     }
   }
 
@@ -1859,6 +1891,7 @@ export class VaultResource {
       const passkeyCancelled = allowPasskey && code === 'cancelled';
 
       if (unlockRequired || passkeyCancelled) {
+        this.vault.dropWaitingFor(binding);
         this.clearPersonalBlocks();
         this.replica?.stop();
         this.generationUpdateState.set(true);

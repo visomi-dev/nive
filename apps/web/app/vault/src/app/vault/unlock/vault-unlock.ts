@@ -46,7 +46,7 @@ export class VaultUnlock {
   }
 
   protected async unlockPin(): Promise<void> {
-    if (this.workspace.busy()) {
+    if (this.pinPending() || this.workspace.pinUnlockBusy()) {
       return;
     }
 
@@ -62,16 +62,23 @@ export class VaultUnlock {
   private readonly tryChainedUnlock = afterRenderEffect(() => {
     if (!(
       (this.embedded() || this.settingsUnlock || this.params().has('tenantId')) &&
-      (this.startUnlock || this.workspace.canUseCombinedPasskey?.()) &&
       this.workspace.available() &&
-      !this.workspace.busy() &&
-      this.workspace.showPrf()
+      !this.workspace.busy()
     )) {
       return;
     }
 
-    this.startUnlock = false;
-    void this.workspace.unlock(false, true);
+    if (this.workspace.canUseWaitingPin?.()) {
+      this.startUnlock = false;
+      void this.workspace.unlockWaitingPin().then(() => {
+        if (!this.workspace.vaultReady()) {
+          this.showPinFallback();
+        }
+      });
+    } else if (this.workspace.showPrf() && (this.startUnlock || this.workspace.canUseCombinedPasskey?.())) {
+      this.startUnlock = false;
+      void this.workspace.unlock(false, true);
+    }
   });
 
   private readonly refocusAfterUnlockError = afterRenderEffect({

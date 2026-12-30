@@ -136,6 +136,13 @@ export async function personalTopic(page: Page, topic: string) {
   await expect(indexBack).toBeVisible();
 }
 
+export function navigateWithinVault(page: Page, destination: string) {
+  return page.evaluate((url) => {
+    history.pushState(null, '', url);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, destination);
+}
+
 export async function lockPersonalVault(page: Page, options?: { stayInSecurity: boolean }) {
   const returnUrl = page.url();
   const security = await openVaultSecurity(page);

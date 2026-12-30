@@ -2,7 +2,17 @@ import type { Ledger } from '@nive/finance';
 /* eslint-disable max-lines -- The route workspace owns access, sync and cancellation together. */
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Service, afterNextRender, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
+import {
+  Service,
+  afterNextRender,
+  afterRenderEffect,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, type ParamMap } from '@angular/router';
 import { firstValueFrom, from, fromEvent, takeUntil } from 'rxjs';
@@ -16,7 +26,8 @@ import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session
 import { vaultFragmentTarget } from '../vault/vault-selection';
 import { vaultRateLimit } from '../shared/db/http';
 import { VaultUnlockPaused } from '../shared/db/vault-retry';
-import { clearCombinedPrf, combinedPrfUnavailable, pendingCombinedCredential } from '../shared/passkey/combined-prf';
+import { combinedPrfUnavailable, pendingCombinedCredential, useSinglePrf } from '../shared/passkey/combined-prf';
+import { WaitingPinFailed } from '../shared/vault/waiting-pin';
 import { listVaultPasskeyIds } from '../shared/vault/unlock-passkeys';
 import { canTryPrf, UnlockCapabilities } from '../shared/vault/unlock-capabilities';
 import { vaultErrorCode, vaultMessage, vaultWorkspaceNotice } from '../shared/vault/vault-messages';
@@ -94,6 +105,7 @@ export class VaultWorkspace {
   private readonly routeParams = toSignal(this.route.paramMap, { initialValue: this.route.snapshot.paramMap });
   private readonly checklistPending = signal(false);
   private readonly checklistReverification = signal(false);
+  private readonly pinUnlockAttempted = signal(false);
 
   private readonly checklistScreen = computed(() => this.routeParams()?.get('screen') === 'purchases/detail');
 
@@ -129,7 +141,6 @@ export class VaultWorkspace {
 
   readonly household =
     inject(householdVaultScope, { optional: true }) ?? this.route.snapshot.data['householdVault'] === true;
-
   private readonly authorized = computed(
     () =>
       this.sameSession() &&
@@ -149,6 +160,8 @@ export class VaultWorkspace {
   readonly vaultReady = computed(
     () => this.enrolled() && this.privateResource.ready() && (!this.household || this.householdVerified()),
   );
+  private readonly waitingPinOpening = signal<Promise<void> | null>(null);
+
   readonly busy = computed(() => this.busyState() !== null);
 
   readonly vault = this.privateResource.vault;
@@ -159,6 +172,7 @@ export class VaultWorkspace {
     return (
       this.household &&
       !this.vaultReady() &&
+      !this.waitingPinOpening() &&
       this.enrolled() &&
       Boolean(binding && this.vault.canResume(binding)) &&
       (this.busy() || this.syncStatus.phase() === 'retry')
@@ -184,12 +198,16 @@ export class VaultWorkspace {
   );
   private readonly unlockRetryPending = computed(() => typeof this.unlockRetryAt() === 'number');
 
+  private readonly peerPinAfterRender = signal<(() => Promise<void>) | null>(null);
   private readonly personal =
     !this.household &&
     (this.route.snapshot.data['personalVault'] === true || inject(householdVaultScope, { optional: true }) === false);
   private readonly ownerId = localVaultOwner(this.session, this.offlinePersonal);
   private readonly version = this.session.operationVersion();
-  private readonly cleanup = this.destroyRef.onDestroy(() => this.reset());
+  private readonly cleanup = this.destroyRef.onDestroy(() => {
+    this.startPeerPin();
+    this.reset();
+  });
 
   private checklistOperation = false;
   private navigationSignal: AbortSignal | undefined;
@@ -204,6 +222,7 @@ export class VaultWorkspace {
   readonly missingPasskey = signal(false);
   readonly needsFirstPasskey = signal(false);
 
+  readonly pinUnlockBusy = computed(() => this.busy() && !this.waitingPinOpening());
   readonly retainedHouseholdChecklist = computed(
     () =>
       this.household &&
@@ -596,8 +615,47 @@ export class VaultWorkspace {
       view &&
       binding?.method === 'passkey-prf' &&
       binding.use &&
-      pendingCombinedCredential(view, binding.ownerId, binding.use) === binding.methodId,
+      pendingCombinedCredential(view, binding.ownerId, binding.use, binding) === binding.methodId,
     );
+  }
+
+  canUseWaitingPin(): boolean {
+    const primary = this.binding();
+    const binding = primary?.method === 'pin-argon2id' ? primary : this.alternate();
+
+    return !this.pinUnlockAttempted() && binding?.method === 'pin-argon2id' && this.vault.hasWaitingPin(binding);
+  }
+
+  async unlockWaitingPin(returnRequest?: AbortSignal): Promise<void> {
+    if (!this.canUseWaitingPin() || this.operationBlocked()) {
+      return;
+    }
+
+    this.pinUnlockAttempted.set(true);
+    const opening = this.run(async (abortSignal) => {
+      try {
+        await this.openSelectedVault(abortSignal, false, undefined, { returnRequest, waitingPin: true });
+      } catch (error) {
+        if (!(error instanceof WaitingPinFailed) && !returnRequest?.aborted) {
+          throw error;
+        }
+      }
+    });
+
+    this.waitingPinOpening.set(opening);
+
+    try {
+      await opening;
+    } finally {
+      if (this.waitingPinOpening() === opening) {
+        this.waitingPinOpening.set(null);
+
+        if (this.vaultReady()) {
+          this.clearPinInputs();
+          this.pinUnlockAttempted.set(false);
+        }
+      }
+    }
   }
 
   skipAutomaticPasskey(): boolean {
@@ -605,7 +663,7 @@ export class VaultWorkspace {
     const binding = primary?.method === 'passkey-prf' ? primary : this.alternate();
     const view = this.document.defaultView;
 
-    return Boolean(view && binding && combinedPrfUnavailable(view, binding));
+    return Boolean(view && binding && (combinedPrfUnavailable(view, binding) || useSinglePrf(view, binding)));
   }
 
   async unlock(initialize = false, quiet = false, returnRequest?: AbortSignal, heldPasskeyOnly = false): Promise<void> {
@@ -619,7 +677,7 @@ export class VaultWorkspace {
       }
 
       this.unlockRetryAt.set(null);
-      const opening = this.openSelectedVault(abortSignal, initialize, undefined, returnRequest, heldPasskeyOnly);
+      const opening = this.openSelectedVault(abortSignal, initialize, undefined, { returnRequest, heldPasskeyOnly });
 
       try {
         await opening;
@@ -680,6 +738,20 @@ export class VaultWorkspace {
     const value = this.pinDraft();
     const confirmation = this.pinConfirmation();
 
+    const waiting = this.waitingPinOpening();
+
+    this.pinUnlockAttempted.set(!initialize);
+
+    if (waiting) {
+      const active = this.controller.signal;
+
+      await waiting;
+
+      if (active.aborted || this.vaultReady()) {
+        return;
+      }
+    }
+
     this.clearPinInputs();
 
     await this.run(async (cancel) => {
@@ -697,6 +769,10 @@ export class VaultWorkspace {
         this.reportOperationFailure(error, cancel, true);
       }
     });
+
+    if (this.vaultReady()) {
+      this.pinUnlockAttempted.set(false);
+    }
   }
 
   finishPinRetirement(consent: RetirementDraftConsent): Promise<void> {
@@ -709,16 +785,10 @@ export class VaultWorkspace {
 
   lock(): void {
     this.checklistReverification.set(false);
-    clearCombinedPrf(this.document.defaultView);
     this.unlockRetryAt.set(null);
     this.clearPinInputs();
-
-    if (this.household) {
-      this.privateResource.lockScope();
-    } else {
-      this.vault.lockExplicitly();
-      this.privateResource.close();
-    }
+    this.vault.lockExplicitly();
+    this.privateResource.close();
   }
 
   releaseView(): void {
@@ -920,11 +990,18 @@ export class VaultWorkspace {
     abortSignal: AbortSignal,
     initialize: boolean,
     pin?: Uint8Array,
-    returnRequest?: AbortSignal,
-    heldPasskeyOnly = false,
+    {
+      returnRequest,
+      heldPasskeyOnly,
+      waitingPin,
+    }: {
+      returnRequest?: AbortSignal;
+      heldPasskeyOnly?: boolean;
+      waitingPin?: boolean;
+    } = {},
   ) {
-    const deferServer =
-      !initialize && !this.syncAvailable() && this.canUnlockLocally(Boolean(pin) && this.retainedPin());
+    const pinUnlock = Boolean(pin ?? waitingPin);
+    const deferServer = !initialize && !this.syncAvailable() && this.canUnlockLocally(pinUnlock && this.retainedPin());
     const target = this.requiredTarget(deferServer);
 
     const open = () =>
@@ -938,6 +1015,9 @@ export class VaultWorkspace {
         pin,
         returnRequest,
         heldPasskeyOnly,
+        waitingPin,
+        opened: initialize ? undefined : () => this.preparePeerPin(target, pin),
+        localGesture: !initialize && !pinUnlock && !this.vaultView.afterHouseholdPairing(),
         accepted:
           !initialize && this.route.snapshot.routeConfig?.path === 'home' ? () => this.beginHomeUnlock() : undefined,
         refresh: () => this.loadBinding(target, abortSignal, deferServer, !initialize),
@@ -956,7 +1036,7 @@ export class VaultWorkspace {
       await (this.household && !initialize ? this.trackSync(open, abortSignal) : open());
     } catch (error) {
       if (this.route.snapshot.routeConfig?.path === 'home') {
-        this.homeOpening.cancel();
+        this.homeOpening.finishAtUnlock();
       }
 
       throw error;
@@ -971,6 +1051,36 @@ export class VaultWorkspace {
     }
   }
 
+  private preparePeerPin(target: VaultTarget, original: Uint8Array | undefined) {
+    const source = this.binding();
+
+    if (!original || !source || !this.vaultReady() || !this.networkAuthorized()) {
+      return;
+    }
+
+    const directory = this.workspaceDirectory;
+    const household = this.household;
+    const peer = (abort: AbortSignal) => directory.pinPeerKey(target, household, abort);
+    const prepare = this.vault.prepareWaitingPin(source, original, peer);
+
+    if (!prepare) {
+      return;
+    }
+
+    if (this.destroyRef.destroyed) {
+      void prepare();
+    } else {
+      this.peerPinAfterRender.set(prepare);
+    }
+  }
+
+  private startPeerPin(): void {
+    const prepare = this.peerPinAfterRender();
+
+    this.peerPinAfterRender.set(null);
+    void prepare?.();
+  }
+
   private beginHomeUnlock(): void {
     if (this.homeOpening.pending()) {
       return;
@@ -979,7 +1089,6 @@ export class VaultWorkspace {
     this.homeOpening.begin();
     this.homeOpening.watch(AbortSignal.any([this.session.cancellation(), this.vault.cancellation()]));
     this.homeOpening.watchLock(this.session.user()?.id);
-    this.homeOpening.onCancel(() => this.vault.lock(false));
   }
 
   private runSync(operation: (target: VaultTarget) => Promise<void>, background = false): Promise<void> {
@@ -1070,6 +1179,10 @@ export class VaultWorkspace {
       current: () => this.current(abortSignal),
     });
 
+    if (state?.binding) {
+      this.vault.recheckWaiting(state.binding, alternate);
+    }
+
     if (this.ownerId) {
       this.privateResource.recovery.status?.resume(vaultPrivatePath(target), this.ownerId);
     }
@@ -1147,6 +1260,8 @@ export class VaultWorkspace {
     this.defaultHousehold = undefined;
     this.pendingPersonalSetupState.set(false);
     this.unlockRetryAt.set(null);
+    this.pinUnlockAttempted.set(false);
+    this.waitingPinOpening.set(null);
     this.clearPinInputs();
     this.pinSetupSelected.set(false);
     this.recoveryPin.set('');
@@ -1483,7 +1598,11 @@ export class VaultWorkspace {
     if (this.checklistScreen() && this.sameSession() && this.privateResource.membership()) {
       this.checklistReverification.set(true);
     } else {
-      untracked(() => this.lock());
+      untracked(() => {
+        this.unlockRetryAt.set(null);
+        this.clearPinInputs();
+        this.privateResource.lockScope();
+      });
     }
   });
 
@@ -1646,4 +1765,12 @@ export class VaultWorkspace {
   });
 
   private readonly initialize = afterNextRender(() => this.rendered.set(true));
+
+  private readonly derivePinAfterRender = afterRenderEffect(() => {
+    const prepare = this.peerPinAfterRender();
+
+    if (prepare) {
+      untracked(() => this.startPeerPin());
+    }
+  });
 }

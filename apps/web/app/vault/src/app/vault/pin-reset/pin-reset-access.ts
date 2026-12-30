@@ -67,6 +67,15 @@ export class VaultPinResetAccess {
 
       return {
         ...result,
+        commit: async (pin: Uint8Array) => {
+          const committed = await result.commit(pin);
+
+          if (committed.status === 'committed') {
+            this.vault.dropWaitingFor(committed.recipient);
+          }
+
+          return committed;
+        },
         cancel: () => {
           result.cancel();
           close();

@@ -2,9 +2,16 @@ import { deviceCustodyContext, PrfUnlock, WebCryptoCipher } from '@visomi-stack/
 import type { WrappingContext } from '@visomi-stack/shared-db';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 
-import { broadcastVaultLock } from '../vault/vault-auto-lock';
+import { broadcastVaultLock, watchVaultActivity } from '../vault/vault-auto-lock';
 
-import { clearCombinedPrf, pendingCombinedCredential, retainCombinedPrf, takeCombinedPrf } from './combined-prf';
+import {
+  clearCombinedPrf,
+  clearCombinedPrfForBinding,
+  extendCombinedPrf,
+  pendingCombinedCredential,
+  retainCombinedPrf,
+  takeCombinedPrf,
+} from './combined-prf';
 
 const owner = '11111111-1111-4111-8111-111111111111';
 const device = '22222222-2222-4222-8222-222222222222';
@@ -197,6 +204,34 @@ it('cannot open a Household wrapper with the Personal output or reuse custody ac
   clearCombinedPrf(view);
 });
 
+it('cannot claim a local waiting output with a replaced wrapper, and clears it on rotation', async () => {
+  const { view, operation, session, binding, household, home } = await setup();
+  const keys = { household };
+  const rotated = { ...home, key: { ...home.key, generation: 2 } };
+
+  retainCombinedPrf(
+    view,
+    home.ownerId,
+    home.methodId,
+    {
+      keys,
+      discard: () => Reflect.deleteProperty(keys, 'household'),
+      expiresAt: Date.now() + 300_000,
+      personalUnavailable: false,
+      householdUnavailable: false,
+      bindings: [home],
+      source: binding,
+    },
+    session.signal,
+  );
+
+  expect(takeCombinedPrf(view, rotated, operation.signal, true)).toBeUndefined();
+  clearCombinedPrfForBinding(view, rotated);
+
+  expect(takeCombinedPrf(view, home, operation.signal, true)).toBeUndefined();
+  expect(keys.household).toBeUndefined();
+});
+
 it.each(['session', 'lock', 'pagehide', 'expiry', 'account', 'cancel'] as const)(
   'drops Household after %s even after it has been claimed',
   async (event) => {
@@ -220,3 +255,32 @@ it.each(['session', 'lock', 'pagehide', 'expiry', 'account', 'cancel'] as const)
     clearCombinedPrf(view);
   },
 );
+
+it('retains the second key past the sign-in deadline only while trusted activity keeps the vault open', async () => {
+  const { view, binding, operation, home, household } = await setup();
+  const document = Object.assign(new EventTarget(), { defaultView: view, visibilityState: 'visible' });
+  const subscribe = vi.spyOn(document, 'addEventListener');
+  const lock = vi.fn(() => clearCombinedPrf(view));
+  const activity = watchVaultActivity(document as unknown as Document, lock);
+
+  try {
+    extendCombinedPrf(view, binding.ownerId, () => !activity.expired());
+    vi.advanceTimersByTime(4 * 60_000);
+    const listener = subscribe.mock.calls.find(([event]) => event === 'keydown')?.[1] as EventListener;
+
+    listener({ isTrusted: true } as Event);
+    vi.advanceTimersByTime(2 * 60_000);
+    expect(lock).not.toHaveBeenCalled();
+
+    const claimed = takeCombinedPrf(view, home, operation.signal);
+
+    await expect(claimed?.secret(home)).resolves.toBe(household);
+
+    vi.advanceTimersByTime(3 * 60_000);
+    expect(lock).toHaveBeenCalledOnce();
+
+    await expect(claimed?.secret(deviceCustodyContext(home))).rejects.toHaveProperty('code', 'stale-operation');
+  } finally {
+    activity.stop();
+  }
+});
