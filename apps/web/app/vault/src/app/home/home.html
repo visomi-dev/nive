@@ -17,7 +17,7 @@
 <ng-template #continueSetup let-placement>
   <a
     appUI="button"
-    [class.home-primary]="placement !== 'secondary'"
+    [class.workspace-primary]="placement !== 'secondary'"
     [class.home-setup-primary]="placement === 'field'"
     [class.home-setup-below]="placement === 'below'"
     [variant]="placement === 'secondary' ? 'secondary' : 'primary'"
@@ -85,7 +85,7 @@
           <div class="flex flex-col gap-2 sm:flex-row">
             <button
               appUI
-              class="home-primary sm:w-fit!"
+              class="workspace-primary sm:w-fit!"
               type="submit"
               [variant]="backupReminder.backupPrimary() ? 'secondary' : 'primary'"
               [uiBusy]="savingExpense()"
@@ -118,7 +118,7 @@
     <div class="home-view" [hidden]="!!quickExpense" [attr.data-home-view]="quickExpense ? null : ''">
       <header
         #homeField
-        class="home-field"
+        class="home-field workspace-field"
         [class.home-field-setup]="setupInField"
         [class.home-field-unavailable]="unavailable"
         [class.home-field-branded]="opening.pending() || !!opening.header()"
@@ -148,12 +148,12 @@
           @if (plan.overspent) {
             <p class="home-balance" i18n="@@homeOverspent">
               You went over by
-              <strong>{{ money }}</strong>
+              <strong class="workspace-field-amount">{{ money }}</strong>
             </p>
           } @else {
             <p class="home-balance" i18n="@@homeRemaining">
               Left to spend
-              <strong>{{ money }}</strong>
+              <strong class="workspace-field-amount">{{ money }}</strong>
             </p>
           }
 
@@ -194,7 +194,7 @@
             <button
               appUI
               #retry="appButton"
-              class="home-primary"
+              class="workspace-primary"
               type="button"
               [uiBusy]="false"
               (click)="retry.track(retryVault())"
@@ -211,7 +211,7 @@
               @if (!plan && !hasSetupAttention()) {
                 <a
                   appUI="button"
-                  class="home-primary"
+                  class="workspace-primary"
                   [variant]="backupReminder.backupPrimary() ? 'secondary' : 'primary'"
                   routerLink="/personal/budget"
                   i18n="@@homeSetPlan"
@@ -224,7 +224,7 @@
                 appUI
                 #addExpense
                 [variant]="plan && (setupAction || !backupReminder.backupPrimary()) ? 'primary' : 'ghost'"
-                [class.home-primary]="!!plan"
+                [class.workspace-primary]="!!plan"
                 [class.quiet-link]="!plan"
                 [class.home-add-secondary]="!plan"
                 type="button"
@@ -252,7 +252,7 @@
             } @else if (canSetUpSpending() && !hasPriorityAttention) {
               <a
                 appUI="button"
-                class="home-primary"
+                class="workspace-primary"
                 [variant]="backupReminder.hasAttention() ? 'secondary' : 'primary'"
                 [routerLink]="setupPath()"
                 i18n="@@homeSetUpSpending"
@@ -276,11 +276,11 @@
             @if (expenses().length) {
               <ul class="expense-list">
                 @for (expense of expenses(); track expense.id) {
-                  <li class="expense-row">
+                  <li class="expense-row workspace-entry-row">
                     <div class="min-w-0">
                       <p class="font-semibold">{{ expense.movement.note || expense.category || expenseName }}</p>
 
-                      <p class="expense-context">
+                      <p class="workspace-entry-context">
                         {{ expense.account.name }} ·
                         @if (expense.movement.date === today()) {
                           <ng-container i18n="@@shortExpenseToday">Today</ng-container>
@@ -290,7 +290,7 @@
                       </p>
                     </div>
 
-                    <p class="expense-value">
+                    <p class="workspace-entry-value">
                       {{
                         '-' + expense.movement.amountMinor
                           | ledgerMoney: expense.account.currency : 'narrowSymbol' : true

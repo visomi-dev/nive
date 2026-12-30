@@ -1,0 +1,172 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { createHouseholdLedger, type HouseholdLedger, type HouseholdTick, type PlannedPurchase } from '@nive/household';
+
+import { HouseholdStore } from '../household-store';
+
+import { HouseholdChecklist } from './household-checklist';
+import { HouseholdPurchases } from './household-purchases';
+
+const owner = { id: '11111111-1111-4111-8111-111111111111', name: 'Synthetic owner' };
+const day = '2026-12-30';
+const purchase: PlannedPurchase = {
+  id: '22222222-2222-4222-8222-222222222222',
+  date: day,
+  name: 'Market',
+  archived: false,
+  group: 'Groceries',
+  items: [
+    { id: '33333333-3333-4333-8333-333333333333', name: 'Beans', quantity: '1', unitPriceMinor: '4500', done: false },
+  ],
+};
+
+async function setup(ledger: HouseholdLedger, fragment?: string, readOnly = false) {
+  const checked = signal<HouseholdTick | null>(null);
+
+  TestBed.configureTestingModule({
+    imports: [HouseholdPurchases],
+    providers: [
+      provideRouter([]),
+      {
+        provide: HouseholdStore,
+        useValue: {
+          canCheckItems: () => !readOnly,
+          canSave: () => !readOnly,
+          readOnly: () => readOnly,
+        },
+      },
+      {
+        provide: HouseholdChecklist,
+        useValue: {
+          isPending: () => false,
+          items: (row: PlannedPurchase) =>
+            row.items.map((item) => {
+              const tick = checked();
+
+              return tick?.id === row.id && tick.itemId === item.id ? { ...item, done: tick.done } : item;
+            }),
+          tick: (event: HouseholdTick) => checked.set(event),
+        },
+      },
+    ],
+  });
+
+  const fixture = TestBed.createComponent(HouseholdPurchases);
+  const host = fixture.nativeElement as HTMLElement;
+  const render = async () => {
+    fixture.detectChanges();
+
+    await fixture.whenStable();
+
+    fixture.detectChanges();
+  };
+
+  fixture.componentRef.setInput('ledger', ledger);
+  fixture.componentRef.setInput('day', day);
+  fixture.componentRef.setInput('screen', fragment ? 'purchases/detail' : 'purchases');
+  fixture.componentRef.setInput('fragment', fragment ?? null);
+
+  await render();
+
+  return { fixture, host, render };
+}
+
+it('shows the empty illustration and planning action without period totals', async () => {
+  const { host } = await setup(createHouseholdLedger('MXN', owner));
+
+  expect(host.querySelector('app-welcome-art')).not.toBeNull();
+  expect(host.textContent).toContain('Make a list of what you’ll buy together.');
+  expect(host.querySelector('button.workspace-primary')?.textContent).toContain('Plan a purchase');
+  expect(host.querySelector('dl')).toBeNull();
+});
+
+it('links to purchases and shows their progress only when they have items', async () => {
+  const ledger = createHouseholdLedger('MXN', owner);
+  const { host } = await setup({
+    ...ledger,
+    plannedPurchases: [purchase, { ...purchase, id: 'unpriced', name: 'Bakery', items: [] }],
+  });
+
+  const links = host.querySelectorAll<HTMLAnchorElement>('section[aria-labelledby="shopping-to-buy"] a');
+
+  expect(links).toHaveLength(2);
+  expect(links[0].getAttribute('href')).toContain(`/purchases/detail#${purchase.id}`);
+  expect(links[0].textContent).toContain('Market');
+  expect(links[0].textContent).toContain('0 of 1 item');
+  expect(links[0].querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  expect(links[1].querySelector('progress')).toBeNull();
+  expect(links[1].querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  expect(host.textContent).not.toContain('Left of the estimate');
+  expect(host.textContent).not.toContain('Estimates by group');
+});
+
+it('moves a checked item to the cart and focuses its replacement button', async () => {
+  const { host, render } = await setup(
+    { ...createHouseholdLedger('MXN', owner), plannedPurchases: [purchase] },
+    purchase.id,
+  );
+
+  const tick = host.querySelector<HTMLButtonElement>('button[aria-pressed="false"]')!;
+
+  expect(host.querySelector('button[aria-label="Edit Beans"]')).not.toBeNull();
+
+  tick.click();
+
+  await render();
+
+  const checked = host.querySelector<HTMLButtonElement>(
+    'section[aria-labelledby="household-purchase-cart"] button[aria-pressed="true"]',
+  );
+
+  expect(host.querySelector('ul[aria-label="Items"] li:last-child')?.textContent).toContain('Add item');
+  expect(checked?.textContent).toContain('Beans');
+  expect(document.activeElement).toBe(checked);
+  expect(host.textContent).toContain('All set');
+});
+
+it('shows the remaining estimate only for a linked, non-voided expense in the period', async () => {
+  const expense = { id: crypto.randomUUID(), date: day, payerId: owner.id, description: 'Market', amountMinor: '3600' };
+  const ledger = {
+    ...createHouseholdLedger('MXN', owner),
+    expenses: [expense],
+    plannedPurchases: [{ ...purchase, expenseId: expense.id }],
+  };
+
+  const { fixture, host, render } = await setup(ledger);
+
+  expect(host.querySelector('section[aria-labelledby="shopping-bought"] a')?.textContent).toContain('Market');
+  expect(host.textContent).toContain('Left of the estimate');
+  expect([...host.querySelectorAll('dd')].map((value) => value.textContent?.trim())).toEqual(['$45', '$9']);
+
+  fixture.componentRef.setInput('ledger', { ...ledger, expenses: [{ ...expense, voided: true }] });
+
+  await render();
+
+  expect(host.textContent).not.toContain('Left of the estimate');
+  expect(host.querySelector('section[aria-labelledby="shopping-bought"] a')?.textContent).toContain('Market');
+});
+
+it.each(['recorded', 'archived', 'read-only'])(
+  'keeps the checklist visible without item controls when %s',
+  async (state) => {
+    const row = {
+      ...purchase,
+      archived: state === 'archived',
+      expenseId: state === 'recorded' ? crypto.randomUUID() : undefined,
+      items: [{ ...purchase.items[0], done: true }],
+    };
+    const { host } = await setup(
+      { ...createHouseholdLedger('MXN', owner), plannedPurchases: [row] },
+      row.id,
+      state === 'read-only',
+    );
+
+    const cart = host.querySelector('section[aria-labelledby="household-purchase-cart"]');
+
+    expect(cart?.textContent).toContain('Beans');
+    expect(cart?.querySelector('button')).toBeNull();
+    expect(host.textContent).not.toContain('Add item');
+    expect(host.textContent).not.toContain('Record purchase');
+  },
+);
