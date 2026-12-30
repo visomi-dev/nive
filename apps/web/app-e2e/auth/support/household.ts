@@ -133,17 +133,26 @@ export async function householdHome(page: Page) {
 }
 
 export async function openHousehold(page: Page, pin: string) {
-  const unlock = page.getByLabel('Your PIN', { exact: true });
-
+  const unlock = page.getByLabel('Your PIN', { exact: true }).and(page.locator('input:enabled'));
   const heading = page.locator('#household-view, #household-recovery-heading');
 
-  await expect(unlock.or(heading).first()).toBeVisible(householdSync);
+  // The Personal PIN may open Household while its PIN field is on screen.
+  await unlock
+    .or(heading)
+    .filter({ visible: true })
+    .first()
+    .evaluate(
+      (target, value) => {
+        if (!(target instanceof HTMLInputElement) || !target.isConnected || target.disabled) {
+          return;
+        }
 
-  const locked = await unlock.isVisible();
-
-  if (locked) {
-    await unlock.fill(pin);
-  }
+        target.value = value;
+        target.dispatchEvent(new Event('input', { bubbles: true }));
+      },
+      pin,
+      householdSync,
+    );
 
   await expect(heading).toBeVisible(householdSync);
 

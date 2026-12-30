@@ -90,7 +90,8 @@ for (const { direction, originPath, destination, originReady, destinationReady }
 
       await primaryLink(page, destination).click();
 
-      await expect(pin).toBeEnabled(householdSync);
+      // The origin can finish opening the other vault before this click, so its PIN screen may never appear.
+      await expect(pin.or(destinationReady(page)).first()).toBeVisible(householdSync);
 
       expect(held).toBe(true);
     } finally {
