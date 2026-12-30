@@ -68,23 +68,31 @@ for (const { direction, originPath, destination, originReady, destinationReady }
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const workspaces = /\/api\/vault\/workspaces\?/;
+    let held = false;
 
-    // Home's Household discovery can reach this endpoint before peer PIN preparation does.
-    await page.route(workspaces, async (route) => {
-      await gate;
+    await page.route(
+      /\/api\/vault\/workspaces\?/,
+      async (route) => {
+        held = true;
+        const response = await route.fetch();
 
-      await route.continue();
-    });
+        await gate;
+
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
 
     try {
-      await Promise.all([page.waitForRequest(workspaces, householdSync), pin.fill(householdPin)]);
+      await pin.fill(householdPin);
 
       await expect(originReady(page)).toBeVisible(householdSync);
 
       await primaryLink(page, destination).click();
 
-      await expect(page).toHaveURL(`/app/en/${destination.toLowerCase()}`, householdSync);
+      await expect(pin).toBeEnabled(householdSync);
+
+      expect(held).toBe(true);
     } finally {
       release();
     }
