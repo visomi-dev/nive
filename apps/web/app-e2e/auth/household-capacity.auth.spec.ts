@@ -34,8 +34,10 @@ const count = process.env['MEASURE_HOUSEHOLD_IMPORT'] === '1' ? householdBlockEn
 test(
   'imports a large Household and reconciles both members on a throttled phone',
   { tag: ['@household', '@sync'] },
-  async ({ page: owner, browser, baseURL, runtime }, info) => {
+  async ({ page: owner, browser, browserName, baseURL, runtime }, info) => {
     test.setTimeout(240_000);
+    // eslint-disable-next-line playwright/no-skipped-test -- CPU throttling uses the Chromium DevTools protocol.
+    test.skip(browserName !== 'chromium', 'CPU throttling requires Chromium.');
 
     const memberContext = await browser.newContext({
       baseURL,

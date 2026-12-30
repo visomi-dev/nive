@@ -314,7 +314,7 @@ test(
 
     await expect(page.getByText(movement, { exact: false })).toHaveCount(0);
 
-    await expect(page.getByRole('region', { name: 'Accounts', exact: true })).toHaveCount(0);
+    await expect(page.locator('app-personal-accounts')).toHaveCount(0);
 
     await expect(page.getByRole('region', { name: 'Movements' })).toHaveCount(0);
 
