@@ -48,6 +48,10 @@ RUN case "$APP_NAME" in \
       web-realtime) printf '%s\n' 'dist/apps/web/realtime/main.js' > app-entrypoint ;; \
       *) exit 1 ;; \
     esac \
+    && if [ "$APP_NAME" = "jobs-worker" ]; then \
+         apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev \
+           && rm -rf /var/lib/apt/lists/*; \
+       fi \
     && pnpm nx build "$APP_NAME" \
     && if [ "$APP_NAME" = web-gateway ]; then \
          test -f dist/apps/web/app/server/server.mjs \

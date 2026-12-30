@@ -1,0 +1,25 @@
+{
+  "name": "backend-assistant-documents-reader",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/backend/assistant-documents-reader/src",
+  "projectType": "library",
+  "tags": ["scope:backend"],
+  "// targets": "to see all targets run: nx show project backend-assistant-documents-reader --web",
+  "targets": {
+    "test": {
+      "dependsOn": [{ "projects": ["jobs-worker"], "target": "build" }],
+      "inputs": ["default", "^production", { "dependentTasksOutputFiles": "**/pdf-*" }]
+    },
+    "typecheck-tests": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "libs/backend/assistant-documents-reader",
+        "command": "tsc -p tsconfig.spec.json --noEmit"
+      }
+    },
+    "test-ci": {
+      "executor": "nx:noop",
+      "dependsOn": ["test"]
+    }
+  }
+}
