@@ -25,6 +25,7 @@ export type ApprovedImport = { plan: FinalizedImportReconciliationPlan; accountI
 
       @for (group of batch().groups; track group; let i = $index) {
         <app-import-account
+          class="block"
           [group]="group"
           [request]="batch().requestId"
           [options]="optionsByGroup()[i]"

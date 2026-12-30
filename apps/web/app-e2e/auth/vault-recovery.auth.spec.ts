@@ -370,13 +370,14 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true });
 
-        await expectStackedActions(
-          dialog.getByRole('button', { name: 'It was lost or stolen', exact: true }),
-          dialog.getByRole('button', { name: 'I no longer use it', exact: true }),
-          cancel,
-        );
+        const unused = dialog.getByRole('button', { name: 'I no longer use it', exact: true });
+        const lost = dialog.getByRole('button', { name: 'It was lost or stolen', exact: true });
 
         await expect(cancel).toBeFocused();
+
+        await expect(dialog.getByRole('button')).toHaveText(['I no longer use it', 'It was lost or stolen', 'Cancel']);
+
+        await expectStackedActions({ group: cancel.locator('..'), buttons: [unused, lost] }, cancel);
 
         await page.keyboard.press('Escape');
 
