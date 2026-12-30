@@ -24,30 +24,44 @@ export async function expectActionAligned(title: Locator, action: Locator): Prom
   expect(bounds?.height).toBeGreaterThanOrEqual(44);
 }
 
-export async function expectStackedActions(primary: Locator, ...secondary: Locator[]): Promise<void> {
-  const page = primary.page();
+export async function expectStackedActions(
+  fullWidth: Locator | { group: Locator; buttons: [Locator, Locator] },
+  ...secondary: Locator[]
+): Promise<void> {
+  const { group, buttons } =
+    'group' in fullWidth ? fullWidth : { group: fullWidth.locator('..'), buttons: [fullWidth] };
+  const [first] = buttons;
+  const page = first.page();
   const originalViewport = page.viewportSize();
   const phone = { width: 390, height: 844 };
 
   await page.setViewportSize(phone);
 
   try {
-    await expect(primary).toBeVisible();
-
-    for (const action of secondary) {
+    for (const action of [...buttons, ...secondary]) {
       await expect(action).toBeVisible();
     }
 
     await expect(async () => {
-      const main = await primary.boundingBox();
-      const group = await primary.locator('..').boundingBox();
+      const main = await first.boundingBox();
+      const container = await group.boundingBox();
 
-      assert(main && group, 'Expected the main action and its group to have bounds');
+      assert(main && container, 'Expected the first action and its group to have bounds');
 
-      expect(Math.abs(main.width - group.width)).toBeLessThan(1);
-      expect(Math.abs(main.x - group.x)).toBeLessThan(1);
+      let bottom = container.y;
 
-      let bottom = main.y + main.height;
+      for (const action of buttons) {
+        const bounds = await action.boundingBox();
+
+        assert(bounds, 'Expected the full-width action to have bounds');
+
+        expect(Math.abs(bounds.width - container.width)).toBeLessThan(1);
+        expect(Math.abs(bounds.height - main.height)).toBeLessThan(1);
+        expect(bounds.height).toBeGreaterThanOrEqual(44);
+        expect(Math.abs(bounds.x - container.x)).toBeLessThan(1);
+        expect(bounds.y).toBeGreaterThanOrEqual(bottom);
+        bottom = bounds.y + bounds.height;
+      }
 
       for (const action of secondary) {
         const bounds = await action.boundingBox();
@@ -56,7 +70,7 @@ export async function expectStackedActions(primary: Locator, ...secondary: Locat
 
         expect(bounds.y).toBeGreaterThanOrEqual(bottom);
         expect(bounds.height).toBeGreaterThanOrEqual(44);
-        expect(Math.abs(bounds.x + bounds.width / 2 - (group.x + group.width / 2))).toBeLessThan(1);
+        expect(Math.abs(bounds.x + bounds.width / 2 - (container.x + container.width / 2))).toBeLessThan(1);
         bottom = bounds.y + bounds.height;
       }
     }).toPass({ timeout: 5000 });
@@ -65,4 +79,18 @@ export async function expectStackedActions(primary: Locator, ...secondary: Locat
       await page.setViewportSize(originalViewport);
     }
   }
+}
+
+export async function expectCenteredActionRow(first: Locator, last: Locator): Promise<void> {
+  await expect(async () => {
+    const left = await first.boundingBox();
+    const right = await last.boundingBox();
+    const group = await first.locator('..').boundingBox();
+
+    assert(left && right && group, 'Expected both actions and their group to have bounds');
+
+    expect(Math.abs(left.y - right.y)).toBeLessThan(1);
+    expect(right.x).toBeGreaterThanOrEqual(left.x + left.width);
+    expect(Math.abs((left.x + right.x + right.width) / 2 - (group.x + group.width / 2))).toBeLessThan(1);
+  }).toPass({ timeout: 5000 });
 }

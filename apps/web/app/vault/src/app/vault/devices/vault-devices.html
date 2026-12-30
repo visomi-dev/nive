@@ -154,29 +154,31 @@
 
       <div class="flex flex-wrap items-center gap-2 max-sm:ui-stacked-actions">
         @if (review.ids.length) {
-          <button
-            appUI
-            variant="danger"
-            type="button"
-            [class]="workspace.household ? 'workspace-primary sm:w-fit!' : 'min-h-11 w-fit'"
-            [disabled]="workspace.interactiveBusy() || !!accessProgress() || accessError()"
-            (click)="confirmAccess(accessDialog, true)"
-            i18n="@@vaultLostDevice"
-          >
-            It was lost or stolen
-          </button>
+          <div class="contents max-sm:grid max-sm:auto-rows-fr max-sm:gap-2">
+            <button
+              appUI
+              variant="secondary"
+              type="button"
+              class="min-h-11 sm:w-fit"
+              [disabled]="workspace.interactiveBusy() || !!accessProgress() || accessError()"
+              (click)="confirmAccess(accessDialog)"
+              i18n="@@vaultUnusedDevice"
+            >
+              I no longer use it
+            </button>
 
-          <button
-            appUI
-            variant="secondary"
-            type="button"
-            class="min-h-11 w-fit"
-            [disabled]="workspace.interactiveBusy() || !!accessProgress() || accessError()"
-            (click)="confirmAccess(accessDialog)"
-            i18n="@@vaultUnusedDevice"
-          >
-            I no longer use it
-          </button>
+            <button
+              appUI
+              variant="danger"
+              type="button"
+              class="min-h-11 sm:w-fit"
+              [disabled]="workspace.interactiveBusy() || !!accessProgress() || accessError()"
+              (click)="confirmAccess(accessDialog, true)"
+              i18n="@@vaultLostDevice"
+            >
+              It was lost or stolen
+            </button>
+          </div>
         } @else {
           <button
             appUI
