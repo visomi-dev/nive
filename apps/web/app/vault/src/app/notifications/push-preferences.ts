@@ -5,11 +5,11 @@ import { Session } from '@nive/web-angular/auth/session/session';
 import { firstValueFrom, fromEvent, takeUntil, type Observable } from 'rxjs';
 
 import {
+  getPushSubscription,
   isPhoneOrTablet,
   localeRegistration,
   pushSupport,
   subscribePush,
-  unsubscribePush,
   usesApplicationKey,
   type PushLocale,
   type PushStatus,
@@ -159,7 +159,7 @@ export class PushPreferences {
   unsubscribeOnLogout(): void {
     const view = this.view();
 
-    if (!view?.PushManager || !view.navigator.serviceWorker) {
+    if (!view?.PushManager || view.Notification?.permission !== 'granted' || !view.navigator.serviceWorker) {
       return;
     }
 
@@ -168,9 +168,7 @@ export class PushPreferences {
     if (local) {
       void local.unsubscribe().catch(() => undefined);
     } else {
-      void this.registration(this.locale)
-        .then(unsubscribePush)
-        .catch(() => undefined);
+      void this.unsubscribeLocale(this.locale);
     }
 
     void this.clearOtherLocale();
@@ -186,9 +184,16 @@ export class PushPreferences {
     return localeRegistration(view.navigator.serviceWorker, new URL(`/app/${locale}/`, view.location.origin));
   }
 
-  private async clearOtherLocale(): Promise<void> {
-    await this.registration(this.locale === 'en' ? 'es' : 'en')
-      .then(unsubscribePush)
+  private clearOtherLocale(): Promise<void> {
+    return this.unsubscribeLocale(this.locale === 'en' ? 'es' : 'en');
+  }
+
+  private async unsubscribeLocale(locale: PushLocale): Promise<void> {
+    const view = this.view()!;
+
+    await this.registration(locale)
+      .then((registration) => getPushSubscription(view, registration))
+      .then((subscription) => subscription?.unsubscribe())
       .catch(() => undefined);
   }
 
@@ -331,7 +336,7 @@ export class PushPreferences {
         return;
       }
 
-      const local = await registration.pushManager.getSubscription();
+      const local = await getPushSubscription(view, registration);
 
       this.assertCurrent(context);
       context.registration = registration;

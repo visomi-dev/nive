@@ -106,9 +106,11 @@ async function presentNotice(notice) {
   let canPost = false;
 
   try {
-    const subscription = await self.registration.pushManager.getSubscription();
+    if (self.Notification?.permission === 'granted') {
+      const subscription = await self.registration.pushManager.getSubscription();
 
-    canPost = !subscription || !new URL(subscription.endpoint).hostname.endsWith('.push.apple.com');
+      canPost = !subscription || !new URL(subscription.endpoint).hostname.endsWith('.push.apple.com');
+    }
   } catch {
     // If the push service cannot be identified, show the system notification.
   }
