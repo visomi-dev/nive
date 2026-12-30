@@ -143,7 +143,7 @@ for (const scenario of cases) {
 
       await expect(error).toHaveText(scenario.message);
 
-      await expectStackedActions(retry);
+      await expectStackedActions([retry]);
 
       await captureError(page, scenario.locale);
 
@@ -184,7 +184,7 @@ for (const scenario of cases) {
       const approve = screen.getByRole('button', { name: scenario.approve, exact: true });
       const deny = screen.getByRole('button', { name: scenario.deny, exact: true });
 
-      await expectStackedActions({ group: approve.locator('..'), buttons: [approve, deny] });
+      await expectStackedActions([approve, deny]);
 
       const pairingCode = await code.innerText();
 
