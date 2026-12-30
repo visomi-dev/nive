@@ -55,6 +55,8 @@ import { LedgerDate, LedgerMoney } from '../../finance/personal/ledger-view';
 import { ItemIdentityFields } from '../../shared/item-identity-fields/item-identity-fields';
 import { PeriodControl } from '../../shared/period-control/period-control';
 import { WorkspaceBackLink } from '../../shared/workspace-back-link';
+import { householdEntryValidationError } from '../ledger/household-entry-form';
+import { HouseholdAccountPicker } from '../account-picker/account-picker';
 import { HouseholdExpenseAccount } from '../expense-account/expense-account';
 import { HouseholdStore } from '../household-store';
 import { householdCapacityFull, householdStorageLimitMessage } from '../ledger/household-capacity-message';
@@ -103,6 +105,7 @@ const purchaseDetails = (purchase: PlannedPurchase | undefined) =>
     PeriodControl,
     WelcomeArt,
     HouseholdExpenseAccount,
+    HouseholdAccountPicker,
   ],
   templateUrl: './household-purchases.html',
   styleUrl: './household-purchases.css',
@@ -393,7 +396,9 @@ export class HouseholdPurchases {
             unitPriceMinor: this.readAmount(fields, 'price'),
           },
         };
-      case 'record':
+      case 'record': {
+        const accountId = optionalField(fields, 'accountId');
+
         return {
           kind: 'record-purchase',
           id: purchase.id,
@@ -401,8 +406,9 @@ export class HouseholdPurchases {
           date,
           payerId: field(fields, 'payer'),
           amountMinor: this.readAmount(fields, 'amount') ?? '',
-          account: optionalField(fields, 'account'),
+          ...(accountId ? { accountId } : { account: optionalField(fields, 'account') }),
         };
+      }
       case 'repeat':
         return { kind: 'repeat-purchase', id: purchase.id, newId: id, date };
       case 'delete':
@@ -468,6 +474,12 @@ export class HouseholdPurchases {
   }
 
   private saveError(error: unknown): string {
+    const validation = householdEntryValidationError(error);
+
+    if (validation) {
+      return validation;
+    }
+
     if (error instanceof HouseholdCapacityError) {
       return error.capacity.map((entry) => householdCapacityFull(entry, this.locale)).join(' ');
     }

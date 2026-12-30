@@ -199,6 +199,7 @@ export class VaultResource {
   readonly batchOutcomeUnknown = computed(() => this.conflictState()?.outcomeUnknown === true);
   readonly syncQuotaRejected = computed(() => this.conflictState()?.quota === true);
   readonly householdBlocksEnabled = computed(() => this.membershipState()?.registry.householdBlocks === true);
+  readonly householdAccountsEnabled = computed(() => this.membershipState()?.registry.householdAccounts === true);
   readonly householdUnreadable = computed(() => Boolean(this.householdReadFailure()) && !this.objectState()?.household);
 
   readonly pinRetirement = this.pinRetirementState.asReadonly();

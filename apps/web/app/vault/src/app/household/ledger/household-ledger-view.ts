@@ -17,7 +17,7 @@ import type { ElementRef } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { shiftSpendingMonth, formatMoney, localCalendarDate, parseMoney } from '@nive/finance';
+import { shiftSpendingMonth, formatMoney, localCalendarDate } from '@nive/finance';
 import {
   changeHouseholdLedger,
   householdCapacity,
@@ -32,6 +32,8 @@ import {
   householdSpending,
   householdGroups,
   householdAccounts,
+  householdAccountBalances,
+  maxHouseholdAccounts,
   householdUsesPurchaseFields,
   householdMonthSchema,
   recurringExpenseDate,
@@ -48,6 +50,7 @@ import { LedgerDay } from '../../finance/personal/ledger-day';
 import { LedgerDate, formatLedgerMoney } from '../../finance/personal/ledger-view';
 import { PeriodControl } from '../../shared/period-control/period-control';
 import { WorkspaceBackLink } from '../../shared/workspace-back-link';
+import { HouseholdAccountPicker } from '../account-picker/account-picker';
 import { HouseholdExpenseAccount } from '../expense-account/expense-account';
 import { HouseholdStore } from '../household-store';
 import { ExpenseItemsDetail } from '../../shared/expense-items/expense-items-detail';
@@ -60,6 +63,12 @@ import {
 } from './household-capacity-message';
 import {
   householdEntryChange,
+  householdEntryAmount,
+  householdRecurringChange,
+  householdEntryMatches,
+  existingHouseholdAddition,
+  type EntrySnapshot,
+  type RecurringEdit,
   householdEntryDateRange,
   householdEntryValidationError,
   householdExpenseItemsFor,
@@ -84,8 +93,6 @@ type Edit = {
   date: string;
   entry?: Entry;
 };
-type RecurringEdit = { kind: 'recurring'; entry?: HouseholdRecurringExpense; id?: string };
-type EntrySnapshot = Pick<Edit, 'kind' | 'entry'> | RecurringEdit;
 type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: string; expenseId: string };
 
 @Component({
@@ -107,6 +114,7 @@ type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: 
     ExpenseItemsDetail,
     ExpenseItemsEditor,
     HouseholdExpenseAccount,
+    HouseholdAccountPicker,
     PeriodControl,
     NgTemplateOutlet,
     NavigationHeading,
@@ -190,7 +198,37 @@ export class HouseholdLedgerView {
       return null;
     },
   });
+  protected readonly editorAccount = linkedSignal({
+    source: () => ({ edit: this.edit(), fragment: this.fragment() }),
+    computation: ({ edit, fragment }) => {
+      if (edit?.entry) {
+        return edit.entry.accountId ?? '';
+      }
 
+      return edit && untracked(this.accounts).some(({ id, archived }) => id === fragment && !archived)
+        ? (fragment ?? '')
+        : '';
+    },
+  });
+
+  protected readonly accounts = computed(() => this.ledger().accounts ?? []);
+  protected readonly accountBalances = computed(() => householdAccountBalances(this.ledger()));
+  protected readonly accountNames = computed(() => new Map(this.accounts().map(({ id, name }) => [id, name])));
+  protected readonly showAccounts = computed(
+    () => this.accounts().length > 0 || this.store.accountsAvailable?.() === true,
+  );
+  protected readonly canAddAccount = computed(
+    () => this.store.canSave() && this.showAccounts() && this.accounts().length < maxHouseholdAccounts,
+  );
+  protected readonly entryReturn = computed(() => {
+    const id = this.fragment();
+    const account = this.screen() === 'expenses/contribution' && this.accountNames().has(id ?? '');
+
+    return {
+      path: account ? '/household/accounts/detail' : '/household/expenses',
+      id: account ? (id ?? undefined) : undefined,
+    };
+  });
   protected readonly recurringDateRange = computed(() => householdEntryDateRange(this.edit()?.entry));
   protected readonly accountLabels = computed(() => householdAccounts(this.ledger()));
   protected readonly groups = computed(() => householdGroups(this.ledger()));
@@ -338,19 +376,12 @@ export class HouseholdLedgerView {
   protected async submitRecurring(event: Event, form: HTMLFormElement, edit: RecurringEdit): Promise<void> {
     event.preventDefault();
 
-    await this.apply(() => {
-      const fields = new FormData(form);
+    const fields = new FormData(form);
 
-      return {
-        kind: edit.entry ? 'edit-recurring' : 'add-recurring',
-        value: {
-          id: edit.id ?? edit.entry?.id ?? crypto.randomUUID(),
-          description: String(fields.get('description') ?? '').trim(),
-          payerId: String(fields.get('member') ?? ''),
-          amountMinor: this.readAmount(fields),
-          dayOfMonth: Number(fields.get('day')),
-        },
-      };
+    await this.apply(() => {
+      const amount = householdEntryAmount(fields, this.ledger().currency);
+
+      return householdRecurringChange(fields, edit, amount);
     }, edit);
   }
 
@@ -405,7 +436,7 @@ export class HouseholdLedgerView {
 
     await this.apply(() => {
       const id = edit.entry?.id ?? this.draftEntryId() ?? crypto.randomUUID();
-      const amountMinor = this.readAmount(fields);
+      const amountMinor = householdEntryAmount(fields, this.ledger().currency);
       const items = this.itemEditor()?.read(amountMinor);
 
       this.draftEntryId.set(id);
@@ -434,15 +465,6 @@ export class HouseholdLedgerView {
     return householdMonthSchema.safeParse(month).success ? month : undefined;
   }
 
-  private readAmount(fields: FormData): string {
-    return parseMoney(
-      String(fields.get('amount') ?? '')
-        .trim()
-        .replace(',', '.'),
-      this.ledger().currency,
-    );
-  }
-
   private clearEditor(): void {
     this.recurringEdit.set(null);
     this.confirmingPost.set(null);
@@ -467,7 +489,7 @@ export class HouseholdLedgerView {
       }
 
       await this.store.save((ledger) => {
-        if (!ledger || !this.entryMatches(ledger, original)) {
+        if (!ledger || !householdEntryMatches(ledger, original)) {
           throw new Error('household_ledger_changed');
         }
 
@@ -485,7 +507,13 @@ export class HouseholdLedgerView {
         this.screen() === 'expenses/contribution' ||
         this.screen() === 'expenses/edit'
       ) {
-        await this.router.navigate(['/household/expenses'], { queryParamsHandling: 'preserve', replaceUrl: true });
+        const { path, id } = this.entryReturn();
+
+        await this.router.navigate([path], {
+          fragment: id,
+          queryParamsHandling: 'preserve',
+          replaceUrl: true,
+        });
       }
 
       this.message.set($localize`:@@householdSaved:Your household change was saved.`);
@@ -541,7 +569,7 @@ export class HouseholdLedgerView {
       return ledger;
     }
 
-    const existing = this.existingAddition(ledger, operation);
+    const existing = existingHouseholdAddition(ledger, operation);
 
     if (existing && 'value' in operation) {
       if (Object.entries(operation.value).every(([key, value]) => Reflect.get(existing, key) === value)) {
@@ -552,39 +580,6 @@ export class HouseholdLedgerView {
     }
 
     return changeHouseholdLedger(ledger, operation);
-  }
-
-  private existingAddition(ledger: HouseholdLedger, operation: HouseholdChange) {
-    switch (operation.kind) {
-      case 'add-expense':
-        return ledger.expenses.find(({ id }) => id === operation.value.id);
-      case 'add-contribution':
-        return ledger.contributions.find(({ id }) => id === operation.value.id);
-      case 'add-recurring':
-        return ledger.recurring?.find(({ id }) => id === operation.value.id);
-      default:
-        return undefined;
-    }
-  }
-
-  private entryMatches(ledger: HouseholdLedger, original?: EntrySnapshot): boolean {
-    const entry = original?.entry;
-
-    if (!original || !entry) {
-      return true;
-    }
-
-    let entries: (Entry | HouseholdRecurringExpense)[] | undefined;
-
-    if (original.kind === 'recurring') {
-      entries = ledger.recurring;
-    } else {
-      entries = original.kind === 'expense' ? ledger.expenses : ledger.contributions;
-    }
-
-    const current = entries?.find(({ id }) => id === entry.id);
-
-    return JSON.stringify(current) === JSON.stringify(entry);
   }
 
   private readonly focusEditor = afterRenderEffect({

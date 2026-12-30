@@ -370,7 +370,19 @@
           </select>
         </app-field>
 
-        <app-household-expense-account control-id="household-purchase-account" [suggestions]="accountLabels()" />
+        @if (ledger().accounts?.length) {
+          <app-household-account-picker
+            #account
+            control-id="household-purchase-shared-account"
+            [accounts]="ledger().accounts ?? []"
+          />
+
+          @if (!account.value()) {
+            <app-household-expense-account control-id="household-purchase-account" [suggestions]="accountLabels()" />
+          }
+        } @else {
+          <app-household-expense-account control-id="household-purchase-account" [suggestions]="accountLabels()" />
+        }
       }
 
       <app-field control-id="household-purchase-action-date" label="Date" i18n-label="@@householdDate">

@@ -20,7 +20,9 @@ import {
   householdPin,
   householdSettings,
   householdSync,
+  interruptHouseholdPublish,
   joinHousehold,
+  openHouseholdDeletion,
   openHouseholdPollingWindow,
 } from './support/household';
 import {
@@ -300,16 +302,7 @@ test(
 
       await page.getByRole('link', { name: 'Household settings', exact: true }).click();
 
-      await page.getByRole('link', { name: 'Delete Household', exact: true }).click();
-
-      await expect(page.getByRole('heading', { name: 'Delete this household?', level: 1 })).toBeVisible();
-
-      await expect(page.getByText(/Copies already saved on devices may remain/)).toBeVisible();
-
-      await expectStackedActions([
-        page.getByRole('button', { name: 'Delete Household', exact: true }),
-        page.getByRole('button', { name: 'Cancel', exact: true }),
-      ]);
+      await openHouseholdDeletion(page);
 
       await captureHousehold(page, 'delete-confirmation');
 
@@ -661,25 +654,33 @@ test(
 
     await page.context().setExtraHTTPHeaders(authClientHeaders());
 
-    await page.route('**/api/vault/**/sync/push', (route) => route.abort('failed'));
+    const amount = page.getByLabel('Amount', { exact: true });
+    const description = page.getByLabel('Description', { exact: true });
+    const expense = page.getByRole('link', { name: /Mercado pendiente/ });
 
     await page.getByRole('link', { name: 'Add expense', exact: true }).click();
 
-    await page.getByLabel('Amount', { exact: true }).fill('42.50');
+    await amount.fill('42.50');
 
-    await page.getByLabel('Description', { exact: true }).fill('Mercado pendiente');
+    await description.fill('Mercado pendiente');
 
-    await page.getByRole('button', { name: 'Save transaction', exact: true }).click();
+    const retry = await interruptHouseholdPublish(page, () =>
+      page.getByRole('button', { name: 'Save transaction', exact: true }).click(),
+    );
+
+    await expect(amount).toHaveValue('42.50');
+
+    await expect(description).toHaveValue('Mercado pendiente');
 
     await expect(page.getByText('Waiting for the household backup.', { exact: true })).toBeVisible(householdSync);
 
     await householdHome(page);
 
+    await expect(expense).toHaveCount(0);
+
     await page.getByRole('link', { name: 'Settings', exact: true }).click();
 
-    await page.getByRole('link', { name: 'Delete Household', exact: true }).click();
-
-    await expect(page.getByRole('heading', { name: 'Delete this household?', level: 1 })).toBeVisible();
+    await openHouseholdDeletion(page);
 
     await expect(page.getByText(/permanently deletes shared transactions and their cloud backup/)).toBeVisible();
 
@@ -724,7 +725,13 @@ test(
 
     await householdHome(page);
 
-    await expect(page.getByRole('link', { name: /Mercado pendiente/ })).toBeVisible();
+    await expect(expense).toHaveCount(0);
+
+    await retry();
+
+    await expect(expense).toHaveCount(1);
+
+    await expect(expense).toContainText('42.50');
   },
 );
 

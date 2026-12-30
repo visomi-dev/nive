@@ -33,6 +33,7 @@ import {
 } from './openapi';
 import { createVaultRouter, vaultApiContracts, vaultPath } from './db/router';
 import { createObservabilityRouter, observabilityPath, privateObservability } from './observability/router';
+import { householdAccountsEnabled } from './household/accounts-switch';
 import { householdBlocksEnabled } from './household/blocks-switch';
 import { createRuntimeIntake } from './observability/runtime-intake';
 
@@ -55,7 +56,7 @@ export type AppOptions = {
 };
 
 export function createApp(options: AppOptions = {}) {
-  const householdBlocks = householdBlocksEnabled();
+  const householdFeatures = { blocks: householdBlocksEnabled(), accounts: householdAccountsEnabled() };
   const app = express();
   const vaultContracts = apiContracts(options);
   const document = createOpenApiDocument(options.basePath, vaultContracts);
@@ -79,7 +80,7 @@ export function createApp(options: AppOptions = {}) {
   }
 
   app.use(passkeyRoutes());
-  registerSurface(app, options, householdBlocks, observability);
+  registerSurface(app, options, householdFeatures, observability);
 
   routes.register(app, [
     { contract: documentationContract, handler: (_request, response) => response.json(document) },
@@ -124,7 +125,7 @@ function passkeyRoutes() {
 function registerSurface(
   app: ReturnType<typeof express>,
   options: AppOptions,
-  householdBlocks: boolean,
+  householdFeatures: { blocks: boolean; accounts: boolean },
   observability?: Observability,
 ): void {
   app.use(createRuntimeIntake(observability));
@@ -140,7 +141,7 @@ function registerSurface(
 
     app.use(observabilityPath, createObservabilityRouter(options.auth, process.env));
     app.use('/vault/agent', localAgentRouter(options.auth), authErrorHandler);
-    app.use(vaultPath, createVaultRouter(options.auth, options.backupObjects, householdBlocks));
+    app.use(vaultPath, createVaultRouter(options.auth, options.backupObjects, householdFeatures));
   } else {
     app.use('/auth', (_request, _response, next) => next(new HttpError(503, 'authentication_unavailable')));
   }

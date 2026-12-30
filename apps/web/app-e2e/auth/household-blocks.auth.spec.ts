@@ -1,14 +1,23 @@
+import { householdLedgerObjectId } from '@nive/household/access';
+import type { Route } from '@playwright/test';
+import { rosterSchema, syncPushRequestSchema } from '@visomi-stack/shared-db';
+
 import { authClientHeaders, expect, signup, test } from './support/fixtures';
-import { addExpense, createHousehold, householdHome, householdSync, joinHousehold } from './support/household';
+import {
+  addExpense,
+  createHousehold,
+  householdHome,
+  householdPin,
+  householdSync,
+  joinHousehold,
+  openHousehold,
+} from './support/household';
 import { setupPersonalVault, vaultSync } from './support/ledger';
 
 test(
   'publishes a Household block move for the second member',
   { tag: ['@household', '@sync'] },
   async ({ page: owner, browser, baseURL }) => {
-    // The default fixture keeps the API switch off.
-    // eslint-disable-next-line playwright/no-skipped-test
-    test.skip(process.env['E2E_HOUSEHOLD_BLOCKS'] !== 'on', 'Requires the Household block writer test server');
     test.setTimeout(150_000);
     const description = 'Synthetic monthly Household expense';
     const memberContext = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
@@ -64,3 +73,85 @@ test(
     }
   },
 );
+
+async function legacyRoster(route: Route): Promise<void> {
+  const response = await route.fetch();
+
+  // The scope has no roster until its first device enrolls.
+  if (!response.ok()) {
+    await route.fulfill({ response });
+
+    return;
+  }
+
+  const body: unknown = await response.json();
+  const roster = rosterSchema.parse(body);
+
+  expect(roster.householdBlocks).toBe(true);
+  delete roster.householdBlocks;
+
+  await route.fulfill({ response, json: roster });
+}
+
+test('reopens and updates a legacy Household with blocks enabled', { tag: '@household' }, async ({ page }) => {
+  test.setTimeout(120_000);
+  const rosterPath = '**/api/vault/tenants/*/scopes/*/domains/private-resources/devices';
+  const pushPath = '**/api/vault/**/sync/push';
+  const description = 'Synthetic legacy Household expense';
+
+  await signup(page);
+
+  await page.goto('/app/en/personal');
+
+  await setupPersonalVault(page, 'pin');
+
+  await householdHome(page);
+
+  // Present the old writer capability while creating the fixture through the real browser and API.
+  await page.route(rosterPath, legacyRoster);
+
+  await createHousehold(page);
+
+  const created = page.waitForRequest(pushPath);
+
+  await addExpense(page, description);
+
+  const createdRequest = await created;
+  const legacy = syncPushRequestSchema.parse(createdRequest.postDataJSON());
+
+  expect(legacy.householdBlocks).toBeUndefined();
+  expect(legacy.writes.map(({ envelope }) => envelope.context.objectId)).toEqual([householdLedgerObjectId]);
+
+  await page.unroute(rosterPath);
+
+  const registered = page.waitForResponse(rosterPath, householdSync);
+
+  await page.reload();
+
+  await openHousehold(page, householdPin);
+
+  const rosterResponse = await registered;
+  const rosterBody: unknown = await rosterResponse.json();
+
+  expect(rosterSchema.parse(rosterBody).householdBlocks).toBe(true);
+
+  await page.getByRole('link', { name: new RegExp(description) }).click();
+
+  await page.getByRole('link', { name: 'Edit', exact: true }).click();
+
+  await page.getByLabel('Amount', { exact: true }).fill('9.50');
+
+  const updated = page.waitForRequest(pushPath);
+
+  await page.getByRole('button', { name: 'Save transaction', exact: true }).click();
+
+  const updatedRequest = await updated;
+  const saved = syncPushRequestSchema.parse(updatedRequest.postDataJSON());
+
+  expect(saved.householdBlocks).toBeUndefined();
+  expect(saved.writes.map(({ envelope }) => envelope.context.objectId)).toEqual([householdLedgerObjectId]);
+
+  await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
+
+  await expect(page.getByRole('link', { name: new RegExp(description) })).toContainText('9.50');
+});

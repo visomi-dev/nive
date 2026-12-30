@@ -1,0 +1,407 @@
+@let current = account();
+@let originalAccount = initialAccount();
+@let canSave = store.canSave();
+<a
+  appUI
+  app-workspace-back-link
+  underline="none"
+  [routerLink]="screen() === 'accounts/edit' && current ? '/household/accounts/detail' : '/household'"
+  [fragment]="screen() === 'accounts/edit' ? current?.id : undefined"
+  queryParamsHandling="preserve"
+>
+  @if (screen() === 'accounts/edit' && current) {
+    {{ current.name }}
+  } @else {
+    <ng-container i18n="@@householdTitle">Household</ng-container>
+  }
+</a>
+
+<ng-content />
+
+@if (editors() && store.accountsAvailable() && (screen() === 'accounts/add' || current)) {
+  <h1 appUI appNavigationHeading [appHeadingFocus]="true" class="workspace-title" id="household-account-editor">
+    @if (screen() === 'accounts/add') {
+      <ng-container i18n="@@householdAccountNew">New Household account</ng-container>
+    } @else {
+      <ng-container i18n="@@householdAccountEdit">Edit account</ng-container>
+    }
+  </h1>
+
+  <form
+    #accountForm
+    class="workspace-form-card grid gap-3"
+    aria-labelledby="household-account-editor"
+    (submit)="saveButton.track(saveAccount($event, accountForm))"
+  >
+    @if (!current) {
+      <p appUI tone="muted" i18n="@@householdAccountVisible">Everyone in your Household can see this balance.</p>
+
+      @if (!accounts().length) {
+        <p appUI tone="muted" i18n="@@householdShoppingAssistantUpdate">
+          Update your connected AI assistants before saving.
+        </p>
+      }
+    }
+
+    <app-field control-id="household-account-name" label="Account name" i18n-label="@@householdAccountName">
+      <input
+        appUI
+        class="min-h-11"
+        id="household-account-name"
+        name="name"
+        [value]="originalAccount?.name ?? ''"
+        maxlength="80"
+        required
+      />
+    </app-field>
+
+    <app-field
+      control-id="household-account-opening"
+      [description]="currency()"
+      #openingField="appField"
+      [label]="openingLabel()"
+    >
+      <input
+        appUI
+        class="min-h-11"
+        id="household-account-opening"
+        name="amount"
+        inputmode="decimal"
+        [value]="originalAccount ? amount(originalAccount.openingMinor) : ''"
+        [attr.aria-describedby]="openingField.describedBy()"
+        maxlength="22"
+        required
+      />
+    </app-field>
+
+    <app-field control-id="household-account-date" label="Opening date" i18n-label="@@householdAccountOpeningDate">
+      <input
+        appUI
+        type="date"
+        class="min-h-11"
+        id="household-account-date"
+        name="date"
+        [value]="originalAccount?.openingDate ?? today()"
+        required
+      />
+    </app-field>
+
+    <p role="alert" [class.sr-only]="!error()">{{ error() }}</p>
+
+    <div class="household-stacked-actions">
+      <button
+        appUI
+        #saveButton="appButton"
+        class="workspace-primary sm:w-fit!"
+        type="submit"
+        [disabled]="!saveButton.pending() && !canSave"
+        i18n="@@householdAccountSave"
+      >
+        Save account
+      </button>
+
+      <a
+        appUI="button"
+        variant="secondary"
+        [routerLink]="current ? '/household/accounts/detail' : '/household'"
+        [fragment]="current?.id"
+        queryParamsHandling="preserve"
+        i18n="@@householdCancel"
+      >
+        Cancel
+      </a>
+    </div>
+  </form>
+} @else if (current && screen() === 'accounts/detail') {
+  <section appUI="card" class="grid gap-2" aria-labelledby="household-account-detail">
+    <h1
+      #detailTitle
+      appUI
+      appNavigationHeading
+      [appHeadingFocus]="true"
+      class="workspace-title"
+      id="household-account-detail"
+    >
+      {{ current.name }}
+    </h1>
+
+    @if (current.archived) {
+      <p appUI tone="muted" i18n="@@householdAccountArchived">Archived account</p>
+    }
+
+    <p appUI i18n="@@householdAccountBalance">Balance</p>
+
+    <strong class="text-3xl font-bold tabular-nums">{{ money(current.balanceMinor) }}</strong>
+
+    @if (canSave && !current.archived && !transfer() && !archiveReview() && !voidReview()) {
+      <div class="household-stacked-actions mt-2">
+        <a
+          appUI="button"
+          class="workspace-primary sm:w-fit!"
+          routerLink="/household/expenses/contribution"
+          [fragment]="current.id"
+          queryParamsHandling="preserve"
+          i18n="@@householdAccountAddMoney"
+        >
+          Add money
+        </a>
+
+        @if (canTransfer()) {
+          <button appUI type="button" variant="secondary" (click)="openTransfer()" i18n="@@householdTransferNew">
+            Move to another account
+          </button>
+        }
+      </div>
+    }
+  </section>
+
+  @if (transfer(); as editor) {
+    @let original = editor.original;
+    <form
+      #transferForm
+      class="workspace-form-card grid gap-3"
+      aria-labelledby="household-transfer-editor"
+      (submit)="saveTransferButton.track(saveTransfer($event, transferForm, editor))"
+    >
+      <h2 #editorTitle appUI tabindex="-1" id="household-transfer-editor">
+        @if (original) {
+          <ng-container i18n="@@householdTransferEdit">Edit transfer</ng-container>
+        } @else {
+          <ng-container i18n="@@householdTransferNew">Move to another account</ng-container>
+        }
+      </h2>
+
+      @if (original) {
+        <app-household-account-picker
+          control-id="household-transfer-from"
+          name="fromAccountId"
+          [label]="fromLabel"
+          [accounts]="accounts()"
+          [retained-id]="original.fromAccountId"
+          [value]="original.fromAccountId"
+          [empty-label]="chooseAccount"
+          [required]="true"
+        />
+      }
+
+      <app-household-account-picker
+        control-id="household-transfer-to"
+        name="toAccountId"
+        [label]="toLabel"
+        [accounts]="original ? accounts() : otherAccounts()"
+        [retained-id]="original?.toAccountId"
+        [value]="original?.toAccountId ?? ''"
+        [empty-label]="chooseAccount"
+        [required]="true"
+      />
+
+      <app-field control-id="household-transfer-amount" label="Amount" i18n-label="@@householdAmount">
+        <input
+          appUI
+          class="min-h-11"
+          id="household-transfer-amount"
+          name="amount"
+          inputmode="decimal"
+          [value]="original ? amount(original.amountMinor) : ''"
+          maxlength="22"
+          required
+        />
+      </app-field>
+
+      <app-field control-id="household-transfer-date" label="Date" i18n-label="@@householdDate">
+        <input
+          appUI
+          type="date"
+          class="min-h-11"
+          id="household-transfer-date"
+          name="date"
+          [value]="original?.date ?? today()"
+          required
+        />
+      </app-field>
+
+      <app-field control-id="household-transfer-note" label="Note (optional)" i18n-label="@@householdNote">
+        <input
+          appUI
+          class="min-h-11"
+          id="household-transfer-note"
+          name="note"
+          [value]="original?.note ?? ''"
+          maxlength="140"
+        />
+      </app-field>
+
+      <p role="alert" [class.sr-only]="!error()">{{ error() }}</p>
+
+      <div class="household-stacked-actions">
+        <button
+          appUI
+          #saveTransferButton="appButton"
+          class="workspace-primary sm:w-fit!"
+          type="submit"
+          [disabled]="!saveTransferButton.pending() && !canSave"
+          i18n="@@householdTransferSave"
+        >
+          Save transfer
+        </button>
+
+        <button appUI type="button" variant="secondary" (click)="cancelTransfer()" i18n="@@householdCancel">
+          Cancel
+        </button>
+      </div>
+    </form>
+  } @else if (archiveReview()) {
+    <section class="workspace-form-card grid gap-3" aria-labelledby="household-archive-review">
+      <h2 #editorTitle appUI tabindex="-1" id="household-archive-review" i18n="@@householdAccountArchiveTitle">
+        Archive this account?
+      </h2>
+
+      <p appUI i18n="@@householdAccountArchiveHelp">You can still see its balance and past transactions.</p>
+
+      <div class="household-stacked-actions">
+        <button
+          appUI
+          #archiveButton="appButton"
+          type="button"
+          class="workspace-primary sm:w-fit!"
+          [disabled]="!archiveButton.pending() && !canSave"
+          (click)="archiveButton.track(archive())"
+          i18n="@@householdAccountArchive"
+        >
+          Archive account
+        </button>
+
+        <button appUI type="button" variant="secondary" (click)="cancelReview()" i18n="@@householdCancel">
+          Cancel
+        </button>
+      </div>
+    </section>
+  } @else if (voidReview(); as entry) {
+    <section class="workspace-form-card grid gap-3" aria-labelledby="household-transfer-void">
+      <h2 #editorTitle appUI tabindex="-1" id="household-transfer-void" i18n="@@householdTransferVoidTitle">
+        Void this transfer?
+      </h2>
+
+      <p appUI i18n="@@householdTransferVoidHelp">Both balances will reflect the change.</p>
+
+      <div class="household-stacked-actions">
+        <button
+          appUI
+          #voidButton="appButton"
+          type="button"
+          variant="danger"
+          class="workspace-primary sm:w-fit!"
+          [disabled]="!voidButton.pending() && !canSave"
+          (click)="voidButton.track(voidTransfer(entry))"
+          i18n="@@householdTransferVoid"
+        >
+          Void transfer
+        </button>
+
+        <button appUI type="button" variant="secondary" (click)="cancelReview()" i18n="@@householdCancel">
+          Cancel
+        </button>
+      </div>
+    </section>
+  }
+
+  @if (!transfer()) {
+    <p role="alert" [class.sr-only]="!error()">{{ error() }}</p>
+
+    <section class="grid gap-2" aria-labelledby="household-account-movements">
+      <h2 appUI id="household-account-movements" i18n="@@householdAccountMovements">Transactions</h2>
+
+      <ul class="workspace-list-card">
+        @for (row of movements(); track row.entry.id) {
+          <li class="workspace-entry-row">
+            <div class="grid min-w-0 gap-1">
+              @if (row.transfer) {
+                <strong [id]="'household-account-entry-' + row.entry.id">{{ row.label }}</strong>
+
+                @if (row.transfer.note) {
+                  <span>{{ row.transfer.note }}</span>
+                }
+              } @else {
+                <a
+                  appUI
+                  class="flex min-h-11 items-center"
+                  routerLink="/household/expenses/detail"
+                  [fragment]="row.entry.id"
+                  queryParamsHandling="preserve"
+                >
+                  {{ row.label }}
+                </a>
+              }
+
+              <span class="workspace-entry-context">
+                <time [attr.datetime]="row.entry.date">{{ row.entry.date | ledgerDate }}</time>
+
+                @if (row.entry.voided) {
+                  ·
+                  <ng-container i18n="@@householdVoided">Voided</ng-container>
+                }
+              </span>
+
+              @if (row.transfer && !row.entry.voided && canSave && !archiveReview() && !voidReview()) {
+                <div class="household-stacked-actions">
+                  <button
+                    appUI
+                    type="button"
+                    variant="secondary"
+                    [attr.aria-describedby]="'household-account-entry-' + row.entry.id"
+                    (click)="openTransfer(row.transfer)"
+                    i18n="@@householdTransferEdit"
+                  >
+                    Edit transfer
+                  </button>
+
+                  <button
+                    appUI
+                    type="button"
+                    variant="secondary"
+                    [attr.aria-describedby]="'household-account-entry-' + row.entry.id"
+                    (click)="reviewVoid(row.transfer)"
+                    i18n="@@householdTransferVoid"
+                  >
+                    Void transfer
+                  </button>
+                </div>
+              }
+            </div>
+
+            <strong class="workspace-entry-value" [class.line-through]="row.entry.voided">
+              {{ row.incoming ? '+' : '−' }}{{ money(row.entry.amountMinor) }}
+            </strong>
+          </li>
+        } @empty {
+          <li class="py-3" i18n="@@householdAccountEmpty">No transactions yet.</li>
+        }
+      </ul>
+    </section>
+
+    @if (canSave && !archiveReview() && !voidReview()) {
+      <div class="household-stacked-actions">
+        <a
+          appUI="button"
+          variant="secondary"
+          routerLink="/household/accounts/edit"
+          [fragment]="current.id"
+          queryParamsHandling="preserve"
+          i18n="@@householdAccountEdit"
+        >
+          Edit account
+        </a>
+
+        @if (!current.archived) {
+          <button appUI type="button" variant="secondary" (click)="reviewArchive()" i18n="@@householdAccountArchive">
+            Archive account
+          </button>
+        }
+      </div>
+    }
+  }
+} @else {
+  <h1 appUI appNavigationHeading [appHeadingFocus]="true" class="workspace-title" i18n="@@householdAccountUnavailable">
+    This account is unavailable
+  </h1>
+}

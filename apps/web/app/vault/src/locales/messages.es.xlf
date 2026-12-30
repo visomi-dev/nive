@@ -13130,6 +13130,206 @@
         <source>Settings</source>
         <target state="translated">Ajustes</target>
       </trans-unit>
+      <trans-unit id="householdAccountArchivedOption" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="account.name"/> (archived)</source>
+        <target><x id="INTERPOLATION" equiv-text="account.name"/> (archivada)</target>
+      </trans-unit>
+      <trans-unit id="householdSharedAccount" datatype="html">
+        <source>Household account</source>
+        <target>Cuenta del Hogar</target>
+      </trans-unit>
+      <trans-unit id="householdAccountNone" datatype="html">
+        <source>No Household account</source>
+        <target>Sin cuenta del Hogar</target>
+      </trans-unit>
+      <trans-unit id="householdAccountNew" datatype="html">
+        <source>New Household account</source>
+        <target>Nueva cuenta del Hogar</target>
+      </trans-unit>
+      <trans-unit id="householdAccountEdit" datatype="html">
+        <source>Edit account</source>
+        <target>Editar cuenta</target>
+      </trans-unit>
+      <trans-unit id="householdAccountVisible" datatype="html">
+        <source>Everyone in your Household can see this balance.</source>
+        <target>Todas las personas del Hogar pueden ver el saldo.</target>
+      </trans-unit>
+      <trans-unit id="householdAccountName" datatype="html">
+        <source>Account name</source>
+        <target>Nombre de la cuenta</target>
+      </trans-unit>
+      <trans-unit id="householdAccountOpeningToday" datatype="html">
+        <source>Balance on opening date</source>
+        <target>Saldo en la fecha de apertura</target>
+      </trans-unit>
+      <trans-unit id="householdAccountOpeningAmount" datatype="html">
+        <source>Opening balance</source>
+        <target>Saldo inicial</target>
+      </trans-unit>
+      <trans-unit id="householdAccountOpeningDate" datatype="html">
+        <source>Opening date</source>
+        <target>Fecha de apertura</target>
+      </trans-unit>
+      <trans-unit id="householdAccountSave" datatype="html">
+        <source>Save account</source>
+        <target>Guardar cuenta</target>
+      </trans-unit>
+      <trans-unit id="householdAccountArchived" datatype="html">
+        <source>Archived account</source>
+        <target>Cuenta archivada</target>
+      </trans-unit>
+      <trans-unit id="householdAccountBalance" datatype="html">
+        <source>Balance</source>
+        <target>Saldo</target>
+      </trans-unit>
+      <trans-unit id="householdAccountAddMoney" datatype="html">
+        <source>Add money</source>
+        <target>Agregar dinero</target>
+      </trans-unit>
+      <trans-unit id="householdTransferNew" datatype="html">
+        <source>Move to another account</source>
+        <target>Mover a otra cuenta</target>
+      </trans-unit>
+      <trans-unit id="householdTransferEdit" datatype="html">
+        <source>Edit transfer</source>
+        <target>Editar transferencia</target>
+      </trans-unit>
+      <trans-unit id="householdTransferSave" datatype="html">
+        <source>Save transfer</source>
+        <target>Guardar transferencia</target>
+      </trans-unit>
+      <trans-unit id="householdAccountArchiveTitle" datatype="html">
+        <source>Archive this account?</source>
+        <target>¿Archivar esta cuenta?</target>
+      </trans-unit>
+      <trans-unit id="householdAccountArchiveHelp" datatype="html">
+        <source>You can still see its balance and past transactions.</source>
+        <target>Podrán seguir viendo el saldo y los movimientos.</target>
+      </trans-unit>
+      <trans-unit id="householdAccountArchive" datatype="html">
+        <source>Archive account</source>
+        <target>Archivar cuenta</target>
+      </trans-unit>
+      <trans-unit id="householdTransferVoidTitle" datatype="html">
+        <source>Void this transfer?</source>
+        <target>¿Anular esta transferencia?</target>
+      </trans-unit>
+      <trans-unit id="householdTransferVoidHelp" datatype="html">
+        <source>Both balances will reflect the change.</source>
+        <target>El cambio se verá en el saldo de las dos cuentas.</target>
+      </trans-unit>
+      <trans-unit id="householdTransferVoid" datatype="html">
+        <source>Void transfer</source>
+        <target>Anular transferencia</target>
+      </trans-unit>
+      <trans-unit id="householdAccountMovements" datatype="html">
+        <source>Transactions</source>
+        <target>Movimientos</target>
+      </trans-unit>
+      <trans-unit id="householdAccountEmpty" datatype="html">
+        <source>No transactions yet.</source>
+        <target>Todavía no hay movimientos.</target>
+      </trans-unit>
+      <trans-unit id="householdAccountUnavailable" datatype="html">
+        <source>This account is unavailable</source>
+        <target>Esta cuenta no está disponible</target>
+      </trans-unit>
+      <trans-unit id="householdTransferFromLabel" datatype="html">
+        <source>From account</source>
+        <target>Cuenta de origen</target>
+      </trans-unit>
+      <trans-unit id="householdTransferToLabel" datatype="html">
+        <source>To account</source>
+        <target>Cuenta de destino</target>
+      </trans-unit>
+      <trans-unit id="householdTransferChoose" datatype="html">
+        <source>Choose an account</source>
+        <target>Elige una cuenta</target>
+      </trans-unit>
+      <trans-unit id="householdContributionEntry" datatype="html">
+        <source>Contribution</source>
+        <target>Aportación</target>
+      </trans-unit>
+      <trans-unit id="householdTransferFrom" datatype="html">
+        <source>From <x id="account"/></source>
+        <target>De <x id="account"/></target>
+      </trans-unit>
+      <trans-unit id="householdTransferTo" datatype="html">
+        <source>To <x id="account"/></source>
+        <target>A <x id="account"/></target>
+      </trans-unit>
+      <trans-unit id="householdAccountSaveFailed" datatype="html">
+        <source>We couldn’t save your change. Try again.</source>
+        <target>No pudimos guardar el cambio. Vuelve a intentarlo.</target>
+      </trans-unit>
+      <trans-unit id="householdAccountBeforeOpening" datatype="html">
+        <source>Choose a date on or after the account’s opening date.</source>
+        <target>Elige una fecha a partir de la apertura de la cuenta.</target>
+      </trans-unit>
+      <trans-unit id="householdAccountRecurring" datatype="html">
+        <source>Pause or change the recurring expenses that use this account first.</source>
+        <target>Primero pausa o cambia los gastos recurrentes de esta cuenta.</target>
+      </trans-unit>
+      <trans-unit id="householdAccountDuplicate" datatype="html">
+        <source>Choose a different account name.</source>
+        <target>Elige otro nombre para la cuenta.</target>
+      </trans-unit>
+      <trans-unit id="householdAccountLimit" datatype="html">
+        <source>Your Household can keep up to 20 accounts.</source>
+        <target>Pueden guardar hasta 20 cuentas en el Hogar.</target>
+      </trans-unit>
+      <trans-unit id="householdAccountInvalidDetails" datatype="html">
+        <source>Check the name, amount and opening date.</source>
+        <target>Revisa el nombre, el monto y la fecha de apertura.</target>
+      </trans-unit>
+      <trans-unit id="householdAccountChooseAvailable" datatype="html">
+        <source>Choose an available Household account.</source>
+        <target>Elige una cuenta disponible del Hogar.</target>
+      </trans-unit>
+      <trans-unit id="householdTransferDifferent" datatype="html">
+        <source>Choose two different accounts.</source>
+        <target>Elige dos cuentas distintas.</target>
+      </trans-unit>
+      <trans-unit id="householdAccountsDisabled" datatype="html">
+        <source>You can’t add an account yet.</source>
+        <target>Todavía no puedes agregar una cuenta.</target>
+      </trans-unit>
+      <trans-unit id="householdAccountAmountInvalid" datatype="html">
+        <source>Enter a valid amount.</source>
+        <target>Escribe un monto válido.</target>
+      </trans-unit>
+      <trans-unit id="householdAccountCapacity" datatype="html">
+        <source>Your Household has reached its transaction limit.</source>
+        <target>El Hogar alcanzó el límite de movimientos.</target>
+      </trans-unit>
+      <trans-unit id="householdAccountsHeading" datatype="html">
+        <source>Accounts</source>
+        <target>Cuentas</target>
+      </trans-unit>
+      <trans-unit id="householdAccountAdd" datatype="html">
+        <source>Add account</source>
+        <target>Agregar cuenta</target>
+      </trans-unit>
+      <trans-unit id="householdReceivingAccount" datatype="html">
+        <source>Receiving account</source>
+        <target>Cuenta de destino</target>
+      </trans-unit>
+      <trans-unit id="householdCopyPendingReceivingAccount" datatype="html">
+        <source>A contribution you already shared keeps its account.</source>
+        <target>Si ya compartiste esta aportación, se queda en la cuenta donde la guardaste.</target>
+      </trans-unit>
+      <trans-unit id="householdCopyBeforeOpening" datatype="html">
+        <source>This movement is older than the account. Choose another account.</source>
+        <target>Este movimiento es anterior a la apertura. Elige otra cuenta.</target>
+      </trans-unit>
+      <trans-unit id="householdCopySaveContribution" datatype="html">
+        <source>Share contribution</source>
+        <target>Compartir aportación</target>
+      </trans-unit>
+      <trans-unit id="householdAccountOpeningAfterEntry" datatype="html">
+        <source>Choose an opening date on or before the first transaction.</source>
+        <target>Elige una fecha de apertura igual o anterior al primer movimiento.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

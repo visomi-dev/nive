@@ -35,8 +35,6 @@ test(
   'imports a large Household and reconciles both members on a throttled phone',
   { tag: ['@household', '@sync'] },
   async ({ page: owner, browser, baseURL, runtime }, info) => {
-    // eslint-disable-next-line playwright/no-skipped-test
-    test.skip(process.env['E2E_HOUSEHOLD_BLOCKS'] !== 'on', 'Requires the Household block writer test server');
     test.setTimeout(240_000);
 
     const memberContext = await browser.newContext({

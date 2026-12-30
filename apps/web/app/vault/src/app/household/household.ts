@@ -52,6 +52,7 @@ import { HouseholdChecklist } from './purchases/household-checklist';
 import { HouseholdPurchases } from './purchases/household-purchases';
 import { HouseholdStore } from './household-store';
 import { HouseholdDirectoryState } from './household-directory';
+import { HouseholdAccountView } from './accounts/household-account-view';
 import { HouseholdLedgerView } from './ledger/household-ledger-view';
 import { HouseholdCopyForm } from './ledger/household-copy-form';
 import { householdCopyDestination, type HouseholdCopyDestination } from './ledger/household-copy';
@@ -80,6 +81,7 @@ import { HouseholdRecovery } from './members/household-recovery';
     Select,
     Text,
     HouseholdLedgerView,
+    HouseholdAccountView,
     SpendingCharts,
     HouseholdPurchases,
     HouseholdCopyForm,
