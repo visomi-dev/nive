@@ -3,9 +3,8 @@ import type { Database } from '@visomi-stack/backend-db';
 import { createPrivateObjects } from '@visomi-stack/backend-shared';
 
 export function workerSweep(reportFailure: () => void) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let running: Promise<void> | undefined;
-  let stopped = false;
+  const assistant = sweepLoop(reportFailure);
+  const documents = sweepLoop(reportFailure);
 
   return {
     async start(db: Database, documentsEnabled: boolean, sweepAssistant?: () => Promise<void>) {
@@ -15,30 +14,35 @@ export function workerSweep(reportFailure: () => void) {
         throw new Error('document_storage_configuration_invalid');
       }
 
-      if (!objects && !sweepAssistant) {
-        return;
+      if (objects) {
+        const sweepDocuments = async () => {
+          const result = await cleanDocumentStorage(db, objects);
+
+          if (result === 'retry') {
+            reportFailure();
+          }
+        };
+
+        void documents.start(() => sweepDocuments().catch(reportFailure));
       }
 
-      async function sweepDocuments() {
-        if (!objects) {
-          return;
-        }
-
-        const result = await cleanDocumentStorage(db, objects);
-
-        if (result === 'retry') {
-          reportFailure();
-        }
+      if (sweepAssistant) {
+        await assistant.start(sweepAssistant);
       }
+    },
+    stop() {
+      return [assistant.stop(), documents.stop()];
+    },
+  };
+}
 
-      async function run() {
-        const results = await Promise.allSettled([sweepAssistant?.(), sweepDocuments().catch(reportFailure)]);
+function sweepLoop(reportFailure: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let running: Promise<void> | undefined;
+  let stopped = false;
 
-        if (results.some(({ status }) => status === 'rejected')) {
-          throw new Error('worker_sweep_failed');
-        }
-      }
-
+  return {
+    async start(run: () => Promise<void>) {
       function schedule() {
         if (stopped) {
           return;

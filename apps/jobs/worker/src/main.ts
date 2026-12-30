@@ -80,7 +80,7 @@ async function main() {
       // Drain the consumer before closing Redis or PostgreSQL. A crash leaves the lease for the sweep.
       await within(
         (async () => {
-          const drain = await Promise.allSettled([sweep.stop(), consumer?.close(), stopReminders?.()]);
+          const drain = await Promise.allSettled([...sweep.stop(), consumer?.close(), stopReminders?.()]);
           const close = await Promise.allSettled([queue?.close(), database?.close()]);
 
           requireSettled([...drain, ...close]);
