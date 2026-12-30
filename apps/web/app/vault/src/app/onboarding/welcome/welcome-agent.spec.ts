@@ -1,8 +1,30 @@
-import { addAccount, emptyLedger, setBudget, type Ledger } from '@nive/finance';
+import { addAccount, emptyLedger, postMovement, setBudget, type Ledger } from '@nive/finance';
 
-import { hasWelcomeAgentPlan, welcomeAgentPrompt } from './welcome-agent';
+import { hasWelcomeAgentPlan, welcomeAgentCheckMessage, welcomeAgentPrompt } from './welcome-agent';
 
 const today = '2026-12-14';
+
+it.each([
+  [0, 'Your accounts are here. You still need a budget.'],
+  [1, 'One movement is here. You still need a budget.'],
+  [2, '2 movements are here. You still need a budget.'],
+] as const)('reports assistant progress for %s movements', (count, expected) => {
+  const id = crypto.randomUUID();
+  const ledger = addAccount(emptyLedger(), id, { name: 'Synthetic checking', currency: 'MXN', openingMinor: '0' });
+  const withMovements = Array.from({ length: count }).reduce<Ledger>(
+    (current) =>
+      postMovement(current, crypto.randomUUID(), {
+        kind: 'expense',
+        accountId: id,
+        date: today,
+        amountMinor: '800',
+        note: '',
+      }),
+    ledger,
+  );
+
+  expect(welcomeAgentCheckMessage(withMovements, 'spend', 'en')).toBe(expected);
+});
 
 it.each([
   ['spend', 'a budget from my statements', 'nive_bootstrap'],
@@ -23,7 +45,7 @@ it.each([
   expect(prompt).not.toMatch(/[0-9$]|nive_approve_import|nive_apply_import/);
 });
 
-it('accepts a monthly budget on an active account for this or next month across year-end', () => {
+it('accepts current and scheduled budgets of any cadence on active accounts', () => {
   const accountId = crypto.randomUUID();
   const ledger = addAccount(emptyLedger(), accountId, { name: 'Synthetic bank', currency: 'USD', openingMinor: '42' });
   const budget = { accountId, category: 'Groceries', limitMinor: '478999', basisMonths: [] };
@@ -31,19 +53,18 @@ it('accepts a monthly budget on an active account for this or next month across 
   expect(hasWelcomeAgentPlan(null, 'spend', today)).toBe(false);
   expect(hasWelcomeAgentPlan(ledger, 'spend', today)).toBe(false);
 
-  for (const month of ['2026-12', '2027-01']) {
+  for (const month of ['2026-12', '2027-01', '2027-02']) {
     expect(hasWelcomeAgentPlan(setBudget(ledger, { ...budget, month }), 'spend', today)).toBe(true);
   }
 
-  for (const month of ['2026-11', '2027-02']) {
-    expect(hasWelcomeAgentPlan(setBudget(ledger, { ...budget, month }), 'spend', today)).toBe(false);
-  }
+  expect(hasWelcomeAgentPlan(setBudget(ledger, { ...budget, month: '2026-11' }), 'spend', today)).toBe(false);
 
   const weekly = setBudget(ledger, { ...budget, periodKind: 'weekly', periodStart: '2026-12-14' });
   const monthly = setBudget(ledger, { ...budget, month: '2026-12' });
 
-  expect(hasWelcomeAgentPlan(weekly, 'spend', today)).toBe(false);
-  expect(hasWelcomeAgentPlan(weekly, 'spend', today, 'weekly')).toBe(true);
+  for (const goal of ['spend', 'debt', 'saving'] as const) {
+    expect(hasWelcomeAgentPlan(weekly, goal, today)).toBe(true);
+  }
   expect(welcomeAgentPrompt('spend', 'biweekly')).toContain('Set periodKind to biweekly');
   expect(
     hasWelcomeAgentPlan({ ...monthly, accounts: [{ ...ledger.accounts[0], archived: true }] }, 'spend', today),

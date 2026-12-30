@@ -303,21 +303,43 @@
             }
           }
           @case ('agent-plan') {
-            <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedAgentBuild">
-              Your assistant is putting your plan together
+            <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title">
+              @if (agentPlanReady()) {
+                <ng-container i18n="@@guidedAgentPlanArrived">Your plan is ready</ng-container>
+              } @else if (agentHasMovements()) {
+                <ng-container i18n="@@guidedAgentMovementsHere">Your movements are here</ng-container>
+              } @else if (agentHasData()) {
+                <ng-container i18n="@@guidedAgentDataHere">Your data is here</ng-container>
+              } @else {
+                <ng-container i18n="@@guidedAgentBuild">Your assistant is putting your plan together</ng-container>
+              }
             </h1>
 
-            <ng-container *ngTemplateOutlet="agentInstructions" />
+            @let check = agentResult();
+            @if (!check.message && !agentPlanReady()) {
+              @if (agentHasData()) {
+                <p appUI>{{ agentMissing() }}</p>
+              } @else {
+                <p appUI i18n="@@guidedAgentPlanPending">Waiting for your plan to sync.</p>
+              }
+            }
 
-            @if (agentCheckFailed()) {
-              <p appUI role="status" i18n="@@agentCheckError">
-                Couldn’t check setup. Check your connection and try again.
-              </p>
-            } @else {
-              <p appUI role="status" i18n="@@guidedAgentPlanPending">Waiting for your plan to sync.</p>
+            @for (slot of [0, 1]; track slot) {
+              @let message = check.sequence % 2 === slot ? check.message : '';
+              <p appUI role="status" aria-atomic="true" [class.sr-only]="!message">{{ message }}</p>
             }
 
             <div class="ui-stacked-actions">
+              @if (agentHasData() && !agentPlanReady()) {
+                <a
+                  appUI="button"
+                  [routerLink]="agentAction().path"
+                  [queryParams]="draft.goal === 'spend' ? { schedule: draft.period } : null"
+                >
+                  {{ agentAction().label }}
+                </a>
+              }
+
               <button
                 appUI
                 #checkPlan="appButton"
@@ -330,8 +352,26 @@
                 Check progress
               </button>
 
-              <ng-container *ngTemplateOutlet="backAction" />
+              @if (!agentHasData()) {
+                <ng-container *ngTemplateOutlet="backAction" />
+              }
+
+              <button
+                appUI
+                type="button"
+                variant="ghost"
+                class="ui-quiet-action justify-self-start"
+                (click)="leaveAgentPlan()"
+              >
+                @if (agentHasData() && !agentPlanReady()) {
+                  <ng-container i18n="@@guidedAgentLeaveForLater">Leave it for later</ng-container>
+                } @else {
+                  <ng-container i18n="@@agentGoHome">Go to Home</ng-container>
+                }
+              </button>
             </div>
+
+            <ng-container *ngTemplateOutlet="agentInstructions" />
           }
           @case ('import') {
             <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title">

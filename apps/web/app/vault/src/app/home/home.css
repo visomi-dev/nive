@@ -132,6 +132,10 @@
   white-space: normal;
 }
 
+.home-primary + .home-primary {
+  margin-block-start: 0.5rem;
+}
+
 .home-add-secondary {
   justify-self: center;
 }

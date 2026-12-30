@@ -20,6 +20,7 @@ import {
   completeGuidedPinSetup,
   finishWithoutHousehold,
   heading,
+  householdQuestion,
   pin,
   radio,
   reloadGuidedVault,
@@ -54,6 +55,7 @@ const monthlyPlans = [
     setPin: 'Create PIN',
     locked: 'Unlock your vault',
     unlock: 'Unlock with PIN',
+    household: householdQuestion,
     acknowledge: 'Confirm vault backup',
     wordsSaved: 'I saved all 12 words',
     achievement: 'Your budget is ready',
@@ -88,6 +90,7 @@ const monthlyPlans = [
     setPin: 'Crear PIN',
     locked: 'Desbloquea tu bóveda',
     unlock: 'Desbloquear con PIN',
+    household: '¿Organizas gastos con tu familia?',
     acknowledge: 'Confirma el respaldo',
     wordsSaved: 'Ya guardé las 12 palabras',
     achievement: 'Tu presupuesto está listo',
@@ -245,6 +248,12 @@ for (const copy of plans) {
       await page.getByRole('checkbox', { name: copy.wordsSaved, exact: true }).check();
 
       await button(page, copy.acknowledge).click();
+
+      await expect(heading(page, copy.household)).toBeVisible();
+
+      await reloadGuidedVault(page, copy);
+
+      await expect(heading(page, copy.household)).toBeVisible();
 
       await finishWithoutHousehold(page, copy.locale);
 
@@ -771,5 +780,24 @@ test('keeps Continue focused while a welcome vault refresh is pending', { tag: '
 
   await next.click();
 
-  await expect(heading(page, 'Do you organize expenses with family?')).toBeFocused();
+  await expect(heading(page, householdQuestion)).toBeFocused();
+
+  const checkpointKeys = () =>
+    page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('nive:g1:nive:welcome:')));
+
+  await expect.poll(checkpointKeys).toHaveLength(1);
+
+  await reloadGuidedVault(page);
+
+  await expect(heading(page, householdQuestion)).toBeVisible();
+
+  await page.goto('/app/en/home');
+
+  await page.getByLabel('Your PIN', { exact: true }).fill(pin);
+
+  await expect(heading(page, 'Home')).toBeVisible();
+
+  await expect.poll(checkpointKeys).toEqual([]);
+
+  await expect(page.getByRole('link', { name: 'Continue setup', exact: true })).toHaveCount(0);
 });
