@@ -151,7 +151,7 @@ test(
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-    await page.getByRole('link', { name: 'View all', exact: true }).click();
+    await page.getByRole('link', { name: 'Expenses and contributions', exact: true }).click();
 
     await page.getByRole('button', { name: 'Previous month', exact: true }).click();
 

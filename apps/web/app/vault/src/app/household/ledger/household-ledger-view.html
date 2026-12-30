@@ -178,7 +178,7 @@
 
             <p appUI i18n="@@householdEmptyOverview">See what you spend together.</p>
 
-            <ng-container [ngTemplateOutlet]="viewAll" />
+            <ng-container [ngTemplateOutlet]="viewAll" [ngTemplateOutletContext]="{ empty: !monthRows().length }" />
           </div>
         }
 
@@ -385,7 +385,7 @@
             uiBusyDelay="300"
             type="button"
             variant="danger"
-            class="w-full sm:w-fit"
+            class="workspace-primary sm:w-fit!"
             [disabled]="!voidEntry.pending() && !canSave"
             (click)="voidEntry.track(confirmVoid(pending))"
             i18n="@@householdConfirmVoid"
@@ -400,10 +400,10 @@
       } @else if (row.entry.voided) {
         <p appUI tone="muted" i18n="@@householdVoided">Voided</p>
       } @else if (canSave) {
-        <div class="grid">
+        <div class="grid gap-3">
           <a
             appUI="button"
-            class="w-full sm:w-fit"
+            class="workspace-primary sm:w-fit!"
             routerLink="/household/expenses/edit"
             [fragment]="entryFragment(row)"
             queryParamsHandling="preserve"
@@ -412,9 +412,11 @@
             Edit
           </a>
 
-          <button app-action-row icon="close" type="button" (click)="reviewVoid(row)" i18n="@@householdVoid">
-            Void transaction
-          </button>
+          <div class="workspace-list-card">
+            <button app-action-row icon="close" type="button" (click)="reviewVoid(row)" i18n="@@householdVoid">
+              Void transaction
+            </button>
+          </div>
         </div>
       }
     } @else {
@@ -432,7 +434,7 @@
           appUI
           #saveName="appButton"
           uiBusyDelay="300"
-          class="w-full sm:w-fit"
+          class="workspace-primary sm:w-fit!"
           type="submit"
           [disabled]="!saveName.pending() && !canSave"
           i18n="@@householdSaveName"
@@ -508,15 +510,13 @@
   </h1>
 </ng-template>
 
-<ng-template #viewAll>
-  <a
-    appUI
-    class="inline-flex min-h-11 items-center"
-    routerLink="/household/expenses"
-    queryParamsHandling="preserve"
-    i18n="@@householdViewAll"
-  >
-    View all
+<ng-template #viewAll let-empty="empty">
+  <a appUI class="inline-flex min-h-11 items-center" routerLink="/household/expenses" queryParamsHandling="preserve">
+    @if (empty) {
+      <ng-container i18n="@@householdActivity">Expenses and contributions</ng-container>
+    } @else {
+      <ng-container i18n="@@householdViewAll">View all</ng-container>
+    }
   </a>
 </ng-template>
 
@@ -746,7 +746,7 @@
         #saveEntry="appButton"
         uiBusyDelay="300"
         type="submit"
-        class="w-full sm:w-fit"
+        class="workspace-primary sm:w-fit!"
         [disabled]="!saveEntry.pending() && !canSave"
         i18n="@@householdSaveEntry"
       >
@@ -780,7 +780,7 @@
       <button
         appUI
         type="button"
-        class="w-full sm:w-fit"
+        class="workspace-primary sm:w-fit!"
         [disabled]="!canSave || (ledger().recurring?.length ?? 0) >= 50"
         (click)="startRecurring()"
         i18n="@@householdAddRecurring"
@@ -869,7 +869,7 @@
             #saveSchedule="appButton"
             uiBusyDelay="300"
             type="submit"
-            class="w-full sm:w-fit"
+            class="workspace-primary sm:w-fit!"
             [disabled]="!saveSchedule.pending() && !canSave"
             i18n="@@householdSaveRecurring"
           >
@@ -883,62 +883,66 @@
       </form>
     }
 
-    <ul class="workspace-list-card grid gap-3 py-3!">
-      @for (item of ledger().recurring ?? []; track item.id) {
-        <li class="grid min-w-0 gap-2 border-t border-zinc-200 py-3 wrap-anywhere dark:border-zinc-700">
-          <div class="flex flex-wrap justify-between gap-2">
-            <span class="font-medium" [id]="'household-recurring-item-' + item.id">{{ item.description }}</span>
+    @let schedules = ledger().recurring ?? [];
+    @if (schedules.length) {
+      <ul class="workspace-list-card divide-y divide-current/15">
+        @for (item of schedules; track item.id) {
+          <li class="grid min-w-0 gap-2 py-3 wrap-anywhere">
+            <div class="flex flex-wrap justify-between gap-2">
+              <span class="font-medium" [id]="'household-recurring-item-' + item.id">{{ item.description }}</span>
 
-            <span>{{ money(item.amountMinor) }}</span>
-          </div>
-
-          <p appUI tone="muted">
-            {{ names().get(item.payerId) }} ·
-            <ng-container i18n="@@householdRecurringOnDay">Day {{ item.dayOfMonth }}</ng-container>
-
-            @if (!item.active) {
-              ·
-              <ng-container i18n="@@householdRecurringPaused">Paused</ng-container>
-            }
-          </p>
-
-          @if (!editing()) {
-            <div class="grid">
-              <button
-                app-action-row
-                icon="edit"
-                type="button"
-                [disabled]="!canSave"
-                [attr.aria-describedby]="'household-recurring-item-' + item.id"
-                (click)="startRecurring(item)"
-                i18n="@@householdEdit"
-              >
-                Edit
-              </button>
-
-              <button
-                appUI
-                app-action-row
-                icon="settings"
-                #toggleSchedule="appButton"
-                uiBusyDelay="300"
-                type="button"
-                variant="ghost"
-                [disabled]="!toggleSchedule.pending() && !canSave"
-                [attr.aria-describedby]="'household-recurring-item-' + item.id"
-                (click)="toggleSchedule.track(toggleRecurring(item))"
-              >
-                @if (item.active) {
-                  <ng-container i18n="@@householdPauseRecurring">Pause recurring expense</ng-container>
-                } @else {
-                  <ng-container i18n="@@householdResumeRecurring">Resume recurring expense</ng-container>
-                }
-              </button>
+              <span>{{ money(item.amountMinor) }}</span>
             </div>
-          }
-        </li>
-      }
-    </ul>
+
+            <p appUI tone="muted">
+              {{ names().get(item.payerId) }} ·
+              <ng-container i18n="@@householdRecurringOnDay">Day {{ item.dayOfMonth }}</ng-container>
+
+              @if (!item.active) {
+                ·
+                <ng-container i18n="@@householdRecurringPaused">Paused</ng-container>
+              }
+            </p>
+
+            @if (!editing()) {
+              <div class="grid">
+                <button
+                  app-action-row
+                  icon="edit"
+                  type="button"
+                  [disabled]="!canSave"
+                  [attr.aria-describedby]="'household-recurring-item-' + item.id"
+                  (click)="startRecurring(item)"
+                  i18n="@@householdEdit"
+                >
+                  Edit
+                </button>
+
+                <button
+                  appUI
+                  app-action-row
+                  icon="settings"
+                  class="border-b-0!"
+                  #toggleSchedule="appButton"
+                  uiBusyDelay="300"
+                  type="button"
+                  variant="ghost"
+                  [disabled]="!toggleSchedule.pending() && !canSave"
+                  [attr.aria-describedby]="'household-recurring-item-' + item.id"
+                  (click)="toggleSchedule.track(toggleRecurring(item))"
+                >
+                  @if (item.active) {
+                    <ng-container i18n="@@householdPauseRecurring">Pause recurring expense</ng-container>
+                  } @else {
+                    <ng-container i18n="@@householdResumeRecurring">Resume recurring expense</ng-container>
+                  }
+                </button>
+              </div>
+            }
+          </li>
+        }
+      </ul>
+    }
 
     <section class="grid gap-3" aria-labelledby="household-recurring-due">
       <h3 appUI uiSize="sm" id="household-recurring-due" i18n="@@householdRecurringDue">Due this month</h3>
@@ -1017,7 +1021,7 @@
               #recordEntry="appButton"
               uiBusyDelay="300"
               type="submit"
-              class="w-full sm:w-fit"
+              class="workspace-primary sm:w-fit!"
               [disabled]="!recordEntry.pending() && !canSave"
               i18n="@@householdRecordRecurring"
             >

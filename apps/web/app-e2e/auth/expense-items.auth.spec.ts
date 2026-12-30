@@ -321,7 +321,7 @@ test(
 
     await waitForRequestWindow(25);
 
-    await page.getByRole('button', { name: 'Planear compra', exact: true }).click();
+    await page.getByRole('button', { name: 'Planear una compra', exact: true }).click();
 
     await page.getByLabel('Nombre de la compra', { exact: true }).fill('Mercado de prueba');
 

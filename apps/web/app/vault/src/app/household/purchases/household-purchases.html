@@ -50,7 +50,7 @@
 @if (screen() === 'purchases') {
   @let periodPlan = plan();
 
-  <div class="workspace-split grid gap-4">
+  <div class="workspace-split shopping-list grid gap-4" [class.shopping-empty]="!periodPlan.purchases.length">
     <div class="grid min-w-0 gap-4">
       <app-period-control
         [label]="range()"
@@ -61,118 +61,142 @@
         (stepPeriod)="movePeriod($event)"
       />
 
-      <dl class="workspace-summary grid grid-cols-2 gap-3">
-        <div>
-          <dt i18n="@@householdShoppingEstimate">Estimated total</dt>
+      @if (periodPlan.purchases.length) {
+        <dl class="workspace-summary grid gap-3" [class.grid-cols-2]="recorded()">
+          <div>
+            <dt i18n="@@householdShoppingEstimate">Estimated total</dt>
 
-          <dd class="text-xl font-bold tabular-nums sm:text-2xl">
-            {{ periodPlan.estimateMinor | ledgerMoney: code : 'own' : true }}
-          </dd>
+            <dd class="text-xl font-extrabold wrap-anywhere tabular-nums sm:text-2xl">
+              {{ periodPlan.estimateMinor | ledgerMoney: code : 'own' : true }}
+            </dd>
+          </div>
+
+          @if (recorded()) {
+            <div>
+              <dt i18n="@@householdShoppingLeft">Left of the estimate</dt>
+
+              <dd class="text-xl font-extrabold wrap-anywhere tabular-nums sm:text-2xl">
+                {{ periodPlan.leftMinor | ledgerMoney: code : 'own' : true }}
+              </dd>
+            </div>
+          }
+        </dl>
+      } @else if (!form) {
+        <div class="workspace-empty">
+          <app-welcome-art kind="account" prefix="household-shopping-empty" class="w-full max-w-40" />
+
+          <p appUI i18n="@@householdShoppingEmpty">Make a list of what you’ll buy together.</p>
         </div>
-
-        <div>
-          <dt i18n="@@householdShoppingLeft">What’s left</dt>
-
-          <dd class="text-xl font-bold tabular-nums sm:text-2xl">
-            {{ periodPlan.leftMinor | ledgerMoney: code : 'own' : true }}
-          </dd>
-        </div>
-      </dl>
-
-      @if (periodPlan.groups.length) {
-        <section aria-labelledby="household-purchase-groups-title">
-          <h2 appUI uiSize="sm" id="household-purchase-groups-title" i18n="@@householdShoppingByGroup">
-            Estimates by group
-          </h2>
-
-          <dl class="workspace-list-card divide-y divide-current/15">
-            @for (group of periodPlan.groups; track group.group) {
-              <div class="flex flex-wrap justify-between gap-x-4 py-2">
-                <dt>
-                  @if (group.group) {
-                    {{ group.group }}
-                  } @else {
-                    <ng-container i18n="@@householdShoppingNoGroup">No group</ng-container>
-                  }
-                </dt>
-
-                <dd class="font-medium tabular-nums">{{ group.estimateMinor | ledgerMoney: code : 'own' : true }}</dd>
-              </div>
-            }
-          </dl>
-        </section>
       }
 
       @if (!form) {
-        <button
-          appUI
-          type="button"
-          class="min-h-11 w-full sm:w-fit"
-          [disabled]="!canSave()"
-          (click)="edit('purchase')"
-          i18n="@@householdPurchaseAdd"
-        >
-          Plan a purchase
-        </button>
-      }
+        <button appUI type="button" class="workspace-primary" [disabled]="!canSave()" (click)="edit('purchase')">
+          <svg aria-hidden="true" class="shopping-icon" viewBox="0 0 24 24">
+            <path [attr.d]="icons.income" />
+          </svg>
 
-      @if (form?.kind === 'purchase') {
+          <ng-container i18n="@@householdPurchaseAdd">Plan a purchase</ng-container>
+        </button>
+      } @else if (form?.kind === 'purchase') {
         <ng-container [ngTemplateOutlet]="purchaseForm" />
       }
     </div>
 
     @if (periodPlan.purchases.length) {
-      <ul class="workspace-list-card" aria-label="Planned purchases" i18n-aria-label="@@householdPlannedPurchases">
-        @for (row of periodPlan.purchases; track row.id) {
-          <li>
-            <a
-              routerLink="/household/purchases/detail"
-              [fragment]="row.id"
-              queryParamsHandling="preserve"
-              class="workspace-entry-row ui-focus-ring"
-            >
-              <span class="min-w-0">
-                <strong class="block">{{ row.name }}</strong>
+      <div class="grid min-w-0 gap-4">
+        @for (section of purchaseSections(); track section.id) {
+          @if (section.rows.length) {
+            <section class="grid gap-1.5" [attr.aria-labelledby]="'shopping-' + section.id">
+              <h2 [id]="'shopping-' + section.id" class="shopping-section-title">{{ section.title }}</h2>
 
-                <span class="workspace-entry-context block">
-                  <time [attr.datetime]="row.date">{{ row.date | ledgerDate }}</time>
+              <ul class="workspace-list-card divide-y divide-current/15">
+                @for (row of section.rows; track row.id) {
+                  <li>
+                    <a
+                      routerLink="/household/purchases/detail"
+                      [fragment]="row.id"
+                      queryParamsHandling="preserve"
+                      class="shopping-purchase ui-focus-ring"
+                    >
+                      <div class="min-w-0">
+                        <div class="shopping-purchase-line">
+                          <strong class="min-w-0 wrap-anywhere">{{ row.name }}</strong>
 
-                  @if (row.group) {
-                    · {{ row.group }}
-                  }
+                          <span class="workspace-entry-value wrap-anywhere">
+                            @if (row.actualMinor !== undefined || row.estimateMinor !== undefined) {
+                              {{ (row.actualMinor ?? row.estimateMinor)! | ledgerMoney: code : 'own' : true }}
+                            } @else {
+                              <ng-container i18n="@@householdShoppingNoEstimate">No estimate</ng-container>
+                            }
+                          </span>
+                        </div>
 
-                  @if (row.archived) {
-                    ·
-                    <ng-container i18n="@@householdPurchaseArchived">Archived</ng-container>
-                  }
-                </span>
-              </span>
+                        <span class="workspace-entry-context block">
+                          <time [attr.datetime]="row.date">{{ row.date | ledgerDate }}</time>
 
-              <span class="workspace-entry-value">
-                @if (row.actualMinor !== undefined) {
-                  <ng-container i18n="@@householdShoppingRecorded">Recorded</ng-container>
-                  {{ row.actualMinor | ledgerMoney: code : 'own' : true }}
-                } @else if (row.estimateMinor !== undefined) {
-                  {{ row.estimateMinor | ledgerMoney: code : 'own' : true }}
-                } @else {
-                  <ng-container i18n="@@householdShoppingNoEstimate">No estimate</ng-container>
+                          @if (row.group) {
+                            · {{ row.group }}
+                          }
+
+                          @if (row.archived && row.expenseId) {
+                            ·
+                            <ng-container i18n="@@householdPurchaseArchived">Archived</ng-container>
+                          }
+                        </span>
+
+                        @if (row.items.length) {
+                          <div class="mt-1 grid gap-1">
+                            <ng-container
+                              [ngTemplateOutlet]="progressBar"
+                              [ngTemplateOutletContext]="{ checked: checkedCount(row), total: row.items.length }"
+                            />
+                          </div>
+                        }
+                      </div>
+
+                      <svg aria-hidden="true" class="shopping-icon" viewBox="0 0 24 24">
+                        <path d="m9 6 6 6-6 6" />
+                      </svg>
+                    </a>
+                  </li>
                 }
-              </span>
-            </a>
-          </li>
+              </ul>
+            </section>
+          }
         }
-      </ul>
-    } @else if (!form) {
-      <div class="workspace-empty">
-        <app-welcome-art kind="account" prefix="household-shopping-empty" class="w-full max-w-40" />
 
-        <p appUI i18n="@@householdShoppingEmpty">No purchases planned this half-month.</p>
+        @if (periodPlan.groups.length >= 2) {
+          <section class="grid gap-1.5" aria-labelledby="household-purchase-groups-title">
+            <h2 id="household-purchase-groups-title" class="shopping-section-title" i18n="@@householdShoppingByGroup">
+              Estimates by group
+            </h2>
+
+            <dl class="workspace-list-card divide-y divide-current/15">
+              @for (group of periodPlan.groups; track group.group) {
+                <div class="flex flex-wrap justify-between gap-x-4 py-3">
+                  <dt>
+                    @if (group.group) {
+                      {{ group.group }}
+                    } @else {
+                      <ng-container i18n="@@householdShoppingNoGroup">No group</ng-container>
+                    }
+                  </dt>
+
+                  <dd class="font-semibold tabular-nums">
+                    {{ group.estimateMinor | ledgerMoney: code : 'own' : true }}
+                  </dd>
+                </div>
+              }
+            </dl>
+          </section>
+        }
       </div>
     }
   </div>
 } @else if (purchase) {
   @let expense = actual();
   @let editable = !purchase.archived && !purchase.expenseId;
+  @let canCheck = editable && store.canCheckItems();
   @let estimated = estimate(purchase);
   <p appUI tone="muted">
     <time [attr.datetime]="purchase.date">{{ purchase.date | ledgerDate }}</time>
@@ -187,39 +211,64 @@
     }
   </p>
 
-  <dl class="workspace-summary grid gap-3" [class.grid-cols-2]="!!expense">
-    <div>
-      <dt i18n="@@householdShoppingEstimate">Estimated total</dt>
+  <div class="workspace-form-card grid gap-2">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      @if (items().length) {
+        <span class="font-bold" aria-live="polite">
+          <ng-container
+            [ngTemplateOutlet]="progressText"
+            [ngTemplateOutletContext]="{ checked: inCart().length, total: items().length }"
+          />
+        </span>
+      } @else {
+        <span class="font-bold" i18n="@@householdShoppingEstimate">Estimated total</span>
+      }
 
-      <dd class="text-xl font-bold tabular-nums sm:text-2xl">
+      <strong class="tabular-nums">
+        @if (items().length) {
+          <span class="sr-only" i18n="@@householdShoppingEstimate">Estimated total</span>
+        }
+
         @if (estimated !== undefined) {
           {{ estimated | ledgerMoney: code : 'own' : true }}
         } @else {
           <ng-container i18n="@@householdShoppingNoEstimate">No estimate</ng-container>
         }
-      </dd>
+      </strong>
     </div>
 
-    @if (expense) {
-      <div>
-        <dt i18n="@@householdShoppingPaid">Paid</dt>
+    @if (items().length) {
+      <progress
+        class="shopping-progress shopping-progress-detail"
+        aria-hidden="true"
+        [value]="inCart().length"
+        [max]="items().length"
+      ></progress>
+    }
+  </div>
 
-        <dd class="text-xl font-bold tabular-nums sm:text-2xl">
-          {{ expense.amountMinor | ledgerMoney: code : 'own' : true }}
-        </dd>
-      </div>
-      @let delta = difference(purchase, expense.amountMinor);
-      @if (delta !== undefined) {
-        <div class="col-span-2">
-          <dt class="inline" i18n="@@householdEstimateDifference">Difference from estimate</dt>
+  @if (expense) {
+    @let delta = difference(purchase, expense.amountMinor);
+    <div class="workspace-form-card grid gap-2">
+      <dl class="grid gap-2">
+        <div class="flex flex-wrap justify-between gap-x-4">
+          <dt i18n="@@householdShoppingPaid">Paid</dt>
 
-          <dd class="ms-2 inline font-semibold tabular-nums">{{ delta | ledgerMoney: code : 'own' : true }}</dd>
+          <dd class="font-bold tabular-nums">{{ expense.amountMinor | ledgerMoney: code : 'own' : true }}</dd>
         </div>
-      }
+
+        @if (delta !== undefined) {
+          <div class="flex flex-wrap justify-between gap-x-4">
+            <dt i18n="@@householdEstimateDifference">Difference from estimate</dt>
+
+            <dd class="font-semibold tabular-nums">{{ delta | ledgerMoney: code : 'own' : true }}</dd>
+          </div>
+        }
+      </dl>
 
       <a
         appUI
-        class="col-span-2 inline-flex min-h-11 items-center"
+        class="inline-flex min-h-11 items-center"
         routerLink="/household/expenses/detail"
         [fragment]="'expense-' + expense.id"
         queryParamsHandling="preserve"
@@ -227,8 +276,8 @@
       >
         View expense
       </a>
-    }
-  </dl>
+    </div>
+  }
 
   @if (tickPending()) {
     <p appUI role="status" tone="muted" i18n="@@householdChecklistWaiting">Your checks are waiting to sync.</p>
@@ -260,7 +309,7 @@
         <button
           appUI
           variant="danger"
-          class="min-h-11"
+          class="workspace-primary sm:w-fit!"
           type="submit"
           [disabled]="!canSave()"
           i18n="@@householdDeletePurchase"
@@ -339,105 +388,131 @@
     </form>
   }
 
-  <section aria-labelledby="household-purchase-items-heading" class="grid gap-2">
-    <h2 appUI uiSize="sm" id="household-purchase-items-heading" i18n="@@householdPurchaseItems">Items</h2>
+  @if (toBuy().length || (editable && !store.readOnly())) {
+    <ul
+      class="workspace-list-card divide-y divide-current/15"
+      aria-label="Items"
+      i18n-aria-label="@@householdPurchaseItems"
+    >
+      @for (item of toBuy(); track item.id) {
+        <li>
+          <ng-container [ngTemplateOutlet]="itemRow" [ngTemplateOutletContext]="{ $implicit: item }" />
+        </li>
+      }
 
-    @if (purchase.items.length) {
+      @if (editable && !store.readOnly()) {
+        <li>
+          <button
+            type="button"
+            class="shopping-add ui-focus-ring"
+            [disabled]="!canSave() || !!form || purchase.items.length >= itemLimit"
+            (click)="edit('item', purchase)"
+          >
+            <svg class="shopping-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path [attr.d]="icons.income" />
+            </svg>
+
+            <span i18n="@@householdPurchaseItemAdd">Add item</span>
+          </button>
+        </li>
+      }
+    </ul>
+  } @else if (!items().length) {
+    <p appUI tone="muted" i18n="@@householdPurchaseNoItems">No items yet.</p>
+  }
+
+  @if (inCart().length) {
+    <section class="grid gap-1.5" aria-labelledby="household-purchase-cart">
+      <h2 id="household-purchase-cart" class="shopping-section-title" i18n="@@householdShoppingCart">In the cart</h2>
+
       <ul class="workspace-list-card divide-y divide-current/15">
-        @for (item of items(); track item.id) {
-          <li class="flex min-w-0 items-stretch gap-1 py-1">
-            @let line = lineEstimate(item);
-            <ng-template #itemText>
-              <span>
-                <strong class="block" [class.line-through]="item.done">{{ item.name }}</strong>
-
-                <span class="block text-sm tabular-nums">
-                  @if (!singleUnit(item)) {
-                    {{ item.quantity }} {{ item.unit }}
-                  }
-
-                  @if (line !== undefined && item.unitPriceMinor !== undefined) {
-                    @if (!singleUnit(item)) {
-                      × {{ item.unitPriceMinor | ledgerMoney: code : 'own' : true }} ·
-                    }
-                    {{ line | ledgerMoney: code : 'own' : true }}
-                  } @else {
-                    @if (!singleUnit(item)) {
-                      ·
-                    }
-
-                    <ng-container i18n="@@householdShoppingNoPrice">No price</ng-container>
-                  }
-                </span>
-              </span>
-            </ng-template>
-
-            @if (editable && store.canCheckItems()) {
-              <button
-                #tickButton
-                type="button"
-                appUI
-                variant="ghost"
-                [id]="item.id"
-                class="min-h-14! min-w-0 flex-1 justify-start! gap-2! px-2! text-start whitespace-normal"
-                [attr.aria-pressed]="item.done"
-                [attr.aria-disabled]="saving() || form !== null"
-                (click)="!form && toggle(purchase, item)"
-              >
-                <span
-                  aria-hidden="true"
-                  class="grid size-6 shrink-0 place-items-center rounded-md border border-current"
-                >
-                  @if (item.done) {
-                    ✓
-                  }
-                </span>
-
-                <ng-container [ngTemplateOutlet]="itemText" />
-              </button>
-
-              <button
-                type="button"
-                appUI
-                variant="ghost"
-                class="min-h-11 min-w-11 self-center"
-                [disabled]="!canSave() || form !== null"
-                (click)="edit('item', purchase, item)"
-                aria-label="Edit {{ item.name }}"
-                i18n-aria-label="@@householdEditPurchaseItem"
-              >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  aria-hidden="true"
-                >
-                  <path d="M4 16v4h4L20 8l-4-4L4 16Zm9-9 4 4" />
-                </svg>
-              </button>
-            } @else {
-              <div class="flex min-h-12 items-center gap-2 px-2">
-                @if (item.done) {
-                  <span aria-label="Checked" i18n-aria-label="@@householdItemChecked">✓</span>
-                }
-
-                <ng-container [ngTemplateOutlet]="itemText" />
-              </div>
-            }
+        @for (item of inCart(); track item.id) {
+          <li>
+            <ng-container [ngTemplateOutlet]="itemRow" [ngTemplateOutletContext]="{ $implicit: item }" />
           </li>
         }
       </ul>
-    } @else {
-      <div class="workspace-empty">
-        <app-welcome-art kind="account" prefix="household-shopping-items-empty" class="w-full max-w-40" />
+    </section>
+  }
 
-        <p appUI i18n="@@householdPurchaseNoItems">No items yet.</p>
+  <ng-template #itemRow let-item>
+    @let line = lineEstimate(item);
+    <ng-template #itemText>
+      <span
+        class="shopping-check"
+        [class.shopping-checked]="item.done"
+        [attr.role]="item.done && !canCheck ? 'img' : null"
+        [attr.aria-label]="item.done && !canCheck ? checkedLabel : null"
+        [attr.aria-hidden]="!item.done || canCheck ? true : null"
+      >
+        @if (item.done) {
+          <svg class="shopping-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>
+        }
+      </span>
+
+      <span class="min-w-0 flex-1 wrap-anywhere" [class.shopping-done]="item.done">
+        <strong class="block" [class.line-through]="item.done">{{ item.name }}</strong>
+
+        @if (!singleUnit(item) || line === undefined) {
+          <span class="workspace-entry-context block tabular-nums">
+            @if (!singleUnit(item)) {
+              {{ item.quantity }} {{ item.unit }}
+            }
+
+            @if (line !== undefined && item.unitPriceMinor !== undefined) {
+              × {{ item.unitPriceMinor | ledgerMoney: code : 'own' : true }}
+            } @else {
+              @if (!singleUnit(item)) {
+                ·
+              }
+
+              <ng-container i18n="@@householdShoppingNoPrice">No price</ng-container>
+            }
+          </span>
+        }
+      </span>
+
+      @if (line !== undefined) {
+        <strong class="shopping-item-price wrap-anywhere tabular-nums" [class.shopping-done]="item.done">
+          {{ line | ledgerMoney: code : 'own' : true }}
+        </strong>
+      }
+    </ng-template>
+
+    @if (canCheck) {
+      <div class="flex min-w-0 items-center">
+        <button
+          #tickButton
+          type="button"
+          [id]="item.id"
+          class="shopping-item ui-focus-ring"
+          [attr.aria-pressed]="item.done"
+          [attr.aria-disabled]="saving() || form !== null"
+          (click)="toggle(purchase, item)"
+        >
+          <ng-container [ngTemplateOutlet]="itemText" />
+        </button>
+
+        <button
+          type="button"
+          appUI
+          variant="ghost"
+          class="min-h-11 min-w-11 shrink-0 px-2!"
+          [disabled]="!canSave() || form !== null"
+          (click)="edit('item', purchase, item)"
+          [attr.aria-label]="editItemLabel(item)"
+        >
+          <svg class="shopping-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path [attr.d]="icons.edit" />
+          </svg>
+        </button>
+      </div>
+    } @else {
+      <div class="shopping-item">
+        <ng-container [ngTemplateOutlet]="itemText" />
       </div>
     }
-  </section>
+  </ng-template>
 
   @if (form?.kind === 'item') {
     @let item = form?.item;
@@ -523,37 +598,26 @@
     </form>
   }
 
-  @if (!form) {
-    <div class="flex flex-wrap gap-2" [class]="editable ? 'max-sm:ui-stacked-actions' : ''">
+  @if (!form && !store.readOnly()) {
+    @if (editable) {
+      <button
+        appUI
+        type="button"
+        class="workspace-primary"
+        [disabled]="!canSave()"
+        (click)="edit('record', purchase)"
+        i18n="@@shoppingRecordPurchase"
+      >
+        Record purchase
+      </button>
+    }
+
+    <div class="workspace-list-card">
       @if (editable) {
         <button
-          appUI
+          app-action-row
+          icon="edit"
           type="button"
-          class="min-h-11 w-full sm:w-fit"
-          [disabled]="!canSave()"
-          (click)="edit('record', purchase)"
-          i18n="@@shoppingRecordPurchase"
-        >
-          Record purchase
-        </button>
-
-        <button
-          appUI
-          variant="secondary"
-          type="button"
-          class="min-h-11 sm:w-fit"
-          [disabled]="!canSave() || purchase.items.length >= itemLimit"
-          (click)="edit('item', purchase)"
-          i18n="@@householdPurchaseItemAdd"
-        >
-          Add item
-        </button>
-
-        <button
-          appUI
-          variant="ghost"
-          type="button"
-          class="min-h-11"
           [disabled]="!canSave()"
           (click)="edit('purchase', purchase)"
           i18n="@@householdPurchaseEdit"
@@ -563,10 +627,9 @@
       }
 
       <button
-        appUI
-        variant="ghost"
+        app-action-row
+        icon="repeat"
         type="button"
-        class="min-h-11"
         [disabled]="!canSave()"
         (click)="edit('repeat', purchase)"
         i18n="@@householdPurchaseRepeat"
@@ -574,7 +637,7 @@
         Repeat purchase
       </button>
 
-      <button appUI variant="ghost" type="button" class="min-h-11" [disabled]="!canSave()" (click)="archive(purchase)">
+      <button app-action-row icon="archive" type="button" [disabled]="!canSave()" (click)="archive(purchase)">
         @if (purchase.archived) {
           <ng-container i18n="@@householdPurchaseRestore">Restore purchase</ng-container>
         } @else {
@@ -583,10 +646,10 @@
       </button>
 
       <button
-        appUI
-        variant="ghost"
+        app-action-row
+        icon="close"
         type="button"
-        class="min-h-11"
+        class="shopping-danger"
         [disabled]="!canSave()"
         (click)="edit('delete', purchase)"
         i18n="@@householdDeletePurchase"
@@ -690,7 +753,7 @@
 
 <ng-template #saveButtons>
   <div class="flex flex-wrap gap-2 max-sm:ui-stacked-actions">
-    <button appUI type="submit" class="min-h-11 w-full sm:w-fit" [disabled]="!canSave()">
+    <button appUI type="submit" class="workspace-primary sm:w-fit!" [disabled]="!canSave()">
       @if (editor()?.kind === 'item') {
         <ng-container i18n="@@householdPurchaseSaveItem">Save item</ng-container>
       } @else {
@@ -702,4 +765,22 @@
       {{ cancelled }}
     </button>
   </div>
+</ng-template>
+
+<ng-template #progressBar let-checked="checked" let-total="total">
+  <progress class="shopping-progress" aria-hidden="true" [value]="checked" [max]="total"></progress>
+
+  <span class="shopping-progress-label">
+    <ng-container [ngTemplateOutlet]="progressText" [ngTemplateOutletContext]="{ checked, total }" />
+  </span>
+</ng-template>
+
+<ng-template #progressText let-checked="checked" let-total="total">
+  @if (checked === total) {
+    <ng-container i18n="@@householdShoppingReady">All set</ng-container>
+  } @else if (total === 1) {
+    <ng-container i18n="@@householdShoppingProgressSingle">{{ checked }} of 1 item</ng-container>
+  } @else {
+    <ng-container i18n="@@householdShoppingProgress">{{ checked }} of {{ total }} items</ng-container>
+  }
 </ng-template>

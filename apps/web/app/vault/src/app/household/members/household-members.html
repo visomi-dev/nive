@@ -37,7 +37,7 @@
             class="grid min-h-11 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-2 border-b border-zinc-200 py-3 dark:border-zinc-700"
           >
             <span
-              class="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-900/8 font-semibold dark:bg-emerald-100/10"
+              class="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-900/8 font-semibold dark:bg-emerald-100/22"
               aria-hidden="true"
             >
               {{ name(member).charAt(0).toLocaleUpperCase() }}
@@ -76,7 +76,7 @@
                     uiBusyDelay="300"
                     type="button"
                     variant="danger"
-                    class="w-full sm:w-fit"
+                    class="workspace-primary sm:w-fit!"
                     [disabled]="!removeMember.pending() && (busy() || workspace.busy())"
                     (click)="removeMember.track(remove())"
                     i18n="@@householdConfirmRemoval"
@@ -125,6 +125,7 @@
                     app-action-row
                     icon="close"
                     type="button"
+                    class="border-b-0!"
                     [disabled]="busy() || workspace.interactiveBusy()"
                     (click)="confirmRemoval(member)"
                     i18n="@@householdRemoveMember"
@@ -168,6 +169,7 @@
         #rotateButton="appButton"
         uiBusyDelay="300"
         type="button"
+        class="workspace-primary sm:w-fit!"
         [disabled]="!rotateButton.pending() && workspace.busy()"
         (click)="rotateButton.track(rotate())"
         i18n="@@householdFinishRotation"
@@ -200,6 +202,7 @@
                     app-action-row
                     icon="details"
                     [row]="!!newLink() || firstReadyInvite()?.id !== invite.id"
+                    [class.workspace-primary]="!newLink() && firstReadyInvite()?.id === invite.id"
                     [variant]="!newLink() && firstReadyInvite()?.id === invite.id ? 'primary' : 'ghost'"
                     #reviewInvite="appButton"
                     uiBusyDelay="300"
@@ -249,7 +252,7 @@
                 #shareInvite="appButton"
                 uiBusyDelay="300"
                 type="button"
-                class="w-full sm:w-fit"
+                class="workspace-primary sm:w-fit!"
                 (click)="shareInvite.track(share())"
                 i18n="@@householdShareInvite"
               >
@@ -267,8 +270,7 @@
               #copyInvite="appButton"
               uiBusyDelay="300"
               type="button"
-              [class.w-full]="!canShare()"
-              [class.sm:w-fit]="!canShare()"
+              [class]="canShare() ? '' : 'workspace-primary sm:w-fit!'"
               (click)="copyInvite.track(copy())"
               i18n="@@householdCopyInvite"
             >
@@ -309,6 +311,7 @@
               type="submit"
               class="w-full sm:w-fit"
               [variant]="firstReadyInvite() && !guided() ? 'secondary' : 'primary'"
+              [class.workspace-primary]="!firstReadyInvite() || guided()"
               [disabled]="!createInvite.pending() && busy()"
               i18n="@@householdCreateInvite"
             >
@@ -408,7 +411,13 @@
         Your device will ask for your fingerprint, face or PIN.
       </p>
 
-      <button appUI type="button" class="w-full sm:w-fit" (click)="continuePasskey()" i18n="@@householdContinuePasskey">
+      <button
+        appUI
+        type="button"
+        class="workspace-primary sm:w-fit!"
+        (click)="continuePasskey()"
+        i18n="@@householdContinuePasskey"
+      >
         Use your passkey
       </button>
     }

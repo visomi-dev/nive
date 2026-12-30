@@ -78,6 +78,14 @@
   background: color-mix(in srgb, var(--nive-brand) 22%, var(--nive-canvas));
 }
 
+:host-context(.dark) :is(.household-shortcut-icon, .household-avatar) {
+  background: color-mix(in srgb, var(--nive-brand) 23%, var(--nive-canvas));
+}
+
+:host-context(.dark) .household-shortcut:hover .household-shortcut-icon {
+  background: color-mix(in srgb, var(--nive-brand) 31%, var(--nive-canvas));
+}
+
 .household-icon {
   inline-size: 1.25rem;
   block-size: 1.25rem;

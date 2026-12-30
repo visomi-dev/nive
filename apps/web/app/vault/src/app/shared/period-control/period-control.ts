@@ -49,6 +49,10 @@ export class PeriodControl {
   readonly stepPeriod = output<-1 | 1>();
   readonly periodSelected = output<string>();
 
+  protected monthLabel(label: string): string {
+    return label.charAt(0).toLocaleUpperCase() + label.slice(1);
+  }
+
   protected choose(value: string): void {
     this.close();
     this.periodSelected.emit(value);

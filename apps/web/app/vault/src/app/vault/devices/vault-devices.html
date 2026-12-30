@@ -22,8 +22,7 @@
 @if (workspace.canPair() && workspace.target()) {
   <a
     appUI="button"
-    class="min-h-11"
-    [class]="workspace.household ? 'w-full sm:w-fit' : 'w-fit'"
+    [class]="workspace.household ? 'workspace-primary sm:w-fit!' : 'min-h-11 w-fit'"
     routerLink="/vault/pairing"
     [queryParams]="workspace.pairingParams()"
     [state]="pairingReturn()"
@@ -159,7 +158,7 @@
             appUI
             variant="danger"
             type="button"
-            class="min-h-11 w-fit"
+            [class]="workspace.household ? 'workspace-primary sm:w-fit!' : 'min-h-11 w-fit'"
             [disabled]="workspace.interactiveBusy() || !!accessProgress() || accessError()"
             (click)="confirmAccess(accessDialog, true)"
             i18n="@@vaultLostDevice"
@@ -184,7 +183,7 @@
             #confirmAccessButton="appButton"
             uiBusyDelay="300"
             type="button"
-            class="min-h-11 w-fit"
+            [class]="workspace.household ? 'workspace-primary sm:w-fit!' : 'min-h-11 w-fit'"
             [disabled]="!confirmAccessButton.pending() && (workspace.interactiveBusy() || accessError())"
             (click)="confirmAccessButton.track(confirmAccess(accessDialog))"
             i18n="@@vaultAccessConfirm"

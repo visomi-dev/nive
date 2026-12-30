@@ -19,12 +19,12 @@
       [attr.aria-controls]="controlId()"
       (click)="open.set(!open())"
     >
-      <span aria-live="polite" aria-atomic="true">{{ label() }}</span>
+      <span aria-live="polite" aria-atomic="true">{{ monthLabel(label()) }}</span>
 
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
     </button>
   } @else {
-    <p class="period-label" aria-live="polite" aria-atomic="true">{{ label() }}</p>
+    <p class="period-label" aria-live="polite" aria-atomic="true">{{ monthLabel(label()) }}</p>
   }
 
   <button
@@ -51,7 +51,7 @@
                 [attr.aria-current]="value() === choice.value ? 'date' : null"
                 (click)="choose(choice.value)"
               >
-                <time [attr.datetime]="choice.value">{{ choice.label }}</time>
+                <time [attr.datetime]="choice.value">{{ monthLabel(choice.label) }}</time>
 
                 <span class="workspace-entry-value">
                   {{ choice.total }}

@@ -171,7 +171,7 @@ test(
     const addContribution = page.getByRole('link', { name: 'Add contribution', exact: true });
     const expenses = page.getByRole('region', { name: 'Expenses and contributions' });
 
-    await page.getByRole('link', { name: 'View all', exact: true }).click();
+    await page.getByRole('link', { name: 'Expenses and contributions', exact: true }).click();
 
     await expect(addContribution).toBeVisible();
 

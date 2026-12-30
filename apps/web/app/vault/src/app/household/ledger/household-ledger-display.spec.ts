@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { LOCALE_ID, signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { createHouseholdLedger, type HouseholdLedger } from '@nive/household';
@@ -9,12 +9,16 @@ import { HouseholdLedgerView } from './household-ledger-view';
 
 const owner = { id: '11111111-1111-4111-8111-111111111111', name: 'Synthetic owner' };
 
-function setup(ledger = createHouseholdLedger('MXN', owner)) {
+function setup(ledger = createHouseholdLedger('MXN', owner), locale = 'en') {
   const readOnly = signal(false);
 
   TestBed.configureTestingModule({
     imports: [HouseholdLedgerView],
-    providers: [provideRouter([]), { provide: HouseholdStore, useValue: { canSave: () => !readOnly() } }],
+    providers: [
+      provideRouter([]),
+      { provide: LOCALE_ID, useValue: locale },
+      { provide: HouseholdStore, useValue: { canSave: () => !readOnly() } },
+    ],
   });
 
   const fixture = TestBed.createComponent(HouseholdLedgerView);
@@ -116,6 +120,7 @@ it('keeps the empty state and period browsing available with read-only access', 
   await open('');
 
   expect(host.querySelector('.workspace-empty')?.textContent).toContain('See what you spend together.');
+  expect(host.querySelector('.workspace-empty a')?.textContent).toContain('Expenses and contributions');
   expect(host.querySelector('a[href="/household/expenses/add"]')?.classList.contains('invisible')).toBe(true);
   expect(host.querySelector('.household-comparison')).toBeNull();
 
@@ -129,6 +134,41 @@ it('keeps the empty state and period browsing available with read-only access', 
   await render();
 
   expect(host.querySelector('.workspace-empty')?.textContent).toContain('No expenses in November yet.');
+});
+
+it('capitalizes the Spanish month labels in the period control and its choices', async () => {
+  const ledger = {
+    ...createHouseholdLedger('MXN', owner),
+    expenses: [
+      { id: crypto.randomUUID(), date: '2026-12-04', payerId: owner.id, description: 'Groceries', amountMinor: '400' },
+    ],
+  };
+  const { fixture, host, open } = setup(ledger, 'es');
+
+  fixture.componentRef.setInput('month', '2026-12');
+
+  await open('expenses/months');
+
+  expect(host.querySelector('#household-expense-months-toggle')?.textContent).toContain('Diciembre de 2026');
+  expect(host.querySelector('#household-expense-months time')?.textContent).toBe('Diciembre de 2026');
+
+  await open('expenses/recurring');
+
+  expect(host.querySelector('app-period-control .period-label')?.textContent).toBe('Diciembre de 2026');
+});
+
+it('keeps View all when the month has contributions without expenses', async () => {
+  const ledger = {
+    ...createHouseholdLedger('MXN', owner),
+    contributions: [{ id: crypto.randomUUID(), date: '2026-12-04', memberId: owner.id, amountMinor: '400' }],
+  };
+  const { fixture, host, open } = setup(ledger);
+
+  fixture.componentRef.setInput('month', '2026-12');
+
+  await open('');
+
+  expect(host.querySelector('.workspace-empty a')?.textContent).toContain('View all');
 });
 
 it('opens the months deep link, restores focus after choice and Escape, and respects calendar limits', async () => {

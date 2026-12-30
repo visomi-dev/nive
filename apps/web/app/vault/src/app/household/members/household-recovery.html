@@ -48,7 +48,7 @@
       <button
         appUI
         type="button"
-        class="w-full sm:w-fit"
+        class="workspace-primary sm:w-fit!"
         [disabled]="busy() || workspace.busy()"
         (click)="begin()"
         i18n="@@householdRecoverySetup"
@@ -58,24 +58,27 @@
     }
   }
 
-  <a
-    app-action-row
-    class="household-card-row"
-    icon="passkey"
-    routerLink="/household/settings/devices"
-    queryParamsHandling="preserve"
-    i18n="@@householdManageDevices"
-  >
-    Manage your devices
-  </a>
+  <div class="workspace-list-card">
+    <a
+      app-action-row
+      icon="passkey"
+      routerLink="/household/settings/devices"
+      queryParamsHandling="preserve"
+      i18n="@@householdManageDevices"
+    >
+      Manage your devices
+    </a>
+  </div>
 
   @if (form(); as setup) {
     @if (setup.mode === 'pending') {
       <p i18n="@@householdRecoveryPendingPersonal">Save your 12 words on Home to back up Personal and Household.</p>
 
-      <a appUI="button" class="w-full sm:w-fit" routerLink="/" i18n="@@householdRecoveryHome">Go to Home</a>
+      <a appUI="button" class="workspace-primary sm:w-fit!" routerLink="/" i18n="@@householdRecoveryHome">Go to Home</a>
     } @else if (setup.mode === 'verify') {
-      <a appUI="button" class="w-full sm:w-fit" [href]="returnTo()" i18n="@@authReauthTitle">Confirm it’s you</a>
+      <a appUI="button" class="workspace-primary sm:w-fit!" [href]="returnTo()" i18n="@@authReauthTitle">
+        Confirm it’s you
+      </a>
     } @else {
       <form class="workspace-form-card grid gap-3" (submit)="save($event)">
         @if (setup.replaceId && !canRetire()) {
@@ -127,7 +130,7 @@
 
         <button
           appUI
-          class="w-full sm:w-fit"
+          class="workspace-primary sm:w-fit!"
           type="submit"
           [disabled]="busy() || workspace.interactiveBusy()"
           i18n="@@householdRecoverySave"
@@ -178,7 +181,7 @@
 
         <button
           appUI
-          class="w-full sm:w-fit"
+          class="workspace-primary sm:w-fit!"
           type="submit"
           [disabled]="busy() || workspace.busy()"
           i18n="@@householdBackupRemove"

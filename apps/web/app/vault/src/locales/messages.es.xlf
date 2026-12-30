@@ -12534,9 +12534,33 @@
         <source>Estimated total</source>
         <target state="translated">Total estimado</target>
       </trans-unit>
+      <trans-unit id="householdShoppingToBuy" datatype="html">
+        <source>To buy</source>
+        <target state="translated">Por comprar</target>
+      </trans-unit>
+      <trans-unit id="householdShoppingBought" datatype="html">
+        <source>Bought</source>
+        <target state="translated">Compradas</target>
+      </trans-unit>
+      <trans-unit id="householdShoppingCart" datatype="html">
+        <source>In the cart</source>
+        <target state="translated">Ya en el carrito</target>
+      </trans-unit>
+      <trans-unit id="householdShoppingReady" datatype="html">
+        <source>All set</source>
+        <target state="translated">Todo listo</target>
+      </trans-unit>
+      <trans-unit id="householdShoppingProgress" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ checked }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ total }}"/> items</source>
+        <target state="translated"><x id="INTERPOLATION" equiv-text="{{ checked }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ total }}"/> artículos</target>
+      </trans-unit>
+      <trans-unit id="householdShoppingProgressSingle" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ checked }}"/> of 1 item</source>
+        <target state="translated"><x id="INTERPOLATION" equiv-text="{{ checked }}"/> de 1 artículo</target>
+      </trans-unit>
       <trans-unit id="householdShoppingLeft" datatype="html">
-        <source>What’s left</source>
-        <target state="translated">Te queda</target>
+        <source>Left of the estimate</source>
+        <target state="translated">Queda del estimado</target>
       </trans-unit>
       <trans-unit id="householdShoppingByGroup" datatype="html">
         <source>Estimates by group</source>
@@ -12548,7 +12572,7 @@
       </trans-unit>
       <trans-unit id="householdPurchaseAdd" datatype="html">
         <source>Plan a purchase</source>
-        <target state="translated">Planear compra</target>
+        <target state="translated">Planear una compra</target>
       </trans-unit>
       <trans-unit id="householdPlannedPurchases" datatype="html">
         <source>Planned purchases</source>
@@ -12567,8 +12591,8 @@
         <target state="translated">Sin estimado</target>
       </trans-unit>
       <trans-unit id="householdShoppingEmpty" datatype="html">
-        <source>No purchases planned this half-month.</source>
-        <target state="translated">No hay compras planeadas para esta quincena.</target>
+        <source>Make a list of what you’ll buy together.</source>
+        <target state="translated">Haz la lista de lo que van a comprar.</target>
       </trans-unit>
       <trans-unit id="householdShoppingPaid" datatype="html">
         <source>Paid</source>
@@ -12695,8 +12719,8 @@
         <target state="translated">Puedes guardar hasta <x id="LIMIT"/> artículos. Elimina una compra anterior para hacer espacio.</target>
       </trans-unit>
       <trans-unit id="householdEditPurchaseItem" datatype="html">
-        <source>Edit <x id="INTERPOLATION"/></source>
-        <target state="translated">Editar <x id="INTERPOLATION"/></target>
+        <source>Edit <x id="ITEM"/></source>
+        <target state="translated">Editar <x id="ITEM"/></target>
       </trans-unit>
       <trans-unit id="householdChecklistWaiting" datatype="html">
         <source>Your checks are waiting to sync.</source>

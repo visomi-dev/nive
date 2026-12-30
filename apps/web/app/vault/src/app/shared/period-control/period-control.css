@@ -80,6 +80,10 @@
   font-weight: 750;
 }
 
+li:last-child > .period-choice {
+  border-block-end: 0;
+}
+
 svg {
   flex: none;
   inline-size: 1.125rem;

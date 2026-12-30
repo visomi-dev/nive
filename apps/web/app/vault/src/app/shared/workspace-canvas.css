@@ -60,8 +60,7 @@
 }
 
 .workspace-list-card,
-.workspace-form-card,
-.household-card-row {
+.workspace-form-card {
   min-inline-size: 0;
   border-radius: 1.125rem;
   background: var(--nive-surface);
@@ -83,6 +82,10 @@
 
 .workspace-list-card > a.workspace-row {
   border-block-end: 0;
+}
+
+.dark :is(app-household, app-household-join) .menu-icon {
+  background: color-mix(in srgb, var(--nive-brand) 22%, var(--nive-raised));
 }
 
 .workspace-empty {
