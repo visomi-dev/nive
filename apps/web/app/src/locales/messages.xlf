@@ -10892,7 +10892,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="pushNoticeView" datatype="html">
-        <source>View</source>
+        <source> View </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-notice/push-notice.html</context>
           <context context-type="linenumber">24,26</context>
@@ -10902,7 +10902,7 @@
         <source> Dismiss </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-notice/push-notice.html</context>
-          <context context-type="linenumber">34,36</context>
+          <context context-type="linenumber">36,38</context>
         </context-group>
       </trans-unit>
       <trans-unit id="pushPreferenceLabel" datatype="html">
@@ -10966,7 +10966,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="pushPreferenceHelp" datatype="html">
-        <source> We’ll tell you when your assistant is done, even if you close Nive. Notifications never show amounts or accounts. </source>
+        <source> Try Nive notifications on this device. They arrive even if you close the app, and never show amounts or accounts. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-preference/push-preference.html</context>
           <context context-type="linenumber">48,50</context>
