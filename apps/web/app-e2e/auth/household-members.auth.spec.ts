@@ -435,7 +435,7 @@ test(
 
       await householdSettings(owner, 'Household members');
 
-      await expect(owner.getByText(invitedName, { exact: true })).toBeVisible(householdSync);
+      await expect(owner.getByRole('listitem').getByText(invitedName, { exact: true })).toBeVisible(householdSync);
 
       expect(sentLabel).toBe(false);
 

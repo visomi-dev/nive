@@ -61,15 +61,7 @@ async function capture(page: Page, scene: string, anchor: Locator) {
 }
 
 async function unlockSpanish(page: Page, ready: Locator, code: string) {
-  const unlock = page.getByLabel('Tu PIN', { exact: true });
-
-  await expect(unlock.or(ready).first()).toBeVisible(householdSync);
-
-  const locked = await unlock.isVisible();
-
-  if (locked) {
-    await unlock.fill(code);
-  }
+  await page.getByLabel('Tu PIN', { exact: true }).fill(code);
 
   await expect(ready).toBeVisible(householdSync);
 }
@@ -172,7 +164,7 @@ test(
     const share = page.locator('app-household-copy-form');
     const label = share.getByLabel('Nombre de la cuenta (opcional)', { exact: true });
 
-    await unlockSpanish(page, label, householdPin);
+    await expect(label).toBeEditable(householdSync);
 
     await expect(label).toHaveValue(cardName);
 

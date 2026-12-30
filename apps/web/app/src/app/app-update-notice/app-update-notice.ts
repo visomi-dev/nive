@@ -14,7 +14,6 @@ import {
 import { type ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
-import { DocumentNavigation } from '@nive/web-angular/shared/document-navigation';
 import { DocumentWork } from '@nive/web-angular/shared/document-work';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 import { Button, Dialog, Heading, Text } from '@nive/web-angular/ui';
@@ -67,7 +66,6 @@ function protectsDocument(route: ActivatedRoute): boolean {
 export class AppUpdateNotice {
   private readonly navigation = inject(Navigation);
   private readonly router = inject(Router);
-  private readonly documentNavigation = inject(DocumentNavigation);
   private readonly work = inject(DocumentWork);
   private readonly buttons = inject(ButtonProgress);
   private readonly destroy = inject(DestroyRef);
@@ -88,8 +86,9 @@ export class AppUpdateNotice {
 
   protected readonly updates = inject(AppUpdates);
 
-  protected readonly canApply = computed(
-    () => this.updates.canApply() && !this.navigation.active() && !this.documentNavigation.pending(),
+  protected readonly canApply = computed(() => this.updates.canApply() && !this.navigation.active());
+  protected readonly startupFailed = computed(
+    () => this.navigation.initialRouteFailed() && !this.navigation.initialRouteReady(),
   );
 
   readonly surface = input.required<HTMLElement>();
@@ -153,6 +152,7 @@ export class AppUpdateNotice {
     read: () => {
       if (
         !this.canApply() ||
+        !this.updates.canApplyAutomatically() ||
         this.confirming() ||
         (!this.navigation.initialRouteReady() && !this.navigation.initialRouteFailed()) ||
         this.work.vaultOpen()

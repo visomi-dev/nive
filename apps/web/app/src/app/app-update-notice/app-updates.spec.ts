@@ -1,7 +1,7 @@
-import { DOCUMENT } from '@angular/common';
+import { DOCUMENT, Location } from '@angular/common';
 import { Component, EnvironmentInjector, ErrorHandler, createEnvironmentInjector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { NavigationError, Router } from '@angular/router';
+import { NavigationEnd, NavigationError, Router } from '@angular/router';
 import { SwUpdate, type UnrecoverableStateEvent, type VersionEvent } from '@angular/service-worker';
 import { Subject } from 'rxjs';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -26,7 +26,7 @@ afterEach(() => {
 function setup(storage = new Map<string, string>()) {
   const versionUpdates = new Subject<VersionEvent>();
   const unrecoverable = new Subject<UnrecoverableStateEvent>();
-  const navigation = new Subject<NavigationError>();
+  const navigation = new Subject<NavigationEnd | NavigationError>();
   const checkForUpdate = vi.fn<SwUpdate['checkForUpdate']>().mockResolvedValue(false);
   const serviceWorker = Object.assign<EventTarget, { controller: object | null }>(new EventTarget(), {
     controller: {},
@@ -34,6 +34,8 @@ function setup(storage = new Map<string, string>()) {
   const navigator = { onLine: true, serviceWorker };
   const now = vi.fn(() => 0);
   const reload = vi.fn();
+  const assign = vi.fn();
+  const replaceState = vi.fn();
   const sessionStorage = {
     getItem: (key: string) => storage.get(key) ?? null,
     setItem: (key: string, value: string) => storage.set(key, value),
@@ -42,16 +44,20 @@ function setup(storage = new Map<string, string>()) {
   const view = Object.assign(new EventTarget(), {
     navigator,
     performance: { now },
-    location: { reload },
+    location: { origin: 'https://synthetic.test', pathname: '/app/es/home', search: '', hash: '', assign, reload },
+    history: { state: {}, replaceState },
     sessionStorage,
     setInterval,
     clearInterval: vi.fn(),
+    setTimeout: vi.fn<(callback: () => void, ms: number) => number>(() => 13),
+    clearTimeout: vi.fn(),
   });
   const document = Object.assign(new EventTarget(), { defaultView: view, visibilityState: 'visible' });
   const injector = createEnvironmentInjector(
     [
       AppUpdates,
       { provide: DOCUMENT, useValue: document },
+      { provide: Location, useValue: { prepareExternalUrl: (path: string) => `/app/es${path}` } },
       { provide: Router, useValue: { events: navigation } },
       { provide: SwUpdate, useValue: { isEnabled: true, checkForUpdate, versionUpdates, unrecoverable } },
     ],
@@ -66,6 +72,8 @@ function setup(storage = new Map<string, string>()) {
     updates,
     checkForUpdate,
     reload,
+    assign,
+    replaceState,
     serviceWorker,
     view,
     document,
@@ -189,31 +197,91 @@ it('offers manual recovery when the browser cannot persist the automatic reload 
   expect(reload).toHaveBeenCalledOnce();
 });
 
-it('uses one guarded recovery attempt for an unrecoverable worker or a missing lazy import', () => {
-  const storage = new Map<string, string>();
-  const first = setup(storage);
+it('requires a manual reload for an unrecoverable worker', () => {
+  const { start, updates, unrecoverable, reload } = setup();
 
-  first.start();
-  first.unrecoverable.next({ type: 'UNRECOVERABLE_STATE', reason: 'synthetic' });
-  expect(first.updates.available()).toBe(true);
-  first.updates.reload(true);
-  expect(first.reload).toHaveBeenCalledOnce();
-  first.destroy();
+  start();
+  unrecoverable.next({ type: 'UNRECOVERABLE_STATE', reason: 'synthetic' });
+  expect(updates.available()).toBe(true);
+  updates.reload(true);
+  expect(reload).not.toHaveBeenCalled();
+  updates.reload(false);
+  expect(reload).toHaveBeenCalledOnce();
+});
 
-  const second = setup(storage);
+it('offers recovery for a failed import and opens the failed localized route only on request', () => {
+  const { start, updates, navigation, reload, assign } = setup();
 
-  second.start();
-  second.navigation.next(new NavigationError(1, '/synthetic', new Error('ordinary route error')));
-  expect(second.updates.available()).toBe(false);
-  second.navigation.next(
-    new NavigationError(2, '/synthetic', new TypeError('Failed to fetch dynamically imported module')),
+  start();
+  navigation.next(new NavigationError(1, '/synthetic', new Error('ordinary route error')));
+  expect(updates.available()).toBe(false);
+  navigation.next(
+    new NavigationError(
+      2,
+      '/synthetic?mode=test#details',
+      new TypeError('Failed to fetch dynamically imported module'),
+    ),
   );
 
-  expect(second.updates.available()).toBe(true);
-  second.updates.reload(true);
-  expect(second.reload).not.toHaveBeenCalled();
-  second.updates.reload(false);
-  expect(second.reload).toHaveBeenCalledOnce();
+  expect(updates.available()).toBe(true);
+  updates.reload(true);
+  expect(reload).not.toHaveBeenCalled();
+  expect(assign).not.toHaveBeenCalled();
+  updates.reload(false);
+  expect(assign).toHaveBeenCalledExactlyOnceWith('https://synthetic.test/app/es/synthetic?mode=test#details');
+});
+
+it('reloads the document when retrying a different fragment on the same path', () => {
+  const { start, updates, navigation, reload, assign, replaceState } = setup();
+
+  start();
+  navigation.next(new NavigationError(1, '/home#details', new TypeError('Importing a module script failed')));
+  updates.reload(false);
+  expect(assign).not.toHaveBeenCalled();
+  expect(replaceState).toHaveBeenCalledExactlyOnceWith({}, '', 'https://synthetic.test/app/es/home#details');
+  expect(reload).toHaveBeenCalledOnce();
+});
+
+it.each(['//elsewhere.test/synthetic', '/../../synthetic'])('reloads the current route for %s', (url) => {
+  const { start, updates, navigation, reload, assign } = setup();
+
+  start();
+  navigation.next(new NavigationError(1, url, new TypeError('Error loading dynamically imported module')));
+  updates.reload(false);
+  expect(assign).not.toHaveBeenCalled();
+  expect(reload).toHaveBeenCalledOnce();
+});
+
+it('forgets the failed route after the router successfully navigates somewhere else', () => {
+  const { start, updates, navigation, reload, assign } = setup();
+
+  start();
+  navigation.next(new NavigationError(1, '/synthetic', new TypeError('Importing a module script failed')));
+  navigation.next(new NavigationEnd(2, '/other', '/other'));
+  updates.reload(false);
+  expect(assign).not.toHaveBeenCalled();
+  expect(reload).toHaveBeenCalledOnce();
+});
+
+it('ignores failed imports in a document being left', () => {
+  const { start, updates, navigation, view } = setup();
+
+  start();
+  view.dispatchEvent(new Event('beforeunload'));
+  navigation.next(new NavigationError(1, '/synthetic', new TypeError('Error loading dynamically imported module')));
+  view.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+  expect(updates.available()).toBe(false);
+});
+
+it('offers updates again when an announced departure does not happen', () => {
+  const { start, updates, versionUpdates, view } = setup();
+
+  start();
+  versionUpdates.next(ready('new'));
+  view.dispatchEvent(new Event('beforeunload'));
+  expect(updates.available()).toBe(false);
+  view.setTimeout.mock.calls[0][0]();
+  expect(updates.available()).toBe(true);
 });
 
 it('can initialize the browser error handler before the update coordinator', () => {

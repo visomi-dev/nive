@@ -140,7 +140,9 @@ test('reopens and updates a legacy Household with blocks enabled', { tag: '@hous
 
   await page.getByRole('link', { name: new RegExp(description) }).click();
 
-  await page.getByRole('link', { name: 'Edit', exact: true }).click();
+  const expenseOptions = await openMoreOptions(page);
+
+  await expenseOptions.getByRole('link', { name: 'Edit', exact: true }).click();
 
   await page.getByLabel('Amount', { exact: true }).fill('9.50');
 

@@ -82,18 +82,10 @@ async function expectViewportFits(page: Page, width: number) {
   expect(scrollWidth).toBeLessThanOrEqual(width);
 }
 
-async function unlockSpanish(page: Page, heading: Locator, code = pin) {
-  const unlock = page.getByLabel('Tu PIN', { exact: true });
+async function unlockSpanish(page: Page, ready: Locator, code = pin) {
+  await page.getByLabel('Tu PIN', { exact: true }).fill(code);
 
-  await expect(unlock.or(heading).first()).toBeVisible(householdSync);
-
-  const locked = await unlock.isVisible();
-
-  if (locked) {
-    await unlock.fill(code);
-  }
-
-  await expect(heading).toBeVisible(householdSync);
+  await expect(ready).toBeVisible(householdSync);
 }
 
 test(
@@ -305,10 +297,12 @@ test(
     await page.getByRole('button', { name: 'Compartir con el hogar', exact: true }).click();
 
     const copy = page.locator('app-household-copy-form');
+    const share = copy.getByRole('button', { name: 'Compartir este gasto', exact: true });
 
-    await unlockSpanish(page, copy.getByRole('heading'), householdPin);
+    // Both vaults use the same PIN. Wait for the share action after the combined unlock.
+    await expect(share).toBeEnabled(householdSync);
 
-    await copy.getByRole('button', { name: 'Compartir este gasto', exact: true }).click();
+    await share.click();
 
     await expect(page).toHaveURL(movementDetail, householdSync);
 

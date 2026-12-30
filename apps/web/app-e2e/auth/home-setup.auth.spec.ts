@@ -2,7 +2,7 @@ import { localCalendarDate } from '@nive/finance';
 import type { Page } from '@playwright/test';
 
 import { expectStackedActions } from './support/action-layout';
-import { authClientHeaders, expect, register, test } from './support/fixtures';
+import { authClientHeaders, expect, register, test, waitForRequestWindow } from './support/fixtures';
 import { createHousehold } from './support/household';
 import { createLedgerAccount, seedLedgerMovement, setupPersonalVault, vaultSync } from './support/ledger';
 import { button, heading, pin } from './support/welcome';
@@ -363,6 +363,9 @@ test(
     await expect(household).toBeVisible({ timeout: 45_000 });
 
     await expect(page).toHaveURL('/app/en/home');
+
+    // The reload and both vault opens use the same account's request window.
+    await waitForRequestWindow();
 
     await openOldAssistantStep(page, key, true);
 

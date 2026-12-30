@@ -13,6 +13,7 @@ function setup() {
   const failed = signal(false);
   const navigating = signal(false);
   const available = signal(false);
+  const versionReady = signal(false);
   const reload = vi.fn();
   const surface = document.createElement('main');
   const field = document.createElement('input');
@@ -22,7 +23,10 @@ function setup() {
     providers: [
       provideRouter([]),
       { provide: Navigation, useValue: { active: navigating, initialRouteReady: ready, initialRouteFailed: failed } },
-      { provide: AppUpdates, useValue: { available, canApply: available, reload } },
+      {
+        provide: AppUpdates,
+        useValue: { available, canApply: available, canApplyAutomatically: versionReady, reload },
+      },
     ],
   });
 
@@ -54,6 +58,11 @@ function setup() {
     protect: (active: () => boolean, kind?: 'vault' | 'work') =>
       TestBed.inject(DocumentWork).protect(active, fixture.componentRef.injector.get(DestroyRef), kind),
     showUpdate: () => {
+      versionReady.set(true);
+      available.set(true);
+      fixture.detectChanges();
+    },
+    showRecovery: () => {
       available.set(true);
       fixture.detectChanges();
     },
@@ -144,15 +153,17 @@ it('applies a requested update without confirmation when the open vault has no d
   expect(reload).toHaveBeenCalledExactlyOnceWith(false);
 });
 
-it('can recover from a missing initial route once the router settles', () => {
-  const { ready, failed, navigating, reload, showUpdate, render } = setup();
+it('waits for the person to recover from a missing initial route', () => {
+  const { ready, failed, navigating, reload, showRecovery, render, update } = setup();
 
   ready.set(false);
   failed.set(true);
   navigating.set(true);
-  showUpdate();
-  expect(reload).not.toHaveBeenCalled();
+  showRecovery();
+  update();
   navigating.set(false);
   render();
-  expect(reload).toHaveBeenCalledExactlyOnceWith(true);
+  expect(reload).not.toHaveBeenCalled();
+  update();
+  expect(reload).toHaveBeenCalledExactlyOnceWith(false);
 });

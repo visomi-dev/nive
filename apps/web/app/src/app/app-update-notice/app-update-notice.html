@@ -1,5 +1,8 @@
 <div
-  class="pointer-events-none fixed inset-x-0 top-[max(0.5rem,env(safe-area-inset-top))] z-[55] flex justify-end px-[max(0.75rem,env(safe-area-inset-left),env(safe-area-inset-right))]"
+  class="pointer-events-none fixed inset-x-0 z-[55] flex justify-end px-[max(0.75rem,env(safe-area-inset-left),env(safe-area-inset-right))]"
+  [class]="
+    startupFailed() ? 'bottom-[max(0.5rem,env(safe-area-inset-bottom))]' : 'top-[max(0.5rem,env(safe-area-inset-top))]'
+  "
 >
   <div
     class="pointer-events-auto flex max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-black/15 bg-surface p-1.5 ps-3 text-ink shadow-lg dark:border-white/20"

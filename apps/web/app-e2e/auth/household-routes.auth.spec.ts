@@ -262,7 +262,7 @@ test(
 
       await expect(page.getByRole('heading', { name: 'Household members', level: 1 })).toBeVisible();
 
-      await expect(page.getByText('Mateo', { exact: true })).toBeVisible();
+      await expect(page.getByRole('listitem').getByText('Mateo', { exact: true })).toBeVisible();
 
       await expectMemberActions(page, 'Appoint co-admin', 'Remove member');
 
@@ -390,7 +390,7 @@ test(
 
       await page.getByRole('link', { name: 'Integrantes del hogar', exact: true }).click();
 
-      await expect(page.getByText('Mateo', { exact: true })).toBeVisible();
+      await expect(page.getByRole('listitem').getByText('Mateo', { exact: true })).toBeVisible();
 
       await expectMemberActions(page, 'Nombrar coadministrador', 'Quitar integrante');
 
