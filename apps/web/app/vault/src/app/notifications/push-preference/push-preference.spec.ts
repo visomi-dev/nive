@@ -47,6 +47,7 @@ it('renders a labelled native switch, announces updates and offers a test after 
   push.busy.set(true);
   fixture.detectChanges();
   expect(toggle()?.checked).toBe(true);
+  expect(toggle()?.defaultChecked).toBe(true);
   expect(toggle()?.getAttribute('aria-busy')).toBe('true');
   expect(host.querySelector('[role=status]')?.textContent).toContain('Updating notifications');
 

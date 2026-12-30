@@ -1,6 +1,9 @@
 import { currency, expenseItemHistoryResult, expenseItems, itemHistorySelection } from '@nive/finance';
 import {
   householdContributionSchema,
+  householdSharedAccountSchema,
+  householdTransferFields,
+  householdTransferSchema,
   householdEntryLimit,
   householdBlockEntryLimit,
   type HouseholdCapacity,
@@ -19,6 +22,7 @@ import { z } from 'zod';
 
 const expense = householdExpenseFields.omit({ voided: true, recurringId: true });
 const contribution = householdContributionSchema.omit({ voided: true });
+const transfer = householdTransferFields.omit({ voided: true });
 
 export const householdOperations = {
   'add-expense': z.strictObject({ kind: z.literal('add-expense'), value: expense }),
@@ -31,6 +35,7 @@ export const householdOperations = {
         group: expense.shape.group.unwrap().nullable(),
         items: expenseItems.nullable(),
         account: expense.shape.account.unwrap().nullable(),
+        accountId: z.uuid().nullable(),
       })
       .partial(),
   }),
@@ -39,9 +44,16 @@ export const householdOperations = {
   'edit-contribution': z.strictObject({
     kind: z.literal('edit-contribution'),
     id: z.uuid(),
-    changes: contribution.omit({ id: true }).partial(),
+    changes: contribution.omit({ id: true }).extend({ accountId: z.uuid().nullable() }).partial(),
   }),
   'void-contribution': z.strictObject({ kind: z.literal('void-contribution'), id: z.uuid() }),
+  'add-transfer': z.strictObject({ kind: z.literal('add-transfer'), value: transfer }),
+  'edit-transfer': z.strictObject({
+    kind: z.literal('edit-transfer'),
+    id: z.uuid(),
+    changes: transfer.omit({ id: true }).partial(),
+  }),
+  'void-transfer': z.strictObject({ kind: z.literal('void-transfer'), id: z.uuid() }),
   'create-purchase': z.strictObject({ kind: z.literal('create-purchase'), value: createPurchaseInput }),
   'edit-purchase': z.strictObject({ kind: z.literal('edit-purchase'), id: z.uuid(), changes: editPurchaseInput }),
   'repeat-purchase': repeatPurchaseInput.extend({ kind: z.literal('repeat-purchase') }),
@@ -62,6 +74,9 @@ const householdOperation = z.discriminatedUnion('kind', [
   householdOperations['add-contribution'],
   householdOperations['edit-contribution'],
   householdOperations['void-contribution'],
+  householdOperations['add-transfer'],
+  householdOperations['edit-transfer'],
+  householdOperations['void-transfer'],
   householdOperations['post-recurring'],
   householdOperations['create-purchase'],
   householdOperations['edit-purchase'],
@@ -78,8 +93,8 @@ export const householdImportIssueLimit = 10;
 const householdScopeId = z.uuid().transform((id) => id.toLowerCase());
 
 export const householdImportRow = z.discriminatedUnion('kind', [
-  householdOperations['add-expense'].extend({ currency }),
-  householdOperations['add-contribution'].extend({ currency }),
+  householdOperations['add-expense'].extend({ currency, value: expense.omit({ accountId: true }) }),
+  householdOperations['add-contribution'].extend({ currency, value: contribution.omit({ accountId: true }) }),
 ]);
 export const householdImportFile = z.strictObject({
   scopeId: householdScopeId,
@@ -114,6 +129,7 @@ export const householdQuery = z.discriminatedUnion('query', [
   itemHistorySelection.extend({ query: z.literal('item-history') }),
   z.strictObject({ query: z.literal('month'), month: householdMonthSchema.optional() }),
   z.strictObject({ query: z.literal('recurring-list') }),
+  z.strictObject({ query: z.literal('accounts') }),
   z.strictObject({ query: z.literal('purchase-plan'), date: z.iso.date().optional() }),
   z.strictObject({ query: z.literal('recurring-due'), month: householdMonthSchema.optional() }),
 ]);
@@ -151,6 +167,7 @@ const planMinor = z.string().regex(/^(0|-?[1-9][0-9]*)$/);
 const estimateSummary = { estimateMinor: planMinor, leftMinor: planMinor };
 
 export const householdReadData = z.union([
+  z.strictObject({ currency, accounts: z.array(householdSharedAccountSchema.extend({ balanceMinor: planMinor })) }),
   z.strictObject({ currency, itemHistory: expenseItemHistoryResult.nullable() }),
   z.strictObject({
     currency,
@@ -171,6 +188,7 @@ export const householdReadData = z.union([
     totals: z.strictObject({
       spentMinor: z.string(),
       contributedMinor: z.string(),
+      accounts: z.array(z.strictObject({ id: z.uuid(), name: z.string(), paidMinor: planMinor })).optional(),
       members: z.array(
         z.strictObject({
           id: z.uuid(),
@@ -183,6 +201,7 @@ export const householdReadData = z.union([
     }),
     expenses: z.array(householdExpenseSchema),
     contributions: z.array(householdContributionSchema),
+    transfers: z.array(householdTransferSchema).optional(),
     capacity: capacity.optional(),
   }),
   z.strictObject({

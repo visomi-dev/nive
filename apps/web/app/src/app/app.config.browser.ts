@@ -5,6 +5,7 @@ import {
   inject,
   isDevMode,
   mergeApplicationConfig,
+  provideAppInitializer,
   provideBrowserGlobalErrorListeners,
   type ApplicationConfig,
 } from '@angular/core';
@@ -14,7 +15,6 @@ import { BrowserSession, OFFLINE_ELIGIBILITY_KEY } from '@nive/web-angular/auth/
 import { offlineEligibilityKey } from '@nive/web-angular/auth/session/offline-eligibility';
 import { LOGOUT_CLEANUP } from '@nive/web-angular/auth/session/logout';
 import { Session } from '@nive/web-angular/auth/session/session';
-import { BrowserErrors } from '@nive/web-angular/observability/browser-errors';
 import { SESSION_NOTICES } from '@nive/web-angular/auth/session/session-notices';
 import { PushPreferences } from '@nive/web-vault/notifications/push-preferences';
 import { BrowserRealtimeSession } from '@nive/web-vault/shared/realtime/browser-realtime-session';
@@ -22,6 +22,7 @@ import { vaultRequestFence } from '@nive/web-vault/shared/db/http';
 import { vaultStorageKey } from '@nive/web-vault/shared/storage/local-data';
 
 import { appConfig } from './app.config';
+import { AppUpdates, UpdateBrowserErrors } from './app-update-notice/app-updates';
 
 const baseHref = /^\/app\/(en|es)\//.exec(globalThis.location?.pathname ?? '')?.[0] ?? '/app/en/';
 
@@ -40,8 +41,11 @@ const browserConfig: ApplicationConfig = {
     { provide: Session, useExisting: BrowserSession },
     BrowserRealtimeSession,
     { provide: SESSION_NOTICES, useExisting: BrowserRealtimeSession },
-    BrowserErrors,
-    { provide: ErrorHandler, useExisting: BrowserErrors },
+    UpdateBrowserErrors,
+    { provide: ErrorHandler, useExisting: UpdateBrowserErrors },
+    provideAppInitializer(() => {
+      inject(AppUpdates);
+    }),
     provideBrowserGlobalErrorListeners(),
     { provide: APP_BASE_HREF, useValue: baseHref },
     provideHttpClient(withInterceptors([authInterceptor, vaultRequestFence])),

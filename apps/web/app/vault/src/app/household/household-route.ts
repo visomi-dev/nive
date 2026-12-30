@@ -10,7 +10,7 @@ export function householdMatcher(segments: UrlSegment[]) {
     segments[0]?.path !== 'household' ||
     segments.some(({ parameters }) => Object.keys(parameters).length) ||
     (screen &&
-      !/^(?:expenses(?:\/(?:detail|add|contribution|edit|recurring|copy|months|charts))?|purchases(?:\/detail)?|settings(?:\/(?:people|invitations|backup|devices|profile|delete))?)$/.test(
+      !/^(?:expenses(?:\/(?:detail|add|contribution|edit|recurring|copy|months|charts))?|accounts\/(?:add|detail|edit)|purchases(?:\/detail)?|settings(?:\/(?:people|invitations|backup|devices|profile|delete))?)$/.test(
         screen,
       ))
   ) {
@@ -28,5 +28,7 @@ export function householdReadScreen(screen: string): boolean {
     'expenses/recurring',
     'expenses/copy',
     'settings/profile',
+    'accounts/add',
+    'accounts/edit',
   ].includes(screen);
 }

@@ -1,4 +1,3 @@
-import type { Locator, Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
 import {
@@ -11,6 +10,7 @@ import {
   test,
   waitForRequestWindow,
 } from './support/fixtures';
+import { expectStackedActions } from './support/action-layout';
 import { openPasswordSignIn } from './support/sign-in-providers';
 import {
   addExpense,
@@ -19,7 +19,9 @@ import {
   householdPin,
   householdSettings,
   householdSync,
+  interruptHouseholdPublish,
   joinHousehold,
+  openHouseholdDeletion,
   openHouseholdPollingWindow,
 } from './support/household';
 import {
@@ -32,6 +34,8 @@ import {
   finalScreenshots,
 } from './support/household-screenshots';
 import { setupPersonalVault, vaultSync } from './support/ledger';
+import { moreOptionsTrigger, openMoreOptions } from './support/more-options';
+import { expectMemberActions, expectReflow } from './support/household-topic-steps';
 
 test.use({
   timezoneId: 'America/Mexico_City',
@@ -48,44 +52,6 @@ test.use({
 
 const householdTopicsTimeout = finalScreenshots ? 480_000 : 240_000;
 
-async function expectReflow(page: Page, ...controls: Locator[]): Promise<void> {
-  await page.setViewportSize({ width: 320, height: 844 });
-
-  await page.evaluate(() => {
-    document.documentElement.style.fontSize = '200%';
-  });
-
-  await expect(page.locator('html')).toHaveCSS('font-size', '32px');
-
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-
-  for (const control of controls) {
-    await expect(control).toBeVisible();
-  }
-
-  await page.evaluate(() => {
-    document.documentElement.style.removeProperty('font-size');
-  });
-
-  await page.setViewportSize({ width: 390, height: 844 });
-}
-
-async function expectMemberActions(page: Page, roleLabel: string, removeLabel: string): Promise<void> {
-  const role = page.getByRole('button', { name: roleLabel, exact: true });
-  const remove = page.getByRole('button', { name: removeLabel, exact: true });
-
-  await expectReflow(page, role, remove);
-
-  const roleBox = await role.boundingBox();
-  const removeBox = await remove.boundingBox();
-
-  expect(roleBox).not.toBeNull();
-  expect(removeBox).not.toBeNull();
-  expect(removeBox!.x).toBe(roleBox!.x);
-  expect(removeBox!.width).toBe(roleBox!.width);
-  expect(removeBox!.y).toBe(roleBox!.y + roleBox!.height);
-}
-
 function recordVaultRequests(requests: Map<string, number>, peakPerMinute: number): void {
   if (process.env['HOUSEHOLD_REQUEST_COUNTS']) {
     process.stdout.write(`HOUSEHOLD_REQUESTS ${JSON.stringify({ ...Object.fromEntries(requests), peakPerMinute })}\n`);
@@ -99,6 +65,7 @@ test(
   { tag: ['@household'] },
   async ({ page, browser, baseURL }) => {
     test.setTimeout(householdTopicsTimeout);
+
     const recipient = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
 
     try {
@@ -159,6 +126,8 @@ test(
         mateo.getByRole('link', { name: /Invitations|Your name in the household|Delete Household/ }),
       ).toHaveCount(0);
 
+      await expect(moreOptionsTrigger(mateo)).toHaveCount(0);
+
       const add = page.getByRole('link', { name: 'Add expense', exact: true });
 
       await waitForRequestWindow(24);
@@ -168,6 +137,8 @@ test(
       await add.click();
 
       await expect(page.getByRole('heading', { name: 'New expense', level: 1 })).toBeVisible();
+
+      await expectStackedActions([save, page.getByRole('link', { name: 'Cancel', exact: true })]);
 
       await captureHousehold(page, 'add');
 
@@ -269,7 +240,9 @@ test(
 
       await captureHousehold(page, 'detail');
 
-      await page.getByRole('link', { name: 'Edit', exact: true }).click();
+      const expenseOptions = await openMoreOptions(page);
+
+      await expenseOptions.getByRole('link', { name: 'Edit', exact: true }).click();
 
       await expect(page).toHaveURL(`/app/en/household/expenses/edit${detail.hash}`);
 
@@ -289,7 +262,7 @@ test(
 
       await expect(page.getByRole('heading', { name: 'Household members', level: 1 })).toBeVisible();
 
-      await expect(page.getByText('Mateo', { exact: true })).toBeVisible();
+      await expect(page.getByRole('listitem').getByText('Mateo', { exact: true })).toBeVisible();
 
       await expectMemberActions(page, 'Appoint co-admin', 'Remove member');
 
@@ -297,11 +270,7 @@ test(
 
       await page.getByRole('link', { name: 'Household settings', exact: true }).click();
 
-      await page.getByRole('link', { name: 'Delete Household', exact: true }).click();
-
-      await expect(page.getByRole('heading', { name: 'Delete this household?', level: 1 })).toBeVisible();
-
-      await expect(page.getByText(/Copies already saved on devices may remain/)).toBeVisible();
+      await openHouseholdDeletion(page);
 
       await captureHousehold(page, 'delete-confirmation');
 
@@ -360,7 +329,7 @@ test(
 
       await expect(page.getByText('Despensa', { exact: true })).toBeVisible();
 
-      await expectReflow(page, page.getByRole('link', { name: 'Edit', exact: true }));
+      await expectReflow(page, moreOptionsTrigger(page));
 
       await page.context().setOffline(true);
 
@@ -383,7 +352,7 @@ test(
 
       await expect(page.getByRole('heading', { name: 'Gasto', level: 1 })).toBeVisible(householdSync);
 
-      await expectReflow(page, page.getByRole('link', { name: 'Editar', exact: true }));
+      await expectReflow(page, moreOptionsTrigger(page));
 
       await page.emulateMedia({ colorScheme: 'light' });
 
@@ -421,7 +390,7 @@ test(
 
       await page.getByRole('link', { name: 'Integrantes del hogar', exact: true }).click();
 
-      await expect(page.getByText('Mateo', { exact: true })).toBeVisible();
+      await expect(page.getByRole('listitem').getByText('Mateo', { exact: true })).toBeVisible();
 
       await expectMemberActions(page, 'Nombrar coadministrador', 'Quitar integrante');
 
@@ -445,7 +414,9 @@ test(
 
       await settings.click();
 
-      await page.getByRole('link', { name: 'Eliminar el hogar', exact: true }).click();
+      const settingsOptions = await openMoreOptions(page);
+
+      await settingsOptions.getByRole('link', { name: 'Eliminar el hogar', exact: true }).click();
 
       await expect(page.getByRole('heading', { name: '¿Eliminar este hogar?', level: 1 })).toBeVisible();
 
@@ -546,7 +517,9 @@ test('keeps the reconciled Household writer while moving between topics', { tag:
   });
 
   await measure('edit', async () => {
-    await page.getByRole('link', { name: 'Edit', exact: true }).click();
+    const expenseOptions = await openMoreOptions(page);
+
+    await expenseOptions.getByRole('link', { name: 'Edit', exact: true }).click();
 
     await expect(page.getByLabel('Description', { exact: true })).toHaveValue('Despensa de prueba');
   });
@@ -653,25 +626,33 @@ test(
 
     await page.context().setExtraHTTPHeaders(authClientHeaders());
 
-    await page.route('**/api/vault/**/sync/push', (route) => route.abort('failed'));
+    const amount = page.getByLabel('Amount', { exact: true });
+    const description = page.getByLabel('Description', { exact: true });
+    const expense = page.getByRole('link', { name: /Mercado pendiente/ });
 
     await page.getByRole('link', { name: 'Add expense', exact: true }).click();
 
-    await page.getByLabel('Amount', { exact: true }).fill('42.50');
+    await amount.fill('42.50');
 
-    await page.getByLabel('Description', { exact: true }).fill('Mercado pendiente');
+    await description.fill('Mercado pendiente');
 
-    await page.getByRole('button', { name: 'Save transaction', exact: true }).click();
+    const retry = await interruptHouseholdPublish(page, () =>
+      page.getByRole('button', { name: 'Save transaction', exact: true }).click(),
+    );
+
+    await expect(amount).toHaveValue('42.50');
+
+    await expect(description).toHaveValue('Mercado pendiente');
 
     await expect(page.getByText('Waiting for the household backup.', { exact: true })).toBeVisible(householdSync);
 
     await householdHome(page);
 
+    await expect(expense).toHaveCount(0);
+
     await page.getByRole('link', { name: 'Settings', exact: true }).click();
 
-    await page.getByRole('link', { name: 'Delete Household', exact: true }).click();
-
-    await expect(page.getByRole('heading', { name: 'Delete this household?', level: 1 })).toBeVisible();
+    await openHouseholdDeletion(page);
 
     await expect(page.getByText(/permanently deletes shared transactions and their cloud backup/)).toBeVisible();
 
@@ -716,7 +697,13 @@ test(
 
     await householdHome(page);
 
-    await expect(page.getByRole('link', { name: /Mercado pendiente/ })).toBeVisible();
+    await expect(expense).toHaveCount(0);
+
+    await retry();
+
+    await expect(expense).toHaveCount(1);
+
+    await expect(expense).toContainText('42.50');
   },
 );
 

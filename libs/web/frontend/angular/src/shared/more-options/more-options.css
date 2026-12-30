@@ -1,0 +1,64 @@
+:host {
+  display: block;
+  flex: none;
+}
+
+:host > button {
+  color: inherit;
+}
+
+dialog {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: none;
+  max-height: 75dvh;
+  margin: 0;
+  padding: 0.375rem max(1rem, env(safe-area-inset-right)) max(0.5rem, env(safe-area-inset-bottom))
+    max(1rem, env(safe-area-inset-left));
+  overscroll-behavior: contain;
+  border-radius: 1.125rem 1.125rem 0 0;
+}
+
+.sheet-close {
+  display: flex;
+  margin-inline-start: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    animation: options-in 160ms ease-out;
+  }
+
+  @keyframes options-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+}
+
+@media (width >= 64rem) {
+  dialog {
+    inset: var(--options-edge) max(0.5rem, var(--options-right)) auto auto;
+    width: min(24rem, calc(100vw - 1rem));
+    max-height: calc(100dvh - var(--options-edge) - 0.5rem);
+    padding: 0.375rem 1rem;
+    border-radius: 0.875rem;
+  }
+
+  :host(.options-above) dialog {
+    inset-block: auto var(--options-edge);
+  }
+
+  dialog[open] {
+    animation: none;
+  }
+
+  .sheet-close {
+    display: none;
+  }
+
+  dialog::backdrop {
+    background: transparent;
+  }
+}

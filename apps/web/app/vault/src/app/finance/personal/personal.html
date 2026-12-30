@@ -1,7 +1,7 @@
 @let showIndexCanvas = indexRoute() && !webSetup() && !setup() && !showGuidedImport();
 @let showChartsCanvas = chartsRoute() && checkedVault() && !!store.ledger();
 <div
-  class="grid w-full max-w-[38rem] min-w-0 gap-4"
+  class="personal-page grid w-full max-w-[38rem] min-w-0 gap-4"
   [class.workspace-canvas]="showIndexCanvas || showChartsCanvas"
   [class.workspace-column]="!indexRoute()"
 >
@@ -92,7 +92,7 @@
     }
   }
 
-  <div class="empty:hidden">
+  <div class="personal-notices empty:hidden">
     @let unknownBatch = conflict && workspace.privateResource.batchOutcomeUnknown();
     @let quotaRejected = conflict && workspace.privateResource.syncQuotaRejected();
     @if (conflict) {

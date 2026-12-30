@@ -310,13 +310,12 @@ async function checkStartup(page: Page, info: TestInfo, delivery: 'server-render
     finishChunk();
   }
 
+  const alert = page
+    .locator('[aria-live="assertive"], [role="alert"]')
+    .filter({ hasText: 'Reload the page to try again.' });
   let alertTop: number | undefined;
 
   if (failed) {
-    const alert = page
-      .locator('[aria-live="assertive"], [role="alert"]')
-      .filter({ hasText: 'Reload the page to try again.' });
-
     await expect(alert).toBeVisible();
 
     const box = await alert.boundingBox();
@@ -338,6 +337,20 @@ async function checkStartup(page: Page, info: TestInfo, delivery: 'server-render
   });
 
   if (failed) {
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    await expect(alert).toBeInViewport({ ratio: 1 });
+
+    await page.unroute(routeChunk);
+
+    const update = page.getByRole('button', { name: 'Update', exact: true });
+
+    await update.click();
+
+    await expect(page).toHaveURL(url);
+
+    await expect(page.getByRole('heading', { name: 'Current session', exact: true })).toBeVisible();
+
     return;
   }
 

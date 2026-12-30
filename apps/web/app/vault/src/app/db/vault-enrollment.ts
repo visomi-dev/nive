@@ -23,6 +23,7 @@ import { pendingCombinedCredential, takeCombinedPrf } from '../shared/passkey/co
 import type { ClientDatabase } from '../shared/db/database';
 import { listVaultPasskeyIds } from '../shared/vault/unlock-passkeys';
 import { browserPrfUnlock, openVaultDevice } from '../shared/vault/local-unlock';
+import { LocalCombinedPrfUnavailable } from '../shared/vault/local-passkey-unlock';
 import type { VaultSession } from '../shared/vault/vault-session';
 import { VaultUnlockPaused } from '../shared/db/vault-retry';
 import type { DatabaseHttp } from '../shared/db/http';
@@ -462,7 +463,11 @@ export async function openWithBindingRefresh(
     try {
       current();
 
-      if (error instanceof VaultError && error.code === 'unsupported-prf') {
+      if (
+        error instanceof VaultError &&
+        error.code === 'unsupported-prf' &&
+        !(error instanceof LocalCombinedPrfUnavailable)
+      ) {
         unsupportedPrf();
       }
 
@@ -491,6 +496,9 @@ export function openVaultBinding({
   heldPasskeyOnly,
   returnRequest,
   accepted,
+  localGesture,
+  waitingPin,
+  opened,
   refresh,
   current,
   unsupportedPrf,
@@ -506,24 +514,32 @@ export function openVaultBinding({
   heldPasskeyOnly?: boolean;
   returnRequest?: AbortSignal;
   accepted?: () => void;
+  localGesture?: boolean;
+  waitingPin?: boolean;
+  opened?: () => void;
   refresh: () => Promise<void>;
   current: () => void;
   unsupportedPrf: () => void;
 }): Promise<void> {
   const explicit = backed && !initialize;
-  const method = pin ? 'pin-argon2id' : 'passkey-prf';
-  const syncMode = explicit && !pin ? 'verify' : 'sync';
+  const method = pin || waitingPin ? 'pin-argon2id' : 'passkey-prf';
+  const syncMode = explicit && (method === 'passkey-prf' || waitingPin) ? 'verify' : 'sync';
 
   return openWithBindingRefresh(
-    () =>
-      resource.unlock(target, rpId, initialize, pin, {
+    async () => {
+      await resource.unlock(target, rpId, initialize, pin, {
         mode: deferServer ? 'local' : syncMode,
         method: explicit ? method : undefined,
         ...(deferred && { deferred }),
         ...(heldPasskeyOnly && { heldPasskeyOnly }),
         ...(returnRequest && { returnRequest }),
         ...(accepted && { accepted }),
-      }),
+        ...(localGesture && { localGesture }),
+        ...(waitingPin && { waitingPin }),
+      });
+
+      opened?.();
+    },
     refresh,
     current,
     pin ? () => undefined : unsupportedPrf,

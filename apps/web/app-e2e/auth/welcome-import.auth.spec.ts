@@ -9,6 +9,7 @@ import { personalTopic, setLedgerDay } from './support/ledger';
 import {
   button,
   completeGuidedPinSetup,
+  editWelcomeBudget,
   finishWithoutHousehold,
   heading,
   radio,
@@ -170,23 +171,24 @@ test(
 
     await personalTopic(page, 'budget');
 
-    await page.getByRole('link', { name: /^My spending\b/ }).click();
+    await page
+      .getByRole('link')
+      .filter({ has: page.getByText('My spending', { exact: true }) })
+      .click();
 
     const budget = page.getByRole('region', { name: 'My spending', exact: true });
 
     await expect(budget.locator('dd')).toHaveText(['$12,000', '$0']);
 
-    await expect(budget.locator('p.tabular-nums')).toHaveText('$12,000');
+    await expect(budget.locator('.workspace-summary-amount')).toHaveText('$12,000');
 
-    await budget.getByRole('button', { name: 'Edit budget', exact: true }).click();
-
-    await expect(budget.getByRole('heading', { name: 'Edit budget', exact: true })).toBeVisible();
+    await editWelcomeBudget(budget, 'Edit budget');
 
     await personalTopic(page, 'movements');
 
     const movements = page.getByRole('list', { name: 'Movement list' });
 
-    await expect(movements.getByRole('listitem')).toHaveCount(2);
+    await expect(movements.locator('[data-movement-row]')).toHaveCount(2);
 
     await expect(movements.getByText('Synthetic notebook', { exact: true })).toBeVisible();
 
@@ -202,7 +204,7 @@ test(
 
     await personalTopic(page, 'movements');
 
-    await expect(movements.getByRole('listitem')).toHaveCount(2);
+    await expect(movements.locator('[data-movement-row]')).toHaveCount(2);
 
     await personalTopic(page, 'budget');
 
@@ -212,7 +214,12 @@ test(
 
     await personalTopic(page, 'accounts');
 
-    await expect(page.locator('app-personal-accounts').getByRole('link', { name: /^Main account\b/ })).toHaveCount(1);
+    await expect(
+      page
+        .locator('app-personal-accounts')
+        .getByRole('link')
+        .filter({ has: page.getByText('Main account', { exact: true }) }),
+    ).toHaveCount(1);
   },
 );
 
@@ -326,11 +333,14 @@ test(
 
     await personalTopic(page, 'goals');
 
-    await page.getByRole('link', { name: /^My savings goal\b/ }).click();
+    await page
+      .getByRole('link')
+      .filter({ has: page.getByText('My savings goal', { exact: true }) })
+      .click();
 
     const goal = page.getByRole('region', { name: 'My savings goal', exact: true });
 
-    await expect(goal.locator('p.tabular-nums')).toHaveText('$0');
+    await expect(goal.locator('.workspace-summary-amount')).toHaveText('$0');
 
     await expect(goal).toContainText('Target $6,000 by');
 
@@ -338,9 +348,11 @@ test(
 
     const movements = page.getByRole('list', { name: 'Movement list' });
 
-    await expect(movements.getByRole('listitem').filter({ hasText: 'Synthetic settled invoice' })).toHaveCount(1);
+    await expect(movements.locator('[data-movement-row]').filter({ hasText: 'Synthetic settled invoice' })).toHaveCount(
+      1,
+    );
 
-    await expect(movements.getByRole('listitem')).toHaveCount(1);
+    await expect(movements.locator('[data-movement-row]')).toHaveCount(1);
   },
 );
 
