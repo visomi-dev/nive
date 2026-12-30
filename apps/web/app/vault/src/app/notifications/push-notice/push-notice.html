@@ -15,12 +15,27 @@
           @case ('generic') {
             <ng-container i18n="@@pushNoticeGeneric">You have a new notification.</ng-container>
           }
+          @case ('payment') {
+            {{ paymentNoticeText }}
+          }
         }
       </p>
 
       <div class="push-actions">
         @if (message.job; as job) {
           <a appUI [routerLink]="['/assistant/jobs', job]" (click)="notice.set(undefined)" i18n="@@pushNoticeView">
+            View
+          </a>
+        }
+
+        @if (message.reference; as reference) {
+          <a
+            appUI
+            [routerLink]="paymentDetailPath"
+            [fragment]="reference"
+            (click)="notice.set(undefined)"
+            i18n="@@pushNoticeView"
+          >
             View
           </a>
         }

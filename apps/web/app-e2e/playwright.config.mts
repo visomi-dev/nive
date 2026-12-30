@@ -56,6 +56,11 @@ const authMode = process.env['E2E_AUTH'] === 'true';
 const composeProvider = process.env['TEST_COMPOSE_CLI'];
 const composeEnvironment: Record<string, string> = composeProvider ? { TEST_COMPOSE_CLI: composeProvider } : {};
 const windows = process.platform === 'win32';
+const chromiumOnlyAuthSpecs = [
+  '**/passkeys.auth.spec.ts',
+  '**/push-notifications.auth.spec.ts',
+  '**/payment-reminders.auth.spec.ts',
+];
 
 if (authMode) {
   const temporaryRoot = join(workspaceRoot, 'tmp/auth-ui-e2e');
@@ -112,12 +117,12 @@ export default defineConfig(
           },
           {
             name: 'auth-firefox',
-            testIgnore: ['**/passkeys.auth.spec.ts', '**/push-notifications.auth.spec.ts'],
+            testIgnore: chromiumOnlyAuthSpecs,
             use: { ...devices['Desktop Firefox'] },
           },
           {
             name: 'auth-webkit',
-            testIgnore: ['**/passkeys.auth.spec.ts', '**/push-notifications.auth.spec.ts'],
+            testIgnore: chromiumOnlyAuthSpecs,
             use: { ...devices['Desktop Safari'] },
           },
         ],

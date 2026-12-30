@@ -74,6 +74,7 @@ try {
   application = createApp({
     observability,
     webPush,
+    paymentReminders: process.env.PAYMENT_REMINDERS === 'on',
     ...(backupObjects ? { backupObjects } : {}),
     ...(auth ? { auth } : {}),
     ...proxyConfiguration(process.env.AUTH_TRUST_PROXY),

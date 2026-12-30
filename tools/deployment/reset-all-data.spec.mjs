@@ -25,6 +25,7 @@ test('classifies every schema table, keeping only the Drizzle migration journal'
 
   equal(wipe.length, new Set(wipeTables).size);
   equal(wipeTables.includes('public.notification_push_subscriptions'), true);
+  equal(wipeTables.includes('public.notification_payment_reminders'), true);
   equal(wipeTables.includes('public.assistant_jobs'), true);
   equal(wipeTables.includes('public.assistant_job_steps'), true);
   deepEqual(classifyTables([journal, ...wipe]), wipe);
