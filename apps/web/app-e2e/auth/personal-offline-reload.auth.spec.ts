@@ -414,7 +414,7 @@ test(
 
     await logout(page);
 
-    await expect(page).toHaveURL(signInDestination('en', undefined, true));
+    await expect(page).toHaveURL(signInDestination('en'));
 
     await page.waitForLoadState('load');
 
