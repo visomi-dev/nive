@@ -61,7 +61,8 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    char *empty_env[] = { NULL };
-    execve(argv[1], argv + 1, empty_env);
+    /* Keep glibc's thread arenas from consuming the child's address-space budget. */
+    char *child_env[] = { "MALLOC_ARENA_MAX=2", NULL };
+    execve(argv[1], argv + 1, child_env);
     return 1;
 }

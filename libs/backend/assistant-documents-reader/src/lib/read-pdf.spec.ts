@@ -108,7 +108,7 @@ it('selects scanned pages independently and emits parts of at most 15 pages', as
     const parsed = await read(Buffer.from(part.pdfBase64, 'base64'));
 
     if (parsed.status !== 'scanned') {
-      throw new Error('fixture_scan_part_expected');
+      throw new Error(`Expected scanned PDF part starting at page ${part.pageNumbers[0]}, got ${parsed.status}`);
     }
 
     expect(parsed.pages).toHaveLength(part.pageNumbers.length);

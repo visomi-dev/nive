@@ -28,9 +28,9 @@ switch (mode) {
       server.listen(0, '127.0.0.1', () => server.close(() => resolve(false)));
     });
 
-    process.stdout.write(
-      JSON.stringify({ status: denied && Object.keys(process.env).length === 0 ? 'password' : 'damaged' }),
-    );
+    const isolatedEnvironment = Object.keys(process.env).length === 1 && process.env.MALLOC_ARENA_MAX === '2';
+
+    process.stdout.write(JSON.stringify({ status: denied && isolatedEnvironment ? 'password' : 'damaged' }));
     break;
   }
   case 'invalid-json':
