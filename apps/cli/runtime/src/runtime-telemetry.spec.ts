@@ -101,6 +101,7 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
           (name) =>
             !name.startsWith('nive_household_purchase_') &&
             !name.startsWith('nive_household_transfer_') &&
+            !name.startsWith('nive_household_account_') &&
             name !== 'nive_household_accounts' &&
             name !== 'nive_item_history' &&
             name !== 'nive_household_item_history',

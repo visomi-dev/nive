@@ -17,6 +17,7 @@ import {
   householdParticipantsBody,
   householdParticipantsSchema,
   mergeHouseholdParticipants,
+  type HouseholdAccount,
   type HouseholdChange,
   type HouseholdContribution,
   type HouseholdExpense,
@@ -30,12 +31,14 @@ import { signSyncRequest } from '@visomi-stack/web-frontend-db';
 import { ZodError } from 'zod';
 
 import { InvalidFinanceInput } from './finance-errors';
+import { resolveHouseholdAccount } from './household-account-write';
 import { runHouseholdImport } from './household-import';
 import { householdAssistantUpgrade, householdReply, type HouseholdOperation } from './household-protocol';
 import { queryHousehold } from './household-read';
 import type { RuntimeCustody } from './vault-custody';
 import { vaultPath, workspaceTarget, type VaultHttp } from './vault-http';
 import type { VaultLedger } from './vault-ledger';
+import type { Roster } from './vault-membership';
 import type { Approve, HouseholdLedgerCommand } from './vault-protocol';
 
 export { queryHousehold } from './household-read';
@@ -43,9 +46,12 @@ export { queryHousehold } from './household-read';
 type Entry = HouseholdExpense | HouseholdContribution | HouseholdTransfer;
 export type HouseholdSnapshot = Awaited<ReturnType<typeof loadHousehold>>;
 
+const firstAccountWarning =
+  'Everyone should update the Nive app and agent first. Older versions cannot open this Household after you add its first account.';
+
 export async function loadHousehold(
   replica: Pick<VaultLedger, 'readHousehold' | 'writeObject'>,
-  head: MembershipHead,
+  { head, roster }: { head: MembershipHead; roster?: Pick<Roster, 'householdAccounts'> },
   api: VaultHttp,
   custody: RuntimeCustody,
   signal: AbortSignal,
@@ -74,6 +80,7 @@ export async function loadHousehold(
     epoch: pin.epoch,
     ledger,
     ...(saved.blocksEnabled && { blocksEnabled: saved.blocksEnabled }),
+    ...(roster && { accountsEnabled: roster.householdAccounts === true }),
     active: new Set([ledger.members[0].id, ...participants.map(({ id }) => id)]),
     save: async (updated: HouseholdLedger) => {
       requireWritableHousehold(ledger, saved.blocksEnabled);
@@ -104,6 +111,7 @@ type ResolvedChange = {
   before?: Entry;
   template?: HouseholdRecurringExpense;
   purchase?: PlannedPurchase;
+  account?: HouseholdAccount;
 };
 
 function editEntry(
@@ -197,6 +205,10 @@ function resolveChange(
   today: string,
 ): ResolvedChange {
   switch (operation.kind) {
+    case 'add-account':
+    case 'rename-account':
+    case 'archive-account':
+      return resolveHouseholdAccount(ledger, operation, today);
     case 'add-expense':
     case 'add-contribution':
       return resolveAddition(entries, active, operation);
@@ -352,7 +364,7 @@ function resolveRecurringPost(
 }
 
 function prepare(
-  { ledger, active, blocksEnabled }: HouseholdSnapshot,
+  { ledger, active, blocksEnabled, accountsEnabled }: HouseholdSnapshot,
   operations: HouseholdOperation[],
   today: string,
 ) {
@@ -360,10 +372,11 @@ function prepare(
 
   let current = ledger;
   let reviewed = operations.length > 1;
-  const changes: (Pick<ResolvedChange, 'id' | 'before' | 'template' | 'purchase'> & {
+  const changes: (Pick<ResolvedChange, 'id' | 'before' | 'template' | 'purchase' | 'account'> & {
     operation: HouseholdOperation;
     after?: Entry;
     updatedPurchase?: PlannedPurchase;
+    updatedAccount?: HouseholdAccount;
   })[] = [];
   let changed = false;
   const updated = planHouseholdLedger(ledger, reviewed, (apply, entries) => {
@@ -374,17 +387,25 @@ function prepare(
         before,
         template,
         purchase,
+        account,
         reviewed: needsReview,
       } = resolveChange(current, entries, active, operation, today);
 
       reviewed ||= needsReview;
 
       if (!change) {
-        changes.push({ operation, id });
+        changes.push({ operation, id, account, updatedAccount: account });
         continue;
       }
 
       current = apply(change);
+
+      if (change.kind.endsWith('-account')) {
+        changed = true;
+        changes.push({ operation, id, account, updatedAccount: current.accounts?.find((row) => row.id === id) });
+        continue;
+      }
+
       let find: (id: string) => Entry | undefined = entries.expense;
 
       if (change.kind.endsWith('-contribution')) {
@@ -406,9 +427,15 @@ function prepare(
     }
   });
 
+  const createsFirstAccount = !ledger.accounts?.length && Boolean(updated.accounts?.length);
+
+  if (createsFirstAccount && accountsEnabled !== true) {
+    throw new Error('household_accounts_disabled');
+  }
+
   const upgrade = !householdUsesPurchaseFields(ledger) && householdUsesPurchaseFields(updated);
 
-  return { updated: changed ? updated : ledger, reviewed: reviewed || upgrade, changes, upgrade };
+  return { updated: changed ? updated : ledger, reviewed: reviewed || upgrade, changes, upgrade, createsFirstAccount };
 }
 
 const version = ({ scopeId, tenantId, generation, epoch, revision }: HouseholdSnapshot) => ({
@@ -487,7 +514,7 @@ export async function writeHousehold(
     const { scopeId, revision } = current;
     const expected = digest(current, prepared);
     const details = prepared.changes.flatMap(
-      ({ operation, id, before, template, after, purchase, updatedPurchase }) => [
+      ({ operation, id, before, template, after, purchase, updatedPurchase, account, updatedAccount }) => [
         safeTerminalText(
           canonicalFinanceInput({
             kind: operation.kind,
@@ -498,16 +525,22 @@ export async function writeHousehold(
             after,
             purchase,
             updatedPurchase,
+            account,
+            updatedAccount,
           }),
         ),
         ...(after && 'account' in after && after.account
           ? [`Account label visible to Household members: ${safeTerminalText(after.account)}`]
           : []),
-        ...accountReview(current.ledger, before, after),
+        ...accountReview(prepared.updated, before, after),
         ...(after && 'items' in after ? expenseItemReview(after) : []),
       ],
     );
-    const lines = prepared.upgrade ? [householdAssistantUpgrade, ...details] : details;
+    const lines = [
+      ...(prepared.createsFirstAccount ? [firstAccountWarning] : []),
+      ...(prepared.upgrade ? [householdAssistantUpgrade] : []),
+      ...details,
+    ];
     const approved = await approve?.(expected, signal, { scopeId, revision, lines });
 
     signal.throwIfAborted();

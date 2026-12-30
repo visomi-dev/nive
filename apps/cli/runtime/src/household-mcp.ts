@@ -39,8 +39,8 @@ function tool<T extends { scopeId?: string }>(
 
 const monthSelection = householdScopeSelection.extend({ month: householdMonthSchema.optional() });
 const write = (...operations: HouseholdOperation[]) => ({ kind: 'household-write' as const, operations });
-const accountLabelInstructions =
-  'Optional account is a label visible to Household members. Use only a label the person explicitly provides. To use a balance, choose accountId from nive_household_accounts with the person and omit account. Never infer a Household account from a Personal account.';
+const householdAccountInstructions = 'Never infer a Household account from a Personal account.';
+const accountLabelInstructions = `Optional account is a label visible to Household members. Use only a label the person explicitly provides. To use a balance, choose accountId from nive_household_accounts with the person and omit account. ${householdAccountInstructions}`;
 const tools = new Map(
   Object.entries({
     nive_household_status: tool(
@@ -54,6 +54,25 @@ const tools = new Map(
       householdScopeSelection,
       true,
       () => ({ kind: 'household-read', read: { query: 'accounts' } }),
+    ),
+    nive_household_account_add: tool(
+      `Add a Household account after human approval. Choose its name and opening balance with the person. Supply a stable UUID in value.id and reuse it on retry. Use a signed minor-unit string for openingMinor (default "0"). openingDate defaults to today in the local time zone. ${householdAccountInstructions}`,
+      householdScopeSelection.extend(householdOperations['add-account'].omit({ kind: true }).shape),
+      false,
+      ({ value }) => write({ kind: 'add-account', value }),
+    ),
+    nive_household_account_rename: tool(
+      `Rename a Household account after human approval. Choose the account ID and new name with the person. ${householdAccountInstructions}`,
+      householdScopeSelection.extend(householdOperations['rename-account'].omit({ kind: true }).shape),
+      false,
+      ({ id, name }) => write({ kind: 'rename-account', id, name }),
+    ),
+    nive_household_account_archive: tool(
+      `Archive a Household account after human approval and keep its history. Choose the account ID with the person. ${householdAccountInstructions}`,
+      householdScopeSelection.extend(householdOperations['archive-account'].omit({ kind: true }).shape),
+      false,
+      ({ id }) => write({ kind: 'archive-account', id }),
+      { destructiveHint: true },
     ),
     nive_household_item_history: tool(
       'Read the latest Household expense item price or amount and purchase count. Match one item name. Defaults to 3 calendar months, up to 12.',
@@ -181,7 +200,7 @@ const tools = new Map(
       ({ recurringId, month, expenseId }) => write({ kind: 'post-recurring', recurringId, month, expenseId }),
     ),
     nive_household_apply: tool(
-      `Apply 2 to 20 Household ledger operations as one revision after human approval. For a larger add-only import, prepare a local JSON file and ask the person to run nive household import --file <file.json> in their terminal. ${accountLabelInstructions}`,
+      `Apply 2 to 20 Household ledger operations as one revision after human approval. A new account can be used by later operations in the same batch. Choose account names and opening amounts with the person. For a larger add-only import, prepare a local JSON file and ask the person to run nive household import --file <file.json> in their terminal. ${accountLabelInstructions}`,
       householdScopeSelection.extend({ operations: householdBatch }),
       false,
       ({ operations }) => write(...operations),

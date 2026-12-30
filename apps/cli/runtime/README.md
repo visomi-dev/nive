@@ -37,4 +37,11 @@ The default web origin is `https://vault.gonive.com`. Set `NIVE_WEB_ORIGIN` to u
 a different origin. The CLI and MCP share the same local runtime directory
 (`~/.nive-runtime` by default on macOS and Linux, configurable with `NIVE_RUNTIME_DIR`).
 
+List Household accounts with `nive household accounts` or `nive_household_accounts`.
+Use `nive household accounts add|rename|archive` in a terminal or the MCP tools
+`nive_household_account_add`, `nive_household_account_rename`, and
+`nive_household_account_archive`. Each change requires human approval.
+For an add, provide a stable UUID and choose the account name and opening balance with
+the person. Before adding the first account, everyone should update the Nive app and agent.
+
 For help, email [hi@gonive.com](mailto:hi@gonive.com).

@@ -23,8 +23,18 @@ import { z } from 'zod';
 const expense = householdExpenseFields.omit({ voided: true, recurringId: true });
 const contribution = householdContributionSchema.omit({ voided: true });
 const transfer = householdTransferFields.omit({ voided: true });
+const account = householdSharedAccountSchema.omit({ archived: true }).extend({
+  openingMinor: householdSharedAccountSchema.shape.openingMinor.default('0'),
+  openingDate: householdSharedAccountSchema.shape.openingDate.optional(),
+});
 
 export const householdOperations = {
+  'add-account': z.strictObject({ kind: z.literal('add-account'), value: account }),
+  'rename-account': z.strictObject({
+    kind: z.literal('rename-account'),
+    ...account.pick({ id: true, name: true }).shape,
+  }),
+  'archive-account': z.strictObject({ kind: z.literal('archive-account'), id: z.uuid() }),
   'add-expense': z.strictObject({ kind: z.literal('add-expense'), value: expense }),
   'edit-expense': z.strictObject({
     kind: z.literal('edit-expense'),
@@ -68,6 +78,9 @@ export const householdOperations = {
 };
 
 const householdOperation = z.discriminatedUnion('kind', [
+  householdOperations['add-account'],
+  householdOperations['rename-account'],
+  householdOperations['archive-account'],
   householdOperations['add-expense'],
   householdOperations['edit-expense'],
   householdOperations['void-expense'],

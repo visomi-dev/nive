@@ -37,6 +37,9 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_create_shopping_list',
       'nive_daily_summary',
       'nive_edit_transaction',
+      'nive_household_account_add',
+      'nive_household_account_archive',
+      'nive_household_account_rename',
       'nive_household_accounts',
       'nive_household_apply',
       'nive_household_contribution_add',
@@ -151,19 +154,47 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
   }
 });
 
-it('uses MCP elicitation for the Household agent plan and forwards only accepted approval', async () => {
+it.each(['void', 'add', 'apply'] as const)('forwards only accepted MCP approval for Household %s', async (kind) => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-mcp-household-'));
   const scopeId = crypto.randomUUID();
-  const expenseId = crypto.randomUUID();
+  const id = crypto.randomUUID();
+  const value = { id, name: 'Joint cash', openingDate: '2026-12-21' };
+  const configs = {
+    void: {
+      tool: 'nive_household_expense_void',
+      input: { id },
+      operations: [{ kind: 'void-expense', id }],
+    },
+    add: {
+      tool: 'nive_household_account_add',
+      input: { value },
+      operations: [{ kind: 'add-account', value: { ...value, openingMinor: '0' } }],
+    },
+    apply: {
+      tool: 'nive_household_apply',
+      input: {
+        operations: [
+          { kind: 'add-account', value },
+          { kind: 'archive-account', id },
+        ],
+      },
+      operations: [
+        { kind: 'add-account', value: { ...value, openingMinor: '0' } },
+        { kind: 'archive-account', id },
+      ],
+    },
+  };
+  const { tool, input, operations } = configs[kind];
+  const entryIds = operations.map(() => id);
   const digest = 'a'.repeat(64);
-  const review = { scopeId, revision: 7, lines: ['Synthetic expense before and after void'] };
+  const review = { scopeId, revision: 7, lines: ['Synthetic Household plan'] };
   const applied = vi.fn();
   const invoke = vi
     .spyOn(VaultAgent.prototype, 'invoke')
     .mockImplementation(async (command, _notify, _confirm, signal, options) => {
       expect(command).toEqual({
         kind: 'household-write',
-        operations: [{ kind: 'void-expense', id: expenseId }],
+        operations,
       });
       const approved = await options?.approve?.(digest, signal, review);
 
@@ -173,7 +204,7 @@ it('uses MCP elicitation for the Household agent plan and forwards only accepted
 
       applied();
 
-      return { status: 'applied', data: { entryIds: [expenseId] } };
+      return { status: 'applied', data: { entryIds } };
     });
   const stop = await startVaultSocket(directory, 'https://nive.example.test');
   const client = new Client(
@@ -186,7 +217,7 @@ it('uses MCP elicitation for the Household agent plan and forwards only accepted
     env: { NIVE_RUNTIME_DIR: directory },
     stderr: 'pipe',
   });
-  const call = () => client.callTool({ name: 'nive_household_expense_void', arguments: { scopeId, id: expenseId } });
+  const call = () => client.callTool({ name: tool, arguments: { scopeId, ...input } });
   let action: 'accept' | 'decline' = 'decline';
 
   client.setRequestHandler(ElicitRequestSchema, ({ params }) => {
@@ -209,7 +240,7 @@ it('uses MCP elicitation for the Household agent plan and forwards only accepted
     action = 'accept';
 
     await expect(call()).resolves.toMatchObject({
-      structuredContent: { status: 'applied', data: { entryIds: [expenseId] } },
+      structuredContent: { status: 'applied', data: { entryIds } },
     });
 
     expect(applied).toHaveBeenCalledOnce();

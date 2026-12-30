@@ -38,6 +38,9 @@ const contributionFields = ['id', 'member', 'amount-minor', 'date', 'note', 'acc
 const fields = new Map([
   ['month', ['month']],
   ['accounts', []],
+  ['accounts add', ['id', 'name', 'opening-minor', 'opening-date']],
+  ['accounts rename', ['id', 'name']],
+  ['accounts archive', ['id']],
   ['history', ['name', 'months']],
   ['purchase plan', ['date']],
   ['purchase create', ['file']],
@@ -62,7 +65,8 @@ const fields = new Map([
 ]);
 
 export const householdUsage =
-  'Use nive household month [--month YYYY-MM], accounts, history --name <item> [--months N], expense|contribution|transfer add|edit|void, recurring list|due|record, purchase plan|create|edit|repeat|record|delete, apply --changes <file.json>, or import --file <file.json>.';
+  'Use nive household month [--month YYYY-MM], accounts [add|rename|archive], history --name <item> [--months N], expense|contribution|transfer add|edit|void, recurring list|due|record, purchase plan|create|edit|repeat|record|delete, apply --changes <file.json>, or import --file <file.json>.\n' +
+  'For accounts add, use --id <uuid> --name <name> [--opening-minor=<signed minor units>] [--opening-date YYYY-MM-DD]. For accounts rename, use --id <uuid> --name <name>. For accounts archive, use --id <uuid>.';
 
 export const householdLedgerGroups = new Set([
   'month',
@@ -152,15 +156,7 @@ async function readHouseholdImport(path: string, requestedScope?: string) {
 
 export async function parseHouseholdArgs(args: string[], newId = () => crypto.randomUUID()) {
   const [group, action] = args;
-  const argStart = ['expense', 'contribution', 'transfer', 'recurring', 'purchase'].includes(group) ? 2 : 1;
-  const name = args.slice(0, argStart).join(' ');
-  const allowed = fields.get(name);
-
-  if (!allowed) {
-    throw new InvalidFinanceInput('command');
-  }
-
-  const values = householdOptions(args.slice(argStart), allowed);
+  const { name, values } = householdOptions(args);
   const option = stringOption(values);
   const { scopeId } = financeInput(householdScopeSelection, { scopeId: option('scope') });
   const month = option('month');
@@ -181,6 +177,10 @@ export async function parseHouseholdArgs(args: string[], newId = () => crypto.ra
     );
   const write = (operations: unknown) => wrap(householdWrite(operations));
 
+  if (group === 'accounts') {
+    return wrap(accountCommand(name, option));
+  }
+
   if (group === 'purchase') {
     const command = await purchaseCommand(action, option, newId);
 
@@ -192,8 +192,6 @@ export async function parseHouseholdArgs(args: string[], newId = () => crypto.ra
       return read({ query: 'item-history', name: option('name'), months: historyMonths(option('months')) });
     case 'month':
       return read({ query: 'month', month });
-    case 'accounts':
-      return read({ query: 'accounts' });
     case 'recurring list':
       return read({ query: 'recurring-list' });
     case 'recurring due':
@@ -232,7 +230,16 @@ function requiredFileOption(value: string | undefined, field: string): string {
   return value;
 }
 
-function householdOptions(args: string[], allowed: string[]) {
+function householdOptions(args: string[]) {
+  const [group, action] = args;
+  const subcommand = `${group} ${action}`;
+  const name = fields.has(subcommand) ? subcommand : group;
+  const allowed = fields.get(name);
+
+  if (!allowed) {
+    throw new InvalidFinanceInput('command');
+  }
+
   const options: Record<string, { type: 'string' | 'boolean' }> = Object.fromEntries(
     [...allowed, 'scope'].map((key) => [key, { type: 'string' }]),
   );
@@ -240,7 +247,7 @@ function householdOptions(args: string[], allowed: string[]) {
   options['json'] = { type: 'boolean' };
 
   try {
-    return parseArgs({ args, options }).values;
+    return { name, values: parseArgs({ args: args.slice(name === group ? 1 : 2), options }).values };
   } catch {
     throw new InvalidFinanceInput('arguments');
   }
@@ -248,6 +255,33 @@ function householdOptions(args: string[], allowed: string[]) {
 
 function householdWrite(operations: unknown) {
   return financeInput(writeHouseholdCommand, { kind: 'household-write', operations });
+}
+
+function accountCommand(name: string, option: (key: string) => string | undefined) {
+  const id = option('id');
+
+  switch (name) {
+    case 'accounts':
+      return financeInput(readHouseholdCommand, { kind: 'household-read', read: { query: 'accounts' } });
+    case 'accounts add':
+      return householdWrite([
+        {
+          kind: 'add-account',
+          value: {
+            id,
+            name: option('name'),
+            openingMinor: option('opening-minor'),
+            openingDate: option('opening-date'),
+          },
+        },
+      ]);
+    case 'accounts rename':
+      return householdWrite([{ kind: 'rename-account', id, name: option('name') }]);
+    case 'accounts archive':
+      return householdWrite([{ kind: 'archive-account', id }]);
+    default:
+      throw new InvalidFinanceInput('command');
+  }
 }
 
 async function purchaseCommand(

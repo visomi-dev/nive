@@ -420,6 +420,31 @@ link. Keep the legacy label field `account` empty when using an account ID. Recu
 expenses use the account already set on their template.
 
 ```sh
+nive household accounts add --id <uuid> --name "Joint cash" --opening-minor=-2500 --opening-date 2026-12-08
+nive household accounts rename --id <account-id> --name "Groceries"
+nive household accounts archive --id <account-id>
+```
+
+Use `nive_household_account_add`, `nive_household_account_rename`, and
+`nive_household_account_archive` for the same operations in MCP. Add takes
+`value: { id, name, openingMinor?, openingDate? }`. Rename takes `id` and `name`.
+Archive takes `id`. Choose account names and opening amounts with the person. Never
+infer a Household account from a Personal account. Use a signed minor-unit string in the
+Household currency. The opening balance defaults to zero and the opening date defaults to
+today in the agent's local time zone. An add retry with the same ID and values keeps the
+existing account. If you omit the opening date on a retry, the runtime uses the saved date.
+
+Add, rename, and archive require human approval. Rename preserves the opening balance and
+date. Archive keeps the account's history. Move or pause any active recurring expenses on
+the account before archiving it. Use `add-account`, `rename-account`, or `archive-account`
+in an apply batch. Later operations in the batch can use the new account ID. The entire
+batch applies in one revision after approval.
+
+Everyone should update the Nive app and agent before adding the first account. Older
+versions cannot open this Household afterwards. The server must enable Household accounts
+for the first add. See [the activation order](deployment.md#activate-household-accounts).
+
+```sh
 nive household transfer add --from <account-id> --to <account-id> --amount-minor 7500 --date 2026-12-08
 nive household transfer edit --id <transfer-id> --amount-minor 8000
 nive household transfer void --id <transfer-id>
@@ -428,8 +453,7 @@ nive household transfer void --id <transfer-id>
 Use `nive_household_transfer_add`, `nive_household_transfer_edit`, and
 `nive_household_transfer_void` for the same operations in MCP. The month read gives transfer
 IDs. Transfers and account-linked writes require approval. The review shows the account
-names. Create, edit and archive accounts in the web app. Update agents older than
-0.6.0 before adding the first account. See [the activation order](deployment.md#activate-household-accounts).
+names.
 
 ### Plan Household purchases
 

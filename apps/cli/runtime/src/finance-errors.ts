@@ -1,5 +1,5 @@
 import { expenseItemsTotalError, maxLedgerMovements, maxShoppingItems, maxShoppingLists } from '@nive/finance';
-import { householdBlockEntryLimit, HouseholdCapacityError } from '@nive/household';
+import { householdBlockEntryLimit, HouseholdCapacityError, maxHouseholdAccounts } from '@nive/household';
 import { type z } from 'zod';
 
 import { householdCapacityErrorMessage } from './household-capacity-copy';
@@ -152,6 +152,14 @@ export const householdOperationErrors = new Map([
   ['expense_items_kind', 'Items can only be saved on expenses.'],
   ['expense_items_total', 'Enter an amount that covers the expense items.'],
   ['household_account_conflict', 'Choose either a Household account or an account label.'],
+  [
+    'household_accounts_disabled',
+    'Adding the first Household account is unavailable. Try again when your server enables Household accounts.',
+  ],
+  ['household_account_id_conflict', 'This Household account ID is already in use with different values.'],
+  ['household_account_duplicate', 'Choose a name that another active Household account does not use.'],
+  ['household_account_limit', `This Household already has the limit of ${maxHouseholdAccounts} accounts.`],
+  ['household_account_recurring', 'Move or pause the active recurring expenses on this account before you archive it.'],
   ['household_account_unavailable', 'Choose an available Household account.'],
   ['household_account_before_opening', 'Choose a date on or after the account opening date.'],
   ['household_transfer_same_account', 'Choose two different Household accounts.'],

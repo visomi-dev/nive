@@ -1,16 +1,267 @@
-import { changeHouseholdLedger, createHouseholdLedger, type HouseholdLedger } from '@nive/household';
+import { localCalendarDate } from '@nive/finance';
+import {
+  changeHouseholdLedger,
+  createHouseholdLedger,
+  maxHouseholdAccounts,
+  type HouseholdLedger,
+} from '@nive/household';
 import { expect, it, vi } from 'vitest';
 
+import { householdFailure } from './finance-errors';
 import { parseHouseholdArgs } from './household-cli';
 import { queryHousehold, writeHousehold } from './household-ledger';
+import { householdBatch, type HouseholdOperation } from './household-protocol';
+import type { Approve } from './vault-protocol';
 
 const today = '2026-12-21';
 const signal = new AbortController().signal;
+const owner = { id: crypto.randomUUID(), name: 'Synthetic owner' };
+const account = { id: crypto.randomUUID(), name: 'Joint cash', openingMinor: '-250', openingDate: today };
+const add = { kind: 'add-account', value: account } as const;
+const rename = { kind: 'rename-account', id: account.id, name: 'Groceries' } as const;
+const archive = { kind: 'archive-account', id: account.id } as const;
+const empty = createHouseholdLedger('MXN', owner);
+const opened = changeHouseholdLedger(empty, add);
+
+function accountFixture(ledger = empty, accountsEnabled?: boolean) {
+  const snapshot = {
+    tenantId: crypto.randomUUID(),
+    scopeId: crypto.randomUUID(),
+    revision: 1,
+    generation: 1,
+    epoch: 1,
+    active: new Set([owner.id]),
+    accountsEnabled,
+    ledger,
+    save: vi.fn(async (updated: HouseholdLedger) => {
+      snapshot.ledger = updated;
+      snapshot.revision += 1;
+    }),
+  };
+  const load = vi.fn(async () => ({ ...snapshot }));
+  const approve = vi.fn<Approve>(async (digest) => digest);
+
+  return { snapshot, load, approve };
+}
+
+it('reviews all opening fields, warns only before the first account, and preserves history through rename and archive', async () => {
+  const { snapshot, load, approve } = accountFixture(empty, true);
+  const first = { id: account.id, name: account.name };
+
+  await expect(
+    writeHousehold(load, [{ kind: 'add-account', value: first }], signal, approve, { today }),
+  ).resolves.toMatchObject({ status: 'applied', data: { entryIds: [first.id] } });
+
+  const firstReview = approve.mock.calls[0][2];
+
+  expect(firstReview?.lines[0]).toMatch(
+    /Everyone should update the Nive app and agent first.*Older versions cannot open this Household/,
+  );
+  expect(firstReview?.lines[1]).toContain('"currency":"MXN"');
+  expect(firstReview?.lines[1]).toContain(
+    `"updatedAccount":{"archived":false,"id":"${first.id}","name":"${first.name}","openingDate":"${today}","openingMinor":"0"}`,
+  );
+  expect(snapshot.ledger.accounts).toEqual([{ ...first, openingDate: today, openingMinor: '0', archived: false }]);
+
+  snapshot.accountsEnabled = false;
+  const second = { ...account, id: crypto.randomUUID(), name: 'Joint savings' };
+  const contribution = {
+    id: crypto.randomUUID(),
+    memberId: owner.id,
+    date: today,
+    amountMinor: '100',
+    accountId: first.id,
+  };
+
+  await writeHousehold(load, [{ kind: 'add-account', value: second }], signal, approve, { today });
+
+  await writeHousehold(load, [{ kind: 'add-contribution', value: contribution }], signal, approve, { today });
+
+  await writeHousehold(load, [rename], signal, approve, { today });
+
+  await writeHousehold(load, [archive], signal, approve, { today });
+
+  expect(approve.mock.calls.slice(1).flatMap((call) => call[2]?.lines)).not.toContain(firstReview?.lines[0]);
+  expect(snapshot.ledger.contributions).toEqual([contribution]);
+  expect(queryHousehold(snapshot, { query: 'accounts' })).toMatchObject({
+    data: {
+      accounts: [
+        { ...first, name: rename.name, openingDate: today, openingMinor: '0', archived: true, balanceMinor: '100' },
+        { ...second, archived: false, balanceMinor: '-250' },
+      ],
+    },
+  });
+});
+
+it.each([
+  { operation: add, ledger: empty },
+  { operation: rename, ledger: opened },
+  { operation: archive, ledger: opened },
+])(
+  'requires approval for $operation.kind and writes nothing on decline or a mismatched digest',
+  async ({ operation, ledger }) => {
+    const { snapshot, load } = accountFixture(ledger, true);
+    const decline = vi.fn<Approve>(async () => undefined);
+
+    await expect(writeHousehold(load, [operation], signal, undefined, { today })).resolves.toEqual({
+      status: 'declined',
+    });
+
+    await expect(writeHousehold(load, [operation], signal, decline, { today })).resolves.toEqual({
+      status: 'declined',
+    });
+
+    await expect(writeHousehold(load, [operation], signal, async () => 'a'.repeat(64), { today })).rejects.toThrow(
+      'plan_changed',
+    );
+
+    expect(decline).toHaveBeenCalledOnce();
+    expect(snapshot.save).not.toHaveBeenCalled();
+    expect(snapshot.ledger).toBe(ledger);
+  },
+);
+
+it('retries the same add, rename and archive without adding a revision, and rejects changed values for an existing ID', async () => {
+  const { snapshot, load, approve } = accountFixture(empty, true);
+  const defaultDateAdd = {
+    kind: 'add-account',
+    value: { id: account.id, name: account.name, openingMinor: '-250' },
+  } as const;
+
+  await writeHousehold(load, [defaultDateAdd], signal, approve, { today });
+
+  await expect(writeHousehold(load, [defaultDateAdd], signal, approve, { today: '2026-12-22' })).resolves.toMatchObject(
+    {
+      status: 'applied',
+      data: { entryIds: [account.id] },
+    },
+  );
+
+  for (const values of [{ name: 'Another name' }, { openingMinor: '1' }, { openingDate: '2026-12-22' }]) {
+    await expect(
+      writeHousehold(load, [{ ...add, value: { ...account, ...values } }], signal, approve, { today }),
+    ).rejects.toThrow('household_account_id_conflict');
+  }
+
+  for (const operation of [rename, archive]) {
+    await writeHousehold(load, [operation], signal, approve, { today });
+
+    await expect(writeHousehold(load, [operation], signal, approve, { today })).resolves.toMatchObject({
+      status: 'applied',
+    });
+  }
+
+  expect(approve).toHaveBeenCalledTimes(6);
+  expect(approve.mock.calls[1][2]?.lines[0]).toContain(`"openingDate":"${today}"`);
+  expect(snapshot.save).toHaveBeenCalledTimes(3);
+  expect(snapshot.ledger.accounts).toEqual([{ ...account, name: rename.name, archived: true }]);
+});
+
+const full = {
+  ...opened,
+  accounts: Array.from({ length: maxHouseholdAccounts }, (_, index) => ({
+    ...account,
+    id: crypto.randomUUID(),
+    name: `Account ${index}`,
+    archived: false,
+  })),
+};
+const scheduled = changeHouseholdLedger(opened, {
+  kind: 'add-recurring',
+  value: {
+    id: crypto.randomUUID(),
+    payerId: owner.id,
+    accountId: account.id,
+    description: 'Synthetic rent',
+    amountMinor: '100',
+    dayOfMonth: 25,
+  },
+});
+const differentId = crypto.randomUUID();
+
+it.each<{ operation: HouseholdOperation; ledger: HouseholdLedger; error: string }>([
+  {
+    operation: { ...add, value: { ...account, id: differentId, name: 'JOINT CASH' } },
+    ledger: opened,
+    error: 'household_account_duplicate',
+  },
+  { operation: add, ledger: full, error: 'household_account_limit' },
+  { operation: { ...rename, id: differentId }, ledger: opened, error: 'household_account_unavailable' },
+  { operation: { ...archive, id: differentId }, ledger: opened, error: 'household_account_unavailable' },
+  { operation: archive, ledger: scheduled, error: 'household_account_recurring' },
+])('rejects $error before review', async ({ operation, ledger, error }) => {
+  const { snapshot, load, approve } = accountFixture(ledger);
+
+  await expect(writeHousehold(load, [operation], signal, approve, { today })).rejects.toThrow(error);
+
+  expect(householdFailure(new Error(error))).toMatchObject({ error });
+  expect(approve).not.toHaveBeenCalled();
+  expect(snapshot.save).not.toHaveBeenCalled();
+});
+
+it.each([false, undefined])('rejects first-account creation when enablement is %s', async (enabled) => {
+  const { snapshot, load, approve } = accountFixture(empty, enabled);
+
+  await expect(writeHousehold(load, [add], signal, approve, { today })).rejects.toThrow('household_accounts_disabled');
+
+  expect(householdFailure(new Error('household_accounts_disabled'))).toMatchObject({
+    error: 'household_accounts_disabled',
+    message: expect.stringContaining('first Household account'),
+  });
+  expect(approve).not.toHaveBeenCalled();
+  expect(snapshot.save).not.toHaveBeenCalled();
+});
+
+it('rechecks first-account enablement after approval and keeps the ledger byte for byte if the switch turns off', async () => {
+  const { snapshot, load } = accountFixture(empty, true);
+  const before = JSON.stringify(snapshot.ledger);
+  const approve = vi.fn<Approve>(async (digest) => {
+    snapshot.accountsEnabled = false;
+
+    return digest;
+  });
+
+  await expect(writeHousehold(load, [add], signal, approve, { today })).rejects.toThrow('household_accounts_disabled');
+
+  expect(approve).toHaveBeenCalledOnce();
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(snapshot.save).not.toHaveBeenCalled();
+  expect(JSON.stringify(snapshot.ledger)).toBe(before);
+});
+
+it('uses a newly created account later in a batch and publishes one revision only after the entire batch validates', async () => {
+  const { snapshot, load, approve } = accountFixture(empty, true);
+  const expense = {
+    id: crypto.randomUUID(),
+    payerId: owner.id,
+    date: today,
+    amountMinor: '50',
+    description: 'Synthetic expense',
+    accountId: account.id,
+  };
+  const record = { kind: 'add-expense', value: expense };
+
+  await expect(writeHousehold(load, householdBatch.parse([record, add]), signal, approve, { today })).rejects.toThrow(
+    'household_account_unavailable',
+  );
+
+  expect(snapshot.save).not.toHaveBeenCalled();
+  expect(approve).not.toHaveBeenCalled();
+
+  await expect(
+    writeHousehold(load, householdBatch.parse([add, record]), signal, approve, { today }),
+  ).resolves.toMatchObject({ status: 'applied', data: { entryIds: [account.id, expense.id] } });
+
+  expect(approve.mock.calls[0][2]?.lines).toContain(`Household account: ${account.name}`);
+  expect(snapshot.ledger.expenses).toEqual([expense]);
+  expect(snapshot.ledger.accounts).toEqual([{ ...account, archived: false }]);
+  expect(snapshot.revision).toBe(2);
+  expect(snapshot.save).toHaveBeenCalledOnce();
+});
 
 it('reads shared accounts and reviews both sides of transfers before saving', async () => {
   const first = { id: crypto.randomUUID(), name: 'Joint cash', openingMinor: '500', openingDate: '2026-12-01' };
   const second = { id: crypto.randomUUID(), name: 'Joint savings', openingMinor: '-10', openingDate: '2026-12-01' };
-  const owner = { id: crypto.randomUUID(), name: 'Synthetic owner' };
   const expense = {
     id: crypto.randomUUID(),
     date: today,
@@ -152,4 +403,51 @@ it('parses the account read and accepts explicit account IDs for transfer operat
       },
     },
   });
+});
+
+it('parses account writes, requires a stable add UUID and keeps opening values out of rename', async () => {
+  const id = account.id;
+  const addArgs = ['accounts', 'add', '--id', id, '--name', account.name];
+  const {
+    command: { command },
+  } = await parseHouseholdArgs(addArgs);
+
+  expect(command).toMatchObject({
+    kind: 'household-write',
+    operations: [{ kind: 'add-account', value: { id, name: account.name, openingMinor: '0' } }],
+  });
+
+  if (command.kind !== 'household-write') {
+    throw new Error('Expected an account write');
+  }
+
+  const { snapshot, load, approve } = accountFixture(empty, true);
+
+  await writeHousehold(load, command.operations, signal, approve);
+
+  expect(snapshot.ledger.accounts?.[0].openingDate).toBe(localCalendarDate());
+
+  await expect(
+    parseHouseholdArgs([...addArgs, '--opening-minor=-250', '--opening-date', today]),
+  ).resolves.toMatchObject({ command: { command: { operations: [add] } } });
+
+  await expect(parseHouseholdArgs(['accounts', 'rename', '--id', id, '--name', rename.name])).resolves.toMatchObject({
+    command: { command: { operations: [rename] } },
+  });
+
+  await expect(parseHouseholdArgs(['accounts', 'archive', '--id', id])).resolves.toMatchObject({
+    command: { command: { operations: [archive] } },
+  });
+
+  await expect(parseHouseholdArgs(['accounts', 'add', '--name', account.name])).rejects.toMatchObject({
+    field: 'operations.0.value.id',
+  });
+
+  await expect(parseHouseholdArgs([...addArgs, '--opening-minor=1.50'])).rejects.toMatchObject({
+    field: 'operations.0.value.openingMinor',
+  });
+
+  await expect(
+    parseHouseholdArgs(['accounts', 'rename', '--id', id, '--name', rename.name, '--opening-minor=1']),
+  ).rejects.toMatchObject({ field: 'arguments' });
 });
