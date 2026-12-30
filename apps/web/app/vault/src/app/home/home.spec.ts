@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Home state and dashboard regressions share the same component fixture. */
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
@@ -8,6 +9,7 @@ import {
   emptyLedger,
   localCalendarDate,
   type Ledger,
+  postMovement,
 } from '@nive/finance';
 import { Session } from '@nive/web-angular/auth/session/session';
 
@@ -15,9 +17,15 @@ import type { VaultResource } from '../db/vault-resource';
 import { VaultWorkspace } from '../db/vault-workspace';
 import { LedgerStore } from '../finance/personal/ledger-store';
 import { WelcomeEntry } from '../onboarding/welcome-entry';
-import { defaultCheckpoint, type WelcomeCheckpoint, writeCheckpoint } from '../onboarding/welcome/welcome-checkpoint';
+import {
+  defaultCheckpoint,
+  readCheckpoint,
+  type WelcomeCheckpoint,
+  writeCheckpoint,
+} from '../onboarding/welcome/welcome-checkpoint';
 import { saveWelcomePlan } from '../onboarding/welcome/welcome-save';
 import { pendingCombinedCredential, retainCombinedPrf } from '../shared/passkey/combined-prf';
+import { vaultStorageKey } from '../shared/storage/local-data';
 import { vaultMessage } from '../shared/vault/vault-messages';
 
 import { Home } from './home';
@@ -31,6 +39,9 @@ function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null) {
   const pendingPersonalSetup = signal(false);
   const canInitialize = signal(false);
   const synchronized = signal(false);
+  const pending = signal(false);
+  const upgradeRequired = signal(false);
+  const hasDiscoveredHousehold = signal(false);
   const ledger = signal<Ledger | null>(null);
   const notice = signal('');
   const skipAutomaticPasskey = signal(false);
@@ -54,6 +65,7 @@ function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null) {
             objectBackups: () => true,
             canInitialize,
             pendingPersonalSetup,
+            hasDiscoveredHousehold,
             vaultReady: ready,
             canUnlockPasskey: loaded,
             missingPasskey: () => false,
@@ -65,13 +77,13 @@ function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null) {
               membership: () => null,
               recoveryReminder: () => reminder,
               checkRecoveryReminder: async () => undefined,
-              pending: () => false,
+              pending,
               conflict: () => null,
               recovery: { passphrase: () => '' },
             },
           },
         },
-        { provide: LedgerStore, useValue: { ledger, upgradeRequired: () => false } },
+        { provide: LedgerStore, useValue: { ledger, upgradeRequired } },
         WelcomeEntry,
       ],
     },
@@ -84,17 +96,20 @@ function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null) {
     canInitialize,
     detectPersonal,
     fixture,
+    hasDiscoveredHousehold,
     host,
     ledger,
     loaded,
     navigate,
     notice,
     owner,
+    pending,
     pendingPersonalSetup,
     ready,
     skipAutomaticPasskey,
     synchronized,
     target,
+    upgradeRequired,
   };
 }
 
@@ -219,13 +234,12 @@ it('waits for discovery and offers only the highest priority setup action', asyn
 
   await fixture.whenStable();
 
-  expect(host.querySelector('a[href="/personal"]')?.textContent?.trim()).toBe('Set up spending');
-  expect(host.querySelectorAll('a')).toHaveLength(1);
+  expect(host.querySelector('a[href="/personal/budget"]')?.textContent?.trim()).toBe('Set your plan');
   expect(detectPersonal).toHaveBeenCalledWith(true);
 });
 
 it.each<{
-  state: 'new' | 'pending-setup' | 'initializing' | 'locked' | 'empty' | 'existing';
+  state: 'new' | 'pending-setup' | 'initializing' | 'locked' | 'empty';
   step?: WelcomeCheckpoint['step'];
   detail?: string;
   prompt: string;
@@ -243,16 +257,7 @@ it.each<{
     path: '/welcome',
     detail: 'It takes a minute: tell us how much you can spend.',
   },
-  {
-    state: 'existing',
-    step: 'budget',
-    prompt: 'You still need to make your plan.',
-    path: '/welcome',
-    detail: 'It takes a minute: tell us how much you can spend.',
-  },
   { state: 'empty', step: 'savings-amount', prompt: 'You still need to make your plan.', path: '/welcome' },
-  { state: 'existing', step: 'import', prompt: 'Pick up where you left off.', path: '/welcome' },
-  { state: 'existing', step: 'household-question', prompt: 'Pick up where you left off.', path: '/welcome' },
 ])(
   'renders the setup message and responsive actions for $state with checkpoint $step',
   async ({ state, step, prompt, path, detail }) => {
@@ -270,7 +275,7 @@ it.each<{
       target,
     } = setup({ due: true, hasExpense: false, replace: false });
 
-    const vaultReady = state === 'empty' || state === 'existing';
+    const vaultReady = state === 'empty';
 
     loaded.set(true);
     target.set(['new', 'pending-setup'].includes(state) ? null : {});
@@ -280,20 +285,13 @@ it.each<{
     synchronized.set(vaultReady);
 
     if (vaultReady) {
-      ledger.set({
-        ...emptyLedger(),
-        accounts:
-          state === 'existing'
-            ? [{ id: crypto.randomUUID(), name: 'Checking', currency: 'MXN', openingMinor: '0', archived: false }]
-            : [],
-      });
+      ledger.set(emptyLedger());
     }
 
     if (step) {
       writeCheckpoint(window, owner, {
         ...defaultCheckpoint(crypto.randomUUID()),
         step,
-        ...(step === 'import' && { method: 'import' }),
         ...(step === 'savings-amount' && { goal: 'saving' }),
         vaultCreated: vaultReady,
       });
@@ -316,13 +314,213 @@ it.each<{
 
       expect(primaryActions(host)).toEqual([desktopAction, mobileAction]);
       expect(navigate).not.toHaveBeenCalled();
+      expect(readCheckpoint(window, owner)?.step).toBe(step);
     } finally {
       writeCheckpoint(window, owner, null);
     }
   },
 );
 
-it('uses the signup receipt for the Home balance even when a weekly budget also exists', async () => {
+it.each(['checking', 'unavailable', 'corrupt', 'pending-sync', 'upgrade-required'] as const)(
+  'leaves the checkpoint intact while Personal is %s',
+  async (state) => {
+    const { fixture, host, ledger, loaded, navigate, owner, pending, ready, synchronized, target, upgradeRequired } =
+      setup();
+    const checkpoint = { ...defaultCheckpoint(crypto.randomUUID()), vaultCreated: true };
+
+    loaded.set(true);
+    target.set({});
+    ready.set(true);
+    synchronized.set(state === 'corrupt');
+    pending.set(state === 'pending-sync');
+    upgradeRequired.set(state === 'upgrade-required');
+    ledger.set(state === 'checking' ? emptyLedger() : null);
+    writeCheckpoint(window, owner, checkpoint);
+
+    try {
+      await fixture.whenStable();
+
+      expect(fixture.debugElement.injector.get(WelcomeEntry).state()).toBe(state);
+      expect(readCheckpoint(window, owner)).toEqual(checkpoint);
+      expect(host.querySelector('a[href="/welcome"]')).toBeNull();
+      expect(navigate).not.toHaveBeenCalled();
+    } finally {
+      writeCheckpoint(window, owner, null);
+    }
+  },
+);
+
+it.each([
+  ['budget', 'expense'],
+  ['import', 'income'],
+  ['household-question', undefined],
+] as const)('clears a stale %s checkpoint and shows Home for data without a plan (%s)', async (step, kind) => {
+  const { fixture, host, ledger, loaded, navigate, owner, ready, synchronized, target } = setup();
+  const other = crypto.randomUUID();
+  const checkpoint = {
+    ...defaultCheckpoint(crypto.randomUUID()),
+    step,
+    method: step === 'import' ? ('import' as const) : ('web' as const),
+    vaultCreated: true,
+  };
+  const accountId = crypto.randomUUID();
+  const accounts = [{ id: accountId, name: 'Checking', currency: 'MXN' as const, openingMinor: '0', archived: false }];
+  const withAccount = { ...emptyLedger(), accounts };
+  const today = localCalendarDate(new Date());
+  const removeItem = vi.spyOn(Storage.prototype, 'removeItem');
+
+  loaded.set(true);
+  target.set({});
+  ready.set(true);
+  synchronized.set(true);
+  ledger.set(emptyLedger());
+  writeCheckpoint(window, owner, checkpoint);
+  writeCheckpoint(window, other, checkpoint);
+
+  try {
+    await fixture.whenStable();
+
+    expect(host.querySelector('a[href="/welcome"]')).not.toBeNull();
+    expect(readCheckpoint(window, owner)).toEqual(checkpoint);
+
+    ledger.set(
+      kind
+        ? postMovement(withAccount, crypto.randomUUID(), {
+            kind,
+            accountId,
+            date: today,
+            amountMinor: '8500',
+            note: 'Synthetic movement',
+          })
+        : withAccount,
+    );
+
+    await fixture.whenStable();
+
+    expect(host.querySelector('a[href="/welcome"]')).toBeNull();
+    expect(host.querySelector('.home-prompt')?.textContent?.trim()).toBe('Set a plan to see how much you have left.');
+    expect(primaryActions(host).map((action) => action.textContent?.trim())).toEqual(['Set your plan']);
+    expect(host.querySelector('.home-add-secondary')?.textContent?.trim()).toBe('Add expense');
+    expect(host.querySelector('.home-add-secondary')?.getAttribute('href')).toBe('/personal/movements/add/expense');
+    expect(host.querySelector('.home-recent')?.textContent).toContain(
+      kind === 'expense' ? 'Synthetic movement' : 'No expenses yet.',
+    );
+
+    expect(readCheckpoint(window, owner)).toBeNull();
+    expect(readCheckpoint(window, other)).toEqual(checkpoint);
+    expect(removeItem.mock.calls.filter(([key]) => key === vaultStorageKey(`nive:welcome:${owner}`))).toHaveLength(1);
+    expect(navigate).not.toHaveBeenCalled();
+  } finally {
+    removeItem.mockRestore();
+    writeCheckpoint(window, owner, null);
+    writeCheckpoint(window, other, null);
+  }
+});
+
+it.each(['missing', 'personal', 'household', 'done'] as const)(
+  'stays on Home with a Household and empty Personal (checkpoint: %s)',
+  async (kind) => {
+    const { fixture, hasDiscoveredHousehold, host, ledger, loaded, navigate, owner, ready, synchronized, target } =
+      setup();
+    const steps = { missing: 'goal', personal: 'goal', household: 'household-invite', done: 'done' } as const;
+    const checkpoint: WelcomeCheckpoint = {
+      ...defaultCheckpoint(crypto.randomUUID()),
+      step: steps[kind],
+      vaultCreated: true,
+      ...(['household', 'done'].includes(kind) && { entry: 'household', household: 'yes' }),
+    };
+
+    hasDiscoveredHousehold.set(true);
+    loaded.set(true);
+    target.set({});
+    ready.set(true);
+    synchronized.set(true);
+    ledger.set(emptyLedger());
+
+    if (kind !== 'missing') {
+      writeCheckpoint(window, owner, checkpoint);
+    }
+
+    try {
+      await fixture.whenStable();
+
+      expect(host.querySelector('a[href="/welcome"]')).toBeNull();
+      expect(host.querySelector('a[href="/household"]')?.textContent?.trim()).toBe('Open Household');
+      expect(readCheckpoint(window, owner)).toEqual(kind === 'household' ? checkpoint : null);
+      expect(navigate).not.toHaveBeenCalled();
+    } finally {
+      writeCheckpoint(window, owner, null);
+    }
+  },
+);
+
+it.each(['debt', 'saving'] as const)('links to the existing %s plan when there is no budget', async (kind) => {
+  const { fixture, host, ledger, loaded, ready, synchronized, target } = setup();
+  const today = localCalendarDate(new Date());
+  const id = crypto.randomUUID();
+  const debt = {
+    kind: 'debt',
+    subtype: 'credit_card',
+    annualRateBps: 1200,
+    minimumPaymentMinor: '10000',
+    paymentDay: 20,
+    statementCutDay: 10,
+  } as const;
+  const account: Ledger['accounts'][number] = {
+    id,
+    name: 'Synthetic account',
+    currency: 'MXN',
+    openingMinor: '0',
+    archived: false,
+    profile: kind === 'debt' ? debt : { kind: 'savings' },
+  };
+
+  loaded.set(true);
+  ready.set(true);
+  synchronized.set(true);
+  target.set({});
+  ledger.set({
+    ...emptyLedger(),
+    accounts: [account],
+    ...(kind === 'debt'
+      ? {
+          debtPlans: [
+            {
+              currency: 'MXN',
+              startMonth: today.slice(0, 7),
+              strategy: 'avalanche',
+              monthlyCapMinor: '12000',
+              debts: [{ accountId: id, accountName: account.name, owedMinor: '250000', profile: debt }],
+            },
+          ],
+        }
+      : {
+          goals: [
+            {
+              id,
+              accountId: id,
+              name: 'Synthetic goal',
+              currency: 'MXN',
+              targetMinor: '45000',
+              startDate: today,
+              targetDate: '2028-01-01',
+            },
+          ],
+        }),
+  });
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('.home-balance')).toBeNull();
+  expect(host.querySelector('a[href="/personal/budget"]')).toBeNull();
+  expect(
+    host.querySelector(kind === 'debt' ? 'a[href="/personal/debts"]' : 'a[href="/personal/goals"]'),
+  ).not.toBeNull();
+
+  expect(host.querySelector('a[href="/personal/movements/add/expense"]')).not.toBeNull();
+});
+
+it('clears the optional checkpoint and includes weekly spending alongside the signup budget', async () => {
   const { fixture, host, ledger, loaded, owner, ready, synchronized, target } = setup();
   const id = crypto.randomUUID();
   const other = crypto.randomUUID();
@@ -367,10 +565,11 @@ it('uses the signup receipt for the Home balance even when a weekly budget also 
 
   await fixture.whenStable();
 
-  expect(host.querySelector('.home-balance')?.textContent?.replaceAll(/\s+/g, ' ').trim()).toBe('Left to spend $6,000');
+  expect(host.querySelector('.home-balance')?.textContent?.replaceAll(/\s+/g, ' ').trim()).toBe('Left to spend $6,200');
+  expect(host.querySelector('.home-count')?.textContent?.trim()).toBe('Across 2 budgets');
   expect(host.querySelector('.home-field .home-prompt')).toBeNull();
-  expect(host.querySelector('.home-attention p')?.textContent?.trim()).toBe('Pick up where you left off.');
-  expect(host.querySelector('.home-attention a[href="/welcome"]')?.textContent?.trim()).toBe('Continue setup');
+  expect(host.querySelector('.home-attention a[href="/welcome"]')).toBeNull();
+  expect(readCheckpoint(window, owner)).toBeNull();
   expect(host.querySelector('.home-body button.bg-blue-600')?.textContent?.trim()).toBe('Add expense');
   expect(primaryActions(host)).toHaveLength(1);
   writeCheckpoint(window, owner, null);
@@ -400,11 +599,11 @@ it('keeps the same recovery button in the attention area when a notice clears', 
 
   const recoveryAction = () => host.querySelector('.home-attention > app-recovery-reminder:not([hidden]) button');
   const action = recoveryAction();
-  const setupLink = host.querySelector('.home-body a[href="/personal"]');
+  const setupLink = host.querySelector('.home-body a[href="/personal/budget"]');
   const message = vaultMessage('operation_expired');
 
   expect(action?.textContent?.trim()).toBe('View my words');
-  expect(setupLink?.textContent?.trim()).toBe('Set up spending');
+  expect(setupLink?.textContent?.trim()).toBe('Set your plan');
 
   notice.set(message);
 
@@ -412,7 +611,7 @@ it('keeps the same recovery button in the attention area when a notice clears', 
 
   expect(fixture.componentInstance.syncNotice()).toBe(message);
   expect(recoveryAction()).toBe(action);
-  expect(host.querySelector('.home-body a[href="/personal"]')).toBe(setupLink);
+  expect(host.querySelector('.home-body a[href="/personal/budget"]')).toBe(setupLink);
 
   notice.set('');
 
@@ -420,7 +619,7 @@ it('keeps the same recovery button in the attention area when a notice clears', 
 
   expect(fixture.componentInstance.syncNotice()).toBe('');
   expect(recoveryAction()).toBe(action);
-  expect(host.querySelector('.home-body a[href="/personal"]')).toBe(setupLink);
+  expect(host.querySelector('.home-body a[href="/personal/budget"]')).toBe(setupLink);
 });
 
 it('only accepts the original expense when retrying a committed request ID', async () => {

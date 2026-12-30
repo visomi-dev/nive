@@ -46,6 +46,7 @@
               uiBusyDelay="300"
               type="button"
               class="w-full"
+              [class.workspace-primary]="workspace.household"
               [disabled]="
                 !passkeyButton.pending() &&
                 (!workspace.available() || !workspace.canUnlockPasskey() || workspace.busy())

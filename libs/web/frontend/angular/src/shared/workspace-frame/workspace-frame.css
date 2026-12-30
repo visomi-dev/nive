@@ -5,7 +5,7 @@
 }
 
 @media (width < 64rem) {
-  .workspace-frame:not(:has([data-home-view])) {
+  .workspace-frame:not(:has([data-home-view], [data-household-field])) {
     padding-block-start: env(safe-area-inset-top);
   }
 

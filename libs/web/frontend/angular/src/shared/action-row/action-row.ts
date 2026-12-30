@@ -2,13 +2,15 @@ import { Component, computed, input } from '@angular/core';
 
 export const chartIconPath = 'M3 20h18M6 16v-4m6 4V8m6 8V4';
 
-const icons = {
+export const actionRowIcons = {
   password: 'M7 11h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2ZM8 11V8a4 4 0 0 1 8 0v3m-4 4v1',
   recovery: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM9.5 9a2.5 2.5 0 1 1 4.2 1.8c-1 .9-1.7 1.2-1.7 2.7m0 3h.01',
   passkey:
     'M4 8V5a1 1 0 0 1 1-1h3m8 0h3a1 1 0 0 1 1 1v3m0 8v3a1 1 0 0 1-1 1h-3m-8 0H5a1 1 0 0 1-1-1v-3m4-7v1m8-1v1m-7 5a4 4 0 0 0 6 0',
   pin: 'M7 7h.01M12 7h.01M17 7h.01M7 12h.01M12 12h.01M17 12h.01M7 17h.01M12 17h.01M17 17h.01',
   assistant: 'M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-1-2V7a2 2 0 0 1 2-2Zm3 6h.01m4 0h.01m4 0h.01',
+  basket: 'M3 10h18l-3 10H6zM7 10l5-7 5 7m-7 3v4m4-4v4',
+  repeat: 'M4 11a8 8 0 0 1 14-5l2 2m0-5v5h-5M20 13a8 8 0 0 1-14 5l-2-2m0 5v-5h5',
   expense: 'M4 12h16',
   income: 'M4 12h16m-8-8v16',
   transfer: 'M3 8h17l-4-4M21 16H4l4 4',
@@ -54,7 +56,7 @@ export class ActionRow {
 
   protected readonly classes = computed(() => (this.row() ? 'workspace-row ui-focus-ring' : ''));
 
-  protected readonly icons = icons;
+  protected readonly icons = actionRowIcons;
 
-  readonly icon = input.required<keyof typeof icons>();
+  readonly icon = input.required<keyof typeof actionRowIcons>();
 }

@@ -99,7 +99,7 @@ const homeLabels = {
     budgetCount: 'Across 3 budgets',
     overspent: 'You went over by $320',
     lastDay: 'for today',
-    setPlan: 'Set your plan',
+    setPlan: 'Make your next budget',
     retry: 'Try loading again',
     synced: 'Your data is synced',
     syncing: 'Syncing your data…',
@@ -131,7 +131,7 @@ const homeLabels = {
     budgetCount: 'En 3 presupuestos',
     overspent: 'Te pasaste por $320',
     lastDay: 'para hoy',
-    setPlan: 'Haz tu plan',
+    setPlan: 'Haz tu próximo presupuesto',
     retry: 'Volver a cargar',
     synced: 'Tus datos están sincronizados',
     syncing: 'Sincronizando tus datos…',
@@ -388,25 +388,15 @@ for (const locale of ['en', 'es'] as const) {
 
       await goHome();
 
-      await expect(resume).toBeVisible();
+      await expect(recovery).toBeVisible();
 
-      await expect(resume).toHaveAttribute('href', `/app/${locale}/welcome`);
+      await expect(resume).toHaveCount(0);
+
+      await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), checkpoint)).toBeNull();
 
       await expect(add).toHaveClass(/\bbg-blue-600\b/);
 
-      await expect(recovery).toBeHidden();
-
       await expect(assistant).toHaveCount(0);
-
-      await capture('attention-resume');
-
-      await page.evaluate((key) => localStorage.removeItem(key), checkpoint);
-
-      await goPersonal();
-
-      await goHome();
-
-      await expect(recovery).toBeVisible();
 
       await recovery.click();
 

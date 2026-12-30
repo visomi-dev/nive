@@ -85,6 +85,7 @@
       type="button"
       class="w-full"
       [class]="shortSetup() ? 'min-h-12' : 'min-h-11'"
+      [class.workspace-primary]="workspace.household"
       [disabled]="!recovery.wordsSaved()"
       (click)="confirmRecovery()"
       i18n="@@vaultConfirmRecovery"
@@ -136,7 +137,7 @@
           #setupPasskey="appButton"
           uiBusyDelay="300"
           type="button"
-          [class]="householdSetupHeading() ? 'w-full sm:w-fit' : 'w-full'"
+          [class]="workspace.household ? 'workspace-primary sm:w-fit!' : 'w-full'"
           [class.min-h-12]="shortSetup()"
           #passkeySetupButton
           aria-describedby="vault-passkey-help"
@@ -149,7 +150,14 @@
 
       @if (!workspace.hasBinding()) {
         @if (shortSetup() || streamlined) {
-          <button app-action-row icon="pin" type="button" [disabled]="workspace.busy()" (click)="choosePinSetup()">
+          <button
+            app-action-row
+            icon="pin"
+            type="button"
+            [class]="workspace.household ? 'border-b-0!' : ''"
+            [disabled]="workspace.busy()"
+            (click)="choosePinSetup()"
+          >
             <ng-container i18n="@@vaultAlternativePin">Use a PIN</ng-container>
           </button>
         } @else {
@@ -221,6 +229,7 @@
             uiBusyDelay="300"
             type="submit"
             class="w-full"
+            [class.workspace-primary]="workspace.household"
             [class.min-h-12]="shortSetup()"
             [disabled]="!setupPinButton.pending() && workspace.busy()"
           >
@@ -265,6 +274,7 @@
           class="w-full"
           [class]="shortSetup() ? 'min-h-12' : 'sm:w-fit'"
           [variant]="guided() && !shortSetup() ? 'ghost' : 'primary'"
+          [class.workspace-primary]="workspace.household && (!guided() || shortSetup())"
           [class.ui-quiet-action]="guided() && !shortSetup()"
           [disabled]="workspace.busy()"
           (click)="choosePinSetup()"

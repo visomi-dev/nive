@@ -17,7 +17,7 @@
   <ng-content />
 
   @for (backup of backups(); track backup.id) {
-    <div class="grid gap-2">
+    <div class="workspace-form-card grid gap-2">
       <p [id]="'household-backup-' + backup.id">
         <span i18n="@@vaultRecoveryMember">Recovery backup</span>
 
@@ -48,7 +48,7 @@
       <button
         appUI
         type="button"
-        class="w-full sm:w-fit"
+        class="workspace-primary sm:w-fit!"
         [disabled]="busy() || workspace.busy()"
         (click)="begin()"
         i18n="@@householdRecoverySetup"
@@ -58,25 +58,29 @@
     }
   }
 
-  <a
-    app-action-row
-    icon="passkey"
-    routerLink="/household/settings/devices"
-    queryParamsHandling="preserve"
-    i18n="@@householdManageDevices"
-  >
-    Manage your devices
-  </a>
+  <div class="workspace-list-card">
+    <a
+      app-action-row
+      icon="passkey"
+      routerLink="/household/settings/devices"
+      queryParamsHandling="preserve"
+      i18n="@@householdManageDevices"
+    >
+      Manage your devices
+    </a>
+  </div>
 
   @if (form(); as setup) {
     @if (setup.mode === 'pending') {
       <p i18n="@@householdRecoveryPendingPersonal">Save your 12 words on Home to back up Personal and Household.</p>
 
-      <a appUI="button" class="w-full sm:w-fit" routerLink="/" i18n="@@householdRecoveryHome">Go to Home</a>
+      <a appUI="button" class="workspace-primary sm:w-fit!" routerLink="/" i18n="@@householdRecoveryHome">Go to Home</a>
     } @else if (setup.mode === 'verify') {
-      <a appUI="button" class="w-full sm:w-fit" [href]="returnTo()" i18n="@@authReauthTitle">Confirm it’s you</a>
+      <a appUI="button" class="workspace-primary sm:w-fit!" [href]="returnTo()" i18n="@@authReauthTitle">
+        Confirm it’s you
+      </a>
     } @else {
-      <form class="grid gap-2" (submit)="save($event)">
+      <form class="workspace-form-card grid gap-3" (submit)="save($event)">
         @if (setup.replaceId && !canRetire()) {
           <p i18n="@@householdRecoveryMemberReplacement">Ask an owner or co-admin to remove your old backup.</p>
         }
@@ -126,7 +130,7 @@
 
         <button
           appUI
-          class="w-full sm:w-fit"
+          class="workspace-primary sm:w-fit!"
           type="submit"
           [disabled]="busy() || workspace.interactiveBusy()"
           i18n="@@householdRecoverySave"
@@ -155,7 +159,7 @@
 
       <p i18n="@@householdSelectBackupHelp">Ask the member for the date and time on their old backup.</p>
 
-      <form class="grid gap-2" (submit)="retire($event)">
+      <form class="workspace-form-card grid gap-3" (submit)="retire($event)">
         <app-field control-id="household-old-backup" label="Old backup" i18n-label="@@householdOldBackup">
           <select
             #oldBackup
@@ -177,7 +181,7 @@
 
         <button
           appUI
-          class="w-full sm:w-fit"
+          class="workspace-primary sm:w-fit!"
           type="submit"
           [disabled]="busy() || workspace.busy()"
           i18n="@@householdBackupRemove"

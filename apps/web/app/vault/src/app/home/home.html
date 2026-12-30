@@ -8,16 +8,20 @@
 @let quickExpense = quickEntry();
 @let notice = vaultNotice();
 @let unavailable = dataUnavailable();
-@let plan = balance();
+@let budgetState = budget();
+@let plan = budgetState?.kind === 'current' ? budgetState.figures[0] : null;
+@let alternatives = otherPlans();
+@let hasPlan = !!budgetState || alternatives.debt || alternatives.savings;
+@let activeAccount = hasActiveAccount();
 @let setupAction = hasSetupAttention() && !recoveryActive();
 @let setupInField = setupAction && !plan && !unavailable;
-@let showExpenses = !unavailable && (!!expenseBudget || !!expenses().length);
+@let showExpenses = !unavailable && (activeAccount || hasMovements());
 @let hasPriorityAttention = hasSetupAttention() || (!!notice && !showBackupReminder());
 
 <ng-template #continueSetup let-placement>
   <a
     appUI="button"
-    [class.home-primary]="placement !== 'secondary'"
+    [class.workspace-primary]="placement !== 'secondary'"
     [class.home-setup-primary]="placement === 'field'"
     [class.home-setup-below]="placement === 'below'"
     [variant]="placement === 'secondary' ? 'secondary' : 'primary'"
@@ -85,7 +89,7 @@
           <div class="flex flex-col gap-2 sm:flex-row">
             <button
               appUI
-              class="home-primary sm:w-fit!"
+              class="workspace-primary sm:w-fit!"
               type="submit"
               [variant]="backupReminder.backupPrimary() ? 'secondary' : 'primary'"
               [uiBusy]="savingExpense()"
@@ -118,7 +122,7 @@
     <div class="home-view" [hidden]="!!quickExpense" [attr.data-home-view]="quickExpense ? null : ''">
       <header
         #homeField
-        class="home-field"
+        class="home-field workspace-field"
         [class.home-field-setup]="setupInField"
         [class.home-field-unavailable]="unavailable"
         [class.home-field-branded]="opening.pending() || !!opening.header()"
@@ -144,29 +148,34 @@
         @if (unavailable) {
           <p class="home-prompt" role="status" i18n="@@homeUnavailable">We couldn’t load your data.</p>
         } @else if (plan) {
-          @let money = plan.amountMinor | ledgerMoney: plan.currency : 'narrowSymbol' : true;
+          @let currencyDisplay =
+            budgetState?.kind === 'current' && budgetState.figures.length > 1 ? 'code' : 'narrowSymbol';
+          @let money = plan.amountMinor | ledgerMoney: plan.currency : currencyDisplay : true;
           @if (plan.overspent) {
             <p class="home-balance" i18n="@@homeOverspent">
               You went over by
-              <strong>{{ money }}</strong>
+              <strong class="workspace-field-amount">{{ money }}</strong>
             </p>
           } @else {
             <p class="home-balance" i18n="@@homeRemaining">
               Left to spend
-              <strong>{{ money }}</strong>
+              <strong class="workspace-field-amount">{{ money }}</strong>
             </p>
           }
 
-          <p class="home-days">
-            @if (plan.days === 1) {
-              <ng-container i18n="@@homeForToday">for today</ng-container>
-            } @else {
-              <ng-container i18n="@@homeForDays">for {{ plan.days }} days</ng-container>
-            }
-          </p>
+          <ng-container [ngTemplateOutlet]="budgetDuration" [ngTemplateOutletContext]="{ $implicit: plan }" />
 
-          @if (plan.count > 1) {
-            <p class="home-count" i18n="@@homeBudgetCount">Across {{ plan.count }} budgets</p>
+          @if (budgetState?.kind === 'current') {
+            @for (figure of budgetState.figures.slice(1); track figure.currency) {
+              @let other = figure.amountMinor | ledgerMoney: figure.currency : 'code' : true;
+              @if (figure.overspent) {
+                <p class="home-days" i18n="@@homeOtherOverspent">You went over by {{ other }}</p>
+              } @else {
+                <p class="home-days" i18n="@@homeOtherRemaining">Left to spend {{ other }}</p>
+              }
+
+              <ng-container [ngTemplateOutlet]="budgetDuration" [ngTemplateOutletContext]="{ $implicit: figure }" />
+            }
           }
         } @else if (setupInField) {
           @let message = setupMessage();
@@ -181,7 +190,26 @@
           </div>
 
           <app-welcome-art class="home-setup-art" [kind]="message.art" prefix="home-setup" />
-        } @else if (expenseBudget) {
+        } @else if (budgetState?.kind === 'future') {
+          <p class="home-prompt" i18n="@@homeBudgetStarts">Your budget starts {{ budgetState.start | ledgerDate }}.</p>
+
+          @for (figure of budgetState.figures; track figure.currency) {
+            @let total =
+              figure.amountMinor
+                | ledgerMoney: figure.currency : (budgetState.figures.length > 1 ? 'code' : 'narrowSymbol') : true;
+            <p class="home-days" i18n="@@homeUpcomingBudget">{{ total }} {{ budgetTerm(budgetState.schedule) }}</p>
+          }
+        } @else if (budgetState?.kind === 'ended') {
+          <p class="home-prompt" i18n="@@homeBudgetEnded">Your last budget ended {{ budgetState.end | ledgerDate }}.</p>
+        } @else if (alternatives.debt || alternatives.savings) {
+          @if (alternatives.debt) {
+            <p class="home-prompt" i18n="@@homeHasDebtPlan">You have a debt payoff plan.</p>
+          }
+
+          @if (alternatives.savings) {
+            <p class="home-prompt" i18n="@@homeHasSavingsGoal">You have a savings goal.</p>
+          }
+        } @else if (activeAccount || hasMovements()) {
           <p class="home-prompt" i18n="@@homePlanPrompt">Set a plan to see how much you have left.</p>
         } @else if (canSetUpSpending() && !hasPriorityAttention) {
           <p class="home-prompt" i18n="@@homeSetupPrompt">Set up your spending to see how much you have left.</p>
@@ -194,7 +222,7 @@
             <button
               appUI
               #retry="appButton"
-              class="home-primary"
+              class="workspace-primary"
               type="button"
               [uiBusy]="false"
               (click)="retry.track(retryVault())"
@@ -207,11 +235,33 @@
               <ng-container [ngTemplateOutlet]="continueSetup" [ngTemplateOutletContext]="{ $implicit: 'below' }" />
             }
 
-            @if (expenseBudget) {
-              @if (!plan && !hasSetupAttention()) {
+            @if (!hasSetupAttention() && budgetState?.kind !== 'current' && budgetState?.kind !== 'future') {
+              @if (budgetState?.kind === 'ended') {
+                <a appUI="button" class="workspace-primary" routerLink="/personal/budget" i18n="@@homeNextBudget">
+                  Make your next budget
+                </a>
+              } @else if (alternatives.debt || alternatives.savings) {
+                @if (alternatives.debt) {
+                  <a appUI="button" class="workspace-primary" routerLink="/personal/debts" i18n="@@homeOpenDebtPlan">
+                    View your debt plan
+                  </a>
+                }
+
+                @if (alternatives.savings) {
+                  <a
+                    appUI="button"
+                    class="workspace-primary"
+                    [variant]="alternatives.debt ? 'secondary' : 'primary'"
+                    routerLink="/personal/goals"
+                    i18n="@@homeOpenSavingsGoal"
+                  >
+                    View your savings goals
+                  </a>
+                }
+              } @else if (activeAccount || hasMovements()) {
                 <a
                   appUI="button"
-                  class="home-primary"
+                  class="workspace-primary"
                   [variant]="backupReminder.backupPrimary() ? 'secondary' : 'primary'"
                   routerLink="/personal/budget"
                   i18n="@@homeSetPlan"
@@ -219,12 +269,14 @@
                   Set your plan
                 </a>
               }
+            }
 
+            @if (expenseBudget) {
               <button
                 appUI
                 #addExpense
                 [variant]="plan && (setupAction || !backupReminder.backupPrimary()) ? 'primary' : 'ghost'"
-                [class.home-primary]="!!plan"
+                [class.workspace-primary]="!!plan"
                 [class.quiet-link]="!plan"
                 [class.home-add-secondary]="!plan"
                 type="button"
@@ -249,15 +301,39 @@
               @if (expenseError()) {
                 <p appUI role="alert">{{ expenseError() }}</p>
               }
-            } @else if (canSetUpSpending() && !hasPriorityAttention) {
+            } @else if (activeAccount) {
               <a
                 appUI="button"
-                class="home-primary"
+                [variant]="plan && !backupReminder.backupPrimary() ? 'primary' : 'ghost'"
+                [class.workspace-primary]="!!plan"
+                [class.quiet-link]="!plan"
+                [class.home-add-secondary]="!plan"
+                routerLink="/personal/movements/add/expense"
+                i18n="@@shortExpenseTitle"
+              >
+                Add expense
+              </a>
+            } @else if (!hasPlan && !hasMovements() && canSetUpSpending() && !hasPriorityAttention) {
+              <a
+                appUI="button"
+                class="workspace-primary"
                 [variant]="backupReminder.hasAttention() ? 'secondary' : 'primary'"
                 [routerLink]="setupPath()"
                 i18n="@@homeSetUpSpending"
               >
                 Set up spending
+              </a>
+            }
+
+            @if (householdWithEmptyPersonal()) {
+              <a
+                appUI="button"
+                class="workspace-primary"
+                variant="secondary"
+                routerLink="/household"
+                i18n="@@vaultOpenHousehold"
+              >
+                Open Household
               </a>
             }
           }
@@ -276,11 +352,11 @@
             @if (expenses().length) {
               <ul class="expense-list">
                 @for (expense of expenses(); track expense.id) {
-                  <li class="expense-row">
+                  <li class="expense-row workspace-entry-row">
                     <div class="min-w-0">
                       <p class="font-semibold">{{ expense.movement.note || expense.category || expenseName }}</p>
 
-                      <p class="expense-context">
+                      <p class="workspace-entry-context">
                         {{ expense.account.name }} ·
                         @if (expense.movement.date === today()) {
                           <ng-container i18n="@@shortExpenseToday">Today</ng-container>
@@ -290,7 +366,7 @@
                       </p>
                     </div>
 
-                    <p class="expense-value">
+                    <p class="workspace-entry-value">
                       {{
                         '-' + expense.movement.amountMinor
                           | ledgerMoney: expense.account.currency : 'narrowSymbol' : true
@@ -321,7 +397,7 @@
       #backupReminder
       [compact]="true"
       [after-expense]="justSetUp()"
-      [has-other-primary]="!!expenseBudget"
+      [has-other-primary]="activeAccount"
       [hidden]="!backupReminder.handlingRecovery() && !showBackupReminder()"
       [class.workspace-panel]="showBackupReminder() && !recoveryActive()"
     />
@@ -360,3 +436,19 @@
     }
   </div>
 </div>
+
+<ng-template #budgetDuration let-figure>
+  <p class="home-days">
+    @if (figure.days === null) {
+      <ng-container i18n="@@homeMixedBudgetDates">Budgets end on different dates</ng-container>
+    } @else if (figure.days === 1) {
+      <ng-container i18n="@@homeForToday">for today</ng-container>
+    } @else {
+      <ng-container i18n="@@homeForDays">for {{ figure.days }} days</ng-container>
+    }
+  </p>
+
+  @if (figure.count > 1) {
+    <p class="home-count" i18n="@@homeBudgetCount">Across {{ figure.count }} budgets</p>
+  }
+</ng-template>

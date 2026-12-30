@@ -98,6 +98,7 @@ export class VaultWorkspace {
   private readonly backedScope = signal<'unknown' | 'empty' | 'enrolled'>('unknown');
   private readonly targetState = signal<VaultTarget | null>(null);
   private readonly pendingPersonalSetupState = signal(false);
+  private readonly discoveredHousehold = signal(false);
   private readonly watchCursor = signal<number | null>(null);
   private readonly params = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
@@ -321,6 +322,9 @@ export class VaultWorkspace {
     return this.noticeState()?.message ?? '';
   });
   readonly pinUnlockError = computed(() => (this.noticeState()?.wrongPin ? (this.noticeState()?.message ?? '') : ''));
+  readonly hasDiscoveredHousehold = computed(
+    () => this.sameSession() && this.networkAuthorized() && this.discoveredHousehold(),
+  );
 
   readonly waitingForLimit = this.syncStatus.waitingForLimit;
   readonly recoveryWordsAvailable = this.recoveryWords.asReadonly();
@@ -342,6 +346,7 @@ export class VaultWorkspace {
   async detectPersonal(verifyDirectory = false): Promise<void> {
     await this.run(
       async (abortSignal) => {
+        this.discoveredHousehold.set(false);
         const localOnly = this.offlinePersonal && !this.session.full();
         const policy = this.prefetchPersonalPolicy(localOnly, verifyDirectory);
         const discovery = verifyDirectory
@@ -777,6 +782,21 @@ export class VaultWorkspace {
 
   finishPinRetirement(consent: RetirementDraftConsent): Promise<void> {
     return this.runSync((target) => this.privateResource.synchronize(target, true, false, consent));
+  }
+
+  refreshPersonal(): Promise<void> {
+    return this.run(
+      async (abortSignal) => {
+        if (!this.syncAvailable()) {
+          throw new VaultError('unavailable');
+        }
+
+        const target = this.requiredTarget();
+
+        await this.trackSync(() => this.synchronize(target, false), abortSignal);
+      },
+      { propagate: true, afterBackground: true },
+    );
   }
 
   discardConflict(): Promise<void> {
@@ -1259,6 +1279,7 @@ export class VaultWorkspace {
     this.targetState.set(null);
     this.defaultHousehold = undefined;
     this.pendingPersonalSetupState.set(false);
+    this.discoveredHousehold.set(false);
     this.unlockRetryAt.set(null);
     this.pinUnlockAttempted.set(false);
     this.waitingPinOpening.set(null);
@@ -1493,12 +1514,13 @@ export class VaultWorkspace {
 
   private async discoverPersonal(abortSignal: AbortSignal): Promise<VaultTarget | null> {
     const redirected = this.vaultView.takeSetupDiscovery();
-    const { target, pendingSetup } = await (this.networkAuthorized() && redirected
-      ? redirected
+    const { target, pendingSetup, hasHousehold } = await (this.networkAuthorized() && redirected
+      ? { ...redirected, hasHousehold: false }
       : this.workspaceDirectory.discoverPersonal(abortSignal));
 
     this.current(abortSignal);
     this.pendingPersonalSetupState.set(pendingSetup);
+    this.discoveredHousehold.set(hasHousehold);
 
     return target;
   }

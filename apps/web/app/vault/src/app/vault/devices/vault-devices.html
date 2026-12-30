@@ -22,8 +22,7 @@
 @if (workspace.canPair() && workspace.target()) {
   <a
     appUI="button"
-    class="min-h-11"
-    [class]="workspace.household ? 'w-full sm:w-fit' : 'w-fit'"
+    [class]="workspace.household ? 'workspace-primary sm:w-fit!' : 'min-h-11 w-fit'"
     routerLink="/vault/pairing"
     [queryParams]="workspace.pairingParams()"
     [state]="pairingReturn()"
@@ -35,7 +34,7 @@
 
 @if (workspace.vaultReady()) {
   @if (workspace.privateResource.membership(); as access) {
-    <ul aria-labelledby="vault-access-heading">
+    <ul [class.workspace-list-card]="workspace.household" aria-labelledby="vault-access-heading">
       @for (device of devices(); track device.id) {
         <li [id]="'vault-member-' + device.id">
           @if (!device.current && access.registry.phase === 'ready') {
@@ -186,7 +185,7 @@
             #confirmAccessButton="appButton"
             uiBusyDelay="300"
             type="button"
-            class="min-h-11 w-fit"
+            [class]="workspace.household ? 'workspace-primary sm:w-fit!' : 'min-h-11 w-fit'"
             [disabled]="!confirmAccessButton.pending() && (workspace.interactiveBusy() || accessError())"
             (click)="confirmAccessButton.track(confirmAccess(accessDialog))"
             i18n="@@vaultAccessConfirm"

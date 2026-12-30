@@ -52,7 +52,13 @@ import { parsePositiveAmount } from '../../finance/personal/positive-amount';
 import { AgentSetup } from '../agent/agent-setup';
 import { WelcomeEntry, welcomeEntryIssue } from '../welcome-entry';
 
-import { hasWelcomeAgentPlan, welcomeAgentPrompt } from './welcome-agent';
+import {
+  hasWelcomeAgentPlan,
+  welcomeAgentActions,
+  welcomeAgentCheckMessage,
+  welcomeAgentMissing,
+  welcomeAgentPrompt,
+} from './welcome-agent';
 import { saveWelcomeBudget, welcomeBudgetScope } from './welcome-budget';
 import {
   chooseWelcomeBranch,
@@ -154,14 +160,14 @@ export class Welcome {
   protected readonly draft = signal<WelcomeCheckpoint | null>(null);
   protected readonly debtReview = signal<WelcomeDebtAccount | null>(null);
   protected readonly hasCheckpoint = signal(false);
-  protected readonly operation = signal<'secure' | 'initialize' | 'save' | 'navigate' | null>(null);
+  protected readonly operation = signal<'secure' | 'initialize' | 'save' | 'navigate' | 'check-agent' | null>(null);
   protected readonly error = signal('');
   protected readonly planAmount = signal('6000');
   protected readonly unlockPin = signal('');
   protected readonly unlockError = signal('');
   protected readonly savingsAmount = signal(presetSavingsAmount);
   protected readonly savingsAmountError = signal('');
-  protected readonly agentCheckFailed = signal(false);
+  protected readonly agentResult = signal({ sequence: 0, message: '' });
   protected readonly agentConnected = signal(false);
 
   protected readonly steps = computed(() => welcomeFlow(this.draft() ?? { goal: 'spend', method: 'web' }));
@@ -217,6 +223,15 @@ export class Welcome {
 
     return draft?.method === 'agent' ? welcomeAgentPrompt(draft.goal, draft.period) : '';
   });
+  protected readonly agentHasData = computed(() => this.state() === 'existing');
+  protected readonly agentHasMovements = computed(() => this.store.ledger()?.movements.some(({ voided }) => !voided));
+  protected readonly agentPlanReady = computed(() =>
+    hasWelcomeAgentPlan(this.store.ledger(), this.draft()?.goal ?? 'spend', this.today()),
+  );
+  protected readonly agentAction = computed(() => welcomeAgentActions[this.draft()?.goal ?? 'spend']);
+  protected readonly agentMissing = computed(() =>
+    welcomeAgentMissing(this.store.ledger(), this.draft()?.goal ?? 'spend'),
+  );
   protected readonly scope = computed(() => {
     const ledger = this.store.ledger();
     const draft = this.draft();
@@ -414,13 +429,50 @@ export class Welcome {
   }
 
   protected async checkAgentPlan(): Promise<void> {
-    this.agentCheckFailed.set(false);
+    const draft = this.draft();
+
+    if (!draft || this.operation()) {
+      return;
+    }
+
+    this.operation.set('check-agent');
 
     try {
-      await this.store.refresh();
+      await this.workspace.refreshPersonal();
+
+      const ledger = await this.store.refresh();
+
+      if (!this.currentAccount() || this.operation() !== 'check-agent') {
+        return;
+      }
+
+      if (hasWelcomeAgentPlan(ledger, draft.goal, this.today())) {
+        await this.leave(this.router.parseUrl('/home'));
+      } else {
+        this.publishAgentResult(welcomeAgentCheckMessage(ledger, draft.goal, this.locale));
+      }
     } catch {
-      this.agentCheckFailed.set(true);
+      if (this.currentAccount() && this.operation() === 'check-agent') {
+        this.publishAgentResult(
+          $localize`:@@agentCheckError:Couldn’t check setup. Check your connection and try again.`,
+        );
+      }
+    } finally {
+      if (this.operation() === 'check-agent') {
+        this.operation.set(null);
+      }
     }
+  }
+
+  protected leaveAgentPlan(): Promise<void> {
+    return this.leave(this.router.parseUrl('/home'), this.agentHasData());
+  }
+
+  private publishAgentResult(result: string): void {
+    const time = new Intl.DateTimeFormat(this.locale, { hour: 'numeric', minute: '2-digit' }).format(Date.now());
+    const checked = $localize`:@@guidedAgentCheckedAt:Checked at ${time}:time:.`;
+
+    this.agentResult.update(({ sequence }) => ({ sequence: sequence + 1, message: `${result} ${checked}` }));
   }
 
   private selectBranch(draft: WelcomeCheckpoint, choice: Pick<WelcomeCheckpoint, 'goal' | 'method'>): void {
@@ -444,7 +496,7 @@ export class Welcome {
     this.workspace.pinDraft.set('');
     this.workspace.pinConfirmation.set('');
     this.agentConnected.set(false);
-    this.agentCheckFailed.set(false);
+    this.agentResult.set({ sequence: 0, message: '' });
     this.error.set('');
     this.update({ step });
   }
@@ -527,7 +579,7 @@ export class Welcome {
     return !this.destroyRef.destroyed && this.session.full() && this.session.user()?.id === this.ownerId;
   }
 
-  private async leave(destination: UrlTree): Promise<void> {
+  private async leave(destination: UrlTree, clearCheckpoint = true): Promise<void> {
     this.operation.set('navigate');
 
     const navigated = await this.router.navigateByUrl(destination, {
@@ -537,7 +589,7 @@ export class Welcome {
 
     if (!navigated || !this.view || !this.ownerId) {
       this.operation.set(null);
-    } else if (readCheckpoint(this.view, this.ownerId)?.saveId === this.draft()?.saveId) {
+    } else if (clearCheckpoint && readCheckpoint(this.view, this.ownerId)?.saveId === this.draft()?.saveId) {
       writeCheckpoint(this.view, this.ownerId, null);
     }
   }
@@ -687,10 +739,7 @@ export class Welcome {
       void this.finish();
     } else if (draft.step === 'import' && this.importCount() !== null) {
       void this.finish();
-    } else if (
-      draft.step === 'agent-plan' &&
-      hasWelcomeAgentPlan(this.store.ledger(), 'spend', this.today(), draft.period)
-    ) {
+    } else if (draft.step === 'agent-plan' && this.agentPlanReady()) {
       void this.finish();
     } else if (draft.step === 'create' && !this.error()) {
       this.completeShortSetup(draft);
@@ -787,10 +836,7 @@ export class Welcome {
       this.finishCreation(draft);
     } else if (draft.step === 'import' && this.importCount() !== null) {
       this.continueImport(draft);
-    } else if (
-      draft.step === 'agent-plan' &&
-      hasWelcomeAgentPlan(this.store.ledger(), draft.goal, this.today(), draft.period)
-    ) {
+    } else if (draft.step === 'agent-plan' && this.agentPlanReady()) {
       this.moveTo('household-question');
     }
   }

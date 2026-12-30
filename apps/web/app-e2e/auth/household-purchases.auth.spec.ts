@@ -67,6 +67,31 @@ async function capture(page: Page, scene: string, narrowAnchor?: Locator) {
   await page.emulateMedia({ colorScheme: 'light' });
 }
 
+async function installShoppingAudit(page: Page) {
+  const path = process.env['HOUSEHOLD_AXE_SCRIPT'];
+
+  if (path) {
+    await page.context().addInitScript({ path });
+  }
+}
+
+async function auditShopping(page: Page) {
+  if (!process.env['HOUSEHOLD_AXE_SCRIPT']) {
+    return;
+  }
+
+  const violations = await page.evaluate(async () => {
+    const { axe } = globalThis as unknown as {
+      axe: { run: (selector: string) => Promise<{ violations: { id: string; nodes: { target: unknown }[] }[] }> };
+    };
+    const result = await axe.run('app-household-purchases');
+
+    return result.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }));
+  });
+
+  expect(violations).toEqual([]);
+}
+
 async function openSharedPurchase(page: Page, home: string) {
   await page.goto(home);
 
@@ -150,6 +175,8 @@ test(
     const memberContext = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
 
     try {
+      await installShoppingAudit(owner);
+
       const member = await memberContext.newPage();
       const email = await signup(owner);
       const memberEmail = await signup(member);
@@ -209,7 +236,7 @@ test(
 
       await owner.getByLabel('Tu PIN', { exact: true }).fill(householdPin);
 
-      const months = owner.getByRole('link', { name: 'Meses', exact: true });
+      const months = owner.locator('#household-overview-months-toggle');
 
       await expect(months).toBeVisible();
 
@@ -217,7 +244,11 @@ test(
 
       await shopping.click();
 
-      await expect(owner.getByText('No hay compras planeadas para esta quincena.')).toBeVisible(householdSync);
+      await expect(owner.getByText('Haz la lista de lo que van a comprar.')).toBeVisible(householdSync);
+
+      await expect(owner.getByText('Total estimado', { exact: true })).toHaveCount(0);
+
+      await expect(owner.getByRole('button', { name: 'Planear una compra' })).toBeEnabled();
 
       await capture(owner, '01-empty');
 
@@ -300,7 +331,7 @@ test(
 
         await expect(vaultSync(owner)).toHaveText('Tus datos están sincronizados', householdSync);
 
-        const list = owner.getByRole('list', { name: 'Compras planeadas' });
+        const list = owner.getByRole('region', { name: 'Por comprar' }).getByRole('list');
 
         await expect(list.getByRole('listitem')).toHaveCount(3, householdSync);
 
@@ -308,7 +339,15 @@ test(
 
         await capture(owner, '02-plan');
 
-        await list.getByRole('link', { name: /Supermercado/ }).click();
+        const supermarket = list.getByRole('link', { name: /^Supermercado.*0 de 4 artículos/ });
+
+        await expect(supermarket.locator('svg[aria-hidden="true"]')).toBeVisible();
+
+        await expect(owner.getByText('Queda del estimado')).toHaveCount(0);
+
+        await expect(owner.getByRole('region', { name: 'Estimado por grupo' }).getByText('Limpieza')).toBeVisible();
+
+        await supermarket.click();
 
         await expect(owner.getByRole('heading', { name: 'Supermercado' })).toBeVisible();
 
@@ -316,14 +355,55 @@ test(
 
         await expect(beans).toHaveAttribute('aria-pressed', 'false');
 
-        await expectStackedActions(
-          owner.getByRole('button', { name: 'Registrar compra', exact: true }),
-          owner.getByRole('button', { name: 'Agregar artículo', exact: true }),
-          owner.getByRole('button', { name: 'Editar compra', exact: true }),
-          owner.getByRole('button', { name: 'Repetir compra', exact: true }),
-          owner.getByRole('button', { name: 'Archivar compra', exact: true }),
-          owner.getByRole('button', { name: 'Eliminar compra', exact: true }),
+        const todo = owner.getByRole('list', { name: 'Artículos' });
+        const cart = owner.getByRole('region', { name: 'Ya en el carrito' });
+        const record = owner.getByRole('button', { name: 'Registrar compra', exact: true });
+
+        await expect(todo.getByRole('listitem').last()).toHaveText('Agregar artículo');
+
+        await expect(todo.getByRole('button', { name: 'Editar Frijol', exact: true })).toBeVisible();
+
+        const actions = owner.getByRole('button', { name: 'Editar compra', exact: true }).locator('..');
+
+        await expect(actions.getByRole('button')).toHaveText([
+          'Editar compra',
+          'Repetir compra',
+          'Archivar compra',
+          'Eliminar compra',
+        ]);
+
+        const actionRows = await actions.getByRole('button').evaluateAll((rows) =>
+          rows.map((row) => {
+            const { x, y, width, height } = row.getBoundingClientRect();
+
+            return { x, y, width, height };
+          }),
         );
+
+        for (const [index, row] of actionRows.entries()) {
+          expect(row.height).toBeGreaterThanOrEqual(44);
+          expect(row.x).toBe(actionRows[0].x);
+          expect(row.width).toBe(actionRows[0].width);
+          expect(row.y).toBeGreaterThanOrEqual(index ? actionRows[index - 1].y + actionRows[index - 1].height : 0);
+        }
+
+        await owner.setViewportSize({ width: 320, height: 700 });
+
+        await expect
+          .poll(() =>
+            owner.locator('[data-slot="page-scroll"]').evaluate((scroll) => scroll.scrollWidth - scroll.clientWidth),
+          )
+          .toBe(0);
+
+        const recordBounds = await record.boundingBox();
+        const todoBounds = await todo.boundingBox();
+
+        expect(recordBounds?.width).toBe(todoBounds?.width);
+        expect(recordBounds?.height).toBeGreaterThanOrEqual(50);
+
+        await auditShopping(owner);
+
+        await owner.setViewportSize({ width: 390, height: 844 });
 
         await capture(owner, '03-purchase');
 
@@ -333,7 +413,11 @@ test(
 
         await owner.context().setOffline(true);
 
-        await beans.tap();
+        await beans.press('Space');
+
+        await expect(todo.getByRole('button', { name: /^Frijol/ })).toHaveCount(0);
+
+        await expect(cart.getByRole('button', { name: /^Frijol/ })).toBeFocused();
 
         await owner.getByRole('button', { name: /^Manzanas/ }).tap();
 
@@ -359,9 +443,7 @@ test(
 
         await expect(owner.getByRole('button', { name: /^Limones/ })).toContainText('Sin precio');
 
-        await expect(owner.getByRole('region', { name: 'Artículos' }).getByRole('listitem').last()).toContainText(
-          'Tortillas',
-        );
+        await expect(cart.getByRole('listitem').last()).toContainText('Tortillas');
 
         await capture(owner, '04-partly-checked');
 
@@ -377,11 +459,13 @@ test(
         await flushedOnLeave;
 
         await owner
-          .getByRole('list', { name: 'Compras planeadas' })
+          .getByRole('region', { name: 'Por comprar' })
           .getByRole('link', { name: /Supermercado/ })
           .click();
 
         await expect(owner.getByRole('button', { name: /^Limones/ })).toHaveAttribute('aria-pressed', 'true');
+
+        await expect(owner.getByText('Todo listo', { exact: true })).toBeVisible();
 
         await owner.getByRole('button', { name: 'Registrar compra' }).click();
 
@@ -400,7 +484,21 @@ test(
 
         await expect(owner.getByText('Diferencia con el estimado')).toBeVisible();
 
+        await expect(cart.getByRole('listitem')).toHaveCount(4);
+
+        await expect(cart.getByRole('button')).toHaveCount(0);
+
         await capture(owner, '06-recorded');
+
+        await owner.getByRole('main').getByRole('link', { name: 'Compras', exact: true }).click();
+
+        await expect(owner.getByText('Queda del estimado')).toBeVisible();
+
+        const bought = owner.getByRole('region', { name: 'Compradas' });
+
+        await expect(list.getByRole('link', { name: /^Supermercado/ })).toHaveCount(0);
+
+        await bought.getByRole('link', { name: /^Supermercado.*Todo listo/ }).click();
 
         await expect(member.getByText('Paid', { exact: true })).toBeVisible(householdSync);
 
@@ -433,12 +531,17 @@ test(
 
         await owner.getByRole('main').getByRole('link', { name: 'Hogar', exact: true }).click();
 
-        await owner.getByRole('link', { name: 'Meses', exact: true }).click();
+        await owner.getByRole('link', { name: 'Ver todos', exact: true }).click();
+
+        const monthToggle = owner.locator('#household-expense-months-toggle');
+
+        await monthToggle.click();
 
         await expect(owner.getByText('Supermercado', { exact: true })).toBeVisible();
 
         const monthRow = owner
-          .locator('button')
+          .locator('#household-expense-months')
+          .getByRole('button')
           .filter({ has: owner.locator(`time[datetime="${prior.slice(0, 7)}"]`) });
 
         await expect(monthRow).toContainText('$105');
@@ -446,6 +549,8 @@ test(
         await capture(owner, '07-months');
 
         await monthRow.click();
+
+        await expect(monthToggle).toBeFocused();
 
         await expect(owner.getByText('Pan del mes pasado', { exact: true })).toBeVisible();
       } finally {

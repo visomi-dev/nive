@@ -4,6 +4,7 @@ import {
   budgetPeriodKind,
   budgetsForPeriod,
   budgetPeriodContaining,
+  isSavingsDestination,
   listDebts,
   listGoals,
   listMovements,
@@ -12,6 +13,45 @@ import {
   type Currency,
   type Ledger,
 } from '@nive/finance';
+
+export function activeBudgetPeriods(ledger: Ledger): BudgetPeriod[] {
+  const accounts = new Set(ledger.accounts.filter(({ archived }) => !archived).map(({ id }) => id));
+  const periods = new Map<string, BudgetPeriod>();
+
+  for (const budget of ledger.budgets) {
+    if (accounts.has(budget.accountId)) {
+      const period = budgetLinePeriod(budget);
+
+      periods.set(`${period.kind}:${period.start}`, period);
+    }
+  }
+
+  return [...periods.values()];
+}
+
+export function hasSavingsGoal(ledger: Ledger): boolean {
+  return (
+    ledger.goals?.some(({ accountId }) =>
+      ledger.accounts.some(
+        ({ id, archived, profile }) => id === accountId && !archived && isSavingsDestination(profile),
+      ),
+    ) ?? false
+  );
+}
+
+export function hasDebtPlan(ledger: Ledger, today: string, includeScheduled = false): boolean {
+  const plans = ledger.debtPlans ?? [];
+  const month = today.slice(0, 7);
+  const current = plans.filter(({ startMonth }) => startMonth <= month);
+
+  return plans.some(
+    (plan) =>
+      'debts' in plan &&
+      (includeScheduled || plan.startMonth <= month) &&
+      plan.debts.some(({ accountId }) => ledger.accounts.some(({ id, archived }) => id === accountId && !archived)) &&
+      current.every((later) => later.currency !== plan.currency || later.startMonth <= plan.startMonth),
+  );
+}
 
 export function totalsByCurrency<T extends { currency: Currency }>(rows: readonly T[], amount: (row: T) => string) {
   const totals = new Map<Currency, bigint>();
@@ -75,7 +115,7 @@ export function personalSummary(ledger: Ledger, today: string) {
     ),
     missingBalances: accounts.some(({ archived, withoutBalance }) => !archived && withoutBalance),
     budgets: totalsByCurrency(
-      budgets.filter(({ archived }) => !archived),
+      budgets.filter(({ archived, budget }) => !archived && budget),
       ({ availableMinor }) => availableMinor,
     ),
     goals: totalsByCurrency(goals, ({ progressMinor }) => progressMinor),

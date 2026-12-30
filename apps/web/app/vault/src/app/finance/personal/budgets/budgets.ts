@@ -178,7 +178,7 @@ export class Budgets {
   });
   protected readonly totals = computed(() =>
     totalsByCurrency(
-      this.budgets().filter(({ archived }) => !archived),
+      this.budgets().filter(({ archived, budget }) => !archived && budget),
       ({ availableMinor }) => availableMinor,
     ),
   );

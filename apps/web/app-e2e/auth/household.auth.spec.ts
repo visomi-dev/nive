@@ -35,25 +35,27 @@ test('retries an unanswered Household expense push and saves it once', { tag: ['
 
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  const recent = page.locator('.household-recent');
+  const recent = page.locator('.household-overview-aside');
   const add = page.getByRole('link', { name: 'Add expense', exact: true });
 
   await expect(recent.getByRole('heading', { name: 'Who paid', exact: true })).toBeVisible();
 
-  await expect(recent.getByRole('heading', { name: 'Shared expenses', exact: true })).toBeVisible();
+  await expect(recent.getByRole('heading', { name: 'Recent expenses', exact: true })).toBeVisible();
 
   await expect(recent.getByRole('link', { name: 'Invite someone', exact: true })).toBeVisible();
 
   await expect(recent.getByRole('link', { name: new RegExp(description) })).toHaveCSS('border-bottom-width', '0px');
 
-  const summary = await page.locator('.workspace-summary').boundingBox();
+  const summary = await page.locator('[data-household-field]').boundingBox();
   const action = await add.boundingBox();
   const panel = await recent.boundingBox();
-  const settings = await page.getByRole('link', { name: 'Household settings', exact: true }).boundingBox();
+  const shortcuts = await page.locator('.household-shortcuts').boundingBox();
 
   expect(action!.width).toBeCloseTo(summary!.width, 0);
-  expect(settings!.x).toBeCloseTo(panel!.x, 0);
-  expect(settings!.width).toBeCloseTo(panel!.width, 0);
+  expect(shortcuts!.x).toBeCloseTo(summary!.x, 0);
+  expect(shortcuts!.width).toBeCloseTo(summary!.width, 0);
+  expect(panel!.x).toBeGreaterThan(summary!.x + summary!.width);
+  expect(panel!.y).toBeCloseTo(summary!.y, 0);
 
   await page.setViewportSize({ width: 390, height: 844 });
 
@@ -169,7 +171,7 @@ test(
     const addContribution = page.getByRole('link', { name: 'Add contribution', exact: true });
     const expenses = page.getByRole('region', { name: 'Expenses and contributions' });
 
-    await page.getByRole('link', { name: 'View all', exact: true }).click();
+    await page.getByRole('link', { name: 'Expenses and contributions', exact: true }).click();
 
     await expect(addContribution).toBeVisible();
 
@@ -229,7 +231,7 @@ test(
 
     await expect(expenses.getByText(contribution, { exact: true })).toBeVisible();
 
-    await expect(expenses.locator('[data-household-total-contributed]')).toHaveText('$35 contributed this month');
+    await expect(expenses.locator('[data-household-total-contributed]')).toHaveText('$35');
 
     await page.getByRole('main').getByRole('link', { name: 'Household', exact: true }).click();
 
@@ -578,7 +580,7 @@ test(
 
     await expect(sharedExpenses).toBeVisible(householdSync);
 
-    await expect(sharedExpenses.locator('[data-household-total-contributed]')).toHaveText('$2 contributed this month');
+    await expect(sharedExpenses.locator('[data-household-total-contributed]')).toHaveText('$2');
 
     await expect(sharedExpenses.getByText(expense, { exact: true })).toBeVisible();
 
