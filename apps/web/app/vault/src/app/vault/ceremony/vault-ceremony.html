@@ -84,7 +84,8 @@
       appUI
       type="button"
       class="w-full"
-      [class]="workspace.household ? 'workspace-primary' : shortSetup() ? 'min-h-12' : 'min-h-11'"
+      [class]="shortSetup() ? 'min-h-12' : 'min-h-11'"
+      [class.workspace-primary]="workspace.household"
       [disabled]="!recovery.wordsSaved()"
       (click)="confirmRecovery()"
       i18n="@@vaultConfirmRecovery"
