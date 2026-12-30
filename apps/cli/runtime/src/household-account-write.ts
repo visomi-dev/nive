@@ -3,7 +3,7 @@ import type { HouseholdAccount, HouseholdAccountChange, HouseholdLedger } from '
 
 import type { HouseholdOperation } from './household-protocol';
 
-type AccountOperation = Extract<HouseholdOperation, { kind: 'add-account' | 'rename-account' | 'archive-account' }>;
+type AccountOperation = Extract<HouseholdOperation, { kind: 'add-account' | 'edit-account' | 'archive-account' }>;
 
 export function resolveHouseholdAccount(
   ledger: HouseholdLedger,
@@ -39,11 +39,7 @@ export function resolveHouseholdAccount(
     return account.archived ? review : { ...review, change: operation };
   }
 
-  if (account.name === operation.name) {
-    return review;
-  }
-
   const { archived: _archived, ...value } = account;
 
-  return { ...review, change: { kind: 'edit-account', value: { ...value, name: operation.name } } };
+  return { ...review, change: { kind: 'edit-account', value: { ...value, ...operation.changes } } };
 }

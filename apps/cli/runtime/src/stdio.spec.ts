@@ -39,7 +39,7 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_edit_transaction',
       'nive_household_account_add',
       'nive_household_account_archive',
-      'nive_household_account_rename',
+      'nive_household_account_edit',
       'nive_household_accounts',
       'nive_household_apply',
       'nive_household_contribution_add',
@@ -50,15 +50,26 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_household_expense_void',
       'nive_household_item_history',
       'nive_household_month',
+      'nive_household_purchase_archive',
       'nive_household_purchase_create',
       'nive_household_purchase_delete',
       'nive_household_purchase_edit',
+      'nive_household_purchase_item_add',
+      'nive_household_purchase_item_edit',
+      'nive_household_purchase_item_remove',
+      'nive_household_purchase_item_tick',
+      'nive_household_purchase_item_untick',
       'nive_household_purchase_plan',
       'nive_household_purchase_record',
       'nive_household_purchase_repeat',
+      'nive_household_purchase_restore',
+      'nive_household_recurring_add',
       'nive_household_recurring_due',
+      'nive_household_recurring_edit',
       'nive_household_recurring_list',
+      'nive_household_recurring_pause',
       'nive_household_recurring_record',
+      'nive_household_recurring_resume',
       'nive_household_status',
       'nive_household_transfer_add',
       'nive_household_transfer_edit',
@@ -154,11 +165,22 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
   }
 });
 
-it.each(['void', 'add', 'apply'] as const)('forwards only accepted MCP approval for Household %s', async (kind) => {
+const householdApprovalCases = ['void', 'add', 'edit-account', 'edit-item', 'add-recurring', 'apply'] as const;
+
+it.each(householdApprovalCases)('forwards only accepted MCP approval for Household %s', async (kind) => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-mcp-household-'));
   const scopeId = crypto.randomUUID();
   const id = crypto.randomUUID();
   const value = { id, name: 'Joint cash', openingDate: '2026-12-21' };
+  const opening = { openingMinor: '-120', openingDate: '2026-12-01' };
+  const item = { itemId: crypto.randomUUID(), changes: { quantity: '2', unitPriceMinor: null } };
+  const recurring = {
+    id,
+    description: 'Synthetic rent',
+    payerId: crypto.randomUUID(),
+    amountMinor: '400',
+    dayOfMonth: 3,
+  };
   const configs = {
     void: {
       tool: 'nive_household_expense_void',
@@ -169,6 +191,21 @@ it.each(['void', 'add', 'apply'] as const)('forwards only accepted MCP approval 
       tool: 'nive_household_account_add',
       input: { value },
       operations: [{ kind: 'add-account', value: { ...value, openingMinor: '0' } }],
+    },
+    'edit-account': {
+      tool: 'nive_household_account_edit',
+      input: { id, changes: opening },
+      operations: [{ kind: 'edit-account', id, changes: opening }],
+    },
+    'edit-item': {
+      tool: 'nive_household_purchase_item_edit',
+      input: { id, ...item },
+      operations: [{ kind: 'edit-purchase-item', id, ...item }],
+    },
+    'add-recurring': {
+      tool: 'nive_household_recurring_add',
+      input: { value: recurring },
+      operations: [{ kind: 'add-recurring', value: recurring }],
     },
     apply: {
       tool: 'nive_household_apply',

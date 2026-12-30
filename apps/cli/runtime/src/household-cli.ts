@@ -13,6 +13,13 @@ import {
   itemJson,
   stringOption,
 } from './finance-errors';
+import {
+  accountCommand,
+  clearable,
+  householdWrite,
+  purchaseItemCommand,
+  recurringCommand,
+} from './household-cli-changes';
 import { writeHouseholdResult } from './household-cli-output';
 import {
   householdBatch,
@@ -24,7 +31,6 @@ import {
   HouseholdImportRowsError,
   householdScopeSelection,
   readHouseholdCommand,
-  writeHouseholdCommand,
   type HouseholdImportIssue,
 } from './household-protocol';
 import { requireTerminal, reviewHouseholdInTerminal, reviewTerminal } from './terminal';
@@ -35,11 +41,14 @@ import type { RuntimeOutcome } from '@visomi-stack/web-shared-observability';
 
 const expenseFields = ['id', 'payer', 'amount-minor', 'date', 'description', 'group', 'items', 'account', 'account-id'];
 const contributionFields = ['id', 'member', 'amount-minor', 'date', 'note', 'account-id'];
+const accountOptions = ['id', 'name', 'opening-minor', 'opening-date'];
+const purchaseItemFields = ['id', 'item-id', 'name', 'quantity', 'unit', 'unit-price-minor'];
+const recurringFields = ['id', 'description', 'payer', 'amount-minor', 'day-of-month', 'account-id'];
 const fields = new Map([
   ['month', ['month']],
   ['accounts', []],
-  ['accounts add', ['id', 'name', 'opening-minor', 'opening-date']],
-  ['accounts rename', ['id', 'name']],
+  ['accounts add', accountOptions],
+  ['accounts edit', accountOptions],
   ['accounts archive', ['id']],
   ['history', ['name', 'months']],
   ['purchase plan', ['date']],
@@ -48,6 +57,13 @@ const fields = new Map([
   ['purchase repeat', ['id', 'new-id', 'date']],
   ['purchase delete', ['id']],
   ['purchase record', ['id', 'expense-id', 'date', 'payer', 'amount-minor', 'account', 'account-id']],
+  ['purchase archive', ['id']],
+  ['purchase restore', ['id']],
+  ['purchase item-add', purchaseItemFields],
+  ['purchase item-edit', purchaseItemFields],
+  ['purchase item-remove', ['id', 'item-id']],
+  ['purchase item-tick', ['id', 'item-id']],
+  ['purchase item-untick', ['id', 'item-id']],
   ['expense add', expenseFields],
   ['expense edit', expenseFields],
   ['expense void', ['id']],
@@ -60,13 +76,19 @@ const fields = new Map([
   ['recurring list', []],
   ['recurring due', ['month']],
   ['recurring record', ['id', 'month', 'expense-id']],
+  ['recurring add', recurringFields],
+  ['recurring edit', recurringFields],
+  ['recurring pause', ['id']],
+  ['recurring resume', ['id']],
   ['apply', ['changes']],
   ['import', ['file']],
 ]);
 
 export const householdUsage =
-  'Use nive household month [--month YYYY-MM], accounts [add|rename|archive], history --name <item> [--months N], expense|contribution|transfer add|edit|void, recurring list|due|record, purchase plan|create|edit|repeat|record|delete, apply --changes <file.json>, or import --file <file.json>.\n' +
-  'For accounts add, use --id <uuid> --name <name> [--opening-minor=<signed minor units>] [--opening-date YYYY-MM-DD]. For accounts rename, use --id <uuid> --name <name>. For accounts archive, use --id <uuid>.';
+  'Use nive household month [--month YYYY-MM], accounts [add|edit|archive], history --name <item> [--months N], expense|contribution|transfer add|edit|void, apply --changes <file.json>, or import --file <file.json>.\n' +
+  'Use accounts add --id <uuid> --name <name> [--opening-minor=<signed minor units>] [--opening-date YYYY-MM-DD], accounts edit --id <uuid> with at least one of those fields, or accounts archive --id <uuid>.\n' +
+  'Use purchase plan|create|edit|repeat|record|archive|restore|delete or purchase item-add|item-edit|item-remove|item-tick|item-untick with --id <purchase-id> --item-id <item-uuid>. Use --name, --quantity, --unit, and --unit-price-minor for item details.\n' +
+  'Use recurring list|due|record or recurring add|edit|pause|resume with --id <uuid>. Use --description, --payer, --amount-minor, --day-of-month, and optional --account-id for recurring expense details.';
 
 export const householdLedgerGroups = new Set([
   'month',
@@ -181,6 +203,10 @@ export async function parseHouseholdArgs(args: string[], newId = () => crypto.ra
     return wrap(accountCommand(name, option));
   }
 
+  if (group === 'recurring') {
+    return wrap(recurringCommand(action, option, newId));
+  }
+
   if (group === 'purchase') {
     const command = await purchaseCommand(action, option, newId);
 
@@ -192,19 +218,6 @@ export async function parseHouseholdArgs(args: string[], newId = () => crypto.ra
       return read({ query: 'item-history', name: option('name'), months: historyMonths(option('months')) });
     case 'month':
       return read({ query: 'month', month });
-    case 'recurring list':
-      return read({ query: 'recurring-list' });
-    case 'recurring due':
-      return read({ query: 'recurring-due', month });
-    case 'recurring record':
-      return write([
-        {
-          kind: 'post-recurring',
-          recurringId: option('id'),
-          expenseId: option('expense-id') ?? newId(),
-          month: month ?? localCalendarDate(new Date()).slice(0, 7),
-        },
-      ]);
     case 'apply': {
       const file = requiredFileOption(option('changes'), 'changes');
       const batch = await readPlan(file);
@@ -250,37 +263,6 @@ function householdOptions(args: string[]) {
     return { name, values: parseArgs({ args: args.slice(name === group ? 1 : 2), options }).values };
   } catch {
     throw new InvalidFinanceInput('arguments');
-  }
-}
-
-function householdWrite(operations: unknown) {
-  return financeInput(writeHouseholdCommand, { kind: 'household-write', operations });
-}
-
-function accountCommand(name: string, option: (key: string) => string | undefined) {
-  const id = option('id');
-
-  switch (name) {
-    case 'accounts':
-      return financeInput(readHouseholdCommand, { kind: 'household-read', read: { query: 'accounts' } });
-    case 'accounts add':
-      return householdWrite([
-        {
-          kind: 'add-account',
-          value: {
-            id,
-            name: option('name'),
-            openingMinor: option('opening-minor'),
-            openingDate: option('opening-date'),
-          },
-        },
-      ]);
-    case 'accounts rename':
-      return householdWrite([{ kind: 'rename-account', id, name: option('name') }]);
-    case 'accounts archive':
-      return householdWrite([{ kind: 'archive-account', id }]);
-    default:
-      throw new InvalidFinanceInput('command');
   }
 }
 
@@ -340,12 +322,8 @@ async function purchaseCommand(
         },
       ]);
     default:
-      throw new InvalidFinanceInput('command');
+      return purchaseItemCommand(action, option);
   }
-}
-
-function clearable(value: string | undefined) {
-  return value === '' ? null : value;
 }
 
 function entryOperation(

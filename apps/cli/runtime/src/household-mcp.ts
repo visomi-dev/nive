@@ -61,11 +61,11 @@ const tools = new Map(
       false,
       ({ value }) => write({ kind: 'add-account', value }),
     ),
-    nive_household_account_rename: tool(
-      `Rename a Household account after human approval. Choose the account ID and new name with the person. ${householdAccountInstructions}`,
-      householdScopeSelection.extend(householdOperations['rename-account'].omit({ kind: true }).shape),
+    nive_household_account_edit: tool(
+      `Edit a Household account after human approval. Choose the account and changes with the person. Provide at least one of name, openingMinor (a signed minor-unit string), or openingDate. The review shows how the balance changes. ${householdAccountInstructions}`,
+      householdScopeSelection.extend(householdOperations['edit-account'].omit({ kind: true }).shape),
       false,
-      ({ id, name }) => write({ kind: 'rename-account', id, name }),
+      ({ id, changes }) => write({ kind: 'edit-account', id, changes }),
     ),
     nive_household_account_archive: tool(
       `Archive a Household account after human approval and keep its history. Choose the account ID with the person. ${householdAccountInstructions}`,
@@ -104,6 +104,50 @@ const tools = new Map(
       false,
       ({ id, changes }) => write({ kind: 'edit-purchase', id, changes }),
     ),
+    nive_household_purchase_item_add: tool(
+      'Add one item to an open Household purchase after approval. Supply a stable item.id. Choose the name, quantity, optional unit, and optional unit price with the person. Use decimal strings for quantities and minor-unit strings for unit prices.',
+      householdScopeSelection.extend(householdOperations['add-purchase-item'].omit({ kind: true }).shape),
+      false,
+      ({ id, item }) => write({ kind: 'add-purchase-item', id, item }),
+    ),
+    nive_household_purchase_item_edit: tool(
+      'Edit one item on an open Household purchase after approval. Provide at least one changed field. Set unit or unitPriceMinor to null to clear it.',
+      householdScopeSelection.extend(householdOperations['edit-purchase-item'].omit({ kind: true }).shape),
+      false,
+      ({ id, itemId, changes }) => write({ kind: 'edit-purchase-item', id, itemId, changes }),
+    ),
+    nive_household_purchase_item_remove: tool(
+      'Remove one item from an open Household purchase after approval.',
+      householdScopeSelection.extend(householdOperations['remove-purchase-item'].omit({ kind: true }).shape),
+      false,
+      ({ id, itemId }) => write({ kind: 'remove-purchase-item', id, itemId }),
+      { destructiveHint: true, idempotentHint: false },
+    ),
+    nive_household_purchase_item_tick: tool(
+      'Tick one item on an open Household purchase after approval.',
+      householdScopeSelection.extend(householdOperations['tick-purchase-item'].pick({ id: true, itemId: true }).shape),
+      false,
+      ({ id, itemId }) => write({ kind: 'tick-purchase-item', id, itemId, done: true }),
+    ),
+    nive_household_purchase_item_untick: tool(
+      'Untick one item on an open Household purchase after approval.',
+      householdScopeSelection.extend(householdOperations['tick-purchase-item'].pick({ id: true, itemId: true }).shape),
+      false,
+      ({ id, itemId }) => write({ kind: 'tick-purchase-item', id, itemId, done: false }),
+    ),
+    nive_household_purchase_archive: tool(
+      'Archive a Household purchase after approval. Keep the purchase and any linked expense.',
+      householdScopeSelection.extend(householdOperations['archive-purchase'].pick({ id: true }).shape),
+      false,
+      ({ id }) => write({ kind: 'archive-purchase', id, archived: true }),
+      { destructiveHint: true },
+    ),
+    nive_household_purchase_restore: tool(
+      'Restore an archived Household purchase after approval. A recorded purchase keeps its linked expense.',
+      householdScopeSelection.extend(householdOperations['archive-purchase'].pick({ id: true }).shape),
+      false,
+      ({ id }) => write({ kind: 'archive-purchase', id, archived: false }),
+    ),
     nive_household_purchase_repeat: tool(
       'Copy a Household purchase into another half-month with all items unticked. Supply a new purchase UUID.',
       householdScopeSelection.extend(householdOperations['repeat-purchase'].omit({ kind: true }).shape),
@@ -112,7 +156,7 @@ const tools = new Map(
       { idempotentHint: false },
     ),
     nive_household_purchase_record: tool(
-      `Record the actual total as one Household expense after approval. Supply a stable expenseId and reuse it on retry. ${accountLabelInstructions}`,
+      `Record the actual total as one Household expense after approval. Only ticked items with unit prices can become the expense breakdown. Nive includes the breakdown when it fits within the actual total. Supply a stable expenseId and reuse it on retry. ${accountLabelInstructions}`,
       householdScopeSelection.extend(householdOperations['record-purchase'].omit({ kind: true }).shape),
       false,
       ({ scopeId: _scopeId, ...input }) => write({ kind: 'record-purchase', ...input }),
@@ -192,6 +236,30 @@ const tools = new Map(
       monthSelection,
       true,
       ({ month }) => ({ kind: 'household-read', read: { query: 'recurring-due', month } }),
+    ),
+    nive_household_recurring_add: tool(
+      `Create an active recurring Household expense after human approval. Supply a stable UUID in value.id and reuse it on retry. Choose the description, payer, exact minor-unit amount, day of month (1 to 28), and optional Household account with the person. ${householdAccountInstructions}`,
+      householdScopeSelection.extend(householdOperations['add-recurring'].omit({ kind: true }).shape),
+      false,
+      ({ value }) => write({ kind: 'add-recurring', value }),
+    ),
+    nive_household_recurring_edit: tool(
+      `Edit a recurring Household expense after human approval. Provide at least one changed field. Choose the payer, amount and optional Household account with the person. Set accountId to null to clear it. ${householdAccountInstructions}`,
+      householdScopeSelection.extend(householdOperations['edit-recurring'].omit({ kind: true }).shape),
+      false,
+      ({ id, changes }) => write({ kind: 'edit-recurring', id, changes }),
+    ),
+    nive_household_recurring_pause: tool(
+      'Pause a recurring Household expense after human approval. Keep any recorded expenses.',
+      householdScopeSelection.extend(householdOperations['pause-recurring'].omit({ kind: true }).shape),
+      false,
+      ({ id }) => write({ kind: 'pause-recurring', id }),
+    ),
+    nive_household_recurring_resume: tool(
+      'Resume a paused recurring Household expense after human approval. Choose an active account first if its account was archived.',
+      householdScopeSelection.extend(householdOperations['resume-recurring'].omit({ kind: true }).shape),
+      false,
+      ({ id }) => write({ kind: 'resume-recurring', id }),
     ),
     nive_household_recurring_record: tool(
       'Record a recurring Household expense for a month after human approval. Supply a stable expenseId and reuse it on retry.',

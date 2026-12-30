@@ -18,7 +18,7 @@ const signal = new AbortController().signal;
 const owner = { id: crypto.randomUUID(), name: 'Synthetic owner' };
 const account = { id: crypto.randomUUID(), name: 'Joint cash', openingMinor: '-250', openingDate: today };
 const add = { kind: 'add-account', value: account } as const;
-const rename = { kind: 'rename-account', id: account.id, name: 'Groceries' } as const;
+const edit = { kind: 'edit-account', id: account.id, changes: { name: 'Groceries' } } as const;
 const archive = { kind: 'archive-account', id: account.id } as const;
 const empty = createHouseholdLedger('MXN', owner);
 const opened = changeHouseholdLedger(empty, add);
@@ -44,7 +44,7 @@ function accountFixture(ledger = empty, accountsEnabled?: boolean) {
   return { snapshot, load, approve };
 }
 
-it('reviews all opening fields, warns only before the first account, and preserves history through rename and archive', async () => {
+it('reviews all opening fields, warns only before the first account, and preserves history through edit and archive', async () => {
   const { snapshot, load, approve } = accountFixture(empty, true);
   const first = { id: account.id, name: account.name };
 
@@ -77,7 +77,7 @@ it('reviews all opening fields, warns only before the first account, and preserv
 
   await writeHousehold(load, [{ kind: 'add-contribution', value: contribution }], signal, approve, { today });
 
-  await writeHousehold(load, [rename], signal, approve, { today });
+  await writeHousehold(load, [edit], signal, approve, { today });
 
   await writeHousehold(load, [archive], signal, approve, { today });
 
@@ -86,7 +86,14 @@ it('reviews all opening fields, warns only before the first account, and preserv
   expect(queryHousehold(snapshot, { query: 'accounts' })).toMatchObject({
     data: {
       accounts: [
-        { ...first, name: rename.name, openingDate: today, openingMinor: '0', archived: true, balanceMinor: '100' },
+        {
+          ...first,
+          name: edit.changes.name,
+          openingDate: today,
+          openingMinor: '0',
+          archived: true,
+          balanceMinor: '100',
+        },
         { ...second, archived: false, balanceMinor: '-250' },
       ],
     },
@@ -95,7 +102,7 @@ it('reviews all opening fields, warns only before the first account, and preserv
 
 it.each([
   { operation: add, ledger: empty },
-  { operation: rename, ledger: opened },
+  { operation: edit, ledger: opened },
   { operation: archive, ledger: opened },
 ])(
   'requires approval for $operation.kind and writes nothing on decline or a mismatched digest',
@@ -143,7 +150,7 @@ it('retries the same add, rename and archive without adding a revision, and reje
     ).rejects.toThrow('household_account_id_conflict');
   }
 
-  for (const operation of [rename, archive]) {
+  for (const operation of [edit, archive]) {
     await writeHousehold(load, [operation], signal, approve, { today });
 
     await expect(writeHousehold(load, [operation], signal, approve, { today })).resolves.toMatchObject({
@@ -154,7 +161,7 @@ it('retries the same add, rename and archive without adding a revision, and reje
   expect(approve).toHaveBeenCalledTimes(6);
   expect(approve.mock.calls[1][2]?.lines[0]).toContain(`"openingDate":"${today}"`);
   expect(snapshot.save).toHaveBeenCalledTimes(3);
-  expect(snapshot.ledger.accounts).toEqual([{ ...account, name: rename.name, archived: true }]);
+  expect(snapshot.ledger.accounts).toEqual([{ ...account, name: edit.changes.name, archived: true }]);
 });
 
 const full = {
@@ -186,7 +193,7 @@ it.each<{ operation: HouseholdOperation; ledger: HouseholdLedger; error: string 
     error: 'household_account_duplicate',
   },
   { operation: add, ledger: full, error: 'household_account_limit' },
-  { operation: { ...rename, id: differentId }, ledger: opened, error: 'household_account_unavailable' },
+  { operation: { ...edit, id: differentId }, ledger: opened, error: 'household_account_unavailable' },
   { operation: { ...archive, id: differentId }, ledger: opened, error: 'household_account_unavailable' },
   { operation: archive, ledger: scheduled, error: 'household_account_recurring' },
 ])('rejects $error before review', async ({ operation, ledger, error }) => {
@@ -257,6 +264,45 @@ it('uses a newly created account later in a batch and publishes one revision onl
   expect(snapshot.ledger.accounts).toEqual([{ ...account, archived: false }]);
   expect(snapshot.revision).toBe(2);
   expect(snapshot.save).toHaveBeenCalledOnce();
+});
+
+it('reviews the old and new opening values and balance, and rejects dates after linked entries', async () => {
+  const contribution = {
+    id: crypto.randomUUID(),
+    memberId: owner.id,
+    date: today,
+    amountMinor: '100',
+    accountId: account.id,
+  };
+  const other = { ...account, id: crypto.randomUUID(), name: 'Joint savings' };
+  const accounts = changeHouseholdLedger(opened, { kind: 'add-account', value: other });
+  const ledger = changeHouseholdLedger(accounts, { kind: 'add-contribution', value: contribution });
+  const { snapshot, load, approve } = accountFixture(ledger);
+  const invalid = { ...edit, changes: { openingDate: '2026-12-22' } };
+
+  await expect(writeHousehold(load, [invalid], signal, approve, { today })).rejects.toThrow(
+    'household_account_before_opening',
+  );
+
+  await expect(
+    writeHousehold(load, [{ ...edit, changes: { name: 'JOINT SAVINGS' } }], signal, approve, { today }),
+  ).rejects.toThrow('household_account_duplicate');
+
+  expect(approve).not.toHaveBeenCalled();
+  expect(snapshot.save).not.toHaveBeenCalled();
+
+  const changes = { name: 'Groceries', openingMinor: '500', openingDate: '2026-12-20' };
+
+  await writeHousehold(load, [{ ...edit, changes }], signal, approve, { today });
+
+  const line = approve.mock.calls[0][2]?.lines[0] ?? '';
+
+  expect(JSON.parse(line)).toMatchObject({
+    account: { ...account, archived: false },
+    updatedAccount: { ...account, ...changes, archived: false },
+    balance: { beforeMinor: '-150', afterMinor: '600', changeMinor: '750' },
+  });
+  expect(snapshot.ledger.contributions).toEqual([contribution]);
 });
 
 it('reads shared accounts and reviews both sides of transfers before saving', async () => {
@@ -405,7 +451,7 @@ it('parses the account read and accepts explicit account IDs for transfer operat
   });
 });
 
-it('parses account writes, requires a stable add UUID and keeps opening values out of rename', async () => {
+it('parses account writes, requires a stable add UUID and accepts partial account edits', async () => {
   const id = account.id;
   const addArgs = ['accounts', 'add', '--id', id, '--name', account.name];
   const {
@@ -431,8 +477,10 @@ it('parses account writes, requires a stable add UUID and keeps opening values o
     parseHouseholdArgs([...addArgs, '--opening-minor=-250', '--opening-date', today]),
   ).resolves.toMatchObject({ command: { command: { operations: [add] } } });
 
-  await expect(parseHouseholdArgs(['accounts', 'rename', '--id', id, '--name', rename.name])).resolves.toMatchObject({
-    command: { command: { operations: [rename] } },
+  await expect(
+    parseHouseholdArgs(['accounts', 'edit', '--id', id, '--name', edit.changes.name]),
+  ).resolves.toMatchObject({
+    command: { command: { operations: [edit] } },
   });
 
   await expect(parseHouseholdArgs(['accounts', 'archive', '--id', id])).resolves.toMatchObject({
@@ -448,6 +496,14 @@ it('parses account writes, requires a stable add UUID and keeps opening values o
   });
 
   await expect(
-    parseHouseholdArgs(['accounts', 'rename', '--id', id, '--name', rename.name, '--opening-minor=1']),
-  ).rejects.toMatchObject({ field: 'arguments' });
+    parseHouseholdArgs(['accounts', 'edit', '--id', id, '--opening-minor=-12', '--opening-date', today]),
+  ).resolves.toMatchObject({
+    command: {
+      command: { operations: [{ kind: 'edit-account', id, changes: { openingMinor: '-12', openingDate: today } }] },
+    },
+  });
+
+  await expect(parseHouseholdArgs(['accounts', 'edit', '--id', id])).rejects.toMatchObject({
+    field: 'operations.0.changes',
+  });
 });
