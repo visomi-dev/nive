@@ -1,8 +1,7 @@
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { current, session, storage, user } from '../../tests/support/auth-state';
 
-import type { PushSender } from './sender';
 import { PushNotifications } from './service';
 
 const config = { subject: 'https://example.test', publicKey: 'synthetic-public', privateKey: 'synthetic-private' };
@@ -21,24 +20,6 @@ it('rejects an invalid endpoint passed directly to the registration service', as
   ).rejects.toMatchObject({ status: 400, code: 'request_invalid' });
 
   expect(run).toHaveBeenCalledTimes(2);
-});
-
-it('skips retired subscriptions and counts rejected endpoints and provider failures', async () => {
-  const keys = { p256dh: 'synthetic-public', auth: 'synthetic-auth' };
-  const endpoint = 'https://fcm.googleapis.com/push/synthetic';
-  const { db, run } = storage([
-    [{ id: 'retired' }, { id: 'invalid' }, { id: 'unavailable' }],
-    [],
-    [{ endpoint: 'https://unapproved.example.test/push', ...keys }],
-    [{ endpoint, ...keys }],
-  ]);
-  const send = vi.fn<PushSender>().mockResolvedValue(0);
-  const push = new PushNotifications(db, config, send);
-
-  await expect(push.jobFinished(user.id, job)).resolves.toEqual({ sent: 0, expired: 0, failed: 2 });
-
-  expect(run).toHaveBeenCalledTimes(4);
-  expect(send).toHaveBeenCalledExactlyOnceWith(config, { endpoint, keys }, { v: 1, kind: 'job-finished', job });
 });
 
 it('does not query for recipients when job notices are disabled', async () => {

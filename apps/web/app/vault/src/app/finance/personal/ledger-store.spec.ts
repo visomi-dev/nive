@@ -6,13 +6,14 @@ import { VaultError } from '@visomi-stack/shared-db';
 
 import { personalLedgerObjectId } from '../../db/vault-contracts';
 import { VaultWorkspace } from '../../db/vault-workspace';
+import { PaymentReminders } from '../../notifications/payment-reminders';
 
 import { LedgerStore } from './ledger-store';
 
 const target = { tenantId: 'tenant', scopeId: 'scope', objectId: personalLedgerObjectId };
 const account = { name: 'Synthetic account', currency: 'MXN' as const, openingMinor: '0' };
-const add = (ledger: ReturnType<typeof emptyLedger>) =>
-  addAccount(ledger, '55555555-5555-4555-8555-555555555555', account);
+const reference = '55555555-5555-4555-8555-555555555555';
+const add = (ledger: ReturnType<typeof emptyLedger>) => addAccount(ledger, reference, account);
 
 function setup() {
   const vaultReady = signal(false);
@@ -44,16 +45,19 @@ function setup() {
       object.set(null);
     },
     savePersonalLedger,
-    privateResource: { object, readObject, guard: () => vaultReady },
+    syncAvailable: signal(true),
+    privateResource: { object, readObject, guard: () => vaultReady, synchronized: signal(true) },
   };
 
   const session = new AbortController();
+  const removeScheduled = vi.fn().mockResolvedValue(undefined);
 
   TestBed.configureTestingModule({
     providers: [
       LedgerStore,
       { provide: VaultWorkspace, useValue: workspace },
       { provide: Session, useValue: { cancellation: () => session.signal } },
+      { provide: PaymentReminders, useValue: { removeScheduled } },
     ],
   });
 
@@ -62,6 +66,7 @@ function setup() {
     workspace,
     readObject,
     savePersonalLedger,
+    removeScheduled,
     replacePayload: (payload: unknown, revision: number) => {
       stored = { text: JSON.stringify(payload), revision };
     },
@@ -267,4 +272,63 @@ it('rejects an approved import revision before transforming the refreshed ledger
   expect(transform).not.toHaveBeenCalled();
   expect(savePersonalLedger).not.toHaveBeenCalled();
   expect(store.ledger()?.accounts.map(({ name }) => name)).toEqual(['Concurrent account']);
+});
+
+it('removes the scheduled reference after a confirmed debt removal, without blocking ledger changes', async () => {
+  const { store, workspace, replacePayload, syncHint, removeScheduled } = setup();
+  const before = addAccount(emptyLedger(), reference, {
+    ...account,
+    openingMinor: '-100',
+    profile: { kind: 'debt', subtype: 'fixed_loan', paymentDay: 12, annualRateBps: 100, fixedPaymentMinor: '10' },
+  });
+
+  replacePayload(before, 1);
+
+  await store.open();
+
+  TestBed.tick();
+
+  workspace.syncAvailable.set(false);
+  replacePayload(emptyLedger(), 2);
+  syncHint();
+  TestBed.tick();
+  expect(removeScheduled).not.toHaveBeenCalled();
+
+  workspace.syncAvailable.set(true);
+  TestBed.tick();
+
+  await Promise.resolve();
+
+  expect(removeScheduled).toHaveBeenCalledWith(new Set([reference]));
+  expect(store.ledger()?.accounts).toEqual([]);
+});
+
+it('cleans up an already archived debt once and retains ledger access if cleanup fails', async () => {
+  const { store, replacePayload, syncHint, removeScheduled } = setup();
+  const original = addAccount(emptyLedger(), reference, {
+    ...account,
+    openingMinor: '-100',
+    profile: { kind: 'debt', subtype: 'fixed_loan', paymentDay: 12, annualRateBps: 100, fixedPaymentMinor: '10' },
+  });
+  const archived = { ...original, accounts: original.accounts.map((entry) => ({ ...entry, archived: true })) };
+
+  removeScheduled.mockRejectedValueOnce(new Error('synthetic cleanup failure'));
+  replacePayload(archived, 1);
+
+  await store.open();
+
+  TestBed.tick();
+
+  await Promise.resolve();
+
+  expect(removeScheduled).toHaveBeenCalledExactlyOnceWith(new Set([reference]));
+
+  replacePayload(archived, 2);
+  syncHint();
+  TestBed.tick();
+
+  await Promise.resolve();
+
+  expect(removeScheduled).toHaveBeenCalledOnce();
+  expect(store.ledger()?.accounts[0]).toMatchObject({ id: reference, archived: true });
 });

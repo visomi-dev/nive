@@ -17,11 +17,6 @@
   font-weight: 650;
 }
 
-.push-install {
-  padding-inline-start: 1.25rem;
-  list-style: decimal;
-}
-
 button {
   min-height: 44px;
   justify-self: start;

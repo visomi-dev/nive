@@ -1,9 +1,8 @@
+import { pushEndpoint } from '@nive/backend-notifications';
 import { defineRoute } from '@visomi-stack/web-backend-shared';
 import { z } from 'zod';
 
 import { commonErrors, cookieSecurity, csrfSecurity, emptyBody, mutationDescription } from '../auth/shared/contracts';
-
-import { pushEndpoint } from './endpoint';
 
 const path = '/notifications/push';
 const endpoint = z
@@ -48,6 +47,7 @@ export const pushContracts = {
             schema: z.object({
               publicKey: z.string().nullable(),
               subscription: z.object({ endpoint: z.string(), locale }).nullable(),
+              paymentReminders: z.literal(true).optional(),
             }),
           },
         },

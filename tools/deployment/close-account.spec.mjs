@@ -104,7 +104,7 @@ test('requires exact scoped prefixes from object storage', async () => {
   );
 });
 
-test('counts subscriptions linked to the account and its sessions', async () => {
+test('counts notifications owned by the account or linked to its sessions', async () => {
   const db = {
     query: async (statement, args) => {
       if (statement.includes('FROM notification_push_subscriptions')) {
@@ -114,6 +114,13 @@ test('counts subscriptions linked to the account and its sessions', async () => 
         return { rows: [{ count: '2' }] };
       }
 
+      if (statement.includes('FROM notification_payment_reminders')) {
+        equal(statement.includes('WHERE user_id = $1'), true);
+        deepEqual(args, [id]);
+
+        return { rows: [{ count: '1' }] };
+      }
+
       return { rows: [{ count: '0' }] };
     },
   };
@@ -121,6 +128,7 @@ test('counts subscriptions linked to the account and its sessions', async () => 
   const counts = new Map(rows);
 
   equal(counts.get('public.notification_push_subscriptions'), '2');
+  equal(counts.get('public.notification_payment_reminders'), '1');
 });
 
 test('counts assistant jobs and checkpoints by the account that owns the job', async () => {

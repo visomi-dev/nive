@@ -1,5 +1,17 @@
 import { sql } from 'drizzle-orm';
-import { check, index, pgTable, text, timestamp, uuid, varchar } from 'drizzle-orm/pg-core';
+import {
+  check,
+  date,
+  index,
+  pgTable,
+  primaryKey,
+  smallint,
+  text,
+  time,
+  timestamp,
+  uuid,
+  varchar,
+} from 'drizzle-orm/pg-core';
 
 import { sessions, users } from './schema-auth';
 
@@ -30,5 +42,31 @@ export const pushSubscriptions = pgTable(
     check('notification_push_p256dh_format', sql`${t.p256dh} ~ '^B[A-P][A-Za-z0-9_-]{84}[AEIMQUYcgkosw048]$'`),
     check('notification_push_auth_format', sql`${t.auth} ~ '^[A-Za-z0-9_-]{21}[AQgw]$'`),
     check('notification_push_locale', sql`${t.locale} IN ('en', 'es')`),
+  ],
+);
+
+export const paymentReminders = pgTable(
+  'notification_payment_reminders',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    reference: uuid('reference').notNull(),
+    localDate: date('local_date').notNull(),
+    localTime: time('local_time', { precision: 0 }).notNull(),
+    timeZone: varchar('time_zone', { length: 64 }).notNull(),
+    repeat: text('repeat', { enum: ['none', 'monthly'] }).notNull(),
+    originalDay: smallint('original_day').notNull(),
+    nextSendAt: timestamp('next_send_at', { withTimezone: true }),
+    claimedAt: timestamp('claimed_at', { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.reference] }),
+    index('notification_payment_reminders_due_idx')
+      .on(t.nextSendAt)
+      .where(sql`${t.nextSendAt} IS NOT NULL`),
+    check('notification_payment_reminder_repeat', sql`${t.repeat} IN ('none', 'monthly')`),
+    check('notification_payment_reminder_day', sql`${t.originalDay} BETWEEN 1 AND 31`),
+    check('notification_payment_reminder_reference', sql`${t.reference}::text ~ '^.{14}4.{3}-[89ab]'`),
   ],
 );
