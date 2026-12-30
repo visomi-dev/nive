@@ -106,12 +106,12 @@
                   </li>
                 }
 
-                @if (canAddAccount()) {
-                  <li>
+                @if (hasRoomForAccount()) {
+                  <li [class.invisible]="!canSave">
                     <a
                       app-action-row
                       icon="account"
-                      routerLink="/household/accounts/add"
+                      [routerLink]="canSave ? '/household/accounts/add' : null"
                       queryParamsHandling="preserve"
                       i18n="@@householdAccountAdd"
                     >
