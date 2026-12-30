@@ -340,7 +340,7 @@
             icon="income"
             [row]="route.routed && canRecordPurchase"
             [variant]="route.routed && !canRecordPurchase ? 'primary' : 'secondary'"
-            [class]="canRecordPurchase ? '' : 'workspace-primary'"
+            [class]="canRecordPurchase ? (route.routed ? 'bg-transparent!' : '') : 'workspace-primary'"
             [disabled]="!canWrite()"
             (click)="openEditor({ listId: list.id, kind: 'item' })"
             i18n="@@shoppingAddItem"
