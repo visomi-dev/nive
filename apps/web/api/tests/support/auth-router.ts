@@ -1,10 +1,14 @@
 import { IncomingMessage, ServerResponse, type IncomingHttpHeaders } from 'node:http';
 import { Socket } from 'node:net';
 
+import { authSchema, notificationSchema } from '@visomi-stack/backend-db';
 import { httpErrorHandler } from '@visomi-stack/web-backend-shared';
+import type { SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import type { Request, Response } from 'express';
 import express, { json } from 'express';
 import { MemoryStore } from 'express-rate-limit';
+import { Cookie, MemoryStore as SessionMemoryStore } from 'express-session';
 import { vi } from 'vitest';
 
 import { createApp } from '../../src/app';
@@ -28,6 +32,7 @@ import { SessionsController } from '../../src/auth/sessions/controller';
 import { Sessions } from '../../src/auth/sessions/service';
 import { Authorization } from '../../src/auth/shared/authorization';
 import { authConfig } from '../../src/auth/shared/config';
+import type { Transaction } from '../../src/auth/shared/identity';
 import { SecurityNotifications } from '../../src/auth/shared/notifications';
 import { TotpController } from '../../src/auth/totp/controller';
 
@@ -68,6 +73,72 @@ export const listedCredential = {
   backupEligible: false,
   backupState: false,
 };
+
+const fixtureSid = 'synthetic-session';
+
+function sessionRotationStorage() {
+  const { db } = storage();
+  const { sessions } = authSchema;
+  const { pushSubscriptions } = notificationSchema;
+  const dialect = new PgDialect();
+  const rows = new Map<string, typeof sessions.$inferSelect>([
+    [
+      fixtureSid,
+      { sid: fixtureSid, sess: {}, expire: new Date(Date.now() + 60_000), revokedAt: null, createdAt: new Date() },
+    ],
+  ]);
+  const moveSubscription = vi.fn();
+  const lock = vi.fn(async (table: unknown, condition: SQL, mode: string) => {
+    const [sid, now] = dialect.sqlToQuery(condition).params;
+    const row = rows.get(String(sid));
+
+    return table === sessions && mode === 'update' && row && !row.revokedAt && row.expire > new Date(String(now))
+      ? [row]
+      : [];
+  });
+  const tx = {
+    select: () => ({
+      from: (table: unknown) => ({
+        where: (condition: SQL) => ({ for: (mode: string) => lock(table, condition, mode) }),
+      }),
+    }),
+    insert: (table: unknown) => ({
+      values: async (data: typeof sessions.$inferInsert) => {
+        if (table !== sessions || rows.has(data.sid)) {
+          throw new Error('unexpected session insert');
+        }
+
+        rows.set(data.sid, { ...data, createdAt: new Date(), revokedAt: null });
+      },
+    }),
+    update: (table: unknown) => ({
+      set: (values: Partial<typeof sessions.$inferInsert> & { sessionId?: string }) => ({
+        where: async (condition: SQL) => {
+          const [sid, owner] = dialect.sqlToQuery(condition).params;
+
+          if (table === pushSubscriptions) {
+            moveSubscription(sid, owner, values.sessionId);
+
+            return;
+          }
+
+          const row = rows.get(String(sid));
+
+          if (table !== sessions || !row) {
+            throw new Error('unexpected session update');
+          }
+
+          Object.assign(row, values);
+        },
+      }),
+    }),
+  };
+  const transaction = vi
+    .spyOn(db, 'transaction')
+    .mockImplementation(async (work) => work(tx as unknown as Transaction));
+
+  return { db, lock, moveSubscription, rows, transaction };
+}
 
 export function routerFixture(
   config = authConfig({
@@ -119,8 +190,11 @@ export function routerFixture(
   const save = vi.fn((callback: (error?: Error) => void) => callback());
   const destroy = vi.fn((callback: (error?: Error) => void) => callback());
   const logIn = vi.fn((_user: Express.User, callback: (error?: Error) => void) => callback());
+  const sessionStore = new SessionMemoryStore();
+  const createSession = vi.spyOn(sessionStore, 'createSession');
   const requireInitialized = vi.fn((_request: Request, _response: Response, next: (error?: Error) => void) => next());
-  const database = storage().db;
+  const rotation = sessionRotationStorage();
+  const database = rotation.db;
   const requestLimits = new MemoryStore();
   const notifications = { notify: vi.fn().mockResolvedValue(true) };
   const devices = { request: vi.fn() };
@@ -191,7 +265,13 @@ export function routerFixture(
     method: string,
     path: string,
     body?: unknown,
-    options: { user?: Express.User; raw?: string; origin?: string; headers?: IncomingHttpHeaders } = {},
+    options: {
+      user?: Express.User;
+      raw?: string;
+      origin?: string;
+      headers?: IncomingHttpHeaders;
+      totpEnrolled?: string;
+    } = {},
   ) => {
     const request = new IncomingMessage(new Socket()) as Request;
     const output = new ServerResponse(request);
@@ -209,8 +289,15 @@ export function routerFixture(
     }
 
     Object.assign(request, {
-      sessionID: 'synthetic-session',
-      session: { csrf: 'synthetic_csrf', save, destroy },
+      sessionID: fixtureSid,
+      session: {
+        cookie: Object.assign(new Cookie(), { secure: config.secure, httpOnly: true, sameSite: 'lax', path: '/' }),
+        csrf: 'synthetic_csrf',
+        totpEnrolled: options.totpEnrolled,
+        save,
+        destroy,
+      },
+      sessionStore,
       user: options.user,
       isAuthenticated: () => Boolean(request.user),
       logIn: (principal: Express.User, callback: (error?: Error) => void) => {
@@ -248,6 +335,8 @@ export function routerFixture(
     replacement,
     notifications,
     database,
+    rotation,
+    createSession,
     save,
     destroy,
     logIn,

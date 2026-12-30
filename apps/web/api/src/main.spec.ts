@@ -2,6 +2,9 @@ import type * as BackendWeb from '@visomi-stack/web-backend-shared';
 import type * as Backend from '@visomi-stack/backend-shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { AppOptions } from './app';
+import type { WebPushConfig } from './notifications/config';
+
 const boundary = vi.hoisted(() => ({
   events: new Map<string, () => void>(),
   signals: new Map<string, () => void>(),
@@ -13,7 +16,8 @@ const boundary = vi.hoisted(() => ({
     closeAllConnections: vi.fn(),
   },
   observability: { event: vi.fn(), shutdown: vi.fn() },
-  createApp: vi.fn(() => 'synthetic-app'),
+  createApp: vi.fn<(_options: AppOptions) => string>(() => 'synthetic-app'),
+  webPushConfig: vi.fn<(environment: NodeJS.ProcessEnv, origin?: string) => WebPushConfig | undefined>(),
   createBackupObjects: vi.fn(),
   createServer: vi.fn(),
   initialize: vi.fn(),
@@ -52,6 +56,7 @@ vi.mock('./app', () => ({
   createApp: boundary.createApp,
   authConfig: boundary.authConfig,
   createAuthentication: boundary.createAuthentication,
+  webPushConfig: boundary.webPushConfig,
 }));
 vi.mock('./db/s3-backup', () => ({ createBackupObjects: boundary.createBackupObjects }));
 
@@ -64,6 +69,8 @@ beforeEach(() => {
   vi.stubEnv('DATABASE_URL', '');
   vi.stubEnv('REALTIME_REDIS_URL', '');
   vi.stubEnv('AUTH_TRUST_PROXY', '');
+  vi.stubEnv('SITE_ORIGIN', undefined);
+  boundary.webPushConfig.mockReset().mockReturnValue(undefined);
   boundary.createBackupObjects.mockReturnValue(undefined);
   boundary.createDatabase.mockReturnValue(boundary.database);
   boundary.smtpConfig.mockReturnValue(undefined);
@@ -221,13 +228,29 @@ describe('API executable lifecycle', () => {
     expect(boundary.initialize).toHaveBeenCalledWith(
       expect.objectContaining({ service: 'web-api', environment: 'test' }),
     );
-    expect(boundary.createApp).toHaveBeenCalledWith({ observability: boundary.observability });
+    expect(boundary.webPushConfig).toHaveBeenCalledExactlyOnceWith(process.env, undefined);
+    expect(boundary.createApp.mock.calls).toStrictEqual([
+      [{ observability: boundary.observability, webPush: undefined }],
+    ]);
     expect(boundary.createServer).toHaveBeenCalledWith('synthetic-app');
     expect(boundary.server.listen).toHaveBeenCalledWith(3456, '127.0.0.1', expect.any(Function));
     const ready = boundary.server.listen.mock.calls[0][2];
 
     ready();
     expect(boundary.observability.event).toHaveBeenCalledExactlyOnceWith('runtime.started');
+  });
+
+  it('passes configured Web Push settings to the standalone application', async () => {
+    const site = 'https://synthetic.example.test';
+    const webPush = { subject: site, publicKey: 'synthetic-public', privateKey: 'synthetic-private' };
+
+    vi.stubEnv('SITE_ORIGIN', site);
+    boundary.webPushConfig.mockReturnValueOnce(webPush);
+
+    await import('./main');
+
+    expect(boundary.webPushConfig).toHaveBeenCalledExactlyOnceWith(process.env, site);
+    expect(boundary.createApp).toHaveBeenCalledExactlyOnceWith({ observability: boundary.observability, webPush });
   });
 
   it.each(['SIGTERM', 'SIGINT'])('closes and flushes once on repeated %s', async (name) => {

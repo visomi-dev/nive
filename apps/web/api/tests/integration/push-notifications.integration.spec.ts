@@ -11,10 +11,10 @@ import { afterAll, beforeEach, expect, it, vi } from 'vitest';
 import { generateVAPIDKeys } from 'web-push';
 
 import { Access } from '../../src/access/service';
-import { PushNotifications } from '../../src/app';
 import { SessionResponses } from '../../src/auth/sessions/response';
 import { lockSession, principal } from '../../src/auth/shared/identity';
 import type { PushSender } from '../../src/notifications/sender';
+import { PushNotifications } from '../../src/notifications/service';
 import { authService } from '../support/injection';
 
 import { authenticationFixture, password } from './support/auth';
@@ -102,9 +102,17 @@ it('guards reads and mutations with full browser authorization, CSRF and origin'
     account.browser.call('PUT', path, input, { origin: 'https://another.example.test' }),
   ).resolves.toMatchObject({ status: 403 });
 
-  await expect(account.browser.call('GET', path, undefined, { 'sec-fetch-site': 'cross-site' })).resolves.toMatchObject(
-    { status: 403 },
-  );
+  await expect(account.browser.call('GET', path, undefined, { host: 'another.example.test' })).resolves.toMatchObject({
+    status: 403,
+    data: { error: 'permission_denied' },
+  });
+
+  for (const site of ['same-site', 'cross-site']) {
+    await expect(account.browser.call('GET', path, undefined, { 'sec-fetch-site': site })).resolves.toMatchObject({
+      status: 403,
+      data: { error: 'permission_denied' },
+    });
+  }
 
   await expect(
     account.browser.call('PUT', path, { ...input, endpoint: 'https://127.0.0.1/push' }),
@@ -194,6 +202,34 @@ it('takes over an endpoint atomically and tests only the current session under a
   ]) {
     expect(report.includes(privateValue)).toBe(false);
   }
+});
+
+it('reports missing and expired test subscriptions and removes an active subscription on request', async () => {
+  const { browser } = await fixture.signup();
+
+  await expect(browser.call('POST', `${path}/test`, {})).resolves.toMatchObject({
+    status: 404,
+    data: { error: 'push_subscription_missing' },
+  });
+
+  expect(sender).not.toHaveBeenCalled();
+
+  await expect(browser.call('PUT', path, registration())).resolves.toMatchObject({ status: 204 });
+
+  sender.mockResolvedValueOnce(410);
+
+  await expect(browser.call('POST', `${path}/test`, {})).resolves.toMatchObject({
+    status: 410,
+    data: { error: 'push_expired' },
+  });
+
+  await expect(browser.call('GET', path)).resolves.toMatchObject({ data: { subscription: null } });
+
+  await expect(browser.call('PUT', path, registration())).resolves.toMatchObject({ status: 204 });
+
+  await expect(browser.call('DELETE', path)).resolves.toMatchObject({ status: 204 });
+
+  await expect(browser.call('GET', path)).resolves.toMatchObject({ data: { subscription: null } });
 });
 
 it('removes a subscription on logout or remote session close', async () => {
@@ -357,7 +393,10 @@ it('skips expired and stale-version principals at delivery time', async () => {
 
   expect(sender.mock.calls[0][1].endpoint).not.toBe(input.endpoint);
 
-  await fixture.db.update(users).set({ authVersion: 2 }).where(eq(users.id, one.userId));
+  await fixture.db
+    .update(users)
+    .set({ authVersion: sql`${users.authVersion} + 1` })
+    .where(eq(users.id, one.userId));
 
   sender.mockClear();
 

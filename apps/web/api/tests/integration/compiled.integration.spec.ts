@@ -59,6 +59,7 @@ describe('API process and compiled boundaries', () => {
           'createAuthentication',
           'createBackupObjects',
           'vaultApiVersion',
+          'webPushConfig',
         ],
       });
       const metadataText = await readFile(join(directory, 'api/package.json'), 'utf8');
