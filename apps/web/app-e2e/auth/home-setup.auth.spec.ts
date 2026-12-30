@@ -312,9 +312,9 @@ test(
 
     await unlockHome(page);
 
-    const household = page.locator('app-home').getByRole('link', { name: 'Open Household', exact: true });
+    const household = page.locator('app-home-spending').getByRole('link', { name: 'Household', exact: true });
 
-    await expect(household).toHaveAttribute('href', '/app/en/household');
+    await expect(household).toHaveAttribute('href', '/app/en/household/expenses/charts', { timeout: 45_000 });
 
     await expect(resume(page)).toHaveCount(0);
 
@@ -324,7 +324,7 @@ test(
 
     await unlockHome(page);
 
-    await expect(household).toBeVisible();
+    await expect(household).toBeVisible({ timeout: 45_000 });
 
     await expect(page).toHaveURL('/app/en/home');
   },

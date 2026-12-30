@@ -27,8 +27,10 @@ import { saveWelcomePlan } from '../onboarding/welcome/welcome-save';
 import { pendingCombinedCredential, retainCombinedPrf } from '../shared/passkey/combined-prf';
 import { vaultStorageKey } from '../shared/storage/local-data';
 import { vaultMessage } from '../shared/vault/vault-messages';
+import { HouseholdStore } from '../household/household-store';
 
 import { Home } from './home';
+import { HomeSpending } from './home-spending/home-spending';
 import { HomeOpening } from './opening/home-opening';
 
 function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null) {
@@ -85,6 +87,23 @@ function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null) {
         },
         { provide: LedgerStore, useValue: { ledger, upgradeRequired } },
         WelcomeEntry,
+      ],
+    },
+  });
+
+  TestBed.overrideComponent(HomeSpending, {
+    set: {
+      providers: [
+        {
+          provide: VaultWorkspace,
+          useValue: {
+            busy: () => false,
+            bindingLoaded: () => false,
+            vaultReady: () => false,
+            detectHousehold: async () => undefined,
+          },
+        },
+        { provide: HouseholdStore, useValue: { ledger: () => null } },
       ],
     },
   });
@@ -445,7 +464,11 @@ it.each(['missing', 'personal', 'household', 'done'] as const)(
       await fixture.whenStable();
 
       expect(host.querySelector('a[href="/welcome"]')).toBeNull();
-      expect(host.querySelector('a[href="/household"]')?.textContent?.trim()).toBe('Open Household');
+
+      const open = host.querySelector('app-home-spending a[href="/household"]');
+
+      expect(open?.querySelector('span:not(.sr-only)')?.textContent?.trim()).toBe('Open');
+      expect(open?.querySelector('.sr-only')?.textContent?.trim()).toBe('Household');
       expect(readCheckpoint(window, owner)).toEqual(kind === 'household' ? checkpoint : null);
       expect(navigate).not.toHaveBeenCalled();
     } finally {

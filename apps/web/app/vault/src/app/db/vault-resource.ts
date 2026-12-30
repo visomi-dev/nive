@@ -113,7 +113,15 @@ export class PendingUploadError extends Error {
 
 type RestoreOptions = Pick<
   Parameters<typeof openLocalVault>[0],
-  'pin' | 'ownerId' | 'allowPasskey' | 'method' | 'accepted' | 'localGesture' | 'waitingPin' | 'waitingPasskey'
+  | 'pin'
+  | 'ownerId'
+  | 'allowPasskey'
+  | 'method'
+  | 'accepted'
+  | 'localGesture'
+  | 'heldPasskeyOnly'
+  | 'waitingPin'
+  | 'waitingPasskey'
 > & {
   abortSignal: AbortSignal;
   returnRequest?: AbortSignal;
@@ -1720,6 +1728,7 @@ export class VaultResource {
       returnRequest,
       accepted,
       localGesture,
+      heldPasskeyOnly,
       waitingPin,
     }: UnlockOptions & { abortSignal: AbortSignal },
   ) {
@@ -1739,6 +1748,7 @@ export class VaultResource {
         method,
         accepted,
         localGesture,
+        heldPasskeyOnly,
         waitingPin,
         waitingPasskey: (keep, clear) => {
           publish = keep;

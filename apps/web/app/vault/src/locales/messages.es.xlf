@@ -5716,6 +5716,66 @@
           <context context-type="linenumber">184,188</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="homeSpendingMonth" datatype="html">
+        <source>Spending in <x id="INTERPOLATION" equiv-text="{{ monthName() }}"/></source>
+        <target state="translated">Gastos de <x id="INTERPOLATION" equiv-text="{{ monthName() }}"/></target>
+      </trans-unit>
+      <trans-unit id="homePersonalSpending" datatype="html">
+        <source>Personal</source>
+        <target state="translated">Personal</target>
+      </trans-unit>
+      <trans-unit id="homeHouseholdSpending" datatype="html">
+        <source>Household</source>
+        <target state="translated">Hogar</target>
+      </trans-unit>
+      <trans-unit id="homeOpenHouseholdShort" datatype="html">
+        <source>Open</source>
+        <target state="translated">Abrir</target>
+      </trans-unit>
+      <trans-unit id="homeSpendingChart" datatype="html">
+        <source>Six months of spending</source>
+        <target state="translated">Gastos de seis meses</target>
+      </trans-unit>
+      <trans-unit id="homeChartMonth" datatype="html">
+        <source>Month</source>
+        <target state="translated">Mes</target>
+      </trans-unit>
+      <trans-unit id="homeViewCharts" datatype="html">
+        <source>View charts</source>
+        <target state="translated">Ver gráficas</target>
+      </trans-unit>
+      <trans-unit id="homeUpcomingExpenses" datatype="html">
+        <source>Upcoming expenses</source>
+        <target state="translated">Próximos gastos</target>
+      </trans-unit>
+      <trans-unit id="homeMonthlyExpense" datatype="html">
+        <source>Every month</source>
+        <target state="translated">Cada mes</target>
+      </trans-unit>
+      <trans-unit id="homePlannedPurchase" datatype="html">
+        <source>Planned</source>
+        <target state="translated">Planeado</target>
+      </trans-unit>
+      <trans-unit id="homeEstimatedPurchase" datatype="html">
+        <source>Estimated</source>
+        <target state="translated">Estimado</target>
+      </trans-unit>
+      <trans-unit id="homePlanPayment" datatype="html">
+        <source>Plan payment</source>
+        <target state="translated">Pago del plan</target>
+      </trans-unit>
+      <trans-unit id="homeMinimumPayment" datatype="html">
+        <source>Minimum payment</source>
+        <target state="translated">Pago mínimo</target>
+      </trans-unit>
+      <trans-unit id="homeDebtPayment" datatype="html">
+        <source>Payment</source>
+        <target state="translated">Pago</target>
+      </trans-unit>
+      <trans-unit id="homeSavedExpense" datatype="html">
+        <source>Recorded</source>
+        <target state="translated">Registrado</target>
+      </trans-unit>
       <trans-unit id="homeRecentExpenses" datatype="html">
         <source>Recent expenses</source>
         <target state="translated">Últimos gastos</target>

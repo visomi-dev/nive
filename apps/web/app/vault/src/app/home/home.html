@@ -15,7 +15,8 @@
 @let activeAccount = hasActiveAccount();
 @let setupAction = hasSetupAttention() && !recoveryActive();
 @let setupInField = setupAction && !plan && !unavailable;
-@let showExpenses = !unavailable && (activeAccount || hasMovements());
+@let currentLedger = ledger();
+@let showExpenses = !!currentLedger && !unavailable && (activeAccount || hasMovements() || hasHousehold());
 @let hasPriorityAttention = hasSetupAttention() || (!!notice && !showBackupReminder());
 
 <ng-template #continueSetup let-placement>
@@ -37,7 +38,7 @@
 
 <div
   class="home-page workspace-canvas"
-  [class.workspace-split]="showExpenses && !quickExpense && !viewingWords() && !startingWelcome()"
+  [class.home-with-spending]="showExpenses && !quickExpense && !viewingWords() && !startingWelcome()"
 >
   @if (!viewingWords() && !startingWelcome()) {
     @if (quickExpense) {
@@ -86,7 +87,7 @@
             <p role="alert" class="sr-only">{{ expenseError() }}</p>
           }
 
-          <div class="flex flex-col gap-2 sm:flex-row">
+          <div class="grid auto-rows-fr gap-2 sm:flex">
             <button
               appUI
               class="workspace-primary sm:w-fit!"
@@ -103,7 +104,7 @@
               appUI
               type="button"
               variant="secondary"
-              class="w-full sm:w-fit"
+              class="workspace-primary sm:w-fit!"
               [disabled]="savingExpense()"
               (click)="cancelExpense()"
               i18n="@@shortExpenseCancel"
@@ -324,64 +325,17 @@
                 Set up spending
               </a>
             }
-
-            @if (householdWithEmptyPersonal()) {
-              <a
-                appUI="button"
-                class="workspace-primary"
-                variant="secondary"
-                routerLink="/household"
-                i18n="@@vaultOpenHousehold"
-              >
-                Open Household
-              </a>
-            }
           }
         </div>
 
-        @if (showExpenses) {
-          <section class="home-recent workspace-panel" aria-labelledby="home-expenses">
-            <div class="recent-heading">
-              <h2 appUI uiSize="sm" id="home-expenses" i18n="@@homeRecentExpenses">Recent expenses</h2>
-
-              @if (expenses().length) {
-                <a appUI class="quiet-link" routerLink="/personal/movements" i18n="@@homeSeeAll">See all</a>
-              }
-            </div>
-
-            @if (expenses().length) {
-              <ul class="expense-list">
-                @for (expense of expenses(); track expense.id) {
-                  <li class="expense-row workspace-entry-row">
-                    <div class="min-w-0">
-                      <p class="font-semibold">{{ expense.movement.note || expense.category || expenseName }}</p>
-
-                      <p class="workspace-entry-context">
-                        {{ expense.account.name }} ·
-                        @if (expense.movement.date === today()) {
-                          <ng-container i18n="@@shortExpenseToday">Today</ng-container>
-                        } @else {
-                          {{ expense.movement.date | ledgerDate }}
-                        }
-                      </p>
-                    </div>
-
-                    <p class="workspace-entry-value">
-                      {{
-                        '-' + expense.movement.amountMinor
-                          | ledgerMoney: expense.account.currency : 'narrowSymbol' : true
-                      }}
-                      @if (expense.account.currency !== usualCurrency()) {
-                        {{ expense.account.currency }}
-                      }
-                    </p>
-                  </li>
-                }
-              </ul>
-            } @else {
-              <p appUI tone="muted" i18n="@@homeNoExpenses">No expenses yet.</p>
-            }
-          </section>
+        @if (showExpenses && currentLedger) {
+          <app-home-spending
+            [ledger]="currentLedger"
+            [today]="today()"
+            [has-household]="hasHousehold()"
+            [signup-currency]="mainAccountCurrency()"
+            [personal-on-screen]="!opening.pending() && !quickExpense"
+          />
         }
       </div>
     </div>

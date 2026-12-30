@@ -1,6 +1,15 @@
 /* eslint-disable max-lines -- Open scopes, custody, and cancellation share the same account lifecycle. */
 import { DOCUMENT } from '@angular/common';
-import { DestroyRef, Service, computed, effect, inject, signal } from '@angular/core';
+import {
+  DestroyRef,
+  InjectionToken,
+  Service,
+  computed,
+  effect,
+  inject,
+  signal,
+  type WritableSignal,
+} from '@angular/core';
 import {
   type BrowserVaultUnlock,
   type BrowserVault,
@@ -46,6 +55,9 @@ import { broadcastVaultLock, watchVaultActivity } from './vault-auto-lock';
 import { consumeVaultBytes, decodeVaultText, encryptVaultText } from './vault-text';
 import { claimedPinUnlock, deriveWaitingPin } from './waiting-pin';
 
+/** An independent selection over custody owned by the account session. */
+export const vaultSelectionOwner = new InjectionToken<VaultSession>('Vault selection owner');
+
 /** Browser-only key custody bound to the current cloud account, never an automatic login side effect. */
 @Service()
 export class VaultSession {
@@ -53,35 +65,37 @@ export class VaultSession {
   private readonly database = inject(ClientDatabase);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly owner: VaultSession = inject(vaultSelectionOwner, { optional: true }) ?? this;
 
-  private readonly revision = signal(0);
-  private readonly explicitLocks = signal(0);
   private readonly selected = signal<{ id: string; version: number; ownerId: string } | null>(null);
   private readonly phase = signal<VaultState>('locked');
   private readonly cleartext = signal('');
-  private readonly catalog = signal<WrappingContext[]>([]);
   private readonly waitingPin = signal<{ source: WrappingContext; binding: WrappingContext; key: CryptoKey } | null>(
     null,
   );
 
-  private readonly scopes = new Map<string, BrowserVaultScope>();
+  private readonly revision: WritableSignal<number> = this.owner === this ? signal(0) : this.owner.revision;
+  private readonly scopes: Map<string, BrowserVaultScope> = this.owner === this ? new Map() : this.owner.scopes;
   private readonly openVault = computed(() => {
     this.revision();
 
     return [...this.scopes.values()].some(({ vault }) => vault.state === 'ready');
   });
 
-  private readonly devices = new Map<string, DeviceCustody>();
-
+  private readonly devices: Map<string, DeviceCustody> = this.owner === this ? new Map() : this.owner.devices;
   private readonly openCustody = computed(() => {
     this.revision();
 
     return this.openVault() || [...this.devices.values()].some((device) => device.ready);
   });
 
-  private readonly alternateScopes = new Map<string, 'opening' | 'ready'>();
-  private readonly bindings = new Map<string, WrappingContext>();
-  private readonly cleanup = this.destroyRef.onDestroy(() => this.dispose());
+  private readonly explicitLocks: WritableSignal<number> = this.owner === this ? signal(0) : this.owner.explicitLocks;
+  private readonly catalog: WritableSignal<WrappingContext[]> =
+    this.owner === this ? signal<WrappingContext[]>([]) : this.owner.catalog;
+  private readonly alternateScopes: Map<string, 'opening' | 'ready'> =
+    this.owner === this ? new Map() : this.owner.alternateScopes;
+  private readonly bindings: Map<string, WrappingContext> = this.owner === this ? new Map() : this.owner.bindings;
+  private readonly cleanup = this.destroyRef.onDestroy(() => (this.owner === this ? this.dispose() : this.release()));
   private readonly enrollment = new AlternateEnrollment();
 
   private observedVersion = this.session.operationVersion();
@@ -97,17 +111,27 @@ export class VaultSession {
 
     this.revision();
 
-    return selection &&
-      selection.ownerId === localVaultOwner(this.session) &&
-      selection.version === this.session.operationVersion() &&
-      !this.activity?.expired()
-      ? this.phase()
-      : 'locked';
+    if (
+      !selection ||
+      selection.ownerId !== localVaultOwner(this.session) ||
+      selection.version !== this.session.operationVersion() ||
+      this.owner.activity?.expired()
+    ) {
+      return 'locked';
+    }
+
+    if (this.owner === this) {
+      return this.phase();
+    }
+
+    const state = this.scopes.get(selection.id)?.vault.state;
+
+    return state === 'ready' && this.alternateScopes.get(selection.id) === 'opening' ? 'locked' : (state ?? 'locked');
   });
   readonly ready = computed(() => this.state() === 'ready');
   readonly plaintext = computed(() => (this.ready() ? this.cleartext() : ''));
   readonly knownBindings = computed(() =>
-    this.observedVersion === this.session.operationVersion()
+    this.owner.observedVersion === this.session.operationVersion()
       ? this.catalog().filter((binding) => binding.ownerId === localVaultOwner(this.session))
       : [],
   );
@@ -131,10 +155,10 @@ export class VaultSession {
     return (
       context.ownerId === localVaultOwner(this.session) &&
       !this.session.cancellation().aborted &&
-      this.observedVersion === this.session.operationVersion() &&
+      this.owner.observedVersion === this.session.operationVersion() &&
       Boolean(this.bindings.get(id) && wrappingAad(this.bindings.get(id)!) === wrappingAad(context)) &&
       this.scopes.get(id)?.vault.state === 'ready' &&
-      !this.activity?.expired()
+      !this.owner.activity?.expired()
     );
   }
 
@@ -174,7 +198,7 @@ export class VaultSession {
   }
 
   cancellation(): AbortSignal {
-    return this.locked.signal;
+    return this.owner === this ? this.locked.signal : AbortSignal.any([this.locked.signal, this.owner.closed.signal]);
   }
 
   resume(context: WrappingContext): boolean {
@@ -196,10 +220,25 @@ export class VaultSession {
 
   /** Cancel obsolete view work synchronously, keeping only fully unlocked custody in this account session. */
   release(): void {
+    const selected = this.selected();
+
     this.invalidate();
     this.selected.set(null);
     this.clearDisplay();
     this.phase.set('locked');
+
+    if (this.owner !== this) {
+      if (selected) {
+        const scope = this.scopes.get(selected.id);
+
+        if (scope && (scope.vault.state !== 'ready' || this.alternateScopes.get(selected.id) === 'opening')) {
+          scope.vault.lock(false);
+        }
+      }
+
+      return;
+    }
+
     for (const [id, { vault }] of this.scopes) {
       if (vault.state !== 'ready' || this.alternateScopes.get(id) === 'opening') {
         vault.lock(false);
@@ -222,7 +261,7 @@ export class VaultSession {
   localUnlockLifetime(ownerId: string): AbortSignal {
     const session = this.identity(ownerId);
 
-    return AbortSignal.any([session.signal, this.closed.signal]);
+    return AbortSignal.any([session.signal, this.owner.closed.signal]);
   }
 
   followWaitingPrf(source: WrappingContext): void {
@@ -271,7 +310,7 @@ export class VaultSession {
   }
 
   hasWaitingPin(binding: WrappingContext | undefined): boolean {
-    const waiting = this.waitingPin();
+    const waiting = this.owner.waitingPin();
 
     return Boolean(
       binding && waiting && this.canResume(waiting.source) && wrappingAad(waiting.binding) === wrappingAad(binding),
@@ -279,6 +318,10 @@ export class VaultSession {
   }
 
   takeWaitingPin(binding: WrappingContext): BrowserVaultUnlock | undefined {
+    if (this.owner !== this) {
+      return this.owner.takeWaitingPin(binding);
+    }
+
     const waiting = this.waitingPin();
 
     if (!waiting || !this.sameResource(waiting.binding, binding)) {
@@ -293,6 +336,12 @@ export class VaultSession {
   }
 
   recheckWaiting(primary: WrappingContext, alternate?: WrappingContext): void {
+    if (this.owner !== this) {
+      this.owner.recheckWaiting(primary, alternate);
+
+      return;
+    }
+
     recheckCombinedPrf(this.document.defaultView, primary, alternate);
     const waiting = this.waitingPin();
 
@@ -565,7 +614,7 @@ export class VaultSession {
     const session = this.identity(binding.ownerId);
     const view = requireVaultView(this.document.defaultView, binding.origin);
 
-    this.bindCancellation(session.signal);
+    this.owner.bindCancellation(this.session.cancellation());
 
     const device = await openDeviceCustody({
       devices: this.devices,
@@ -611,11 +660,23 @@ export class VaultSession {
   }
 
   lockExplicitly(broadcast = true): void {
+    if (this.owner !== this) {
+      this.owner.lockExplicitly(broadcast);
+
+      return;
+    }
+
     this.explicitLocks.update((value) => value + 1);
     this.lock(broadcast);
   }
 
   lock(broadcast = true): void {
+    if (this.owner !== this) {
+      this.owner.lock(broadcast);
+
+      return;
+    }
+
     clearCombinedPrf(this.document.defaultView);
 
     const owner = localVaultOwner(this.session);
@@ -628,6 +689,12 @@ export class VaultSession {
   }
 
   dropWaitingFor(binding: WrappingContext): void {
+    if (this.owner !== this) {
+      this.owner.dropWaitingFor(binding);
+
+      return;
+    }
+
     clearCombinedPrfForBinding(this.document.defaultView, binding);
 
     const preparation = this.pinPreparation;
@@ -758,7 +825,7 @@ export class VaultSession {
       return;
     }
 
-    this.bindCancellation(session.signal);
+    this.owner.bindCancellation(this.session.cancellation());
     const id = keyDomainId(context.ownerId, context.key);
     const { vault } = await openBrowserScope({
       scopes: this.scopes,
@@ -772,8 +839,8 @@ export class VaultSession {
       changedMethod:
         this.alternateScopes.has(id) !== Boolean(alternate) || this.bindings.get(id)?.method !== context.method,
       openStorage: () => openVaultStorage(this.database, session),
-      onState: (created, state) => this.updateScopeState(created, state),
-      onLock: () => this.lockExplicitly(false),
+      onState: (created, state) => this.owner.updateScopeState(created, state),
+      onLock: () => this.owner.lockExplicitly(false),
     });
 
     assertVaultCurrent(session.isCurrent);
@@ -833,7 +900,7 @@ export class VaultSession {
   }
 
   private identity(ownerId: string, lifetime?: AbortSignal) {
-    if (this.activity?.expired()) {
+    if (this.owner.activity?.expired()) {
       this.lock(false);
     }
 
@@ -847,7 +914,10 @@ export class VaultSession {
     const session = {
       ownerId,
       version: this.session.operationVersion(),
-      signal: lifetime ?? this.session.cancellation(),
+      signal:
+        this.owner === this
+          ? (lifetime ?? this.session.cancellation())
+          : AbortSignal.any([lifetime ?? this.session.cancellation(), this.owner.closed.signal]),
     };
 
     return { ...session, isCurrent: () => this.current(epoch, session) };
@@ -864,7 +934,7 @@ export class VaultSession {
   private active() {
     const selected = this.selected();
 
-    if (!selected || this.activity?.expired() || this.state() !== 'ready') {
+    if (!selected || this.owner.activity?.expired() || this.state() !== 'ready') {
       throw new VaultError('locked');
     }
 
@@ -892,7 +962,7 @@ export class VaultSession {
   ): boolean {
     return (
       (epoch === undefined || epoch === this.epoch) &&
-      !this.activity?.expired() &&
+      !this.owner.activity?.expired() &&
       !session.signal.aborted &&
       session.ownerId === localVaultOwner(this.session) &&
       session.version === this.session.operationVersion()
@@ -930,7 +1000,7 @@ export class VaultSession {
   }
 
   private readonly idleLock = effect((cleanup) => {
-    if (!this.openCustody()) {
+    if (this.owner !== this || !this.openCustody()) {
       return;
     }
 
@@ -944,6 +1014,10 @@ export class VaultSession {
   });
 
   private readonly sessionChanged = effect(() => {
+    if (this.owner !== this) {
+      return;
+    }
+
     const version = this.session.operationVersion();
     const owner = localVaultOwner(this.session);
 
@@ -958,10 +1032,14 @@ export class VaultSession {
   });
 
   private readonly waitingPrfLifetime = effect(() => {
+    if (this.owner !== this) {
+      return;
+    }
+
     const owner = localVaultOwner(this.session);
 
     if (owner && this.openVault()) {
-      extendCombinedPrf(this.document.defaultView, owner, () => this.openVault() && !this.activity?.expired());
+      extendCombinedPrf(this.document.defaultView, owner, () => this.openVault() && !this.owner.activity?.expired());
     }
   });
 }

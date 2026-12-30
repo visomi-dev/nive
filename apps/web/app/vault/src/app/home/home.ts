@@ -28,7 +28,7 @@ import { vaultWorkspaceProviders } from '../db/vault-workspace-providers';
 import { ledgerChangeError } from '../finance/personal/ledger-changes';
 import { LedgerDay } from '../finance/personal/ledger-day';
 import { LedgerStore } from '../finance/personal/ledger-store';
-import { LedgerDate, LedgerMoney, movementName } from '../finance/personal/ledger-view';
+import { LedgerDate, LedgerMoney } from '../finance/personal/ledger-view';
 import { hasDebtPlan, hasSavingsGoal } from '../finance/personal/personal-summary';
 import { parsePositiveAmount } from '../finance/personal/positive-amount';
 import { WelcomeEntry } from '../onboarding/welcome-entry';
@@ -40,6 +40,7 @@ import { needsVaultReturn } from '../vault/unlock/vault-return-screen';
 import { pendingCombinedCredential } from '../shared/passkey/combined-prf';
 import { vaultStorageKey } from '../shared/storage/local-data';
 
+import { HomeSpending } from './home-spending/home-spending';
 import { homeBudget, recentExpenses } from './home-summary';
 import { HomeOpening, type HomeHeader } from './opening/home-opening';
 
@@ -51,6 +52,7 @@ import { HomeOpening, type HomeHeader } from './opening/home-opening';
     Card,
     Field,
     Heading,
+    HomeSpending,
     Input,
     LedgerDate,
     LedgerMoney,
@@ -146,6 +148,7 @@ export class Home {
     computation: ({ eligible, notice }, previous) => eligible && (!notice || previous?.value === true),
   });
 
+  protected readonly mainAccountCurrency = computed(() => this.signupAccount()?.currency);
   protected readonly expenseDefaults = computed(() => {
     const ledger = this.store.ledger();
     const signup = this.signupAccount();
@@ -176,13 +179,13 @@ export class Home {
 
     return ledger ? recentExpenses(ledger, this.today()) : [];
   });
-  protected readonly usualCurrency = computed(() => this.expenseDefaults()?.currency ?? 'MXN');
   protected readonly resumeSetup = computed(() => this.setupCheckpoint() !== null);
   protected readonly startingWelcome = computed(() => this.canStartWelcome() && !this.resumeSetup());
   protected readonly canSetUpSpending = computed(() => this.eligibleForSetup() || this.state() === 'existing');
 
   protected readonly vaultIssue = this.entry.homeIssue;
   protected readonly workspaceNotice = this.workspace.notice;
+
   protected readonly vaultNotice = computed(() => {
     const notice = this.workspaceNotice();
 
@@ -248,8 +251,9 @@ export class Home {
   );
   protected readonly focusTitle = computed(() => this.focusHomeHeading() && !this.opening.pending());
 
+  protected readonly ledger = this.store.ledger;
+  protected readonly hasHousehold = this.entry.hasHousehold;
   protected readonly canSaveExpense = this.workspace.canWriteObject;
-  protected readonly expenseName = movementName('expense');
 
   readonly returnVault = computed(() => this.workspace);
   readonly returnPending = computed(() => !this.checkedVault());

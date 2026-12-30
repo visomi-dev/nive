@@ -139,6 +139,7 @@ type LocalOpen = {
   current: () => void;
   accepted?: () => void;
   localGesture?: boolean;
+  heldPasskeyOnly?: boolean;
   waitingPin?: boolean;
   waitingPasskey?: (publish: () => void, discard: () => void) => void;
 };
@@ -171,10 +172,11 @@ async function readLocalWrappers({ vault, key, ownerId, current, pin, method, wa
 }
 
 async function prepareLocalUnlock(
-  { vault, rpId, pin, view, signal, allowPasskey, localGesture, waitingPin }: LocalOpen,
+  options: LocalOpen,
   { binding, alternate, explicit }: Awaited<ReturnType<typeof readLocalWrappers>>,
   credentials: CredentialsContainer | undefined,
 ): Promise<{ unlock?: BrowserVaultUnlock; prf?: LocalPasskey }> {
+  const { vault, rpId, pin, view, signal, allowPasskey, localGesture, waitingPin } = options;
   const selected = alternate ?? binding;
 
   if (waitingPin) {
@@ -185,7 +187,7 @@ async function prepareLocalUnlock(
     return {};
   }
 
-  const combined = takeCombinedPrf(view ?? null, selected, signal, localGesture);
+  const combined = takeHeldPasskey(options, selected);
 
   if (combined) {
     return { unlock: combined };
@@ -200,6 +202,19 @@ async function prepareLocalUnlock(
   const prf = await evaluateLocalPasskey(vault, selected, rpId, { signal, view: view ?? null, credentials });
 
   return { unlock: prf.unlock, prf };
+}
+
+function takeHeldPasskey(
+  { view, signal, localGesture, heldPasskeyOnly = false }: LocalOpen,
+  binding: WrappingContext,
+): BrowserVaultUnlock | undefined {
+  const unlock = takeCombinedPrf(view ?? null, binding, signal, heldPasskeyOnly || localGesture);
+
+  if (!unlock && heldPasskeyOnly) {
+    throw new VaultError('unavailable');
+  }
+
+  return unlock;
 }
 
 function takeWaitingPin(vault: VaultSession, binding: WrappingContext): BrowserVaultUnlock {

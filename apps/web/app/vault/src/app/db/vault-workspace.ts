@@ -8,6 +8,7 @@ import {
   afterRenderEffect,
   computed,
   DestroyRef,
+  InjectionToken,
   effect,
   inject,
   signal,
@@ -65,6 +66,8 @@ class VaultSyncFailure extends Error {
   }
 }
 
+export const backgroundHousehold = new InjectionToken<boolean>('Background Household view');
+
 /** Route-local orchestration; components only bind state and invoke domain actions. */
 @Service({ autoProvided: false })
 export class VaultWorkspace {
@@ -80,6 +83,7 @@ export class VaultWorkspace {
   private readonly vaultView = inject(VaultNavigation);
   private readonly policy = inject(VaultProfile);
   private readonly homeOpening = inject(HomeOpening);
+  private readonly background = inject(backgroundHousehold, { optional: true }) === true;
 
   private readonly rendered = signal(false);
   private readonly householdDiscovery = signal(true);
@@ -1021,6 +1025,7 @@ export class VaultWorkspace {
     } = {},
   ) {
     const pinUnlock = Boolean(pin ?? waitingPin);
+    const openingHome = !this.background && this.route.snapshot.routeConfig?.path === 'home';
     const deferServer = !initialize && !this.syncAvailable() && this.canUnlockLocally(pinUnlock && this.retainedPin());
     const target = this.requiredTarget(deferServer);
 
@@ -1037,9 +1042,8 @@ export class VaultWorkspace {
         heldPasskeyOnly,
         waitingPin,
         opened: initialize ? undefined : () => this.preparePeerPin(target, pin),
-        localGesture: !initialize && !pinUnlock && !this.vaultView.afterHouseholdPairing(),
-        accepted:
-          !initialize && this.route.snapshot.routeConfig?.path === 'home' ? () => this.beginHomeUnlock() : undefined,
+        localGesture: !this.background && !initialize && !pinUnlock && !this.vaultView.afterHouseholdPairing(),
+        accepted: openingHome && !initialize ? () => this.beginHomeUnlock() : undefined,
         refresh: () => this.loadBinding(target, abortSignal, deferServer, !initialize),
         current: () => {
           returnRequest?.throwIfAborted();
@@ -1055,7 +1059,7 @@ export class VaultWorkspace {
     try {
       await (this.household && !initialize ? this.trackSync(open, abortSignal) : open());
     } catch (error) {
-      if (this.route.snapshot.routeConfig?.path === 'home') {
+      if (openingHome) {
         this.homeOpening.finishAtUnlock();
       }
 
@@ -1450,9 +1454,10 @@ export class VaultWorkspace {
 
     const policy = this.policy.hydrate();
     const params = this.params();
-    const selected = params.has('tenantId')
-      ? scopeSchema.parse({ tenantId: params.get('tenantId'), scopeId: params.get('scopeId') })
-      : undefined;
+    const selected =
+      !this.background && params.has('tenantId')
+        ? scopeSchema.parse({ tenantId: params.get('tenantId'), scopeId: params.get('scopeId') })
+        : undefined;
     const { target, hasPersonal, isDefault } = await this.workspaceDirectory.householdTarget(
       abortSignal,
       setup,
@@ -1464,7 +1469,9 @@ export class VaultWorkspace {
 
     await this.loadTarget(target, abortSignal, policy);
 
-    await this.redirectToSetup(!target && !hasPersonal && !setup, abortSignal);
+    if (!this.background) {
+      await this.redirectToSetup(!target && !hasPersonal && !setup, abortSignal);
+    }
 
     this.methodLoaded.set(this.bindingLoaded() || target === null);
   }
@@ -1716,10 +1723,21 @@ export class VaultWorkspace {
       return;
     }
 
+    const context = this.navigation.context();
+
+    if (this.background) {
+      this.navigationSignal = context.cancellation;
+      const cancel = () => this.reset();
+
+      context.cancellation.addEventListener('abort', cancel, { once: true });
+      onCleanup(() => context.cancellation.removeEventListener('abort', cancel));
+
+      return;
+    }
+
     const params = this.params();
     const rendered = this.rendered();
     const navigating = this.navigation.active();
-    const context = this.navigation.context();
 
     untracked(() => {
       if (navigating && this.leavingChecklist()) {
