@@ -1335,6 +1335,11 @@ it.each(['stay', 'leave', 'cannot start', 'operation rejected'])(
 
     f.verifyRecoveryAccount.mockReturnValueOnce(verification.promise);
     harness.detectChanges();
+    harness
+      .routeNativeElement!.querySelector<HTMLButtonElement>('app-household-recovery app-more-options [app-action-row]')!
+      .click();
+
+    harness.detectChanges();
 
     const select = harness.routeNativeElement!.querySelector<HTMLSelectElement>('#household-old-backup')!;
 

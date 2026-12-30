@@ -28,7 +28,9 @@ function setup(storage = new Map<string, string>()) {
   const unrecoverable = new Subject<UnrecoverableStateEvent>();
   const navigation = new Subject<NavigationError>();
   const checkForUpdate = vi.fn<SwUpdate['checkForUpdate']>().mockResolvedValue(false);
-  const serviceWorker = Object.assign(new EventTarget(), { controller: {} });
+  const serviceWorker = Object.assign<EventTarget, { controller: object | null }>(new EventTarget(), {
+    controller: {},
+  });
   const navigator = { onLine: true, serviceWorker };
   const now = vi.fn(() => 0);
   const reload = vi.fn();
@@ -131,16 +133,17 @@ it('waits for a controller and silently skips offline and failed checks', async 
 
 it('keeps checks single-flight during repeated foreground events', async () => {
   const { checked, checkForUpdate, document, now, start, tick } = setup();
-  const request = Promise.withResolvers<boolean>();
+  let finish!: (updated: boolean) => void;
+  const request = new Promise<boolean>((resolve) => (finish = resolve));
 
-  checkForUpdate.mockReturnValueOnce(request.promise);
+  checkForUpdate.mockReturnValueOnce(request);
   start();
   now.mockReturnValue(305_000);
   document.dispatchEvent(new Event('visibilitychange'));
   tick();
 
   expect(checkForUpdate).toHaveBeenCalledOnce();
-  request.resolve(false);
+  finish(false);
 
   await checked();
 
