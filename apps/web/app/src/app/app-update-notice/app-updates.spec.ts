@@ -28,7 +28,9 @@ function setup(storage = new Map<string, string>()) {
   const unrecoverable = new Subject<UnrecoverableStateEvent>();
   const navigation = new Subject<NavigationError>();
   const checkForUpdate = vi.fn<SwUpdate['checkForUpdate']>().mockResolvedValue(false);
-  const serviceWorker = Object.assign(new EventTarget(), { controller: {} });
+  const serviceWorker = Object.assign<EventTarget, { controller: object | null }>(new EventTarget(), {
+    controller: {},
+  });
   const navigator = { onLine: true, serviceWorker };
   const now = vi.fn(() => 0);
   const reload = vi.fn();
