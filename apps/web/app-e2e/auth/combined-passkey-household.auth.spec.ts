@@ -68,7 +68,8 @@ async function returnToPersonal(page: Page, reload = false) {
 }
 
 async function expectHouseholdOnHome(page: Page, scenario: string) {
-  if (scenario === 'return' || scenario === 'reload') {
+  // Leaving Home while it opens Household spends the passkey output. VIS-698 left a second prompt in that case.
+  if (scenario !== 'one output') {
     await expect(
       page.locator('app-home-spending').getByRole('link', { name: 'Household', exact: true }),
     ).toHaveAttribute('href', '/app/en/household/expenses/charts', householdSync);
