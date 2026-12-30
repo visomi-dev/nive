@@ -60,6 +60,19 @@ async function storeCheckpoint(
   await page.evaluate(({ storageKey, draft }) => localStorage.setItem(storageKey, draft), entry);
 }
 
+async function addSyntheticExpense(page: Page) {
+  await createLedgerAccount(page, 'Synthetic checking');
+
+  await seedLedgerMovement(page, 'Synthetic checking', {
+    kind: 'expense',
+    date: localCalendarDate(new Date()),
+    amountMinor: '28000',
+    note: 'Synthetic groceries',
+  });
+
+  await expect(vaultSync(page)).toHaveText('Your data is synced');
+}
+
 async function unlockHome(page: Page) {
   await page.getByLabel('Your PIN', { exact: true }).fill(pin);
 
@@ -78,16 +91,7 @@ test(
 
     await storeCheckpoint(page, key);
 
-    await createLedgerAccount(page, 'Synthetic checking');
-
-    await seedLedgerMovement(page, 'Synthetic checking', {
-      kind: 'expense',
-      date: localCalendarDate(new Date()),
-      amountMinor: '28000',
-      note: 'Synthetic groceries',
-    });
-
-    await expect(vaultSync(page)).toHaveText('Your data is synced');
+    await addSyntheticExpense(page);
 
     await expect.poll(() => storedCheckpoint(page, key)).not.toBeNull();
 
@@ -127,7 +131,7 @@ test(
   },
 );
 
-async function openAssistantCheck(page: Page, key: string, short: boolean, title: string) {
+async function openOldAssistantStep(page: Page, key: string, short: boolean) {
   await storeCheckpoint(page, key, 'agent-plan', short);
 
   const checkpoint = await storedCheckpoint(page, key);
@@ -139,6 +143,12 @@ async function openAssistantCheck(page: Page, key: string, short: boolean, title
   await page.getByLabel('Your PIN', { exact: true }).fill(pin);
 
   await button(page, 'Unlock with PIN').click();
+
+  return checkpoint;
+}
+
+async function openAssistantCheck(page: Page, key: string, short: boolean, title: string) {
+  const checkpoint = await openOldAssistantStep(page, key, short);
 
   await expect(heading(page, title)).toBeVisible();
 
@@ -180,28 +190,31 @@ test('answers assistant checks and keeps empty setup resumable', { tag: '@onboar
 });
 
 test(
-  'answers assistant checks and finishes when the user leaves with data',
+  'answers assistant checks and finishes when data arrives during setup',
   { tag: '@onboarding-agent' },
   async ({ page }) => {
     test.slow();
 
     await openEmptyPersonal(page);
 
-    await createLedgerAccount(page, 'Synthetic checking');
-
-    await seedLedgerMovement(page, 'Synthetic checking', {
-      kind: 'expense',
-      date: localCalendarDate(new Date()),
-      amountMinor: '28000',
-      note: 'Synthetic groceries',
-    });
-
-    await expect(vaultSync(page)).toHaveText('Your data is synced');
-
     const key = await checkpointKey(page);
     const title = 'Your movements are here';
 
-    await openAssistantCheck(page, key, false, title);
+    await openAssistantCheck(page, key, false, 'Your assistant is putting your plan together');
+
+    const other = await page.context().newPage();
+
+    await other.setExtraHTTPHeaders(authClientHeaders());
+
+    await other.goto('/app/en/personal');
+
+    await other.getByLabel('Your PIN', { exact: true }).fill(pin);
+
+    await addSyntheticExpense(other);
+
+    await checkAssistantProgress(page, 'One movement is here. You still need a budget.');
+
+    await expect(heading(page, title)).toBeVisible();
 
     const planLink = page.getByRole('link', { name: 'Set your plan' });
 
@@ -212,10 +225,6 @@ test(
       button(page, 'Leave it for later'),
     );
 
-    await checkAssistantProgress(page, 'One movement is here. You still need a budget.');
-
-    await expect(heading(page, title)).toBeVisible();
-
     await button(page, 'Leave it for later').click();
 
     await expect(heading(page, 'Home')).toBeVisible();
@@ -223,16 +232,44 @@ test(
     await expect.poll(() => storedCheckpoint(page, key)).toBeNull();
 
     await expect(resume(page)).toHaveCount(0);
-
-    await page.reload();
-
-    await unlockHome(page);
-
-    await expect(page.getByRole('region', { name: 'Recent expenses' })).toContainText('Synthetic groceries');
-
-    await expect(resume(page)).toHaveCount(0);
   },
 );
+
+for (const short of [true, false]) {
+  test(
+    `opens Home from Welcome with data, no budget and an old assistant step (short: ${short})`,
+    { tag: '@onboarding-agent' },
+    async ({ page }) => {
+      test.slow();
+
+      await openEmptyPersonal(page);
+
+      await addSyntheticExpense(page);
+
+      const key = await checkpointKey(page);
+
+      await openOldAssistantStep(page, key, short);
+
+      await expect(heading(page, 'Home')).toBeVisible();
+
+      await expect(page).toHaveURL('/app/en/home');
+
+      await expect(page.getByRole('region', { name: 'Recent expenses' })).toContainText('Synthetic groceries');
+
+      await expect.poll(() => storedCheckpoint(page, key)).toBeNull();
+
+      await page.goto('/app/en/welcome');
+
+      await page.getByLabel('Your PIN', { exact: true }).fill(pin);
+
+      await button(page, 'Unlock with PIN').click();
+
+      await expect(heading(page, 'Home')).toBeVisible();
+
+      await expect(resume(page)).toHaveCount(0);
+    },
+  );
+}
 
 test(
   'keeps live unfinished setup with empty Personal when Home opens in another tab and reloads',
@@ -323,6 +360,12 @@ test(
     await page.reload();
 
     await unlockHome(page);
+
+    await expect(household).toBeVisible();
+
+    await expect(page).toHaveURL('/app/en/home');
+
+    await openOldAssistantStep(page, key, true);
 
     await expect(household).toBeVisible();
 
