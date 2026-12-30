@@ -12,7 +12,7 @@ it('binds assistant jobs to their owner and checkpoints to their job', () => {
   expect(steps.foreignKeys.map((key) => [key.reference().foreignTable, key.onDelete])).toEqual([
     [assistantJobs, 'cascade'],
   ]);
-  expect(steps.primaryKeys[0].columns).toEqual([assistantJobSteps.jobId, assistantJobSteps.number]);
+  expect(steps.primaryKeys[0].columns.map(({ name }) => name)).toEqual(['job_id', 'number']);
   expect(
     jobs.indexes.some(({ config }) => config.unique && config.name === 'assistant_jobs_one_running_per_user'),
   ).toBe(true);
