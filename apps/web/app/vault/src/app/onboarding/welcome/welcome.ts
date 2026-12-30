@@ -152,6 +152,7 @@ export class Welcome {
   private readonly savingsAmountInput = viewChild<ElementRef<HTMLInputElement>>('savingsAmountInput');
   private readonly ownerId = this.session.user()?.id;
 
+  private arriving = true;
   private triedHeldPasskey = false;
   private pendingLimit: string | undefined;
 
@@ -570,6 +571,7 @@ export class Welcome {
 
     const draft = { ...current, ...patch };
 
+    this.arriving = false;
     writeCheckpoint(this.view, this.ownerId, draft);
     this.hasCheckpoint.set(true);
     this.draft.set(draft);
@@ -668,6 +670,27 @@ export class Welcome {
     } else if (next) {
       this.moveTo(next);
     }
+  }
+
+  private opensAtHome(draft: WelcomeCheckpoint, state: ReturnType<WelcomeEntry['state']>): boolean {
+    if (!this.arriving || (state !== 'empty' && state !== 'existing')) {
+      return false;
+    }
+
+    // Data that arrives while this screen is open must not interrupt the setup in progress.
+    this.arriving = false;
+
+    const setupSteps = this.steps().filter((step) => step !== 'household-question' && step !== 'done');
+
+    return (
+      (state === 'existing' || this.entry.hasHousehold()) &&
+      !draft.entry &&
+      !householdSetupStep(draft.step) &&
+      !this.route.snapshot.queryParamMap.has('returnTo') &&
+      setupSteps.includes(draft.step) &&
+      !this.savedPlan() &&
+      this.importCount() === null
+    );
   }
 
   private reconcileStep(draft: WelcomeCheckpoint, state: ReturnType<WelcomeEntry['state']>): void {
@@ -883,6 +906,8 @@ export class Welcome {
 
     if (reachesHousehold(draft) && vaultExists) {
       this.entry.handoffToHousehold();
+    } else if (this.opensAtHome(draft, state)) {
+      void this.leave(this.router.parseUrl('/home'));
     } else {
       this.reconcileStep(draft, state);
     }
