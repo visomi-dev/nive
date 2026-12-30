@@ -11,7 +11,7 @@ import { Redis } from 'ioredis';
 import packageJson from '../package.json' with { type: 'json' };
 
 import { workerConfig } from './config';
-import { syntheticJob } from './synthetic';
+import { fakeAgentJob } from './fake-agent';
 
 async function within<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -138,7 +138,7 @@ async function main() {
         telemetry.runJob(
           undefined,
           async () => {
-            const result = await runAssistantJob(store, syntheticJob, id);
+            const result = await runAssistantJob(store, fakeAgentJob, id);
 
             if (result === 'failed' || result === 'queued' || result === 'interrupted') {
               throw new Error('assistant_job_attempt_failed');

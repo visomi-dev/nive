@@ -38,8 +38,8 @@ activation requirements.
 ## Assistant worker
 
 The Railway assistant worker service does not exist. Creating the service
-incurs a cost and requires separate approval. The current synthetic handler
-refuses to run with `NODE_ENV=production`.
+incurs a cost and requires separate approval. The scripted fake model runs
+only with `NODE_ENV=development` or `NODE_ENV=test`.
 
 The image build selects the standalone worker with `APP_NAME=jobs-worker`.
 It owns no HTTP listener and needs no public ingress. Apply the PostgreSQL

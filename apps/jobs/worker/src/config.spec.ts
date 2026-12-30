@@ -4,6 +4,7 @@ import { workerConfig } from './config';
 
 const enabled = {
   ASSISTANT_JOBS: 'on',
+  NODE_ENV: 'development',
   DATABASE_URL: 'postgresql://postgres@127.0.0.1/fixture',
   QUEUE_REDIS_URL: 'redis://127.0.0.1:6379/1',
   REALTIME_REDIS_URL: 'redis://127.0.0.1:6379/0',
@@ -19,8 +20,8 @@ it('requires an explicit opt-in in every environment', () => {
   });
 });
 
-it('refuses the synthetic handler in production', () => {
-  expect(() => workerConfig({ ...enabled, NODE_ENV: 'production' })).toThrow('assistant_synthetic_in_production');
+it.each(['production', 'staging', undefined])('refuses to run the fake model in %s', (NODE_ENV) => {
+  expect(() => workerConfig({ ...enabled, NODE_ENV })).toThrow('assistant_worker_environment_unsupported');
 });
 
 it.each([

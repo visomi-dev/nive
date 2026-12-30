@@ -147,7 +147,7 @@ a one-shot database initializer. The HTTP executables own startup and shutdown.
 ## Assistant jobs
 
 `jobs-worker` owns its PostgreSQL pool, Redis connections, sweep and telemetry.
-It runs the synthetic handler in development or test. Importing the domain
+It runs the scripted fake model in development or test. Importing the domain
 library is safe without configuring or starting any service.
 
 PostgreSQL persists job state, attempt, usage and numbered checkpoints. The
@@ -167,7 +167,9 @@ attempt ends the job in `failed`. Jobs resumed from `waiting_app` or
 `changes_requested` retain their retry allowance, checkpoints and usage.
 Each checkpoint and the next step number commit together.
 Every running write checks the lease token and expiry while holding the job row
-lock. Crash recovery continues at the next committed step.
+lock. The agent rebuilds the conversation for the same document on every resume
+and reserves usage for every repeated call. Its numbered checkpoint records
+completion of a proposal handoff.
 
 Each job has 600,000 milliseconds of active time, 30 model calls and 100,000
 micro-USD of cost. The store charges a crashed attempt through its last lease

@@ -562,16 +562,18 @@ it('refuses to start when Redis can evict queue keys', async () => {
   }
 });
 
-it('sweeps PostgreSQL at startup and periodically through the compiled worker', async () => {
+it('runs the fake model for startup and periodic sweeps through the compiled worker', async () => {
   const owner = await user();
   const first = await store.create(owner, future());
   const worker = spawnWorker();
 
-  await expect.poll(() => readJob(first), { timeout: 10_000 }).toMatchObject({ state: 'ready', nextStep: 4 });
+  const completed = { state: 'ready', nextStep: 2, modelCalls: 2, costMicroUsd: 0 };
+
+  await expect.poll(() => readJob(first), { timeout: 10_000 }).toMatchObject(completed);
 
   const second = await store.create(owner, future());
 
-  await expect.poll(() => readJob(second), { timeout: 10_000 }).toMatchObject({ state: 'ready', nextStep: 4 });
+  await expect.poll(() => readJob(second), { timeout: 10_000 }).toMatchObject(completed);
 
   const exit = once(worker, 'exit');
 
