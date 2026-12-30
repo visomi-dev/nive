@@ -11,6 +11,7 @@ export const actionRowIcons = {
   assistant: 'M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-1-2V7a2 2 0 0 1 2-2Zm3 6h.01m4 0h.01m4 0h.01',
   basket: 'M3 10h18l-3 10H6zM7 10l5-7 5 7m-7 3v4m4-4v4',
   repeat: 'M4 11a8 8 0 0 1 14-5l2 2m0-5v5h-5M20 13a8 8 0 0 1-14 5l-2-2m0 5v-5h5',
+  bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4',
   expense: 'M4 12h16',
   income: 'M4 12h16m-8-8v16',
   transfer: 'M3 8h17l-4-4M21 16H4l4 4',
@@ -34,6 +35,7 @@ export const actionRowIcons = {
       border-inline-width: 0;
       border-block-start-width: 0;
       border-radius: 0;
+      padding-inline: 0;
     }
     :host:is(summary) {
       cursor: pointer;

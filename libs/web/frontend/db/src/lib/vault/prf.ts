@@ -11,7 +11,7 @@ import {
 import { decodeBytes, encodeBytes } from '../crypto/cipher';
 
 import { deviceCustodyContext } from './device-custody';
-import { takeVaultPrfResults, vaultPrfInputs } from './prf-results';
+import { takeVaultPrfResults, vaultPrfInputs, type VaultPrfUses } from './prf-results';
 
 export function requirePrfOrigin(origin: string, rpId: string): void {
   let url: URL;
@@ -66,7 +66,7 @@ function prfRequest(
   challenge: Uint8Array<ArrayBuffer>,
   rpId: string,
   signal: AbortSignal,
-  use: VaultPasskeyUse,
+  uses: VaultPrfUses,
   configured: readonly WrappingContext[] | undefined,
 ): CredentialRequestOptions {
   signal.throwIfAborted();
@@ -85,7 +85,7 @@ function prfRequest(
           id: decodeBytes(methodId, Math.floor((methodId.length * 6) / 8)),
         })),
       }),
-      extensions: { prf: { eval: vaultPrfInputs([use]) } },
+      extensions: { prf: { eval: vaultPrfInputs(uses) } },
     },
   };
 }
@@ -172,6 +172,16 @@ export class PrfUnlock implements VaultUnlock {
 
       throw error;
     }
+  }
+
+  async forLocalDevice(
+    context: WrappingContext,
+    signal: AbortSignal,
+    otherUse: () => Promise<VaultPasskeyUse | undefined>,
+  ) {
+    const result = await this.assertion({ contexts: [context], cancellation: signal, otherUse });
+
+    return { unlock: this.deviceSecrets(result.binding!, result.secret, signal), other: result.other };
   }
 
   /** The caller supplies only the authenticated account's registered WebAuthn credential IDs. */
@@ -293,11 +303,45 @@ export class PrfUnlock implements VaultUnlock {
     return binding;
   }
 
+  private async prompt({
+    use,
+    otherUse,
+    credentials,
+    bindings,
+    signal,
+  }: {
+    use: VaultPasskeyUse;
+    otherUse?: () => Promise<VaultPasskeyUse | undefined>;
+    credentials: CredentialsContainer;
+    bindings?: readonly WrappingContext[];
+    signal: AbortSignal;
+  }) {
+    const { rpId, crypto } = this.environment;
+    const [verification, other] = await Promise.all([this.environment.verification?.(signal), otherUse?.()]);
+    const uses: VaultPrfUses = other && other !== use ? [use, other] : [use];
+    const challenge = assertionChallenge(crypto, verification?.challenge);
+
+    await this.environment.beforeAssertion?.(signal, false);
+
+    const credential = await credentials
+      .get(prfRequest(challenge, rpId, signal, uses, bindings))
+      .catch((error: unknown) => {
+        // Browsers can report a timeout as a cancellation. Clear retained keys if the browser ended the prompt.
+        if (!signal.aborted && browserCancelled(error)) {
+          this.environment.onCancel?.();
+        }
+
+        throw error;
+      });
+
+    return { assertion: publicKeyAssertion(credential), uses, verification, challenge };
+  }
+
   private async assertion(
     request: (
       | { contexts: readonly WrappingContext[]; registered?: boolean; use?: never }
       | { contexts?: never; registered?: never; use: VaultPasskeyUse }
-    ) & { cancellation?: AbortSignal },
+    ) & { cancellation?: AbortSignal; otherUse?: () => Promise<VaultPasskeyUse | undefined> },
   ) {
     this.cancel();
     const { origin, rpId, credentials, crypto } = this.environment;
@@ -320,29 +364,20 @@ export class PrfUnlock implements VaultUnlock {
     );
 
     this.pending = controller;
-    let prf: Uint8Array | undefined;
+    let outputs: ReturnType<typeof takeVaultPrfResults> = {};
 
     try {
-      const verification = await this.environment.verification?.(signal);
-      const challenge = assertionChallenge(crypto, verification?.challenge);
+      const { assertion, uses, verification, challenge } = await this.prompt({
+        use,
+        otherUse: request.otherUse,
+        credentials,
+        bindings,
+        signal,
+      });
       const encoder = new TextEncoder();
-
-      await this.environment.beforeAssertion?.(signal, false);
-
-      const credential = await credentials
-        .get(prfRequest(challenge, rpId, signal, use, bindings))
-        .catch((error: unknown) => {
-          // Browsers can report a timeout as a cancellation. Clear retained keys if the browser ended the prompt.
-          if (!signal.aborted && browserCancelled(error)) {
-            this.environment.onCancel?.();
-          }
-
-          throw error;
-        });
-      const assertion = publicKeyAssertion(credential);
       const response = assertion.response as AuthenticatorAssertionResponse;
 
-      prf = takeVaultPrfResults(assertion.getClientExtensionResults(), [use])[use];
+      outputs = takeVaultPrfResults(assertion.getClientExtensionResults(), uses);
       this.requireCurrentAssertion(signal, controller);
 
       await verifyPrfAssertion(assertion, response, { origin, rpId, challenge, crypto, encoder });
@@ -356,22 +391,25 @@ export class PrfUnlock implements VaultUnlock {
         Boolean(verification),
       );
 
-      if (!prf) {
+      const secret = outputs[use];
+
+      if (!secret) {
         throw new VaultError('unsupported-prf');
       }
 
       await verification?.verify(assertion);
 
       this.requireCurrentAssertion(signal, controller);
-      const secret = prf;
+      const other = uses[1] && outputs[uses[1]];
 
-      prf = undefined;
+      outputs = {};
 
-      return { credentialId: assertion.id, binding, secret };
+      return { credentialId: assertion.id, binding, secret, other };
     } catch (error) {
       throw prfFailure(error, signal);
     } finally {
-      prf?.fill(0);
+      outputs.personal?.fill(0);
+      outputs.household?.fill(0);
 
       if (this.pending === controller) {
         this.pending = undefined;

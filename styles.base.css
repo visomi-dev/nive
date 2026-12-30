@@ -250,6 +250,15 @@ body:has(.document-startup-loader) {
   & > :first-child {
     inline-size: 100%;
   }
+
+  @variant max-sm {
+    grid-auto-rows: 1fr;
+
+    & > :is(button[appUI], a[appUI='button']):not(.ui-quiet-action, .size-11, .workspace-row) {
+      align-self: stretch;
+      inline-size: 100%;
+    }
+  }
 }
 
 @utility ui-consent-card {
@@ -366,7 +375,7 @@ body:has(.document-startup-loader) {
   overflow-wrap: anywhere;
 }
 
-.workspace-row.ui-button-loader[aria-busy] {
+.workspace-row.ui-button-loader[aria-busy='true'] {
   padding-inline-end: var(--ui-button-loader-inset);
 }
 

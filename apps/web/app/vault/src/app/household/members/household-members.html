@@ -1,103 +1,27 @@
 <section class="grid gap-4 wrap-anywhere">
   @if (!guided() && section() === 'people') {
-    <h1
-      class="workspace-title"
-      #membersHeading
-      appUI
-      appNavigationHeading
-      [appHeadingFocus]="true"
-      id="household-members-heading"
-      i18n="@@householdMembers"
-    >
-      Household members
-    </h1>
-  } @else if (!guided() && section() === 'invitations' && ledgerReady() && roster.canManage()) {
-    <h1
-      class="workspace-title"
-      #membersHeading
-      appUI
-      appNavigationHeading
-      [appHeadingFocus]="true"
-      id="household-invitations-heading"
-      i18n="@@householdInvitations"
-    >
-      Invitations
-    </h1>
-  }
+    <div class="flex min-w-0 items-center justify-between gap-2">
+      <h1
+        class="workspace-title"
+        #membersHeading
+        appUI
+        appNavigationHeading
+        [appHeadingFocus]="true"
+        id="household-members-heading"
+        i18n="@@householdMembers"
+      >
+        Household members
+      </h1>
 
-  <ng-content />
+      @if (roster.directory(); as directory) {
+        @if (manageableMembers().length) {
+          <app-more-options>
+            @for (member of manageableMembers(); track member.id) {
+              @let canChangeRole = directory.role === 'owner' && member.role !== 'owner';
+              @let removable = canRemove(directory.role, member);
+              <div role="group" [attr.aria-label]="name(member)">
+                <p appUI uiSize="sm" tone="muted" class="pt-2">{{ name(member) }}</p>
 
-  <ng-container [ngTemplateOutlet]="feedback" />
-
-  @if (!guided() && section() === 'people') {
-    @if (roster.directory(); as directory) {
-      <ul class="workspace-list-card grid gap-2">
-        @for (member of directory.members; track member.id) {
-          <li
-            class="grid min-h-11 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-2 border-b border-zinc-200 py-3 dark:border-zinc-700"
-          >
-            <span
-              class="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-900/8 font-semibold dark:bg-emerald-100/22"
-              aria-hidden="true"
-            >
-              {{ name(member).charAt(0).toLocaleUpperCase() }}
-            </span>
-
-            <div class="flex min-h-9 min-w-0 items-center justify-between gap-2">
-              <span class="min-w-0 font-semibold">{{ name(member) }}</span>
-
-              <span appUI="text" uiSize="sm" tone="muted" class="min-w-0 text-end">{{ roleName(member.role) }}</span>
-            </div>
-
-            @let canChangeRole = directory.role === 'owner' && member.role !== 'owner';
-            @let removable = canRemove(directory.role, member);
-
-            @if (removal()?.id === member.id) {
-              <section class="col-span-full grid gap-2" aria-labelledby="household-remove-heading">
-                <h3
-                  #confirmationHeading
-                  appUI
-                  uiSize="sm"
-                  id="household-remove-heading"
-                  tabindex="-1"
-                  i18n="@@householdRemoveConfirm"
-                >
-                  Remove {{ name(member) }}?
-                </h3>
-
-                <p i18n="@@householdRemovalDisclosure">
-                  They won’t see new changes. They may keep copies of what they already received.
-                </p>
-
-                <div class="flex flex-col gap-2 sm:flex-row">
-                  <button
-                    appUI
-                    #removeMember="appButton"
-                    uiBusyDelay="300"
-                    type="button"
-                    variant="danger"
-                    class="workspace-primary sm:w-fit!"
-                    [disabled]="!removeMember.pending() && (busy() || workspace.busy())"
-                    (click)="removeMember.track(remove())"
-                    i18n="@@householdConfirmRemoval"
-                  >
-                    Remove from Household
-                  </button>
-
-                  <button
-                    appUI
-                    type="button"
-                    variant="secondary"
-                    class="w-full sm:w-fit"
-                    (click)="cancelRemoval()"
-                    i18n="@@householdCancel"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </section>
-            } @else if (canChangeRole || removable) {
-              <div class="col-start-2 grid min-w-0">
                 @if (canChangeRole) {
                   <button
                     appUI
@@ -134,6 +58,120 @@
                   </button>
                 }
               </div>
+            }
+          </app-more-options>
+        }
+      }
+    </div>
+  } @else if (!guided() && section() === 'invitations' && ledgerReady() && roster.canManage()) {
+    <div class="flex min-w-0 items-center justify-between gap-2">
+      <h1
+        class="workspace-title"
+        #membersHeading
+        appUI
+        appNavigationHeading
+        [appHeadingFocus]="true"
+        id="household-invitations-heading"
+        i18n="@@householdInvitations"
+      >
+        Invitations
+      </h1>
+
+      @if (!review() && roster.directory()?.invites?.length) {
+        <app-more-options>
+          @for (invite of roster.directory()?.invites; track invite.id) {
+            <div role="group" [attr.aria-label]="inviteName(invite)">
+              <p appUI uiSize="sm" tone="muted" class="pt-2">{{ inviteName(invite) }}</p>
+
+              <button
+                appUI
+                app-action-row
+                icon="close"
+                #revokeInviteButton="appButton"
+                uiBusyDelay="300"
+                type="button"
+                variant="ghost"
+                [disabled]="!revokeInviteButton.pending() && busy()"
+                (click)="revokeInviteButton.track(revokeInvite(invite.id))"
+                i18n="@@householdRevokeInvite"
+              >
+                Cancel invitation
+              </button>
+            </div>
+          }
+        </app-more-options>
+      }
+    </div>
+  }
+
+  <ng-content />
+
+  <ng-container [ngTemplateOutlet]="feedback" />
+
+  @if (!guided() && section() === 'people') {
+    @if (roster.directory(); as directory) {
+      <ul class="workspace-list-card grid gap-2">
+        @for (member of directory.members; track member.id) {
+          <li
+            class="grid min-h-11 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-2 border-b border-zinc-200 py-3 dark:border-zinc-700"
+          >
+            <span
+              class="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-900/8 font-semibold dark:bg-emerald-100/22"
+              aria-hidden="true"
+            >
+              {{ name(member).charAt(0).toLocaleUpperCase() }}
+            </span>
+
+            <div class="flex min-h-9 min-w-0 items-center justify-between gap-2">
+              <span class="min-w-0 font-semibold">{{ name(member) }}</span>
+
+              <span appUI="text" uiSize="sm" tone="muted" class="min-w-0 text-end">{{ roleName(member.role) }}</span>
+            </div>
+
+            @if (removal()?.id === member.id) {
+              <section class="col-span-full grid gap-2" aria-labelledby="household-remove-heading">
+                <h3
+                  #confirmationHeading
+                  appUI
+                  uiSize="sm"
+                  id="household-remove-heading"
+                  tabindex="-1"
+                  i18n="@@householdRemoveConfirm"
+                >
+                  Remove {{ name(member) }}?
+                </h3>
+
+                <p i18n="@@householdRemovalDisclosure">
+                  They won’t see new changes. They may keep copies of what they already received.
+                </p>
+
+                <div class="flex flex-col gap-2 max-sm:ui-stacked-actions sm:flex-row">
+                  <button
+                    appUI
+                    #removeMember="appButton"
+                    uiBusyDelay="300"
+                    type="button"
+                    variant="danger"
+                    class="workspace-primary sm:w-fit!"
+                    [disabled]="!removeMember.pending() && (busy() || workspace.busy())"
+                    (click)="removeMember.track(remove())"
+                    i18n="@@householdConfirmRemoval"
+                  >
+                    Remove from Household
+                  </button>
+
+                  <button
+                    appUI
+                    type="button"
+                    variant="secondary"
+                    class="w-full sm:w-fit"
+                    (click)="cancelRemoval()"
+                    i18n="@@householdCancel"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </section>
             }
           </li>
         }
@@ -215,21 +253,6 @@
                     Review and approve
                   </button>
                 }
-
-                <button
-                  appUI
-                  app-action-row
-                  icon="close"
-                  #revokeInviteButton="appButton"
-                  uiBusyDelay="300"
-                  type="button"
-                  variant="ghost"
-                  [disabled]="!revokeInviteButton.pending() && busy()"
-                  (click)="revokeInviteButton.track(revokeInvite(invite.id))"
-                  i18n="@@householdRevokeInvite"
-                >
-                  Cancel invitation
-                </button>
               </li>
             }
           </ul>

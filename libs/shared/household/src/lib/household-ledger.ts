@@ -1,164 +1,53 @@
-import { currency, expenseItemsFit, requireExpenseItemsFit, period, positiveMinor, type Currency } from '@nive/finance';
-import { z } from 'zod';
+import { expenseItemsFit, requireExpenseItemsFit, type Currency } from '@nive/finance';
 
-import { householdLabelSchema } from './household-access';
-import { checkHouseholdCapacity, householdBlockEntryLimit, householdEntryLimit } from './household-capacity';
+import {
+  changeHouseholdAccount,
+  householdAccountIssue,
+  householdTransferSchema,
+  requireHouseholdAccountChoice,
+  type HouseholdAccountChange,
+  type HouseholdTransfer,
+  type HouseholdTransferChange,
+} from './household-accounts';
+import { checkHouseholdCapacity } from './household-capacity';
+import {
+  assembledHouseholdLedgerSchema,
+  dayOfMonthSchema,
+  householdContributionSchema,
+  householdExpenseFields,
+  householdExpenseSchema,
+  householdLedgerSchema,
+  householdMonthSchema,
+  indexedHouseholdLedgerVersion,
+  type HouseholdContribution,
+  type HouseholdExpense,
+  type HouseholdLedger,
+  type HouseholdRecurringExpense,
+} from './household-ledger-schema';
 import {
   changeHouseholdPurchase,
-  householdExpenseItems,
-  householdAccountSchema,
-  householdGroupSchema,
   maxHouseholdPurchases,
   maxHouseholdPlanItems,
   maxPurchaseItems,
-  plannedPurchasesSchema,
   purchaseItemEstimate,
   type HouseholdPurchaseChange,
 } from './household-purchases';
 
-const memberSchema = z.strictObject({ id: z.uuid(), name: z.string().trim().min(1).max(80) });
-const entrySchema = z.strictObject({
-  id: z.uuid(),
-  date: z.iso.date(),
-  amountMinor: positiveMinor,
-  voided: z.boolean().optional(),
-});
-
-const descriptionSchema = z.string().trim().min(1).max(140);
-
-export const householdExpenseFields = entrySchema.extend({
-  payerId: z.uuid(),
-  description: descriptionSchema,
-  recurringId: z.uuid().optional(),
-  group: householdGroupSchema.optional(),
-  items: householdExpenseItems.optional(),
-  account: householdAccountSchema.optional(),
-});
-export const householdExpenseSchema = householdExpenseFields.refine(expenseItemsFit, {
-  path: ['items'],
-  message: 'Household expense items cannot exceed the expense amount',
-});
-export const householdContributionSchema = entrySchema.extend({
-  memberId: z.uuid(),
-  note: z.string().trim().max(140).optional(),
-});
-const dayOfMonthSchema = z.number().int().min(1).max(28);
-
-export const householdRecurringExpenseSchema = z.strictObject({
-  id: z.uuid(),
-  description: descriptionSchema,
-  payerId: z.uuid(),
-  amountMinor: positiveMinor,
-  dayOfMonth: dayOfMonthSchema,
-  active: z.boolean(),
-});
-export const householdMonthSchema = period;
-
-function uniqueIds(records: { id: string }[]): boolean {
-  return new Set(records.map(({ id }) => id)).size === records.length;
-}
-
-export const householdLedgerFields = z.strictObject({
-  currency,
-  name: householdLabelSchema.optional(),
-  // One distinct participant per entry or recurring expense plus the currently enrolled household.
-  members: z.array(memberSchema).min(1).max(915).refine(uniqueIds),
-  recurring: z.array(householdRecurringExpenseSchema).max(50).refine(uniqueIds).optional(),
-  inviteLabels: z
-    .record(z.uuid(), z.strictObject({ name: householdLabelSchema, memberId: z.uuid().optional() }))
-    .optional(),
-  retiredLabels: z.record(z.uuid(), householdLabelSchema).optional(),
-  plannedPurchases: plannedPurchasesSchema.optional(),
-});
-
-function householdReferences<
-  T extends Pick<HouseholdLedgerFields, 'members' | 'recurring' | 'plannedPurchases'> & {
-    expenses: HouseholdExpense[];
-    contributions: HouseholdContribution[];
-  },
->(schema: z.ZodType<T>) {
-  return schema
-    .refine(
-      ({ members, expenses, contributions, recurring = [] }) => {
-        const ids = new Set(members.map(({ id }) => id));
-
-        return (
-          expenses.every(({ payerId }) => ids.has(payerId)) &&
-          contributions.every(({ memberId }) => ids.has(memberId)) &&
-          recurring.every(({ payerId }) => ids.has(payerId))
-        );
-      },
-      { message: 'Household entries must refer to members of the ledger' },
-    )
-    .refine(
-      ({ expenses, recurring = [] }) => {
-        const ids = new Set(recurring.map(({ id }) => id));
-
-        return expenses.every(({ recurringId }) => recurringId === undefined || ids.has(recurringId));
-      },
-      { message: 'Household expenses must refer to recurring expenses of the ledger' },
-    )
-    .refine(
-      ({ plannedPurchases = [], expenses }) => {
-        if (plannedPurchases.every(({ expenseId }) => !expenseId)) {
-          return true;
-        }
-
-        const active = new Set(expenses.filter(({ voided }) => !voided).map(({ id }) => id));
-        const linked = plannedPurchases.flatMap(({ expenseId }) => (expenseId ? [expenseId] : []));
-
-        return new Set(linked).size === linked.length && linked.every((id) => active.has(id));
-      },
-      { message: 'Planned purchases must refer to distinct active Household expenses' },
-    );
-}
-
-type HouseholdLedgerFields = z.infer<typeof householdLedgerFields>;
-
-// Keep the field order used when serializing planned writes.
-const {
-  recurring: recurringField,
-  inviteLabels: inviteLabelsField,
-  retiredLabels: retiredLabelsField,
-  plannedPurchases: plannedPurchasesField,
-  ...header
-} = householdLedgerFields.shape;
-
-export const householdLedgerSchema = householdReferences(
-  z.strictObject({
-    version: z.literal(2),
-    ...header,
-    expenses: z.array(householdExpenseSchema).max(householdEntryLimit).refine(uniqueIds),
-    contributions: z.array(householdContributionSchema).max(householdEntryLimit).refine(uniqueIds),
-    recurring: recurringField,
-    inviteLabels: inviteLabelsField,
-    retiredLabels: retiredLabelsField,
-    plannedPurchases: plannedPurchasesField,
-  }),
-);
-
-export const indexedHouseholdLedgerVersion = 3;
-
-export const assembledHouseholdLedgerSchema = householdReferences(
-  householdLedgerFields
-    .extend({
-      version: z.literal(indexedHouseholdLedgerVersion),
-      expenses: z.array(householdExpenseSchema).max(householdBlockEntryLimit),
-      contributions: z.array(householdContributionSchema).max(householdBlockEntryLimit),
-    })
-    .refine(
-      ({ expenses, contributions }) =>
-        expenses.length + contributions.length <= householdBlockEntryLimit &&
-        uniqueIds([...expenses, ...contributions]),
-    ),
-);
-
-export type HouseholdLedger = z.infer<typeof householdLedgerSchema> | z.infer<typeof assembledHouseholdLedgerSchema>;
-
-export type HouseholdExpense = z.infer<typeof householdExpenseSchema>;
-export type HouseholdContribution = z.infer<typeof householdContributionSchema>;
-
-export type HouseholdRecurringExpense = z.infer<typeof householdRecurringExpenseSchema>;
+export {
+  assembledHouseholdLedgerSchema,
+  householdContributionSchema,
+  householdExpenseFields,
+  householdExpenseSchema,
+  householdLedgerFields,
+  householdLedgerSchema,
+  householdMonthSchema,
+  householdRecurringExpenseSchema,
+  indexedHouseholdLedgerVersion,
+  type HouseholdContribution,
+  type HouseholdExpense,
+  type HouseholdLedger,
+  type HouseholdRecurringExpense,
+} from './household-ledger-schema';
 
 export function mergeHouseholdParticipants(
   ledger: HouseholdLedger,
@@ -187,7 +76,7 @@ export function mergeHouseholdParticipants(
 
 export function createHouseholdLedger(
   code: Currency,
-  owner: z.infer<typeof memberSchema>,
+  owner: HouseholdLedger['members'][number],
   name?: string,
 ): HouseholdLedger {
   return householdLedgerSchema.parse({
@@ -201,7 +90,11 @@ export function createHouseholdLedger(
 }
 
 type RecurringChange =
-  | { kind: 'add-recurring' | 'edit-recurring'; value: Omit<HouseholdRecurringExpense, 'active'> }
+  | { kind: 'add-recurring'; value: Omit<HouseholdRecurringExpense, 'active'> }
+  | {
+      kind: 'edit-recurring';
+      value: Omit<HouseholdRecurringExpense, 'active' | 'accountId'> & { accountId?: string | null };
+    }
   | { kind: 'pause-recurring' | 'resume-recurring'; id: string }
   | { kind: 'post-recurring'; recurringId: string; month: string; expenseId: string };
 
@@ -209,14 +102,21 @@ export type HouseholdChange =
   | { kind: 'add-expense'; value: Omit<HouseholdExpense, 'voided' | 'recurringId'> }
   | {
       kind: 'edit-expense';
-      value: Omit<HouseholdExpense, 'voided' | 'recurringId' | 'items' | 'group' | 'account'> & {
+      value: Omit<HouseholdExpense, 'voided' | 'recurringId' | 'items' | 'group' | 'account' | 'accountId'> & {
         account?: string | null;
+        accountId?: string | null;
         group?: string | null;
         items?: HouseholdExpense['items'] | null;
       };
     }
   | HouseholdPurchaseChange
-  | { kind: 'add-contribution' | 'edit-contribution'; value: Omit<HouseholdContribution, 'voided'> }
+  | HouseholdAccountChange
+  | HouseholdTransferChange
+  | { kind: 'add-contribution'; value: Omit<HouseholdContribution, 'voided'> }
+  | {
+      kind: 'edit-contribution';
+      value: Omit<HouseholdContribution, 'voided' | 'accountId'> & { accountId?: string | null };
+    }
   | { kind: 'void-expense' | 'void-contribution'; id: string }
   | { kind: 'rename-member'; id: string; name: string }
   | RecurringChange;
@@ -326,6 +226,7 @@ function entryDraft<Entry extends { id: string; voided?: boolean }>(original: En
 export type HouseholdEntryLookup = {
   expense: (id: string) => HouseholdExpense | undefined;
   contribution: (id: string) => HouseholdContribution | undefined;
+  transfer: (id: string) => HouseholdTransfer | undefined;
 };
 
 /** Resolve operations in order, then check the complete plan before it can be reviewed or saved. */
@@ -337,17 +238,51 @@ export function planHouseholdLedger(
   let next = ledger;
   const expenses = entryDraft(ledger.expenses);
   const contributions = entryDraft(ledger.contributions);
+  const transfers = entryDraft(ledger.transfers ?? []);
+
+  const applyAccountOrPurchase = (
+    change: HouseholdAccountChange | HouseholdTransferChange | HouseholdPurchaseChange,
+  ): HouseholdLedger => {
+    switch (change.kind) {
+      case 'add-account':
+      case 'edit-account':
+      case 'archive-account':
+        return changeHouseholdAccount(next, change);
+      case 'add-transfer':
+        if (expenses.find(change.value.id) || contributions.find(change.value.id) || transfers.find(change.value.id)) {
+          throw new Error('household_entry_conflict');
+        }
+
+        return { ...next, transfers: transfers.append(validateTransfer(next, change.value)) };
+      case 'edit-transfer':
+        return {
+          ...next,
+          transfers: transfers.update(change.value.id, (current) => validateTransfer(next, change.value, current)),
+        };
+      case 'void-transfer':
+        return { ...next, transfers: transfers.update(change.id, (current) => ({ ...current, voided: true })) };
+      case 'record-purchase':
+        return recordHouseholdPurchase(next, change, expenses, contributions.find);
+      default:
+        return changeHouseholdPurchase(next, change);
+    }
+  };
 
   const apply = (change: HouseholdChange): HouseholdLedger => {
     switch (change.kind) {
       case 'add-expense':
+        requireHouseholdAccountChoice(next, change.value.accountId);
         requireExpenseItemsFit(change.value);
         next = { ...next, expenses: expenses.append(householdExpenseFields.parse(change.value)) };
         break;
       case 'edit-expense':
         next = {
           ...next,
-          expenses: expenses.update(change.value.id, (current) => editHouseholdExpense(current, change.value)),
+          expenses: expenses.update(change.value.id, (current) => {
+            requireHouseholdAccountChoice(next, change.value.accountId, current.accountId);
+
+            return editHouseholdExpense(current, change.value);
+          }),
         };
         break;
       case 'void-expense':
@@ -357,12 +292,22 @@ export function planHouseholdLedger(
         );
         break;
       case 'add-contribution':
+        requireHouseholdAccountChoice(next, change.value.accountId);
         next = { ...next, contributions: contributions.append(householdContributionSchema.parse(change.value)) };
         break;
       case 'edit-contribution':
         next = {
           ...next,
-          contributions: contributions.update(change.value.id, () => householdContributionSchema.parse(change.value)),
+          contributions: contributions.update(change.value.id, (current) => {
+            const { accountId, ...fields } = change.value;
+
+            requireHouseholdAccountChoice(next, accountId, current.accountId);
+
+            return householdContributionSchema.parse({
+              ...fields,
+              ...editedAccountId(accountId, current.accountId),
+            });
+          }),
         };
         break;
       case 'void-contribution':
@@ -377,9 +322,6 @@ export function planHouseholdLedger(
           members: updateEntry(next.members, change.id, (value) => ({ ...value, name: change.name })),
         };
         break;
-      case 'record-purchase':
-        next = recordHouseholdPurchase(next, change, expenses, contributions.find);
-        break;
       case 'add-recurring':
       case 'edit-recurring':
       case 'pause-recurring':
@@ -388,13 +330,13 @@ export function planHouseholdLedger(
         next = changeRecurring(next, change, expenses.append);
         break;
       default:
-        next = changeHouseholdPurchase(next, change);
+        next = applyAccountOrPurchase(change);
     }
 
     return next;
   };
 
-  plan(apply, { expense: expenses.find, contribution: contributions.find });
+  plan(apply, { expense: expenses.find, contribution: contributions.find, transfer: transfers.find });
   checkHouseholdCapacity(ledger, next, batch);
 
   if (next.plannedPurchases !== ledger.plannedPurchases && next.plannedPurchases) {
@@ -410,13 +352,49 @@ export function planHouseholdLedger(
     }
   }
 
+  const issue = householdAccountIssue(next);
+
+  if (issue) {
+    throw new Error(issue);
+  }
+
   return next === ledger ? ledger : parseHouseholdLedger(next);
+}
+
+function validateTransfer(ledger: HouseholdLedger, value: HouseholdTransfer, previous?: HouseholdTransfer) {
+  if (value.fromAccountId === value.toAccountId) {
+    throw new Error('household_transfer_same_account');
+  }
+
+  // Existing transfers may retain archived accounts, including when viewed from the receiving side.
+  const permitted = (id: string) => {
+    if (id !== previous?.fromAccountId && id !== previous?.toAccountId) {
+      requireHouseholdAccountChoice(ledger, id);
+    }
+  };
+
+  permitted(value.fromAccountId);
+  permitted(value.toAccountId);
+
+  return householdTransferSchema.parse(value);
+}
+
+function editedAccountId(accountId: string | null | undefined, current: string | undefined) {
+  if (accountId === undefined) {
+    return current ? { accountId: current } : {};
+  }
+
+  return { accountId: accountId ?? undefined };
 }
 
 function editHouseholdExpense(
   current: HouseholdExpense,
-  { account, group, items, ...fields }: Extract<HouseholdChange, { kind: 'edit-expense' }>['value'],
+  { account, accountId, group, items, ...fields }: Extract<HouseholdChange, { kind: 'edit-expense' }>['value'],
 ): HouseholdExpense {
+  if (account && accountId) {
+    throw new Error('household_account_conflict');
+  }
+
   if (current.recurringId && current.date.slice(0, 7) !== fields.date.slice(0, 7)) {
     throw new Error('household_recurring_month');
   }
@@ -427,6 +405,8 @@ function editHouseholdExpense(
     ...(items !== undefined && { items: items ?? undefined }),
     ...(group !== undefined && { group: group ?? undefined }),
     ...(account !== undefined && { account: account ?? undefined }),
+    ...(accountId && { account: undefined }),
+    ...editedAccountId(accountId, current.accountId),
   });
 
   requireExpenseItemsFit(updated);
@@ -449,7 +429,15 @@ function unlinkHouseholdPurchase(ledger: HouseholdLedger, id: string): Household
 
 function recordHouseholdPurchase(
   ledger: HouseholdLedger,
-  { id, expenseId, amountMinor, payerId, date, account }: Extract<HouseholdChange, { kind: 'record-purchase' }>,
+  {
+    id,
+    expenseId,
+    amountMinor,
+    payerId,
+    date,
+    account,
+    accountId,
+  }: Extract<HouseholdChange, { kind: 'record-purchase' }>,
   expenses: Pick<ReturnType<typeof entryDraft<HouseholdExpense>>, 'append' | 'find'>,
   contribution: HouseholdEntryLookup['contribution'],
 ): HouseholdLedger {
@@ -463,6 +451,8 @@ function recordHouseholdPurchase(
     throw new Error('household_entry_conflict');
   }
 
+  requireHouseholdAccountChoice(ledger, accountId);
+
   const items = purchase.items.flatMap(({ done, name, quantity, unitPriceMinor }) => {
     const price = done ? purchaseItemEstimate({ quantity, unitPriceMinor }) : undefined;
 
@@ -475,6 +465,7 @@ function recordHouseholdPurchase(
     date,
     description: purchase.name,
     ...(account !== undefined && { account }),
+    ...(accountId !== undefined && { accountId }),
     ...(purchase.group && { group: purchase.group }),
     ...(items.length && expenseItemsFit({ items, amountMinor }) && { items }),
   });
@@ -495,6 +486,8 @@ function changeRecurring(
 
   switch (change.kind) {
     case 'add-recurring':
+      requireHouseholdAccountChoice(ledger, change.value.accountId);
+
       return {
         ...ledger,
         recurring: [...recurring, { ...change.value, active: true }],
@@ -502,7 +495,13 @@ function changeRecurring(
     case 'edit-recurring':
       return {
         ...ledger,
-        recurring: updateEntry(recurring, change.value.id, (current) => ({ ...current, ...change.value })),
+        recurring: updateEntry(recurring, change.value.id, (current) => {
+          const { accountId, ...fields } = change.value;
+
+          requireHouseholdAccountChoice(ledger, accountId, current.accountId);
+
+          return { ...current, ...fields, ...editedAccountId(accountId, current.accountId) };
+        }),
       };
     case 'pause-recurring':
     case 'resume-recurring':
@@ -521,17 +520,25 @@ function changeRecurring(
         throw new Error('household_entry_unavailable');
       }
 
+      const date = recurringExpenseDate(month, item.dayOfMonth);
+      const account = ledger.accounts?.find(({ id }) => id === item.accountId);
+
+      if (account && date < account.openingDate) {
+        throw new Error('household_account_before_opening');
+      }
+
       if (!dueRecurring(ledger, month).includes(item)) {
         throw new Error('household_recurring_posted');
       }
 
-      const { description, payerId, amountMinor, dayOfMonth } = item;
+      const { description, payerId, amountMinor, accountId } = item;
       const posted = {
         id: expenseId,
         description,
         payerId,
         amountMinor,
-        date: recurringExpenseDate(month, dayOfMonth),
+        date,
+        ...(accountId && { accountId }),
         recurringId,
       };
 
@@ -554,7 +561,13 @@ export function dueRecurring(ledger: HouseholdLedger, month: string): HouseholdR
     }
   }
 
-  return (ledger.recurring ?? []).filter(({ id, active }) => active && !posted.has(id));
+  const openingDates = new Map(ledger.accounts?.map(({ id, openingDate }) => [id, openingDate]));
+
+  return (ledger.recurring ?? []).filter(({ id, active, accountId, dayOfMonth }) => {
+    const opening = accountId && openingDates.get(accountId);
+
+    return active && !posted.has(id) && (!opening || recurringExpenseDate(month, dayOfMonth) >= opening);
+  });
 }
 
 export function householdAccounts(ledger: Pick<HouseholdLedger, 'expenses'>) {

@@ -290,6 +290,7 @@ async function fixture(
     clearDisplay: vi.fn(),
     lock: vi.fn(invalidate),
     lockContext: vi.fn(invalidate),
+    dropWaitingFor: vi.fn(),
     release: vi.fn(invalidate),
   };
   const api = {

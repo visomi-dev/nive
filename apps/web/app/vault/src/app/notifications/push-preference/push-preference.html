@@ -17,6 +17,7 @@
             appUI="switch"
             type="checkbox"
             aria-describedby="push-preference-help"
+            [defaultChecked]="push.on()"
             [checked]="push.on()"
             [disabled]="push.busy() || !push.ready() || push.permission() === 'denied'"
             [attr.aria-busy]="push.busy()"

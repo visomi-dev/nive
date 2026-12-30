@@ -8,13 +8,19 @@ import {
   emptyLedger,
   listDebts,
   listMovements,
+  movementKind,
   personalMonths,
   postMovement,
   setBudget,
   summarize,
   voidMovement,
 } from '@nive/finance';
-import { changeHouseholdLedger, createHouseholdLedger, householdMonth } from '@nive/household';
+import {
+  changeHouseholdLedger,
+  createHouseholdLedger,
+  householdAccountBalances,
+  householdMonth,
+} from '@nive/household';
 
 import {
   copyHouseholdEntries,
@@ -174,4 +180,30 @@ it('counts a shared card purchase once and keeps the balance effects of the char
     forHousehold: { totals: [], accounts: [] },
     totals: [{ expenseMinor: '0' }],
   });
+});
+
+it('credits the selected Household account once and classifies the Personal side as a transfer', () => {
+  const receiving = {
+    id: crypto.randomUUID(),
+    name: 'Synthetic shared cash',
+    openingMinor: '100',
+    openingDate: '2026-12-14',
+  };
+  const chosen = new Map([[id, 'contribution' as const]]);
+  const reserved = prepareHouseholdCopies(expense, scope, 'MXN', chosen);
+  const entries = householdCopyEntries(reserved, chosen, undefined, new Map([[id, receiving.id]]));
+  const base = changeHouseholdLedger(createHouseholdLedger('MXN', owner), { kind: 'add-account', value: receiving });
+  const saved = copyHouseholdEntries(base, owner.id, entries, 'Shared expense');
+  const archived = changeHouseholdLedger(saved, { kind: 'archive-account', id: receiving.id });
+
+  expect(householdAccountBalances(saved)[0].balanceMinor).toBe('400');
+  expect(saved.contributions).toMatchObject([{ accountId: receiving.id, amountMinor: '300' }]);
+  expect(householdMonth(saved, '2026-12')).toMatchObject({ spentMinor: '0', contributedMinor: '300' });
+  expect(copyHouseholdEntries(archived, owner.id, entries, 'Shared expense')).toBe(archived);
+
+  const personal = linkHouseholdCopies(reserved, entries);
+
+  expect(movementKind(personal.movements[0])).toBe('transfer');
+  expect(summarize(personal, '2026-12').totals[0].expenseMinor).toBe('0');
+  expect(summarize(personal, '2026-12').accounts[0].balanceMinor).toBe('-300');
 });
