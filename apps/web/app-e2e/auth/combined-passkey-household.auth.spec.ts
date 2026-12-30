@@ -2,7 +2,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 
-import { button, enterEmail, enterSignup, finishPrfSignup, signIn, verifyEmail } from './support/combined-passkey';
+import { button, signIn } from './support/combined-passkey';
 import {
   address,
   authClientHeaders,
@@ -22,13 +22,19 @@ import {
   householdSync,
   openHousehold,
 } from './support/household';
-import { vaultSync } from './support/ledger';
-import { completeShortPin, confirmShortBackup, saveShortPlan, shortSignup } from './support/short-signup';
+import {
+  createPasskeyHousehold,
+  expectHousehold,
+  householdPrf,
+  observePrfRequests,
+  personalPrf,
+  signup,
+} from './support/household-passkey';
+import { saveShortPlan, shortSignup } from './support/short-signup';
+import { navigateWithinVault } from './support/ledger';
 
 const ledger = (page: Page) => page.locator('#household-view');
 const pin = (page: Page) => page.getByLabel('Your PIN', { exact: true });
-const personalPrf = 'nive.vault.prf.personal.v1';
-const householdPrf = 'nive.vault.prf.household.v1';
 const tags = { tag: ['@household', '@passkeys', '@vault-unlock'] };
 
 test.beforeEach(({ browserName }) => {
@@ -36,139 +42,6 @@ test.beforeEach(({ browserName }) => {
   // Leave room for one full request-limit window.
   test.setTimeout(150_000);
 });
-
-async function observePrfRequests(page: Page, omit?: 'personal' | 'household') {
-  const requests: string[][] = [];
-
-  await page.exposeFunction('recordVaultPrfInputs', (inputs: string[]) => requests.push(inputs));
-
-  await page.addInitScript(
-    ({ omittedUse }) => {
-      const get = navigator.credentials.get.bind(navigator.credentials);
-      const decoder = new TextDecoder();
-
-      navigator.credentials.get = async (options) => {
-        const evaluation = options?.publicKey?.extensions?.prf?.eval;
-        const record = (window as unknown as Window & { recordVaultPrfInputs: (inputs: string[]) => Promise<void> })
-          .recordVaultPrfInputs;
-
-        if (options?.publicKey) {
-          await record(
-            [evaluation?.first, evaluation?.second].flatMap((input) => (input ? [decoder.decode(input)] : [])),
-          );
-        }
-
-        const candidate = await get(options);
-        const credential = candidate as PublicKeyCredential | null;
-
-        if (omittedUse && credential && evaluation?.second) {
-          const read = credential.getClientExtensionResults.bind(credential);
-
-          credential.getClientExtensionResults = () => {
-            const extensions = read();
-            const results = extensions.prf?.results;
-
-            const output = omittedUse === 'personal' ? results?.first : results?.second;
-
-            if (output && results) {
-              if (ArrayBuffer.isView(output)) {
-                new Uint8Array(output.buffer, output.byteOffset, output.byteLength).fill(0);
-              } else {
-                new Uint8Array(output).fill(0);
-              }
-
-              if (omittedUse === 'personal') {
-                results.first = new ArrayBuffer(0);
-              } else {
-                delete results.second;
-              }
-            }
-
-            return extensions;
-          };
-        }
-
-        return credential;
-      };
-    },
-    { omittedUse: omit },
-  );
-
-  return requests;
-}
-
-async function signup(page: Page, email: string, prf: 'normal' | 'assertion-only' | 'none' = 'normal') {
-  await enterSignup(page);
-
-  if (prf === 'assertion-only') {
-    await page.evaluate(() => {
-      const create = navigator.credentials.create.bind(navigator.credentials);
-
-      navigator.credentials.create = async (options) => {
-        const created = await create(options);
-        const credential = created as PublicKeyCredential | null;
-
-        if (credential) {
-          // Chromium still creates and asserts the real credential.
-          credential.getClientExtensionResults = () => ({ prf: { enabled: true } });
-        }
-
-        return credential;
-      };
-    });
-  }
-
-  await enterEmail(page, email);
-
-  await verifyEmail(page, email);
-
-  if (prf === 'none') {
-    await button(page, 'Use the same passkey').click();
-
-    await expect(page.getByText('Use your passkey to sign in and a PIN to unlock your vault.')).toBeVisible();
-
-    await button(page, 'Use a PIN').click();
-
-    await completeShortPin(page, 'en');
-  } else {
-    if (prf === 'assertion-only') {
-      await expect(button(page, 'Use the same passkey')).toBeVisible();
-    }
-
-    await finishPrfSignup(page);
-  }
-
-  await button(page, 'See my plan').click();
-
-  if (prf !== 'none') {
-    await confirmShortBackup(page, 'en');
-  }
-
-  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible(householdSync);
-}
-
-async function createPasskeyHousehold(page: Page, name = 'Synthetic owner') {
-  await householdHome(page);
-
-  await button(page, 'Create Household').click();
-
-  await button(page, 'Use fingerprint or face').click();
-
-  await page.getByLabel('Your name', { exact: true }).fill(name);
-
-  await page.getByLabel('Currency').selectOption('MXN');
-
-  await button(page, 'Create my Household').click();
-
-  await expectHousehold(page);
-}
-
-async function expectHousehold(page: Page) {
-  await expect(ledger(page)).toBeVisible(householdSync);
-
-  // Repeated visits can reach the account's per-minute request limit. Sync resumes when that minute ends.
-  await expect(vaultSync(page)).toHaveText('Your data is synced', { timeout: 75_000 });
-}
 
 async function signOut(page: Page) {
   await page.context().setExtraHTTPHeaders(authClientHeaders());
@@ -219,13 +92,6 @@ async function openPairingWithKind(page: Page, kind: 'personal' | null) {
   await navigateWithinVault(page, url.href);
 
   await expect(page).toHaveURL(url.href);
-}
-
-function navigateWithinVault(page: Page, url: string) {
-  return page.evaluate((target) => {
-    history.pushState(null, '', target);
-    window.dispatchEvent(new PopStateEvent('popstate'));
-  }, url);
 }
 
 async function storedHouseholdUses(page: Page, scopeId: string) {
@@ -337,7 +203,7 @@ test(
 test.describe('combined sign-up', () => {
   const followUpRequests = {
     return: [],
-    reload: [[personalPrf], [householdPrf]],
+    reload: [[personalPrf, householdPrf]],
     'one output': [[householdPrf]],
     'creation without PRF': [],
   };
@@ -345,7 +211,7 @@ test.describe('combined sign-up', () => {
   for (const [scenario, followUp] of Object.entries(followUpRequests)) {
     test(`opens Household with the combined passkey on ${scenario}`, tags, async ({ page }) => {
       const { cdp, credentialIds } = await virtualPasskey(page);
-      const requests = await observePrfRequests(page, scenario === 'one output' ? 'household' : undefined);
+      const requests = await observePrfRequests(page, scenario === 'one output' ? 'second' : undefined);
       const asserted: string[] = [];
 
       cdp.on('WebAuthn.credentialAsserted', ({ credential }) => asserted.push(credential.credentialId));
@@ -403,7 +269,10 @@ test.describe('combined sign-up', () => {
 
     await expectHousehold(page);
 
-    expect(requests).toEqual([[personalPrf, householdPrf], [householdPrf]]);
+    expect(requests).toEqual([
+      [personalPrf, householdPrf],
+      [householdPrf, personalPrf],
+    ]);
   });
 
   test('honors another tab’s lock before opening either vault', tags, async ({ page }) => {
@@ -468,7 +337,10 @@ test.describe('combined sign-up', () => {
 
       await expectHousehold(page);
 
-      expect(requests).toEqual([[personalPrf, householdPrf], [householdPrf]]);
+      expect(requests).toEqual([
+        [personalPrf, householdPrf],
+        [householdPrf, personalPrf],
+      ]);
     } finally {
       await other.close();
     }
@@ -549,7 +421,7 @@ test.describe('combined sign-up', () => {
     try {
       const member = await context.newPage();
       const { cdp, credentialIds } = await virtualPasskey(member);
-      const requests = await observePrfRequests(member, 'household');
+      const requests = await observePrfRequests(member, 'second');
       const assertions: string[] = [];
 
       cdp.on('WebAuthn.credentialAsserted', ({ credential }) => assertions.push(credential.credentialId));
@@ -649,7 +521,10 @@ test.describe('combined sign-up', () => {
 
       await expect(member).toHaveURL(invitedHousehold.href);
 
-      expect(requests).toEqual([[personalPrf, householdPrf], [householdPrf]]);
+      expect(requests).toEqual([
+        [personalPrf, householdPrf],
+        [householdPrf, personalPrf],
+      ]);
       expect(assertions).toEqual([...registered, ...registered]);
 
       await waitForRequestWindow();
@@ -660,7 +535,11 @@ test.describe('combined sign-up', () => {
 
       await expect(member).toHaveURL('/app/en/household');
 
-      expect(requests).toEqual([[personalPrf, householdPrf], [householdPrf], [householdPrf]]);
+      expect(requests).toEqual([
+        [personalPrf, householdPrf],
+        [householdPrf, personalPrf],
+        [householdPrf, personalPrf],
+      ]);
       expect(assertions).toEqual([...registered, ...registered, ...registered]);
 
       const remaining = await credentialIds();

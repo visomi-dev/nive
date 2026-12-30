@@ -6,6 +6,7 @@ import { VaultUnlockPaused } from '../db/vault-retry';
 
 import type { VaultSession } from './vault-session';
 import { browserPrfUnlock, openLocalVault } from './local-unlock';
+import { WaitingPinFailed } from './waiting-pin';
 
 const target = {
   tenantId: '11111111-1111-4111-8111-111111111111',
@@ -45,6 +46,7 @@ function fixture() {
     completeAlternate: vi.fn(),
     localAlternate: vi.fn<(binding: WrappingContext) => Promise<WrappingContext | undefined>>(),
     openAlternate: vi.fn(async () => custody),
+    takeWaitingPin: vi.fn(),
   };
   const database = { replica: vi.fn(async () => storage) };
   const options = {
@@ -222,4 +224,42 @@ it('keeps the passkey wait through the PRF error boundary without prompting the 
   ).rejects.toBeInstanceOf(VaultUnlockPaused);
 
   expect(get).not.toHaveBeenCalled();
+});
+
+it('silently consumes a mismatched waiting PIN and never locks the source vault', async () => {
+  const f = fixture();
+  const unlock = { secret: vi.fn(), cancel: vi.fn() };
+
+  f.vault.takeWaitingPin.mockReturnValueOnce(unlock);
+  f.vault.connect.mockRejectedValueOnce(new VaultError('pin-retry'));
+  const options = { ...f.options, pin: undefined, waitingPin: true };
+
+  await expect(openLocalVault(options)).rejects.toBeInstanceOf(WaitingPinFailed);
+
+  await expect(openLocalVault(options)).rejects.toBeInstanceOf(WaitingPinFailed);
+
+  expect(f.vault.connect).toHaveBeenCalledOnce();
+  expect(unlock.cancel).toHaveBeenCalled();
+  expect(f.vault.lock).not.toHaveBeenCalled();
+  expect(f.vault.lockContext).toHaveBeenCalledWith(binding);
+});
+
+it('uses a waiting PIN for the existing alternate and never requests an authenticator', async () => {
+  const f = fixture();
+  const primary = { ...binding, method: 'passkey-prf' as const, use: 'household' as const, methodId: 'AQ' };
+  const unlock = { secret: vi.fn(), cancel: vi.fn() };
+
+  f.vault.localLatestBinding.mockResolvedValue(primary);
+  f.vault.localAlternate.mockResolvedValue(binding);
+  f.vault.takeWaitingPin.mockReturnValueOnce(unlock);
+
+  await expect(
+    openLocalVault({ ...f.options, pin: undefined, method: binding.method, waitingPin: true }),
+  ).resolves.toHaveProperty('binding', primary);
+
+  expect(f.vault.openAlternate).toHaveBeenCalledWith(primary, binding, f.options.rpId, f.options.signal, {
+    credentials: undefined,
+    evaluated: unlock,
+    pin: undefined,
+  });
 });

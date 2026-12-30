@@ -22,7 +22,14 @@ import {
 } from '@visomi-stack/shared-db';
 import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session';
 
-import { clearCombinedPrf, clearCombinedPrfForOtherOwner } from '../passkey/combined-prf';
+import {
+  clearCombinedPrf,
+  clearCombinedPrfForBinding,
+  clearCombinedPrfForOtherOwner,
+  extendCombinedPrf,
+  recheckCombinedPrf,
+  restoreCombinedPrfExpiry,
+} from '../passkey/combined-prf';
 import { ClientDatabase } from '../db/database';
 
 import { custodyId, latestBindings } from './vault-bindings';
@@ -37,6 +44,7 @@ import { AlternateEnrollment, alternateGenerationIsCurrent, openAlternateDevice 
 import { assertVaultCurrent, openVaultStorage, readVaultBinding, type ReadVaultBinding } from './vault-session-io';
 import { broadcastVaultLock, watchVaultActivity } from './vault-auto-lock';
 import { consumeVaultBytes, decodeVaultText, encryptVaultText } from './vault-text';
+import { claimedPinUnlock, deriveWaitingPin } from './waiting-pin';
 
 /** Browser-only key custody bound to the current cloud account, never an automatic login side effect. */
 @Service()
@@ -52,16 +60,23 @@ export class VaultSession {
   private readonly phase = signal<VaultState>('locked');
   private readonly cleartext = signal('');
   private readonly catalog = signal<WrappingContext[]>([]);
+  private readonly waitingPin = signal<{ source: WrappingContext; binding: WrappingContext; key: CryptoKey } | null>(
+    null,
+  );
 
   private readonly scopes = new Map<string, BrowserVaultScope>();
+  private readonly openVault = computed(() => {
+    this.revision();
+
+    return [...this.scopes.values()].some(({ vault }) => vault.state === 'ready');
+  });
+
   private readonly devices = new Map<string, DeviceCustody>();
+
   private readonly openCustody = computed(() => {
     this.revision();
 
-    return (
-      [...this.scopes.values()].some(({ vault }) => vault.state === 'ready') ||
-      [...this.devices.values()].some((device) => device.ready)
-    );
+    return this.openVault() || [...this.devices.values()].some((device) => device.ready);
   });
 
   private readonly alternateScopes = new Map<string, 'opening' | 'ready'>();
@@ -73,6 +88,8 @@ export class VaultSession {
   private epoch = 0;
   private activity: ReturnType<typeof watchVaultActivity> | undefined;
   private locked = new AbortController();
+  private closed = new AbortController();
+  private pinPreparation: { source: WrappingContext; cancel: () => void } | undefined;
   private removeCancellation: (() => void) | undefined;
 
   readonly state = computed<VaultState>(() => {
@@ -202,19 +219,177 @@ export class VaultSession {
     return devicePrfUnlock(this.document.defaultView, binding, rpId, cancellation, credentials);
   }
 
+  localUnlockLifetime(ownerId: string): AbortSignal {
+    const session = this.identity(ownerId);
+
+    return AbortSignal.any([session.signal, this.closed.signal]);
+  }
+
+  followWaitingPrf(source: WrappingContext): void {
+    extendCombinedPrf(this.document.defaultView, source.ownerId, () => this.canResume(source));
+  }
+
+  async localPasskeyPeers(binding: WrappingContext): Promise<WrappingContext[]> {
+    const candidates = await this.localPeerBindings(binding);
+    const peers: WrappingContext[] = [];
+
+    for (const candidate of candidates) {
+      if (this.canResume(candidate)) {
+        continue;
+      }
+
+      const passkey = await (candidate.method === 'pin-argon2id' ? this.localAlternate(candidate) : candidate);
+
+      if (passkey?.use && passkey.use !== binding.use && passkey.methodId === binding.methodId) {
+        peers.push(passkey);
+      }
+    }
+
+    return peers;
+  }
+
+  async localPeerBindings(binding: WrappingContext, lifetime?: AbortSignal): Promise<WrappingContext[]> {
+    const session = this.identity(binding.ownerId, lifetime);
+    const storage = await openVaultStorage(this.database, session);
+
+    try {
+      const bindings = await storage.latestBindings(binding.ownerId);
+
+      assertVaultCurrent(session.isCurrent);
+
+      return bindings.filter(
+        (candidate) =>
+          candidate.ownerId === binding.ownerId &&
+          candidate.origin === binding.origin &&
+          candidate.key.product === binding.key.product &&
+          candidate.key.domain === binding.key.domain &&
+          !this.sameResource(candidate, binding),
+      );
+    } finally {
+      storage.close();
+    }
+  }
+
+  hasWaitingPin(binding: WrappingContext | undefined): boolean {
+    const waiting = this.waitingPin();
+
+    return Boolean(
+      binding && waiting && this.canResume(waiting.source) && wrappingAad(waiting.binding) === wrappingAad(binding),
+    );
+  }
+
+  takeWaitingPin(binding: WrappingContext): BrowserVaultUnlock | undefined {
+    const waiting = this.waitingPin();
+
+    if (!waiting || !this.sameResource(waiting.binding, binding)) {
+      return undefined;
+    }
+
+    const matches = this.hasWaitingPin(binding);
+
+    this.waitingPin.set(null);
+
+    return matches ? claimedPinUnlock(binding, waiting.key, this.localUnlockLifetime(binding.ownerId)) : undefined;
+  }
+
+  recheckWaiting(primary: WrappingContext, alternate?: WrappingContext): void {
+    recheckCombinedPrf(this.document.defaultView, primary, alternate);
+    const waiting = this.waitingPin();
+
+    if (
+      waiting &&
+      this.sameResource(waiting.binding, primary) &&
+      [primary, alternate].every((current) => !(current && wrappingAad(current) === wrappingAad(waiting.binding)))
+    ) {
+      this.waitingPin.set(null);
+    }
+  }
+
+  prepareWaitingPin(
+    source: WrappingContext,
+    original: Uint8Array,
+    peerKey: (abort: AbortSignal) => Promise<Omit<KeyDomain, 'generation'> | undefined>,
+  ): (() => Promise<void>) | undefined {
+    if (!this.canResume(source)) {
+      return;
+    }
+
+    const lifetime = this.localUnlockLifetime(source.ownerId);
+
+    if (!this.canResume(source)) {
+      return;
+    }
+
+    this.pinPreparation?.cancel();
+    const controller = new AbortController();
+    const abort = AbortSignal.any([controller.signal, lifetime]);
+    const pin = Uint8Array.from(original);
+    const preparation = { source, cancel: () => controller.abort() };
+    let started = false;
+    const clear = () => {
+      pin.fill(0);
+      abort.removeEventListener('abort', clear);
+
+      if (this.pinPreparation === preparation) {
+        this.pinPreparation = undefined;
+      }
+    };
+
+    this.pinPreparation = preparation;
+    abort.addEventListener('abort', clear, { once: true });
+
+    return async () => {
+      if (started || abort.aborted) {
+        return;
+      }
+
+      started = true;
+
+      try {
+        const candidates = await this.localPeerBindings(source, abort);
+
+        if (candidates.length) {
+          const target = await peerKey(abort);
+
+          if (target) {
+            await this.derivePeerPin(source, target, pin, abort);
+          }
+        }
+      } catch {
+        // The destination keeps its existing unlock methods if preparation cannot finish.
+      } finally {
+        clear();
+      }
+    };
+  }
+
   connect(
     context: WrappingContext,
     rpId: string,
     initialize = false,
-    { pin, unlock, initialKey }: { pin?: Uint8Array; unlock?: BrowserVaultUnlock; initialKey?: Uint8Array } = {},
+    {
+      pin,
+      unlock,
+      initialKey,
+      retainPin,
+    }: {
+      pin?: Uint8Array;
+      unlock?: BrowserVaultUnlock;
+      initialKey?: Uint8Array;
+      retainPin?: boolean;
+    } = {},
   ): Promise<void> {
     if (initialize && initialKey) {
       return this.install(context, rpId, initialKey, pin, unlock);
     }
 
-    return this.openBinding(context, rpId, { initialize, pin }, (vault) =>
-      initialize ? vault.initialize(context, unlock) : vault.unlock(context, unlock),
-    );
+    return this.openBinding(context, rpId, { initialize, pin, retainPin }, (vault) => {
+      if (retainPin && unlock) {
+        return vault.openWithPinKey(context, unlock);
+      }
+
+      return initialize ? vault.initialize(context, unlock) : vault.unlock(context, unlock);
+    });
   }
 
   openAlternate(
@@ -262,13 +437,17 @@ export class VaultSession {
     });
   }
 
-  localAlternate(binding: WrappingContext): Promise<WrappingContext | undefined> {
+  localAlternate(binding: WrappingContext, lifetime?: AbortSignal): Promise<WrappingContext | undefined> {
     return this.readLocalBinding(async (storage) => {
-      const current = await alternateGenerationIsCurrent(this.database, binding, this.session.cancellation());
+      const current = await alternateGenerationIsCurrent(
+        this.database,
+        binding,
+        lifetime ?? this.session.cancellation(),
+      );
       const pair = await (current ? storage.localPasskeys?.getPair(binding) : undefined);
 
       return pair?.resource.alternate;
-    });
+    }, lifetime);
   }
 
   deliver(context: WrappingContext, recipient: DeliveryBinding, pin?: Uint8Array) {
@@ -311,6 +490,7 @@ export class VaultSession {
       throw new VaultError('stale-operation');
     }
 
+    this.dropWaitingFor(before);
     this.scopes.delete(previous);
     this.bindings.delete(previous);
     this.alternateScopes.delete(previous);
@@ -371,8 +551,8 @@ export class VaultSession {
     );
   }
 
-  localLatestBinding(key: Omit<KeyDomain, 'generation'>): Promise<WrappingContext | undefined> {
-    return this.readLocalBinding((storage, ownerId) => storage.getLatestKey(ownerId, key));
+  localLatestBinding(key: Omit<KeyDomain, 'generation'>, lifetime?: AbortSignal): Promise<WrappingContext | undefined> {
+    return this.readLocalBinding((storage, ownerId) => storage.getLatestKey(ownerId, key), lifetime);
   }
 
   async device(
@@ -415,6 +595,7 @@ export class VaultSession {
       return;
     }
 
+    this.dropWaitingFor(context);
     this.invalidate();
     this.clearDisplay();
 
@@ -426,11 +607,12 @@ export class VaultSession {
     this.scopes.get(id)?.vault.lock(false);
     this.devices.get(custodyId(context))?.lock();
     this.revision.update((value) => value + 1);
+    this.restorePrfIfClosed();
   }
 
-  lockExplicitly(): void {
+  lockExplicitly(broadcast = true): void {
     this.explicitLocks.update((value) => value + 1);
-    this.lock();
+    this.lock(broadcast);
   }
 
   lock(broadcast = true): void {
@@ -445,7 +627,26 @@ export class VaultSession {
     this.lockScopes(broadcast);
   }
 
+  dropWaitingFor(binding: WrappingContext): void {
+    clearCombinedPrfForBinding(this.document.defaultView, binding);
+
+    const preparation = this.pinPreparation;
+
+    if (preparation && this.sameResource(preparation.source, binding)) {
+      preparation.cancel();
+    }
+
+    const waiting = this.waitingPin();
+
+    if (waiting && (this.sameResource(waiting.binding, binding) || this.sameResource(waiting.source, binding))) {
+      this.waitingPin.set(null);
+    }
+  }
+
   private lockScopes(broadcast: boolean): void {
+    this.closed.abort();
+    this.closed = new AbortController();
+    this.waitingPin.set(null);
     this.activity?.stop();
     this.activity = undefined;
     this.invalidate();
@@ -459,20 +660,68 @@ export class VaultSession {
     }
   }
 
+  private sameResource(first: WrappingContext, second: WrappingContext): boolean {
+    return (
+      keyDomainId(first.ownerId, { ...first.key, generation: 1 }) ===
+      keyDomainId(second.ownerId, { ...second.key, generation: 1 })
+    );
+  }
+
+  private async derivePeerPin(
+    source: WrappingContext,
+    target: Omit<KeyDomain, 'generation'>,
+    pin: Uint8Array,
+    abort: AbortSignal,
+  ) {
+    const primary = await this.localLatestBinding(target, abort);
+
+    if (!primary || this.canResume(primary)) {
+      return;
+    }
+
+    const binding = await this.pinBinding(primary, abort);
+
+    if (!binding || !this.canResume(source)) {
+      return;
+    }
+
+    const view = requireVaultView(this.document.defaultView, binding.origin);
+    const key = await deriveWaitingPin(view.crypto, binding, pin, abort);
+    const current = await this.localLatestBinding(target, abort);
+
+    if (!current || this.canResume(current)) {
+      return;
+    }
+
+    const currentPin = await this.pinBinding(current, abort);
+
+    const sameWrapper = currentPin && wrappingAad(currentPin) === wrappingAad(binding);
+
+    if (sameWrapper && !abort.aborted && this.canResume(source) && !this.canResume(current)) {
+      this.waitingPin.set({ source, binding, key });
+    }
+  }
+
+  private async pinBinding(primary: WrappingContext, abort: AbortSignal): Promise<WrappingContext | undefined> {
+    const binding = await (primary.method === 'pin-argon2id' ? primary : this.localAlternate(primary, abort));
+
+    return binding?.method === 'pin-argon2id' ? binding : undefined;
+  }
+
   private async encryptText(context: DataContext, value: string, store: boolean): Promise<DataEnvelope> {
     const { vault, isCurrent } = this.active();
 
     return encryptVaultText(vault, context, value, store, isCurrent);
   }
 
-  private async readLocalBinding(read: ReadVaultBinding): Promise<WrappingContext | undefined> {
+  private async readLocalBinding(read: ReadVaultBinding, lifetime?: AbortSignal): Promise<WrappingContext | undefined> {
     const ownerId = localVaultOwner(this.session);
 
     if (!ownerId) {
       throw new VaultError('locked');
     }
 
-    const session = this.identity(ownerId);
+    const session = this.identity(ownerId, lifetime);
 
     return readVaultBinding({
       database: this.database,
@@ -485,7 +734,17 @@ export class VaultSession {
   private async openBinding(
     context: WrappingContext,
     rpId: string,
-    { initialize, pin, alternate }: { initialize?: boolean; pin?: Uint8Array; alternate?: WrappingContext },
+    {
+      initialize,
+      pin,
+      alternate,
+      retainPin,
+    }: {
+      initialize?: boolean;
+      pin?: Uint8Array;
+      alternate?: WrappingContext;
+      retainPin?: boolean;
+    },
     open: (vault: BrowserVault) => Promise<void>,
   ): Promise<void> {
     const session = this.identity(context.ownerId);
@@ -508,15 +767,13 @@ export class VaultSession {
       view,
       rpId,
       pin,
+      retainPin,
       alternate,
       changedMethod:
         this.alternateScopes.has(id) !== Boolean(alternate) || this.bindings.get(id)?.method !== context.method,
       openStorage: () => openVaultStorage(this.database, session),
       onState: (created, state) => this.updateScopeState(created, state),
-      onLock: () => {
-        this.explicitLocks.update((value) => value + 1);
-        this.lock(false);
-      },
+      onLock: () => this.lockExplicitly(false),
     });
 
     assertVaultCurrent(session.isCurrent);
@@ -554,9 +811,28 @@ export class VaultSession {
     }
 
     this.revision.update((value) => value + 1);
+
+    if (state !== 'ready') {
+      const sources = [this.pinPreparation?.source, this.waitingPin()?.source];
+      const source = sources.find(
+        (entry) => entry && this.scopes.get(keyDomainId(entry.ownerId, entry.key))?.vault === vault,
+      );
+
+      if (source) {
+        this.dropWaitingFor(source);
+      }
+    }
+
+    this.restorePrfIfClosed();
   }
 
-  private identity(ownerId: string) {
+  private restorePrfIfClosed(): void {
+    if (!this.openVault()) {
+      restoreCombinedPrfExpiry(this.document.defaultView);
+    }
+  }
+
+  private identity(ownerId: string, lifetime?: AbortSignal) {
     if (this.activity?.expired()) {
       this.lock(false);
     }
@@ -567,8 +843,12 @@ export class VaultSession {
       throw new VaultError('locked');
     }
 
-    const epoch = this.epoch;
-    const session = { ownerId, version: this.session.operationVersion(), signal: this.session.cancellation() };
+    const epoch = lifetime ? undefined : this.epoch;
+    const session = {
+      ownerId,
+      version: this.session.operationVersion(),
+      signal: lifetime ?? this.session.cancellation(),
+    };
 
     return { ...session, isCurrent: () => this.current(epoch, session) };
   }
@@ -606,9 +886,12 @@ export class VaultSession {
     this.epoch++;
   }
 
-  private current(epoch: number, session: { ownerId: string; version: number; signal: AbortSignal }): boolean {
+  private current(
+    epoch: number | undefined,
+    session: { ownerId: string; version: number; signal: AbortSignal },
+  ): boolean {
     return (
-      epoch === this.epoch &&
+      (epoch === undefined || epoch === this.epoch) &&
       !this.activity?.expired() &&
       !session.signal.aborted &&
       session.ownerId === localVaultOwner(this.session) &&
@@ -625,6 +908,10 @@ export class VaultSession {
   }
 
   private dispose(): void {
+    if (this.openCustody()) {
+      clearCombinedPrf(this.document.defaultView);
+    }
+
     this.lockScopes(false);
     for (const { vault } of this.scopes.values()) {
       vault.close(false);
@@ -668,5 +955,13 @@ export class VaultSession {
 
     this.observedVersion = version;
     this.dispose();
+  });
+
+  private readonly waitingPrfLifetime = effect(() => {
+    const owner = localVaultOwner(this.session);
+
+    if (owner && this.openVault()) {
+      extendCombinedPrf(this.document.defaultView, owner, () => this.openVault() && !this.activity?.expired());
+    }
   });
 }

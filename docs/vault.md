@@ -39,11 +39,29 @@ Canceling a prompt leaves the step available to retry. Reloading during email
 verification keeps the pending account and can require a prompt again.
 
 On a linked browser, a vault sign-in asks for separate Personal and Household
-outputs in the same prompt. Personal opens first. The browser keeps the
-Household key in memory for up to five minutes. Opening Household, locking,
-signing out, changing accounts, canceling, or leaving the page clears it. If
-your passkey only supplies the Personal output, or the retained key has been
-cleared, Household asks for the same passkey again.
+outputs in the same prompt. When unlocking after a lock or reload, the browser
+asks for both outputs if it has a local passkey wrapper for the other space
+that uses the same credential. You can start in either space. If the device
+only supplies the requested output, the other space asks for its passkey when
+you open it. If the requested output is unusable or the two outputs are equal,
+retry the unlock to request just the output for that space.
+
+The browser can also open both spaces with one PIN if they share the same PIN
+on this device. Once the first space opens, the browser prepares a key for
+the other space. You can switch spaces while the key is being prepared. If the
+other space already shows its PIN prompt, it can open on its own until you
+submit a PIN there. With several Households, the browser prepares only the one
+that Household opens by default. If the PINs differ, enter the PIN for the other
+space as usual.
+
+The waiting key is kept in this tab and can unlock the other space once. A
+waiting sign-in key expires five minutes after sign-in while both vaults are
+closed. While a vault is open, the same five-minute inactivity lock covers both
+spaces and any waiting key.
+Locking from either space, signing out, changing accounts, canceling the
+device prompt, or leaving the page clears both. Moving between the spaces
+keeps them open. Someone using your unlocked browser can open both spaces
+while a key is waiting.
 
 A new browser still needs device approval or the 12 words. Syncing a
 passkey between browsers does not transfer encrypted local wrappers or linked

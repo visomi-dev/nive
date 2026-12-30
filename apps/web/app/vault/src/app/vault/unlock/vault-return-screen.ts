@@ -175,7 +175,7 @@ export class VaultReturnScreen {
   }
 
   protected async unlockPin(): Promise<void> {
-    if (this.workspace().busy() || !this.workspace().canUnlockPin()) {
+    if (this.pinPending() || this.workspace().pinUnlockBusy() || !this.workspace().canUnlockPin()) {
       return;
     }
 
@@ -186,6 +186,29 @@ export class VaultReturnScreen {
     } finally {
       this.pinPending.set(false);
     }
+  }
+
+  private startAutomatic(workspace: VaultWorkspace, navigation: AbortSignal, waitingPin: boolean | undefined): void {
+    this.attempted.set(true);
+    const controller = new AbortController();
+    const request = AbortSignal.any([controller.signal, navigation]);
+    const done = untracked(() =>
+      waitingPin
+        ? workspace.unlockWaitingPin(request).then(() => {
+            if (!request.aborted && !workspace.vaultReady()) {
+              this.pinSelected.set(true);
+            }
+          })
+        : workspace.unlock(false, true, request),
+    );
+
+    this.automatic = { controller, done };
+
+    void done.finally(() => {
+      if (this.automatic?.controller === controller) {
+        this.automatic = undefined;
+      }
+    });
   }
 
   private updateVisibility(visible: boolean): void {
@@ -202,6 +225,16 @@ export class VaultReturnScreen {
     }
 
     this.visible.set(visible);
+  }
+
+  private canStartAutomatic(workspace: VaultWorkspace): boolean {
+    return (
+      this.locked() &&
+      !this.recovery() &&
+      !this.manualPending() &&
+      !workspace.busy() &&
+      this.lockVersion() === this.vault.explicitLockVersion()
+    );
   }
 
   private readonly watchVisibility = afterNextRender(() => {
@@ -251,32 +284,20 @@ export class VaultReturnScreen {
       return;
     }
 
-    if (
-      this.attempted() ||
-      !this.locked() ||
-      this.recovery() ||
-      this.pinMode() ||
-      this.manualPending() ||
-      !workspace.canUnlockPasskey() ||
-      workspace.skipAutomaticPasskey?.() ||
-      workspace.busy() ||
-      this.lockVersion() !== this.vault.explicitLockVersion()
-    ) {
+    if (!this.canStartAutomatic(workspace)) {
       return;
     }
 
-    this.attempted.set(true);
-    const controller = new AbortController();
-    const request = AbortSignal.any([controller.signal, navigation]);
-    const done = untracked(() => workspace.unlock(false, true, request));
+    const waitingPin = workspace.canUseWaitingPin?.();
 
-    this.automatic = { controller, done };
+    const passkey =
+      !this.attempted() && !this.pinMode() && workspace.canUnlockPasskey() && !workspace.skipAutomaticPasskey?.();
 
-    void done.finally(() => {
-      if (this.automatic?.controller === controller) {
-        this.automatic = undefined;
-      }
-    });
+    if (!waitingPin && !passkey) {
+      return;
+    }
+
+    this.startAutomatic(workspace, navigation, waitingPin);
   });
 
   private readonly reportUnlock = afterRenderEffect({

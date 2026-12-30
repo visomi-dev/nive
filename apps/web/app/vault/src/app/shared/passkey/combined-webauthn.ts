@@ -130,7 +130,7 @@ export function assertionFields(key: PublicKeyCredential) {
   };
 }
 
-const prfLifetime = 5 * 60_000;
+export const prfLifetime = 5 * 60_000;
 
 export type CombinedEvaluation = {
   expiresAt: number;
@@ -138,6 +138,7 @@ export type CombinedEvaluation = {
   householdUnavailable: boolean;
   keys: Partial<Record<VaultPasskeyUse, CryptoKey>>;
   discard: () => void;
+  stopExpiry?: () => void;
 };
 
 async function importOutputs<T>(
@@ -160,6 +161,7 @@ async function importOutputs<T>(
     householdUnavailable: false,
     keys,
     discard,
+    stopExpiry: () => view.clearTimeout(timer),
   };
 
   try {
