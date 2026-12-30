@@ -125,12 +125,12 @@ it('requires confirmation for form content and preserves it on cancel', () => {
   expect(reload).not.toHaveBeenCalled();
   update();
   expect(dialog.open).toBe(true);
-  dialog.querySelector('button')!.click();
+  dialog.querySelectorAll('button')[1].click();
   expect(field.value).toBe('synthetic@example.test');
   expect(reload).not.toHaveBeenCalled();
   render();
   update();
-  dialog.querySelectorAll('button')[1].click();
+  dialog.querySelectorAll('button')[0].click();
   expect(reload).toHaveBeenCalledExactlyOnceWith(false);
 });
 
