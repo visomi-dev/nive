@@ -189,10 +189,11 @@ test(
 
         const previous = new Date(Date.UTC(year, monthNumber - 2, 1)).toISOString().slice(0, 10);
 
-        await expect(member.locator('a[href*="/expenses/detail"][href*="#"] time').first()).toHaveAttribute(
-          'datetime',
-          previous,
-        );
+        const firstDay = member.locator('[aria-labelledby^="household-day-"]').first();
+
+        await expect(firstDay.getByRole('heading').locator('time')).toHaveAttribute('datetime', previous);
+
+        await expect(firstDay.locator('a[href*="/expenses/detail"][href*="#"]').first()).toBeVisible();
 
         const monthMs = performance.now() - monthStart;
 

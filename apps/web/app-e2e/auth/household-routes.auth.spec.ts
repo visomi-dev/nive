@@ -126,7 +126,7 @@ test(
 
       await expect(page.getByRole('link', { name: 'Invite someone', exact: true })).toBeVisible();
 
-      await expect(page.getByText('There are no shared expenses this month.')).toBeVisible();
+      await expect(page.getByText('See what you spend together.')).toBeVisible();
 
       await captureHousehold(page, 'no-expenses');
 
@@ -148,7 +148,7 @@ test(
 
       await joinHousehold(page, mateo, email, 'Mateo', captureSpanishInvite);
 
-      const memberSettings = mateo.getByRole('link', { name: 'Household settings', exact: true });
+      const memberSettings = mateo.getByRole('link', { name: 'Settings', exact: true });
 
       await memberSettings.click();
 
@@ -206,6 +206,10 @@ test(
 
       await expect(page.getByRole('button', { name: 'Lock household vault', exact: true })).toHaveCount(0);
 
+      const shortcuts = await page.locator('.household-shortcuts').getByRole('link').all();
+
+      await expectReflow(page, ...shortcuts);
+
       await captureHousehold(page, 'summary');
 
       await page.getByRole('button', { name: 'Previous month', exact: true }).click();
@@ -224,6 +228,19 @@ test(
 
       const ink = await page.getByRole('heading', { level: 1 }).evaluate((heading) => getComputedStyle(heading).color);
       const rows = expenses.getByRole('listitem').getByRole('link');
+      const days = expenses.getByRole('heading', { level: 2 });
+
+      await expect(days).toHaveCount(3);
+
+      const dayHeadings = await days.all();
+
+      for (const day of dayHeadings) {
+        await expect(day.locator('time')).not.toHaveCSS('color', ink);
+
+        const date = await day.innerText();
+
+        await expect(expenses.getByRole('region', { name: date }).getByRole('listitem')).toHaveCount(1);
+      }
 
       await rows.last().hover();
 
@@ -234,7 +251,7 @@ test(
 
         await expect(row.locator('strong.tabular-nums')).toHaveCSS('color', ink);
 
-        await expect(row.locator('time')).not.toHaveCSS('color', ink);
+        await expect(row.locator('.workspace-entry-context')).not.toHaveCSS('color', ink);
       }
 
       await captureHousehold(page, 'list');
@@ -263,7 +280,7 @@ test(
 
       await householdHome(page);
 
-      await page.getByRole('link', { name: 'Household settings', exact: true }).click();
+      await page.getByRole('link', { name: 'Settings', exact: true }).click();
 
       await expect(page.getByRole('heading', { name: 'Household settings', exact: true })).toBeVisible();
 
@@ -389,7 +406,7 @@ test(
 
       await captureHousehold(page, 'list', 'es');
 
-      const settings = page.getByRole('link', { name: 'Ajustes del hogar', exact: true });
+      const settings = page.getByRole('link', { name: /^(Ajustes|Ajustes del hogar)$/ });
 
       await page.getByRole('main').getByRole('link', { name: 'Hogar', exact: true }).click();
 
@@ -502,7 +519,7 @@ test('keeps the reconciled Household writer while moving between topics', { tag:
 
   const home = page.getByRole('heading', { name: 'Casa del Fresno', exact: true });
   const list = page.getByRole('heading', { name: 'Expenses and contributions', exact: true });
-  const settings = page.getByRole('link', { name: 'Household settings', exact: true });
+  const settings = page.getByRole('link', { name: /^(Settings|Household settings)$/ });
   const settingsHeading = page.getByRole('heading', { name: 'Household settings', exact: true });
 
   await measure('open', async () => {
@@ -640,7 +657,6 @@ test(
     const amount = page.getByLabel('Amount', { exact: true });
     const description = page.getByLabel('Description', { exact: true });
     const expense = page.getByRole('link', { name: /Mercado pendiente/ });
-    const uploadNotice = page.getByText('A Household upload is waiting to sync.', { exact: true });
 
     await page.getByRole('link', { name: 'Add expense', exact: true }).click();
 
@@ -656,15 +672,13 @@ test(
 
     await expect(description).toHaveValue('Mercado pendiente');
 
-    await expect(uploadNotice).toBeVisible();
-
     await expect(page.getByText('Waiting for the household backup.', { exact: true })).toBeVisible(householdSync);
 
     await householdHome(page);
 
     await expect(expense).toHaveCount(0);
 
-    await page.getByRole('link', { name: 'Household settings', exact: true }).click();
+    await page.getByRole('link', { name: 'Settings', exact: true }).click();
 
     await page.getByRole('link', { name: 'Delete Household', exact: true }).click();
 
@@ -715,17 +729,11 @@ test(
 
     await expect(expense).toHaveCount(0);
 
-    await expect(uploadNotice).toBeVisible();
-
     await retry();
-
-    await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
 
     await expect(expense).toHaveCount(1);
 
     await expect(expense).toContainText('42.50');
-
-    await expect(uploadNotice).toBeHidden();
   },
 );
 

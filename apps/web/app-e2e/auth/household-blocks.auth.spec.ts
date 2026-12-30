@@ -63,7 +63,7 @@ test(
 
       await expect(vaultSync(owner)).toHaveText('Your data is synced', householdSync);
 
-      await member.getByRole('link', { name: 'View all', exact: true }).click();
+      await member.getByRole('link', { name: /^(View all|Expenses and contributions)$/ }).click();
 
       await member.getByRole('button', { name: 'Previous month', exact: true }).click();
 

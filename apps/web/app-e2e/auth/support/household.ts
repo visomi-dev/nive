@@ -28,6 +28,8 @@ export const householdSync = { timeout: 45_000 };
 export async function interruptHouseholdPublish(page: Page, save: () => Promise<void>) {
   const pushPath = '**/api/vault/**/sync/push';
 
+  const notice = page.getByText('A Household upload is waiting to sync.', { exact: true });
+
   await page.route(pushPath, (route) => route.abort('failed'));
 
   const [request] = await Promise.all([page.waitForRequest(pushPath), save()]);
@@ -36,7 +38,11 @@ export async function interruptHouseholdPublish(page: Page, save: () => Promise<
   expect(batch.householdBlocks).toBe(true);
   expect(batch.writes.map(({ envelope }) => envelope.context.objectId)).toContain(householdLedgerObjectId);
 
+  await expect(notice).toBeVisible();
+
   return async () => {
+    await expect(notice).toBeVisible();
+
     const retry = page.getByRole('button', { name: 'Sync data again', exact: true });
 
     await expect(retry).toBeVisible(householdSync);
@@ -56,6 +62,10 @@ export async function interruptHouseholdPublish(page: Page, save: () => Promise<
 
     expect(response.request().postData() === request.postData()).toBe(true);
     expect(receipt.cursor).toBe(batch.head.cursor + batch.writes.length);
+
+    await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
+
+    await expect(notice).toBeHidden();
   };
 }
 
@@ -108,7 +118,7 @@ export async function openHouseholdPollingWindow(page: Page) {
 }
 
 export async function householdSettings(page: Page, section: 'Household members' | 'Invitations' | 'Household backup') {
-  await page.getByRole('link', { name: 'Household settings', exact: true }).click();
+  await page.getByRole('link', { name: /^(Settings|Household settings)$/ }).click();
 
   await page.getByRole('link', { name: section, exact: true }).click();
 }

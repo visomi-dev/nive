@@ -1,5 +1,7 @@
+import type { Page } from '@playwright/test';
+
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
-import { createHousehold, householdHome, householdPin } from './support/household';
+import { createHousehold, householdHome, householdPin, openHousehold } from './support/household';
 import { setupPersonalVault } from './support/ledger';
 import {
   addChartHouseholdExpense,
@@ -17,6 +19,8 @@ test('opens Household charts, selects a month and reopens the chart', { tag: '@h
   const { current, previous } = chartMonths();
 
   await installChartsAudit(page);
+
+  await installHouseholdAudit(page);
 
   await signup(page);
 
@@ -46,9 +50,104 @@ test('opens Household charts, selects a month and reopens the chart', { tag: '@h
 
   await expect(link).toBeVisible();
 
-  await page.getByRole('link', { name: 'Months', exact: true }).click();
+  await verifyShortcuts(page);
+
+  const toggle = page.locator('#household-overview-months-toggle');
+  const list = page.locator('#household-overview-months');
+
+  await toggle.press('Enter');
+
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+  await expect(list).toBeVisible();
+
+  await auditHousehold(page);
+
+  const earlierMonth = list.getByRole('button').filter({ hasText: '$30' });
+
+  await earlierMonth.press('Space');
+
+  await expect(list).toBeHidden();
+
+  await expect(toggle).toBeFocused();
+
+  await expect(page.locator('[data-household-spent]')).toHaveText('$30');
+
+  await toggle.press('Enter');
+
+  await expect(earlierMonth).toHaveAttribute('aria-current', 'date');
+
+  await earlierMonth.press('Escape');
+
+  await expect(list).toBeHidden();
+
+  await expect(toggle).toBeFocused();
+
+  await waitForRequestWindow(24);
+
+  await page.goto('/app/en/household/expenses/months');
+
+  await openHousehold(page, householdPin);
+
+  await expect(page.locator('#household-expense-months-toggle')).toHaveAttribute('aria-expanded', 'true');
+
+  await expect(page.locator('#household-expense-months')).toBeVisible();
+
+  await auditHousehold(page);
+
+  await page.getByRole('main').getByRole('link', { name: 'Household', exact: true }).click();
 
   await link.click();
 
   await checkChartJourney(page, previous, 'Groceries', 'Utilities', householdPin);
 });
+
+async function installHouseholdAudit(page: Page) {
+  const path = process.env['HOUSEHOLD_AXE_SCRIPT'];
+
+  if (path) {
+    await page.context().addInitScript({ path });
+  }
+}
+
+async function verifyShortcuts(page: Page) {
+  const shortcuts = page.locator('.household-shortcuts').getByRole('link');
+
+  await expect(shortcuts).toHaveText(['Shopping', 'Charts', 'Recurring', 'Settings']);
+
+  await page.setViewportSize({ width: 320, height: 700 });
+
+  await expect
+    .poll(() => page.locator('[data-slot="page-scroll"]').evaluate((scroll) => scroll.scrollWidth - scroll.clientWidth))
+    .toBe(0);
+
+  for (const [index, path] of ['purchases', 'expenses/charts', 'expenses/recurring', 'settings'].entries()) {
+    const shortcut = shortcuts.nth(index);
+
+    await expect(shortcut).toHaveAttribute('href', `/app/en/household/${path}`);
+
+    const box = await shortcut.boundingBox();
+
+    expect(box?.height).toBeGreaterThanOrEqual(44);
+    expect(box?.width).toBeGreaterThanOrEqual(44);
+  }
+
+  await page.setViewportSize(chartsViewport);
+}
+
+async function auditHousehold(page: Page) {
+  if (!process.env['HOUSEHOLD_AXE_SCRIPT']) {
+    return;
+  }
+
+  const failures = await page.evaluate(async () => {
+    const browser = globalThis as unknown as {
+      axe: { run: (selector: string) => Promise<{ violations: { id: string; nodes: { target: unknown }[] }[] }> };
+    };
+    const result = await browser.axe.run('app-household-ledger-view');
+
+    return result.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }));
+  });
+
+  expect(failures).toEqual([]);
+}
