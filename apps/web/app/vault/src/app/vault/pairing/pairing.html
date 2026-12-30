@@ -42,13 +42,26 @@
       </p>
 
       <p i18n="@@vaultReturnPairApprove">Approve the request on a device that can open your vault.</p>
+    } @else if (profileFailed() && pairingTargets().length) {
+      <p role="alert">{{ profileError }}</p>
+
+      <button
+        appUI
+        type="button"
+        class="min-h-11 w-full sm:w-fit"
+        [uiBusy]="retryingProfile()"
+        (click)="retryProfile()"
+        i18n="@@guidedRetry"
+      >
+        Try again
+      </button>
     } @else if (pairingRelyingParty(); as rpId) {
       @for (
         target of pairingTargets();
         track target.tenantId + target.scopeId + target.objectId + pairingBackedSample()
       ) {
         <app-example-vault-devices
-          class="grid min-w-0 gap-4 [&>section]:border-0! [&>section]:bg-transparent! [&>section]:p-0! [&>section:last-child_button:not([data-passkey-continuation-actions]>button)]:w-fit! [&>section>header]:sr-only"
+          class="grid min-w-0 gap-4 [&>section]:border-0! [&>section]:bg-transparent! [&>section]:p-0! [&>section:last-child_button:not([data-passkey-continuation-actions]>button,[data-pairing-review-actions]>button)]:w-fit! [&>section>header]:sr-only"
           [target]="target"
           [rpId]="rpId"
           [backed]="pairingBackedSample()"
