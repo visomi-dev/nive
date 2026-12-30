@@ -673,10 +673,35 @@ full E2E runs. The workflow file itself does not invalidate Nx task caches.
 Pushes to main use affected selection against the last main commit whose CI passed.
 If GitHub Actions finds no prior successful main push, E2E runs the full suites.
 Manual CI runs execute the full suites. There is no scheduled nightly run.
-CI splits each auth browser's selected tests into three Playwright shards and omits empty shards.
+CI assigns each auth browser's selected files to up to three groups. It assigns
+the heaviest file first, then puts each remaining file in the lightest group.
+An unmeasured file uses the median for its browser, or its discovered test count
+when that browser has no measurements. Each file runs in one regular group.
+CI omits empty groups.
 Pull requests also stress the first four directly changed `*.auth.spec.ts` files
 in sorted path order, using the PR diff. CI runs one stress job per selected file
 and eligible auth browser with `--repeat-each=3 --retries=0 --fail-on-flaky-tests`.
 A stress failure fails the required CI check. Pushes and manual runs skip the stress pass.
-Run `pnpm nx run web-app-e2e:e2e-impact-check` to check the map, tags and selector without browsers.
+
+### Refresh E2E timings
+
+Regular E2E jobs upload one `e2e-durations-*` artifact each for seven days. Each
+row contains a repository-relative spec path, Playwright project, summed test
+milliseconds, and test count. Stress jobs do not collect timing summaries.
+
+Download the duration artifacts from a successful full CI run on the revision
+you want to measure. Use a fresh directory for the download.
+
+```sh
+timing_dir=$(mktemp -d)
+gh run download "$run_id" --pattern 'e2e-durations-*' --dir "$timing_dir"
+pnpm exec tsx tools/e2e-impact/cli.ts merge-durations "$timing_dir"
+pnpm nx run web-app-e2e:e2e-impact-check
+```
+
+Set `run_id` to the GitHub Actions run ID before running these commands.
+The merge replaces [durations.json](../tools/e2e-impact/durations.json) with the
+median observed duration per project and spec. Review the diff before committing
+the refreshed table. The guard checks the map, tags, selector, and timing paths
+without starting browsers.
 CI runs this check before building, so load compiled applications from test bodies or hooks.

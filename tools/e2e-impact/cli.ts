@@ -1,8 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 
-import { type CiSelection, e2eNxArgs, specFilters } from './execution';
+import { authCiGroups } from './auth-groups';
+import { durationErrors, mergeDurations, readDurations, readSummaries } from './durations';
+import { type CiSelection, e2eNxArgs } from './execution';
 import { gitSnapshot } from './git-snapshot';
 import { buildImportGraph, type ImportGraph, type Snapshot } from './import-graph';
 import {
@@ -10,7 +12,6 @@ import {
   coverageErrors,
   type Inventory,
   planSelection,
-  type Selection,
   selectionJobs,
   type Spec,
   type Suite,
@@ -23,6 +24,7 @@ const head = process.env['NX_HEAD'] ?? 'HEAD';
 const maxBuffer = 10 * 1024 * 1024;
 const authSuite = suites.find(({ auth }) => auth)!;
 const authTestDir = `${authSuite.root}/${authSuite.testDir}`;
+const durationsFile = join(import.meta.dirname, 'durations.json');
 
 type ReportSuite = {
   suites?: ReportSuite[];
@@ -133,23 +135,19 @@ function discoveredSpecs(tree: ReportSuite[], root: string): Spec[] {
   ]);
 }
 
-function listTests(suite: Suite, filters: string[] = []): PlaywrightReport {
+function listTests(suite: Suite): PlaywrightReport {
   return JSON.parse(
-    execFileSync(
-      'pnpm',
-      ['exec', 'playwright', 'test', '--config', suite.root, '--list', '--reporter=json', ...filters],
-      {
-        cwd,
-        env: {
-          ...process.env,
-          E2E_AUTH: String(suite.auth),
-          E2E_TELEMETRY_DIR: join(cwd, 'tmp/e2e-impact-list'),
-        },
-        encoding: 'utf8',
-        timeout: 45000,
-        maxBuffer,
+    execFileSync('pnpm', ['exec', 'playwright', 'test', '--config', suite.root, '--list', '--reporter=json'], {
+      cwd,
+      env: {
+        ...process.env,
+        E2E_AUTH: String(suite.auth),
+        E2E_TELEMETRY_DIR: join(cwd, 'tmp/e2e-impact-list'),
       },
-    ),
+      encoding: 'utf8',
+      timeout: 45000,
+      maxBuffer,
+    }),
   );
 }
 
@@ -199,16 +197,6 @@ async function gatedSelection(full: boolean, project?: string) {
   return { jobs, inventories };
 }
 
-function authCiShards(jobs: Selection[]): CiSelection[] {
-  return jobs.flatMap((job) =>
-    ['1/3', '2/3', '3/3'].flatMap((shard) => {
-      const report = listTests(authSuite, [`--project=${job.browser}`, `--shard=${shard}`, ...specFilters(job.specs)]);
-
-      return report.suites.length ? [{ ...job, shard }] : [];
-    }),
-  );
-}
-
 function prAuthChanges(prBase: string | undefined, prHead: string | undefined): string[] {
   if (!prBase || !prHead) {
     throw new Error('Expected the pull request base and head revisions.');
@@ -235,7 +223,38 @@ function run(selection: CiSelection): void {
     return;
   }
 
-  execFileSync('pnpm', e2eNxArgs(selection), { cwd, stdio: 'inherit', timeout: 30 * 60 * 1000 });
+  execFileSync('pnpm', e2eNxArgs(selection), {
+    cwd,
+    env: selection.repeatEach === undefined ? process.env : { ...process.env, E2E_TIMINGS_FILE: '' },
+    stdio: 'inherit',
+    timeout: 30 * 60 * 1000,
+  });
+}
+
+async function ciMatrix(mode: string | undefined, prBase: string | undefined, prHead: string | undefined) {
+  const { jobs, inventories } = await gatedSelection(mode === 'full');
+  const authInventory = inventories.find(({ suite }) => suite.auth);
+  const durations = readDurations(durationsFile);
+  const groups = authInventory
+    ? jobs.filter(({ browser }) => browser).flatMap((job) => authCiGroups(job, authInventory, durations))
+    : [];
+  const stress = authStressJobs(
+    mode,
+    () => prAuthChanges(prBase, prHead),
+    () => authInventory ?? inventory(authSuite),
+  );
+
+  return {
+    e2e: jobs.filter(({ browser }) => !browser),
+    auth: [
+      ...groups,
+      ...stress.map((job) => ({
+        ...job,
+        repeatEach: 3,
+        label: `stress ${job.specs[0].slice(authTestDir.length + 1, -'.auth.spec.ts'.length)}`,
+      })),
+    ],
+  };
 }
 
 async function main(): Promise<void> {
@@ -245,7 +264,11 @@ async function main(): Promise<void> {
     case 'guard': {
       const { parseTemplate } = await import('astro-eslint-parser');
       const graph = buildImportGraph(cwd, gitSnapshot(cwd, 'HEAD'), parseTemplate);
-      const errors = coverageErrors(workspaceFiles(), suites.map(inventory));
+      const files = workspaceFiles();
+      const errors = [
+        ...coverageErrors(files, suites.map(inventory)),
+        ...durationErrors(files, readDurations(durationsFile)),
+      ];
 
       // One such import silently turns every shared change into a full E2E run.
       if (graph.unknownTarget) {
@@ -256,7 +279,7 @@ async function main(): Promise<void> {
         console.error(errors.join('\n'));
         process.exitCode = 1;
       } else {
-        console.log('E2E tags and source mappings cover the current workspace.');
+        console.log('E2E tags, source mappings and duration paths cover the current workspace.');
       }
 
       break;
@@ -269,27 +292,21 @@ async function main(): Promise<void> {
       break;
     }
     case 'ci': {
-      const [mode, prBase, prHead] = args;
-      const { jobs, inventories } = await gatedSelection(mode === 'full');
-      const stress = authStressJobs(
-        mode,
-        () => prAuthChanges(prBase, prHead),
-        () => inventories.find(({ suite }) => suite.auth) ?? inventory(authSuite),
-      );
+      const matrix = await ciMatrix(args[0], args[1], args[2]);
 
-      console.log(
-        JSON.stringify({
-          e2e: jobs.filter(({ browser }) => !browser),
-          auth: [
-            ...authCiShards(jobs.filter(({ browser }) => browser)),
-            ...stress.map((job) => ({
-              ...job,
-              repeatEach: 3,
-              label: `stress ${job.specs[0].slice(authTestDir.length + 1, -'.auth.spec.ts'.length)}`,
-            })),
-          ],
-        }),
-      );
+      console.log(JSON.stringify(matrix, null, 2));
+      break;
+    }
+    case 'merge-durations': {
+      const [directory] = args;
+
+      if (!directory) {
+        throw new Error('Expected a directory of downloaded E2E duration summaries.');
+      }
+
+      const durations = mergeDurations(readSummaries(directory));
+
+      writeFileSync(durationsFile, `${JSON.stringify(durations, null, 2)}\n`);
       break;
     }
     case 'execute':
@@ -315,7 +332,7 @@ async function main(): Promise<void> {
     }
     default:
       throw new Error(
-        'Expected guard, select [files...], ci [affected|full|pull_request <base> <head>], execute <selection>, or run <project>.',
+        'Expected guard, select [files...], ci [affected|full|pull_request <base> <head>], merge-durations <directory>, execute <selection>, or run <project>.',
       );
   }
 }
