@@ -181,9 +181,7 @@ export class HouseholdLedgerView {
   protected readonly showAccounts = computed(
     () => this.accounts().length > 0 || this.store.accountsAvailable?.() === true,
   );
-  protected readonly canAddAccount = computed(
-    () => this.store.canSave() && this.showAccounts() && this.accounts().length < maxHouseholdAccounts,
-  );
+  protected readonly hasRoomForAccount = computed(() => this.accounts().length < maxHouseholdAccounts);
   protected readonly entryReturn = computed(() => {
     const id = this.fragment();
     const account = this.screen() === 'expenses/contribution' && this.accountNames().has(id ?? '');

@@ -33,22 +33,27 @@
     </section>
 
     <div class="workspace-overview-body">
-      @if (canAdd()) {
-        <a appUI="button" routerLink="/personal/movements/add" queryParamsHandling="preserve" class="workspace-primary">
-          <svg
-            aria-hidden="true"
-            class="size-5 shrink-0"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-          >
-            <path d="M12 3v18M3 12h18" />
-          </svg>
+      <!-- Keep the shortcuts in place while writing becomes available. -->
+      <a
+        appUI="button"
+        class="workspace-primary"
+        [class.invisible]="!canAdd()"
+        [routerLink]="canAdd() ? '/personal/movements/add' : null"
+        queryParamsHandling="preserve"
+      >
+        <svg
+          aria-hidden="true"
+          class="size-5 shrink-0"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+        >
+          <path d="M12 3v18M3 12h18" />
+        </svg>
 
-          <ng-container i18n="@@personalAddMovement">Add movement</ng-container>
-        </a>
-      }
+        <ng-container i18n="@@personalAddMovement">Add movement</ng-container>
+      </a>
 
       <ul class="grid list-none grid-cols-3 gap-x-2 gap-y-4" role="list">
         @for (shortcut of shortcuts; track shortcut.path) {
