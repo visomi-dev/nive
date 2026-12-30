@@ -1,3 +1,5 @@
+import { assistantBudgetConfig } from '@nive/backend-assistant';
+
 export function workerConfig(environment: NodeJS.ProcessEnv) {
   if (environment['ASSISTANT_JOBS'] !== 'on') {
     return undefined;
@@ -25,5 +27,5 @@ export function workerConfig(environment: NodeJS.ProcessEnv) {
     throw new Error('assistant_worker_configuration_invalid');
   }
 
-  return { databaseUrl, redisUrl, concurrency };
+  return { databaseUrl, redisUrl, concurrency, budget: assistantBudgetConfig(environment) };
 }

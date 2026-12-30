@@ -111,7 +111,9 @@ async function main() {
     }
 
     database = createDatabase(config.databaseUrl, reportFailure);
-    const store = new AssistantJobStore(database.db);
+    const store = new AssistantJobStore(database.db, config.budget, () =>
+      telemetry.event('assistant.monthly_model_cap'),
+    );
     const producerConnection = redis(config.redisUrl, false);
 
     await within(producerConnection.connect(), 5_000);

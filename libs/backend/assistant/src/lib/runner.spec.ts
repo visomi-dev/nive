@@ -11,7 +11,8 @@ function fixture(remainingMs = 60_000) {
   const store = {
     claim: vi.fn<AssistantJobStore['claim']>().mockResolvedValue(lease),
     recordStep: vi.fn<AssistantJobStore['recordStep']>().mockResolvedValue(true),
-    reserveUsage: vi.fn<AssistantJobStore['reserveUsage']>().mockResolvedValue(true),
+    authorizeModelCall: vi.fn<AssistantJobStore['authorizeModelCall']>().mockResolvedValue('authorized'),
+    settleModelCall: vi.fn<AssistantJobStore['settleModelCall']>().mockResolvedValue(true),
     renew: vi.fn<AssistantJobStore['renew']>().mockResolvedValue(true),
     finish: vi.fn<AssistantJobStore['finish']>().mockResolvedValue('ready'),
   };
@@ -37,14 +38,18 @@ it('ignores a delivery it cannot claim', async () => {
 
 it('passes the checkpoint and binds writes to the claim', async () => {
   const { lease, store } = fixture();
+  const callId = randomUUID();
+  const maximum = { inputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 12 };
 
   await runAssistantJob(
     store,
-    async ({ id, nextStep, recordStep, reserveUsage }) => {
+    async ({ id, nextStep, recordStep, authorizeModelCall, settleModelCall }) => {
       expect(id).toBe(lease.id);
       expect(nextStep).toBe(2);
 
-      await expect(reserveUsage(1, 200)).resolves.toBe(true);
+      await expect(authorizeModelCall(callId, maximum)).resolves.toBe('authorized');
+
+      await expect(settleModelCall(callId, maximum)).resolves.toBe(true);
 
       await expect(recordStep(nextStep)).resolves.toBe(true);
 
@@ -53,7 +58,8 @@ it('passes the checkpoint and binds writes to the claim', async () => {
     lease.id,
   );
 
-  expect(store.reserveUsage).toHaveBeenCalledWith(lease, 1, 200);
+  expect(store.authorizeModelCall).toHaveBeenCalledWith(lease, callId, maximum);
+  expect(store.settleModelCall).toHaveBeenCalledWith(lease, callId, maximum);
   expect(store.recordStep).toHaveBeenCalledWith(lease, 2);
   expect(store.finish).toHaveBeenCalledWith(lease, 'waiting_app');
 });

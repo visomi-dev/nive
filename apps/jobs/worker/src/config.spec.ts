@@ -1,8 +1,11 @@
 import { expect, it } from 'vitest';
 
+import { inventedBudget, inventedBudgetEnvironment } from '../tests/support/assistant-budget';
+
 import { workerConfig } from './config';
 
 const enabled = {
+  ...inventedBudgetEnvironment,
   ASSISTANT_JOBS: 'on',
   DATABASE_URL: 'postgresql://postgres@127.0.0.1/fixture',
   QUEUE_REDIS_URL: 'redis://127.0.0.1:6379/1',
@@ -16,6 +19,7 @@ it('requires an explicit opt-in in every environment', () => {
     databaseUrl: enabled.DATABASE_URL,
     redisUrl: enabled.QUEUE_REDIS_URL,
     concurrency: 2,
+    budget: inventedBudget,
   });
 });
 
@@ -32,4 +36,11 @@ it.each([
   { ASSISTANT_JOB_CONCURRENCY: '1.5' },
 ])('rejects invalid runtime settings %j', (override) => {
   expect(() => workerConfig({ ...enabled, ...override })).toThrow('assistant_worker_configuration_invalid');
+});
+
+it('requires valid prices and a separate server budget when enabled', () => {
+  expect(() => workerConfig({ ...enabled, ASSISTANT_MODEL_PRICES: '' })).toThrow('assistant_prices_invalid');
+  expect(() => workerConfig({ ...enabled, ASSISTANT_MONTHLY_SERVER_MINUTES: '' })).toThrow(
+    'assistant_server_cap_invalid',
+  );
 });

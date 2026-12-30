@@ -43,10 +43,12 @@ const linkedAuth = {
   vault_household_invites: 'invitee_id = $1 OR email = $2',
 };
 
-// Deleting the user cascades through its jobs and their checkpoints.
+// Deleting the user cascades through jobs and account-linked balance records.
 const linkedJobs = {
   assistant_jobs: 'user_id = $1',
   assistant_job_steps: 'job_id IN (SELECT id FROM assistant_jobs WHERE user_id = $1)',
+  assistant_balance_accounts: 'user_id = $1',
+  assistant_balance_ledger: 'user_id = $1',
 };
 
 // Review each new table and relationship before the operator command can use the revised schema.
@@ -77,10 +79,13 @@ const tenantData = [
     .filter((table) => table !== 'persistence_scopes' && table !== 'persistence_memberships')
     .map((table) => `SELECT 1 FROM ${table} WHERE tenant_id = m.tenant_id`),
 ].join(' UNION ALL ');
+// The grant fingerprint has no account link. The monthly counters contain global totals only.
+const retainedAssistantTables = ['assistant_grant_emails', 'assistant_balance_months'];
 const supportedTables = [
   ...Object.keys(tenantTables),
   ...Object.keys(linkedAuth),
   ...Object.keys(linkedJobs),
+  ...retainedAssistantTables,
   'auth_users',
   'auth_sessions',
   'auth_rate_limits',
@@ -90,7 +95,7 @@ const supportedTables = [
   .map((table) => `public.${table}`)
   .toSorted();
 const expectedTables = [...keep, ...supportedTables].toSorted();
-const reviewedReferences = '7453c3b5378201bbccfcd3bcf6a30d20e1e01bd702482c31f69b3b93d156dde9';
+const reviewedReferences = '1fb8d97bb38ce0274ea8679dc36290713a73dd21e1629f497a1534718a30cd34';
 const schemaMatches =
   JSON.stringify(supportedTables) === JSON.stringify(wipeTables) &&
   createHash('sha256').update(JSON.stringify(expectedReferences)).digest('hex') === reviewedReferences;

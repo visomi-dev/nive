@@ -1,0 +1,668 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "fe39091a-033b-42b1-a5b1-26d6e6bb80a3",
+  "prevIds": ["947f49b6-f52f-404e-8ad4-d7c0dca73d76"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "assistant_balance_accounts"],
+      "writes": [
+        "s|tbl|public.assistant_balance_accounts",
+        "n|tbl|public.assistant_balance_accounts",
+        "e|tbl|public.assistant_balance_accounts",
+        "n|rel|public.assistant_balance_accounts",
+        "n|type|public.assistant_balance_accounts",
+        "n|rel|public.assistant_balance_accounts_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "assistant_balance_ledger"],
+      "writes": [
+        "s|tbl|public.assistant_balance_ledger",
+        "n|tbl|public.assistant_balance_ledger",
+        "e|tbl|public.assistant_balance_ledger",
+        "n|rel|public.assistant_balance_ledger",
+        "n|type|public.assistant_balance_ledger",
+        "n|rel|public.assistant_balance_ledger_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "assistant_balance_months"],
+      "writes": [
+        "s|tbl|public.assistant_balance_months",
+        "n|tbl|public.assistant_balance_months",
+        "e|tbl|public.assistant_balance_months",
+        "n|rel|public.assistant_balance_months",
+        "n|type|public.assistant_balance_months",
+        "n|rel|public.assistant_balance_months_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "assistant_grant_emails"],
+      "writes": [
+        "s|tbl|public.assistant_grant_emails",
+        "n|tbl|public.assistant_grant_emails",
+        "e|tbl|public.assistant_grant_emails",
+        "n|rel|public.assistant_grant_emails",
+        "n|type|public.assistant_grant_emails",
+        "n|rel|public.assistant_grant_emails_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "assistant_balance_ledger", "assistant_balance_ledger_user_idx"],
+      "writes": [
+        "s|idx|public.assistant_balance_ledger_user_idx",
+        "n|idx|public.assistant_balance_ledger_user_idx",
+        "e|idx|public.assistant_balance_ledger_user_idx",
+        "n|rel|public.assistant_balance_ledger_user_idx"
+      ],
+      "reads": [
+        "n|tbl|public.assistant_balance_ledger",
+        "n|sch|public",
+        "n|col|public.assistant_balance_ledger.user_id",
+        "n|col|public.assistant_balance_ledger.at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "assistant_balance_ledger", "assistant_balance_ledger_job_idx"],
+      "writes": [
+        "s|idx|public.assistant_balance_ledger_job_idx",
+        "n|idx|public.assistant_balance_ledger_job_idx",
+        "e|idx|public.assistant_balance_ledger_job_idx",
+        "n|rel|public.assistant_balance_ledger_job_idx"
+      ],
+      "reads": ["n|tbl|public.assistant_balance_ledger", "n|sch|public", "n|col|public.assistant_balance_ledger.job_id"]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "assistant_balance_accounts"],
+      "writes": [
+        "s|fk|public.assistant_balance_accounts.assistant_balance_accounts_user_id_auth_users_id_fkey",
+        "n|fk|public.assistant_balance_accounts.assistant_balance_accounts_user_id_auth_users_id_fkey",
+        "e|fk|public.assistant_balance_accounts.assistant_balance_accounts_user_id_auth_users_id_fkey",
+        "n|con|public.assistant_balance_accounts.assistant_balance_accounts_user_id_auth_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.assistant_balance_accounts",
+        "n|sch|public",
+        "n|tbl|public.auth_users",
+        "n|sch|public",
+        "n|col|public.assistant_balance_accounts.user_id",
+        "n|col|public.auth_users.id",
+        "e|uniqueness|public.auth_users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "assistant_balance_ledger"],
+      "writes": [
+        "s|fk|public.assistant_balance_ledger.assistant_balance_ledger_syw551icKo1y_fkey",
+        "n|fk|public.assistant_balance_ledger.assistant_balance_ledger_syw551icKo1y_fkey",
+        "e|fk|public.assistant_balance_ledger.assistant_balance_ledger_syw551icKo1y_fkey",
+        "n|con|public.assistant_balance_ledger.assistant_balance_ledger_syw551icKo1y_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.assistant_balance_ledger",
+        "n|sch|public",
+        "n|tbl|public.assistant_balance_accounts",
+        "n|sch|public",
+        "n|col|public.assistant_balance_ledger.user_id",
+        "n|col|public.assistant_balance_accounts.user_id",
+        "e|uniqueness|public.assistant_balance_accounts.user_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "assistant_balance_ledger"],
+      "writes": [
+        "s|fk|public.assistant_balance_ledger.assistant_balance_ledger_job_id_assistant_jobs_id_fkey",
+        "n|fk|public.assistant_balance_ledger.assistant_balance_ledger_job_id_assistant_jobs_id_fkey",
+        "e|fk|public.assistant_balance_ledger.assistant_balance_ledger_job_id_assistant_jobs_id_fkey",
+        "n|con|public.assistant_balance_ledger.assistant_balance_ledger_job_id_assistant_jobs_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.assistant_balance_ledger",
+        "n|sch|public",
+        "n|tbl|public.assistant_jobs",
+        "n|sch|public",
+        "n|col|public.assistant_balance_ledger.job_id",
+        "n|col|public.assistant_jobs.id",
+        "e|uniqueness|public.assistant_jobs.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "assistant_balance_accounts",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "assistant_balance_ledger",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "assistant_balance_months",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "assistant_grant_emails",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_accounts",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_accounts",
+        "name": "available_micro_usd",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_ledger",
+        "name": "operation_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_ledger",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_ledger",
+        "name": "job_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_ledger",
+        "name": "lease_token",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_ledger",
+        "name": "kind",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_ledger",
+        "name": "amount_micro_usd",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_ledger",
+        "name": "at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_ledger",
+        "name": "input_tokens",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_ledger",
+        "name": "cache_read_tokens",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_ledger",
+        "name": "cache_write_tokens",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_ledger",
+        "name": "output_tokens",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_months",
+        "name": "month",
+        "type": "date",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_months",
+        "name": "model_micro_usd",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_months",
+        "name": "server_ms",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_months",
+        "name": "notice",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_grant_emails",
+        "name": "fingerprint",
+        "type": "varchar(64)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_ledger",
+        "name": "assistant_balance_ledger_user_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_ledger",
+        "name": "assistant_balance_ledger_job_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "job_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_accounts",
+        "name": "assistant_balance_accounts_user_id_auth_users_id_fkey",
+        "nameExplicit": false,
+        "columns": ["user_id"],
+        "schemaTo": "public",
+        "tableTo": "auth_users",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_ledger",
+        "name": "assistant_balance_ledger_syw551icKo1y_fkey",
+        "nameExplicit": false,
+        "columns": ["user_id"],
+        "schemaTo": "public",
+        "tableTo": "assistant_balance_accounts",
+        "columnsTo": ["user_id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_ledger",
+        "name": "assistant_balance_ledger_job_id_assistant_jobs_id_fkey",
+        "nameExplicit": false,
+        "columns": ["job_id"],
+        "schemaTo": "public",
+        "tableTo": "assistant_jobs",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_ledger",
+        "name": "assistant_balance_ledger_pkey",
+        "columns": ["operation_id", "kind"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_accounts",
+        "name": "assistant_balance_accounts_pkey",
+        "columns": ["user_id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_months",
+        "name": "assistant_balance_months_pkey",
+        "columns": ["month"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_grant_emails",
+        "name": "assistant_grant_emails_pkey",
+        "columns": ["fingerprint"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_accounts",
+        "name": "assistant_balance_nonnegative",
+        "value": "\"available_micro_usd\" BETWEEN 0 AND 5000000",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_ledger",
+        "name": "assistant_balance_ledger_operation",
+        "value": "(\"kind\" = 0 AND \"job_id\" IS NULL AND \"lease_token\" IS NULL\n        AND \"amount_micro_usd\" = 5000000)\n      OR (\"kind\" BETWEEN 1 AND 4 AND \"job_id\" IS NOT NULL AND \"lease_token\" IS NOT NULL\n        AND \"amount_micro_usd\" BETWEEN 0 AND 100000)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_ledger",
+        "name": "assistant_balance_ledger_tokens",
+        "value": "least(\"input_tokens\", \"cache_read_tokens\", \"cache_write_tokens\", \"output_tokens\") >= 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_balance_months",
+        "name": "assistant_balance_month_ranges",
+        "value": "\"model_micro_usd\" BETWEEN 0 AND 50000000\n        AND \"server_ms\" >= 0 AND \"notice\" BETWEEN 0 AND 2",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_grant_emails",
+        "name": "assistant_grant_email_fingerprint",
+        "value": "\"fingerprint\" ~ '^[0-9a-f]{64}$'",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

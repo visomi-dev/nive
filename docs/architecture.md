@@ -170,17 +170,74 @@ Every running write checks the lease token and expiry while holding the job row
 lock. Crash recovery continues at the next committed step.
 
 Each job has 600,000 milliseconds of active time, 30 model calls and 100,000
-micro-USD of cost. The store charges a crashed attempt through its last lease
-expiry, capped by the job expiry and remaining time. Queueing, backoff and time
-spent waiting for the app do not count. The runner aborts at its active deadline
-and settles the job even when the handler's promise is still pending. Handlers
-must reserve calls and estimated maximum cost before incurring them. Usage
-reservations are durable and are not refunded after a crash.
+micro-USD of model cost. Queueing, backoff and time waiting for the app do not
+count as active time. The store charges a crashed run through the last lease
+expiry, bounded by the job expiry and remaining active time. The runner aborts
+at its active deadline even if the handler's promise is pending.
 
-An upload can create 2 to 1,000 jobs as one batch. Every part has its own budget.
-The owner's batch is finished when every part is ready or terminal. Account
-closure cascades through jobs and checkpoints. The tables hold no uploaded
-material, prompt text, keys or account fields beyond the owner's foreign key.
+Before creating or enqueueing a job, the authenticated application caller can
+call `grantAssistantBalance(db, userId)` and then `readAssistantBalance(db, userId, budget)`.
+The read returns available micro-USD and whether one new job fits at that moment.
+It is advisory, including for batches. Each part of a batch of 2 to 1,000 jobs
+has its own budget. The owner can review the batch when every part is ready or
+terminal. This change exposes the read and grant as server functions.
+
+Claiming locks the job and the UTC calendar-month row, debits the full remaining
+job maximum from the person's available balance and reserves remaining server
+time. The lease and reservation commit together. The person has a lifetime
+5,000,000 micro-USD grant. The service admits up to 50,000,000 micro-USD of
+monthly model exposure, including active reservations and conservatively charged
+calls. It tracks server milliseconds separately against a configured monthly
+cap. The worker defers claims that cannot fit, without advancing attempts, and
+checks capacity again after a short delay. Near midnight UTC, a run whose full
+remaining time could cross the boundary waits for the new month. Model
+authorization and server time are attributed to the UTC month of the lease.
+
+The handler supplies a fresh random call ID and hard token bounds via
+`authorizeModelCall(callId, maximum)` before every model dispatch. Only an
+`authorized` result permits one dispatch. Check the job's abort signal at
+dispatch and pass it to the model adapter. Disable automatic provider retries.
+Use a fresh call ID and another authorization when reissuing a cut-off call.
+On a billable answer, call `settleModelCall(callId, usage)` with the same ID
+before recording the step. A repeated settlement changes no charge. Input
+usage has disjoint uncached, cache-read and cache-write buckets. Their sum
+selects the rate tier. The configured high tier applies to the whole call
+above 100,000 input tokens. Ceiling division charges whole micro-USD per call.
+
+Authorization durably charges the maximum and increments the job's call count.
+A timeout, ambiguous dispatch, or worker death before settlement, even after a
+provider has answered, leaves that maximum charged. A new lease cannot settle
+an old call. A committed settlement reduces the charge to validated actual usage.
+Settlement and the step checkpoint are independent, so a crash between those
+writes can repeat the step and incur a new paid call. Every lease exit releases
+the unused balance and unused server time in the same transaction as the state
+change. A deletion during an active lease keeps its conservative server-time
+reservation in the anonymous monthly total.
+
+The ledger holds the account, timestamps, operation and lease references,
+numeric event kinds and amounts, and token counts. The kinds are grant (0),
+reserve (1), authorize (2), settle (3) and release (4). Available balance is
+grant minus reserves plus releases. Authorizations and settlements record model
+spend within those reservations. The database rejects negative available
+balance and direct edits or deletes of ledger rows. Account closure cascades
+through jobs, checkpoints, balance and ledger. The only former-account record
+retained for this feature is the HMAC of the grant-time email already
+normalized and verified by auth, with no account link or timestamp. Global monthly totals and
+the notice marker contain no account identifiers.
+
+The worker records one `assistant.monthly_model_cap` event per UTC month when
+charged exposure blocks admission or reaches the cap during authorization. The
+database deduplicates across workers. A process exit after claiming the notice
+and before writing the log can lose that event. The repository has no owner
+delivery mechanism for this alert.
+
+The owner must approve retention of the detached email fingerprint, including
+its lifetime and treatment in backups, and approve provisioning and custody of
+the dedicated `ASSISTANT_GRANT_HMAC_SECRET`. Keep that secret stable across
+deployments and restores. Replacing or losing it without a migration permits
+repeat grants for old emails. Set the separate monthly server-minute allowance
+before enabling the worker. Real provider operation requires agreed hard token
+bounds, a verified rate card, and owner alert routing.
 
 ## Screaming Architecture and Domain-Driven Design
 

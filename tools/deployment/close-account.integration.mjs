@@ -294,6 +294,12 @@ test(
 
     await put(boundaryKey, 'synthetic-boundary-object');
 
+    await pg.query("INSERT INTO assistant_grant_emails (fingerprint) VALUES (repeat('b', 64))");
+
+    await pg.query(
+      "INSERT INTO assistant_balance_months (month, model_micro_usd, server_ms) VALUES ('2026-01-01', 10, 100)",
+    );
+
     // The account row was inserted first to keep fixture setup simple.
     const controlRows = await snapshot(pg);
 
@@ -305,6 +311,13 @@ test(
     await workspace(pg, id, soloScope, 'family');
 
     await authRows(pg, id, closeEmail, session, anonymous);
+
+    await pg.query('INSERT INTO assistant_balance_accounts (user_id, available_micro_usd) VALUES ($1, 4999990)', [id]);
+
+    await pg.query(
+      'INSERT INTO assistant_balance_ledger (operation_id, user_id, kind, amount_micro_usd) VALUES ($1, $1, 0, 5000000)',
+      [id],
+    );
 
     await devices(pg, tenant, scope, id);
 
@@ -360,6 +373,8 @@ test(
     match(dry.stdout, /notification_push_subscriptions: 1 rows/);
     match(dry.stdout, /assistant_jobs: 1 rows/);
     match(dry.stdout, /assistant_job_steps: 1 rows/);
+    match(dry.stdout, /assistant_balance_accounts: 1 rows/);
+    match(dry.stdout, /assistant_balance_ledger: 1 rows/);
     match(dry.stdout, /vault_sync_publish_proofs: 1 rows/);
     match(dry.stdout, /Account backup objects: 3/);
     match(dry.stdout, new RegExp(id));
