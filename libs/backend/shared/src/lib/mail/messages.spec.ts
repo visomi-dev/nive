@@ -46,8 +46,6 @@ describe('shared authentication mail', () => {
     expect(message.html).not.toContain('<script>');
     expect(message.html).toContain('&lt;script&gt;');
     expect(message.text).toContain('123456');
-    expect(message.html).toContain('https://app.example.test/static/brand/email/v3/nive.png');
-    expect(message.html).toContain('alt="Nive"');
     expect(message.html).not.toContain('{{');
     expect(message.text).not.toContain('/static/');
     const security = renderMessage('https://app.example.test', 'security', 'en', ['Security', 'A setting changed.']);
@@ -198,6 +196,7 @@ describe('shared authentication mail', () => {
     function expectHtmlDocument(html: string) {
       expect(html).toContain(`<html lang="${locale}"`);
       expect(html).toContain(`aria-roledescription="${roleDescription}" role="article" lang="${locale}"`);
+      expect(html).toContain('alt="Nive" src="https://app.example.test/static/brand/email/v4/nive.png"');
       expect(html).not.toContain('{{');
     }
 
