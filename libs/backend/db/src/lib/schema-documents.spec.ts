@@ -12,17 +12,17 @@ it('binds documents to their owner and enforces that both sides of a job link sh
   expect(document.foreignKeys.map(({ reference, onDelete }) => [reference().foreignTable, onDelete])).toEqual([
     [users, 'cascade'],
   ]);
-  expect(getTableConfig(assistantJobs).uniqueConstraints[0].columns).toEqual([assistantJobs.userId, assistantJobs.id]);
-  expect(document.uniqueConstraints[0].columns).toEqual([documents.userId, documents.id]);
+  expect(getTableConfig(assistantJobs).uniqueConstraints[0].columns.map(({ name }) => name)).toEqual(['user_id', 'id']);
+  expect(document.uniqueConstraints[0].columns.map(({ name }) => name)).toEqual(['user_id', 'id']);
   expect(
     link.foreignKeys.map(({ reference, onDelete }) => {
-      const { columns, foreignColumns } = reference();
+      const { columns, foreignTable, foreignColumns } = reference();
 
-      return [columns.map(({ name }) => name), foreignColumns, onDelete];
+      return [columns.map(({ name }) => name), foreignTable, foreignColumns.map(({ name }) => name), onDelete];
     }),
   ).toEqual([
-    [['user_id', 'job_id'], [assistantJobs.userId, assistantJobs.id], 'cascade'],
-    [['user_id', 'document_id'], [documents.userId, documents.id], 'cascade'],
+    [['user_id', 'job_id'], assistantJobs, ['user_id', 'id'], 'cascade'],
+    [['user_id', 'document_id'], documents, ['user_id', 'id'], 'cascade'],
   ]);
   expect(document.checks.map(({ name }) => name)).toEqual(['documents_size', 'documents_state']);
   expect(documentLimits.fileBytes).toBe(10_065_536);

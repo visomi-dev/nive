@@ -2,14 +2,16 @@ import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 
 import { httpErrorHandler } from '@visomi-stack/web-backend-shared';
-import express, { type Request, type Response } from 'express';
+import express, { type Request, type RequestHandler, type Response } from 'express';
 import { expect, it, vi } from 'vitest';
 
 import type { AuthRuntime } from '../auth/runtime';
 
 import { createDocumentRouter } from './router';
 
-vi.mock('../db/router', () => ({ persistenceGuards: () => [] }));
+vi.mock('../db/router', () => ({
+  persistenceGuards: (): RequestHandler[] => [(_request, _response, next) => next()],
+}));
 
 it('returns a controlled error when document storage is enabled with no bucket', async () => {
   const app = express();
