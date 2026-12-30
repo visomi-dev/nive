@@ -53,17 +53,7 @@
       {{ totals.total.toString() | ledgerMoney: code : 'own' : true }}
     </p>
 
-    @let amount = difference() | ledgerMoney: code : 'own' : true;
-    @let period = comparisonPeriod();
-    @if (totals.previousTotal === zero) {
-      <p data-chart-comparison i18n="@@chartsNoPreviousSpending">No spending {{ period }}</p>
-    } @else if (totals.difference > zero) {
-      <p data-chart-comparison i18n="@@chartsMore">{{ amount }} more than you spent {{ period }}</p>
-    } @else if (totals.difference < zero) {
-      <p data-chart-comparison i18n="@@chartsLess">{{ amount }} less than you spent {{ period }}</p>
-    } @else {
-      <p data-chart-comparison i18n="@@chartsEqual">Same as you spent {{ period }}</p>
-    }
+    <p data-chart-comparison>{{ comparisonText() }}</p>
   </section>
 
   <div class="charts-layout">

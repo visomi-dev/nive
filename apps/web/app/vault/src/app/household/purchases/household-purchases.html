@@ -50,137 +50,126 @@
 @if (screen() === 'purchases') {
   @let periodPlan = plan();
 
-  <div class="grid grid-cols-[auto_1fr_auto] items-center gap-2">
-    <button
-      appUI
-      variant="secondary"
-      type="button"
-      class="min-h-11 min-w-11"
-      aria-label="Previous half-month"
-      i18n-aria-label="@@householdPreviousHalf"
-      (click)="movePeriod(-1)"
-    >
-      <span aria-hidden="true">‹</span>
-    </button>
+  <div class="workspace-split grid gap-4">
+    <div class="grid min-w-0 gap-4">
+      <app-period-control
+        [label]="range()"
+        [previous-label]="previousLabel"
+        [next-label]="nextLabel"
+        [previous-disabled]="previousDisabled()"
+        [next-disabled]="nextDisabled()"
+        (stepPeriod)="movePeriod($event)"
+      />
 
-    <p appUI class="text-center font-semibold" aria-live="polite">{{ range() }}</p>
+      <dl class="workspace-summary grid grid-cols-2 gap-3">
+        <div>
+          <dt i18n="@@householdShoppingEstimate">Estimated total</dt>
 
-    <button
-      appUI
-      variant="secondary"
-      type="button"
-      class="min-h-11 min-w-11"
-      aria-label="Next half-month"
-      i18n-aria-label="@@householdNextHalf"
-      (click)="movePeriod(1)"
-    >
-      <span aria-hidden="true">›</span>
-    </button>
-  </div>
+          <dd class="text-xl font-bold tabular-nums sm:text-2xl">
+            {{ periodPlan.estimateMinor | ledgerMoney: code : 'own' : true }}
+          </dd>
+        </div>
 
-  <dl class="workspace-summary grid grid-cols-2 gap-3">
-    <div>
-      <dt i18n="@@householdShoppingEstimate">Estimated total</dt>
+        <div>
+          <dt i18n="@@householdShoppingLeft">What’s left</dt>
 
-      <dd class="text-xl font-bold tabular-nums sm:text-2xl">
-        {{ periodPlan.estimateMinor | ledgerMoney: code : 'own' : true }}
-      </dd>
-    </div>
-
-    <div>
-      <dt i18n="@@householdShoppingLeft">What’s left</dt>
-
-      <dd class="text-xl font-bold tabular-nums sm:text-2xl">
-        {{ periodPlan.leftMinor | ledgerMoney: code : 'own' : true }}
-      </dd>
-    </div>
-  </dl>
-
-  @if (periodPlan.groups.length) {
-    <section aria-labelledby="household-purchase-groups-title">
-      <h2 appUI uiSize="sm" id="household-purchase-groups-title" i18n="@@householdShoppingByGroup">
-        Estimates by group
-      </h2>
-
-      <dl class="divide-y divide-current/15">
-        @for (group of periodPlan.groups; track group.group) {
-          <div class="flex flex-wrap justify-between gap-x-4 py-2">
-            <dt>
-              @if (group.group) {
-                {{ group.group }}
-              } @else {
-                <ng-container i18n="@@householdShoppingNoGroup">No group</ng-container>
-              }
-            </dt>
-
-            <dd class="font-medium tabular-nums">{{ group.estimateMinor | ledgerMoney: code : 'own' : true }}</dd>
-          </div>
-        }
+          <dd class="text-xl font-bold tabular-nums sm:text-2xl">
+            {{ periodPlan.leftMinor | ledgerMoney: code : 'own' : true }}
+          </dd>
+        </div>
       </dl>
-    </section>
-  }
 
-  @if (!form) {
-    <button
-      appUI
-      type="button"
-      class="min-h-11 w-full sm:w-fit"
-      [disabled]="!canSave()"
-      (click)="edit('purchase')"
-      i18n="@@householdPurchaseAdd"
-    >
-      Plan a purchase
-    </button>
-  }
+      @if (periodPlan.groups.length) {
+        <section aria-labelledby="household-purchase-groups-title">
+          <h2 appUI uiSize="sm" id="household-purchase-groups-title" i18n="@@householdShoppingByGroup">
+            Estimates by group
+          </h2>
 
-  @if (form?.kind === 'purchase') {
-    <ng-container [ngTemplateOutlet]="purchaseForm" />
-  }
+          <dl class="workspace-list-card divide-y divide-current/15">
+            @for (group of periodPlan.groups; track group.group) {
+              <div class="flex flex-wrap justify-between gap-x-4 py-2">
+                <dt>
+                  @if (group.group) {
+                    {{ group.group }}
+                  } @else {
+                    <ng-container i18n="@@householdShoppingNoGroup">No group</ng-container>
+                  }
+                </dt>
 
-  @if (periodPlan.purchases.length) {
-    <ul class="min-w-0" aria-label="Planned purchases" i18n-aria-label="@@householdPlannedPurchases">
-      @for (row of periodPlan.purchases; track row.id) {
-        <li>
-          <a
-            routerLink="/household/purchases/detail"
-            [fragment]="row.id"
-            queryParamsHandling="preserve"
-            class="workspace-row min-h-14 flex-wrap justify-between ui-focus-ring"
-          >
-            <span class="min-w-0 flex-1 basis-32">
-              <strong class="block">{{ row.name }}</strong>
+                <dd class="font-medium tabular-nums">{{ group.estimateMinor | ledgerMoney: code : 'own' : true }}</dd>
+              </div>
+            }
+          </dl>
+        </section>
+      }
 
-              <span class="block text-sm">
-                <time [attr.datetime]="row.date">{{ row.date | ledgerDate }}</time>
+      @if (!form) {
+        <button
+          appUI
+          type="button"
+          class="min-h-11 w-full sm:w-fit"
+          [disabled]="!canSave()"
+          (click)="edit('purchase')"
+          i18n="@@householdPurchaseAdd"
+        >
+          Plan a purchase
+        </button>
+      }
 
-                @if (row.group) {
-                  · {{ row.group }}
-                }
+      @if (form?.kind === 'purchase') {
+        <ng-container [ngTemplateOutlet]="purchaseForm" />
+      }
+    </div>
 
-                @if (row.archived) {
-                  ·
-                  <ng-container i18n="@@householdPurchaseArchived">Archived</ng-container>
+    @if (periodPlan.purchases.length) {
+      <ul class="workspace-list-card" aria-label="Planned purchases" i18n-aria-label="@@householdPlannedPurchases">
+        @for (row of periodPlan.purchases; track row.id) {
+          <li>
+            <a
+              routerLink="/household/purchases/detail"
+              [fragment]="row.id"
+              queryParamsHandling="preserve"
+              class="workspace-entry-row ui-focus-ring"
+            >
+              <span class="min-w-0">
+                <strong class="block">{{ row.name }}</strong>
+
+                <span class="workspace-entry-context block">
+                  <time [attr.datetime]="row.date">{{ row.date | ledgerDate }}</time>
+
+                  @if (row.group) {
+                    · {{ row.group }}
+                  }
+
+                  @if (row.archived) {
+                    ·
+                    <ng-container i18n="@@householdPurchaseArchived">Archived</ng-container>
+                  }
+                </span>
+              </span>
+
+              <span class="workspace-entry-value">
+                @if (row.actualMinor !== undefined) {
+                  <ng-container i18n="@@householdShoppingRecorded">Recorded</ng-container>
+                  {{ row.actualMinor | ledgerMoney: code : 'own' : true }}
+                } @else if (row.estimateMinor !== undefined) {
+                  {{ row.estimateMinor | ledgerMoney: code : 'own' : true }}
+                } @else {
+                  <ng-container i18n="@@householdShoppingNoEstimate">No estimate</ng-container>
                 }
               </span>
-            </span>
+            </a>
+          </li>
+        }
+      </ul>
+    } @else if (!form) {
+      <div class="workspace-empty">
+        <app-welcome-art kind="account" prefix="household-shopping-empty" class="w-full max-w-40" />
 
-            <span class="ms-auto text-end font-medium tabular-nums">
-              @if (row.actualMinor !== undefined) {
-                <ng-container i18n="@@householdShoppingRecorded">Recorded</ng-container>
-                {{ row.actualMinor | ledgerMoney: code : 'own' : true }}
-              } @else if (row.estimateMinor !== undefined) {
-                {{ row.estimateMinor | ledgerMoney: code : 'own' : true }}
-              } @else {
-                <ng-container i18n="@@householdShoppingNoEstimate">No estimate</ng-container>
-              }
-            </span>
-          </a>
-        </li>
-      }
-    </ul>
-  } @else if (!form) {
-    <p appUI tone="muted" i18n="@@householdShoppingEmpty">No purchases planned this half-month.</p>
-  }
+        <p appUI i18n="@@householdShoppingEmpty">No purchases planned this half-month.</p>
+      </div>
+    }
+  </div>
 } @else if (purchase) {
   @let expense = actual();
   @let editable = !purchase.archived && !purchase.expenseId;
@@ -248,7 +237,7 @@
   @if (form?.kind === 'delete') {
     <form
       #deleteForm
-      class="grid gap-3 rounded-xl border border-current/20 p-4"
+      class="workspace-form-card grid gap-3"
       aria-labelledby="household-delete-purchase-heading"
       (submit)="submit($event, deleteForm, form!)"
     >
@@ -293,7 +282,7 @@
   @if (form?.kind === 'record' || form?.kind === 'repeat') {
     <form
       #actionForm
-      class="grid gap-3"
+      class="workspace-form-card grid gap-3"
       aria-labelledby="household-purchase-edit-heading"
       (submit)="submit($event, actionForm, form!)"
     >
@@ -354,7 +343,7 @@
     <h2 appUI uiSize="sm" id="household-purchase-items-heading" i18n="@@householdPurchaseItems">Items</h2>
 
     @if (purchase.items.length) {
-      <ul class="divide-y divide-current/15">
+      <ul class="workspace-list-card divide-y divide-current/15">
         @for (item of items(); track item.id) {
           <li class="flex min-w-0 items-stretch gap-1 py-1">
             @let line = lineEstimate(item);
@@ -442,7 +431,11 @@
         }
       </ul>
     } @else {
-      <p appUI tone="muted" i18n="@@householdPurchaseNoItems">No items yet.</p>
+      <div class="workspace-empty">
+        <app-welcome-art kind="account" prefix="household-shopping-items-empty" class="w-full max-w-40" />
+
+        <p appUI i18n="@@householdPurchaseNoItems">No items yet.</p>
+      </div>
     }
   </section>
 
@@ -450,7 +443,7 @@
     @let item = form?.item;
     <form
       #itemForm
-      class="grid gap-3"
+      class="workspace-form-card grid gap-3"
       aria-labelledby="household-purchase-edit-heading"
       (submit)="submit($event, itemForm, form!)"
     >
@@ -614,7 +607,7 @@
   @if (editor(); as editor) {
     <form
       #detailsForm
-      class="grid gap-3"
+      class="workspace-form-card grid gap-3"
       aria-labelledby="household-purchase-edit-heading"
       (submit)="submit($event, detailsForm, editor)"
     >

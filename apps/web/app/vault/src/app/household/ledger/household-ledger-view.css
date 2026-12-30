@@ -1,0 +1,164 @@
+.household-overview-main,
+.household-overview-body,
+.household-expenses,
+.household-entry-groups {
+  display: grid;
+  min-inline-size: 0;
+  gap: 1.25rem;
+}
+
+.household-overview-body,
+.household-expenses {
+  overflow-wrap: anywhere;
+}
+
+.household-field-total {
+  margin-block-start: 0.5rem;
+}
+
+.workspace-field h1 {
+  color: inherit;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.household-field-label {
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+
+.household-comparison {
+  color: var(--color-accent);
+  font-weight: 700;
+}
+
+.household-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.household-overview-main > .household-overview-body {
+  container: household-shortcuts / inline-size;
+}
+
+@container household-shortcuts (width >= 19rem) {
+  .household-shortcuts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.household-shortcut {
+  display: grid;
+  min-block-size: 44px;
+  justify-items: center;
+  align-content: start;
+  gap: 0.375rem;
+  border-radius: 0.875rem;
+  text-align: center;
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.household-shortcut-icon,
+.household-avatar {
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--nive-brand) 10%, var(--nive-canvas));
+  color: var(--nive-brand);
+}
+
+.household-shortcut-icon {
+  inline-size: 3.25rem;
+  block-size: 3.25rem;
+  border-radius: 1rem;
+}
+
+.household-shortcut:hover .household-shortcut-icon {
+  background: color-mix(in srgb, var(--nive-brand) 22%, var(--nive-canvas));
+}
+
+.household-icon {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  flex: none;
+}
+
+.household-avatar {
+  inline-size: 2.375rem;
+  block-size: 2.375rem;
+  border-radius: 50%;
+  font-weight: 750;
+}
+
+.household-payer {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.household-payer-amount {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(53%);
+  gap: 0.5rem;
+}
+
+.household-share {
+  block-size: 0.375rem;
+  margin-block: 0.375rem;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--nive-muted) 20%, var(--nive-surface));
+}
+
+.household-share span {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--nive-brand);
+}
+
+.household-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+}
+
+.household-day {
+  color: var(--nive-muted);
+  font-size: 0.875rem;
+  font-weight: 750;
+}
+
+.household-secondary {
+  background: var(--nive-surface);
+  color: var(--nive-ink);
+  border-color: color-mix(in srgb, var(--nive-muted) 52%, transparent);
+}
+
+@media (width < 64rem) {
+  .household-overview-body {
+    padding-inline: max(1.5rem, env(safe-area-inset-left)) max(1.5rem, env(safe-area-inset-right));
+  }
+
+  .household-overview {
+    display: grid;
+    gap: 1rem;
+  }
+}
+
+@media (width >= 64rem) {
+  .household-overview,
+  .household-expenses {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .household-recurring-link {
+    grid-column: 1 / -1;
+  }
+
+  .household-expenses:not(:has(.household-entry-groups)) > :first-child {
+    grid-column: 1 / -1;
+    inline-size: min(100%, 36rem);
+    justify-self: center;
+  }
+}

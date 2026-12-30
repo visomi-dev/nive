@@ -31,7 +31,7 @@
 
   @if (!guided() && section() === 'people') {
     @if (roster.directory(); as directory) {
-      <ul class="grid gap-2">
+      <ul class="workspace-list-card grid gap-2">
         @for (member of directory.members; track member.id) {
           <li
             class="grid min-h-11 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-2 border-b border-zinc-200 py-3 dark:border-zinc-700"
@@ -183,9 +183,9 @@
         <ng-container [ngTemplateOutlet]="approvalReview" [ngTemplateOutletContext]="{ $implicit: selected }" />
       } @else {
         @if (!guided() && roster.directory()?.invites?.length) {
-          <ul class="grid gap-3">
+          <ul class="workspace-list-card grid gap-3">
             @for (invite of roster.directory()?.invites; track invite.id) {
-              <li class="grid gap-1 border-b border-current/15 pb-2">
+              <li class="grid gap-1 border-b border-current/15 py-3">
                 @if (invite.enrollmentReady) {
                   <p class="font-semibold" i18n="@@householdWantsToJoin">{{ inviteName(invite) }} wants to join</p>
                 } @else {
@@ -282,7 +282,7 @@
         } @else if (phase() === 'ready') {
           <form
             #inviteForm
-            class="grid gap-3"
+            class="workspace-form-card grid gap-3"
             (focusin)="openInvitation()"
             (submit)="createInvite.track(invite($event, inviteForm))"
           >
@@ -347,7 +347,11 @@
 
     <app-pairing-request-details [origin]="selected.origin" [invited]="true" />
 
-    <form #reviewForm class="grid gap-3" (submit)="approveInvite.track(approve($event, reviewForm))">
+    <form
+      #reviewForm
+      class="workspace-form-card grid gap-3"
+      (submit)="approveInvite.track(approve($event, reviewForm))"
+    >
       <app-field control-id="household-pairing-code" label="Pairing code" i18n-label="@@householdPairingCode">
         <input
           appUI

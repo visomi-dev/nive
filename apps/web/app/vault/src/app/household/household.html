@@ -13,12 +13,14 @@
 @let showNotice = !workspace.enrolled() || !workspace.hasBinding() || workspace.vaultReady() || recovery;
 @let hiddenWorkspace = !ledger || step || !online || !workspace.vaultReady() || store.unreadable();
 @let showOverview = !step && !screen && !showProfile() && !workspace.canInitialize() && !recovery;
+@let showPurchases = !step && screen === 'purchases';
+@let showExpenses = !step && (screen === 'expenses' || screen === 'expenses/months');
 @let showCharts = screen === 'expenses/charts' && !hiddenWorkspace;
 @let notice = !unknownBatch && showNotice && workspace.notice();
 
 <div
-  class="mx-auto grid w-full max-w-2xl min-w-0 gap-4 wrap-anywhere"
-  [class.workspace-canvas]="showOverview || showCharts"
+  class="household-page mx-auto grid w-full max-w-2xl min-w-0 gap-4 wrap-anywhere"
+  [class.workspace-canvas]="showOverview || showCharts || showExpenses || showPurchases"
 >
   @if (!step && screen === 'expenses/copy') {
     <a
@@ -261,7 +263,11 @@
       }
     } @else if (store.needsProfile() && store.canRenameOwner()) {
       <section [attr.aria-labelledby]="step ? 'welcome-title' : 'household-profile'">
-        <form #profileForm class="grid gap-4" (submit)="saveProfileButton.track(saveProfile($event, profileForm))">
+        <form
+          #profileForm
+          class="workspace-form-card grid gap-4"
+          (submit)="saveProfileButton.track(saveProfile($event, profileForm))"
+        >
           <app-field control-id="household-title" label="Household name" i18n-label="@@guidedHouseholdName">
             <input #householdName appUI id="household-title" name="householdName" maxlength="80" [required]="!!step" />
           </app-field>
@@ -353,11 +359,15 @@
   } @else if (workspace.loading() && !discovery()) {
     <div class="grid gap-6"><ng-container [ngTemplateOutlet]="ledgerLoading" /></div>
   } @else if (discovery() === 'create' || (!discovery() && canCreateHousehold())) {
-    <section class="grid gap-3" [class.workspace-panel]="!step && !screen" [class.household-empty]="!step && !screen">
+    <section
+      class="grid gap-3"
+      [class.workspace-form-card]="!step && !screen"
+      [class.workspace-empty]="!step && !screen"
+    >
       @if (step) {
         <p appUI i18n="@@householdSeparate">Use this vault for shared expenses.</p>
       } @else {
-        <app-welcome-art kind="account" prefix="household-empty" class="mx-auto block w-full max-w-48 lg:max-w-60" />
+        <app-welcome-art kind="account" prefix="household-empty" class="w-full max-w-40" />
 
         <p appUI i18n="@@householdEmptyIntro">Keep track of what you spend together.</p>
       }
@@ -402,7 +412,7 @@
   @if (isSettingsPage) {
     <app-loading-skeleton delayed shape="rows" [wait-key]="screen" />
   } @else {
-    <div class="contents" [class.workspace-split]="!screen && !step">
+    <div class="contents" [class.workspace-split]="(!screen && !step) || showExpenses || showPurchases">
       <section appUI="card">
         <h2 appUI uiSize="md" i18n="@@householdTotals">Monthly totals</h2>
 
@@ -508,7 +518,7 @@
 
     <ng-container [ngTemplateOutlet]="workspaceFeedback" />
 
-    <ul class="list-none">
+    <ul class="workspace-list-card">
       @for (row of settingsRows(); track row.path) {
         <li>
           <a
@@ -531,7 +541,16 @@
 
             <span class="min-w-0 flex-1">{{ row.label }}</span>
 
-            <span aria-hidden="true">›</span>
+            <svg
+              class="menu-chevron"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              aria-hidden="true"
+            >
+              <path d="m9 6 6 6-6 6" />
+            </svg>
           </a>
         </li>
       }

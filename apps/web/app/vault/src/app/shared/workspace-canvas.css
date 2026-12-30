@@ -1,3 +1,98 @@
+.workspace-field {
+  display: grid;
+  gap: 0.5rem;
+  padding: var(--workspace-gutter, 1.5rem);
+  border-radius: 1.25rem;
+  background: var(--color-feature);
+  color: var(--color-blue-50);
+}
+
+.workspace-field-amount {
+  display: block;
+  font-size: clamp(2.25rem, 14vw, 3.75rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+
+.workspace-primary {
+  --ui-button-loader-inset: 1rem;
+  inline-size: 100%;
+  min-block-size: 3.125rem;
+  border-radius: 0.875rem;
+  white-space: normal;
+}
+
+.workspace-entry-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(45%);
+  align-items: center;
+  gap: 0.75rem;
+  min-block-size: 4rem;
+  padding-block: 0.625rem;
+  border-block-end: 1px solid color-mix(in srgb, var(--nive-muted) 28%, transparent);
+}
+
+.workspace-entry-context {
+  font-size: 0.875rem;
+  color: var(--nive-muted);
+}
+
+.workspace-entry-value {
+  min-inline-size: 0;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+@media (width < 64rem) {
+  .household-page:has([data-household-field]) {
+    max-inline-size: none;
+  }
+
+  .workspace-field {
+    padding-block-start: calc(var(--workspace-gutter, 1.5rem) + env(safe-area-inset-top));
+    padding-inline: max(var(--workspace-gutter, 1.5rem), env(safe-area-inset-left))
+      max(var(--workspace-gutter, 1.5rem), env(safe-area-inset-right));
+    border-radius: 0;
+  }
+}
+
+.workspace-list-card,
+.workspace-form-card,
+.household-card-row {
+  min-inline-size: 0;
+  border-radius: 1.125rem;
+  background: var(--nive-surface);
+  padding: 0.25rem 1rem;
+}
+
+.workspace-form-card {
+  padding: 1rem;
+}
+
+.workspace-list-card > :last-child,
+.workspace-list-card > li:last-child > :is(.workspace-entry-row, .workspace-row) {
+  border-block-end: 0;
+}
+
+.workspace-list-card :is(a, button):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--nive-brand) 6%, var(--nive-surface));
+}
+
+.workspace-list-card > a.workspace-row {
+  border-block-end: 0;
+}
+
+.workspace-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.875rem;
+  padding-block: 1rem;
+  text-align: center;
+}
+
 .workspace-title {
   color: var(--nive-ink);
   font-size: 2rem;
@@ -55,47 +150,6 @@ app-shell.workspace-frame [data-slot='shell-panel'] {
     min-inline-size: 0;
     padding: clamp(1rem, 2vw, 1.5rem);
     box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, #000 7%, transparent);
-  }
-
-  .household-empty {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: 1fr auto auto 1fr;
-    align-items: center;
-    column-gap: 1.5rem;
-  }
-
-  .household-empty p {
-    grid-area: 2 / 1;
-  }
-
-  .household-empty button {
-    grid-area: 3 / 1;
-  }
-
-  .household-empty app-welcome-art {
-    grid-area: 1 / 2 / span 4;
-  }
-
-  .household-overview {
-    grid-template-rows: auto 1fr;
-  }
-
-  .household-overview-main {
-    grid-area: 1 / 1 / span 2;
-  }
-
-  .household-recent {
-    display: grid;
-    grid-area: 1 / 2;
-    gap: 1rem;
-  }
-
-  .household-recent :is(ul > .workspace-row:last-child, li:last-child > .workspace-row, [app-action-row]) {
-    border-block-end: 0;
-  }
-
-  .household-actions {
-    grid-area: 2 / 2;
   }
 
   .workspace-card-grid {

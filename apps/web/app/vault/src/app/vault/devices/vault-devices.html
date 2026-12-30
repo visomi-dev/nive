@@ -35,7 +35,7 @@
 
 @if (workspace.vaultReady()) {
   @if (workspace.privateResource.membership(); as access) {
-    <ul aria-labelledby="vault-access-heading">
+    <ul [class.workspace-list-card]="workspace.household" aria-labelledby="vault-access-heading">
       @for (device of devices(); track device.id) {
         <li [id]="'vault-member-' + device.id">
           @if (!device.current && access.registry.phase === 'ready') {

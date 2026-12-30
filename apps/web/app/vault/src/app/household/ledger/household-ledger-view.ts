@@ -1,4 +1,4 @@
-import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { ActionRow, actionRowIcons } from '@nive/web-angular/shared/action-row/action-row';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import {
   Component,
@@ -17,18 +17,10 @@ import type { ElementRef } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import {
-  budgetPeriodContaining,
-  nextBudgetPeriod,
-  previousBudgetPeriod,
-  formatMoney,
-  localCalendarDate,
-  parseMoney,
-} from '@nive/finance';
+import { shiftSpendingMonth, formatMoney, localCalendarDate, parseMoney } from '@nive/finance';
 import {
   changeHouseholdLedger,
   householdCapacity,
-  householdEntriesForMonth,
   householdBlockNoticeAt,
   householdBlockActionNoticeAt,
   HouseholdStorageLimit,
@@ -37,7 +29,7 @@ import {
   HouseholdCapacityError,
   dueRecurring,
   householdMonth,
-  householdMonths,
+  householdSpending,
   householdGroups,
   householdAccounts,
   householdUsesPurchaseFields,
@@ -45,8 +37,6 @@ import {
   recurringExpenseDate,
   type HouseholdChange,
   type HouseholdEntryKind,
-  type HouseholdContribution,
-  type HouseholdExpense,
   type HouseholdLedger,
   type HouseholdRecurringExpense,
 } from '@nive/household';
@@ -54,8 +44,9 @@ import { Alert, Button, Field, Heading, Input, Link, LinkButton, Select, Text } 
 
 import { HouseholdSaveDeferred } from '../../db/vault-contracts';
 import { isSyncConflict } from '../../db/vault-sync-conflict';
+import { LedgerDay } from '../../finance/personal/ledger-day';
 import { LedgerDate, formatLedgerMoney } from '../../finance/personal/ledger-view';
-import { LedgerMonths } from '../../shared/ledger-months';
+import { PeriodControl } from '../../shared/period-control/period-control';
 import { WorkspaceBackLink } from '../../shared/workspace-back-link';
 import { HouseholdExpenseAccount } from '../expense-account/expense-account';
 import { HouseholdStore } from '../household-store';
@@ -73,17 +64,20 @@ import {
   householdEntryValidationError,
   householdExpenseItemsFor,
 } from './household-entry-form';
-
-type Entry = HouseholdExpense | HouseholdContribution;
-type ListedEntry = { kind: HouseholdEntryKind; entry: Entry; memberId: string; text: string };
+import {
+  type Entry,
+  type ListedEntry,
+  entriesByDay,
+  findHouseholdEntry,
+  householdComparison,
+  householdMonthChoices,
+  householdPaidShares,
+  householdRows,
+  householdShortcuts,
+  listedEntry,
+} from './household-ledger-display';
 
 const householdPageSize = 25;
-
-function listedEntry(entry: Entry): ListedEntry {
-  return 'payerId' in entry
-    ? { kind: 'expense', entry, memberId: entry.payerId, text: entry.description }
-    : { kind: 'contribution', entry, memberId: entry.memberId, text: entry.note ?? '' };
-}
 
 type Edit = {
   kind: HouseholdEntryKind;
@@ -113,16 +107,18 @@ type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: 
     ExpenseItemsDetail,
     ExpenseItemsEditor,
     HouseholdExpenseAccount,
-    LedgerMonths,
+    PeriodControl,
     NgTemplateOutlet,
     NavigationHeading,
     WorkspaceBackLink,
   ],
   templateUrl: './household-ledger-view.html',
+  styleUrl: './household-ledger-view.css',
 })
 export class HouseholdLedgerView {
   private readonly locale = inject(LOCALE_ID);
   private readonly router = inject(Router);
+  private readonly today = inject(LedgerDay).today;
 
   private readonly itemEditor = viewChild(ExpenseItemsEditor);
 
@@ -141,11 +137,24 @@ export class HouseholdLedgerView {
   readonly ledger = input.required<HouseholdLedger>();
 
   private readonly capacity = computed(() => householdCapacity(this.ledger()));
+  private readonly spending = computed(() => householdSpending(this.ledger()).get(this.ledger().currency) ?? new Map());
 
   private readonly heading = viewChild<ElementRef<HTMLHeadingElement>>('ledgerHeading');
   private readonly confirmButton = viewChild<ElementRef<HTMLButtonElement>>('confirmButton');
   private readonly recurringDescription = viewChild<ElementRef<HTMLInputElement>>('recurringDescription');
   private readonly postButton = viewChild<ElementRef<HTMLButtonElement>>('postButton');
+  private readonly dateLocale = this.locale === 'es' ? 'es-MX' : this.locale;
+  private readonly longMonth = new Intl.DateTimeFormat(this.dateLocale, { month: 'long', timeZone: 'UTC' });
+  private readonly dayMonth = new Intl.DateTimeFormat(this.dateLocale, {
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  });
+  private readonly shortDayMonth = new Intl.DateTimeFormat(this.dateLocale, {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
 
   protected readonly store = inject(HouseholdStore);
 
@@ -186,25 +195,18 @@ export class HouseholdLedgerView {
   protected readonly accountLabels = computed(() => householdAccounts(this.ledger()));
   protected readonly groups = computed(() => householdGroups(this.ledger()));
   protected readonly needsAssistantUpdate = computed(() => !householdUsesPurchaseFields(this.ledger()));
-  protected readonly months = computed(() =>
-    householdMonths(this.ledger()).map(({ month, spentMinor, contributedMinor }) => ({
-      month,
-      totals: [{ currency: this.ledger().currency, minor: spentMinor }],
-      contribution:
-        contributedMinor === '0' ? undefined : { currency: this.ledger().currency, minor: contributedMinor },
-    })),
-  );
+  protected readonly months = computed(() => householdMonthChoices(this.ledger(), this.locale));
+  protected readonly previousMonth = computed(() => this.adjacentMonth(-1));
+  protected readonly nextMonth = computed(() => this.adjacentMonth(1));
   protected readonly totals = computed(() => householdMonth(this.ledger(), this.month()));
+  protected readonly comparison = computed(() =>
+    householdComparison(this.spending(), this.month(), this.today(), this.ledger().currency, this.dateLocale),
+  );
+  protected readonly paidShares = computed(() => householdPaidShares(this.totals()));
   protected readonly due = computed(() => dueRecurring(this.ledger(), this.month()));
   protected readonly owner = computed(() => this.ledger().members[0]);
   protected readonly names = computed(() => new Map(this.ledger().members.map(({ id, name }) => [id, name])));
-  protected readonly monthRows = computed(() => {
-    const { expenses, contributions } = householdEntriesForMonth(this.ledger(), this.month());
-
-    return [...expenses.reverse().map(listedEntry), ...contributions.reverse().map(listedEntry)].sort((a, b) =>
-      b.entry.date.localeCompare(a.entry.date),
-    );
-  });
+  protected readonly monthRows = computed(() => householdRows(this.ledger(), this.month()));
   protected readonly pageCount = computed(() => Math.max(1, Math.ceil(this.monthRows().length / householdPageSize)));
   protected readonly entryPage = computed(() => Math.min(this.requestedPage(), this.pageCount()));
   protected readonly visibleRows = computed(() => {
@@ -212,37 +214,19 @@ export class HouseholdLedgerView {
 
     return this.monthRows().slice(start, start + householdPageSize);
   });
+  protected readonly dayGroups = computed(() => entriesByDay(this.visibleRows()));
   protected readonly recent = computed(() =>
     this.monthRows()
-      .filter(({ kind, entry }) => kind === 'expense' && !entry.voided)
+      .filter(({ kind }) => kind === 'expense')
       .slice(0, 3),
   );
-  protected readonly selected = computed(() => {
-    const fragment = this.fragment();
-
-    if (fragment?.startsWith('expense-')) {
-      const entry = this.ledger().expenses.find(({ id }) => id === fragment.slice('expense-'.length));
-
-      return entry && listedEntry(entry);
-    }
-
-    if (fragment?.startsWith('contribution-')) {
-      const entry = this.ledger().contributions.find(({ id }) => id === fragment.slice('contribution-'.length));
-
-      return entry && listedEntry(entry);
-    }
-
-    return undefined;
-  });
-  protected readonly monthName = computed(() =>
-    new Intl.DateTimeFormat(this.locale === 'es' ? 'es-MX' : this.locale, {
-      month: 'long',
-      timeZone: 'UTC',
-    }).format(new Date(`${this.month()}-01T00:00:00Z`)),
-  );
+  protected readonly selected = computed(() => findHouseholdEntry(this.ledger(), this.fragment()));
+  protected readonly monthName = computed(() => this.longMonth.format(new Date(`${this.month()}-01T00:00:00Z`)));
   protected readonly editing = computed(() => Boolean(this.recurringEdit() ?? this.confirmingPost()));
   protected readonly warnItems = computed(() => this.ledger().expenses.every(({ items }) => !items?.length));
 
+  protected readonly icons = actionRowIcons;
+  protected readonly shortcuts = householdShortcuts;
   protected readonly expenseItems = householdExpenseItemsFor;
   protected readonly actionNoticeAt = householdCapacityActionNoticeAt;
   protected readonly overviewNoticeAt = householdCapacityNoticeAt;
@@ -301,12 +285,16 @@ export class HouseholdLedgerView {
     this.requestedPage.set(this.entryPage() + direction);
   }
 
-  protected moveMonth(direction: 'previous' | 'next'): void {
-    const month = budgetPeriodContaining('monthly', `${this.month()}-01`);
+  protected moveMonth(direction: -1 | 1): void {
+    const adjacent = direction === -1 ? this.previousMonth() : this.nextMonth();
 
-    const adjacent = direction === 'previous' ? previousBudgetPeriod(month) : nextBudgetPeriod(month);
+    if (adjacent && !this.confirmingPost()) {
+      this.setMonth(adjacent);
+    }
+  }
 
-    this.setMonth(adjacent.start.slice(0, 7));
+  protected dayLabel(date: string, short = false): string {
+    return (short ? this.shortDayMonth : this.dayMonth).format(new Date(`${date}T00:00:00Z`));
   }
 
   protected setMonth(value: string): void {
@@ -438,6 +426,12 @@ export class HouseholdLedgerView {
       () => ({ kind: row.kind === 'expense' ? 'void-expense' : 'void-contribution', id: row.entry.id }),
       row,
     );
+  }
+
+  private adjacentMonth(direction: -1 | 1): string | undefined {
+    const month = shiftSpendingMonth(this.month(), direction);
+
+    return householdMonthSchema.safeParse(month).success ? month : undefined;
   }
 
   private readAmount(fields: FormData): string {

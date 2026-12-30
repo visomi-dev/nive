@@ -17,7 +17,7 @@
     </h1>
 
     @if (!pending() && !accepted()) {
-      <details id="household-join-disclosure">
+      <details id="household-join-disclosure" class="workspace-list-card">
         <summary app-action-row icon="details" i18n="@@householdFullHistory">What will I be able to see?</summary>
 
         <p id="household-join-history" class="pt-2" i18n="@@householdJoinDisclosure">
@@ -26,8 +26,8 @@
       </details>
     }
 
-    <!-- Keep the preview area at least as tall as its loading skeleton. -->
-    <div class="grid content-start gap-4" [class.min-h-33]="!accepted() && !pending()">
+    <!-- Reserve the height of the loading skeleton and the card padding. -->
+    <div class="workspace-form-card grid content-start gap-4" [class.min-h-41]="!accepted() && !pending()">
       @if (error()) {
         <p role="alert">{{ error() }}</p>
       }

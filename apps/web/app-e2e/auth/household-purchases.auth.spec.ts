@@ -208,7 +208,7 @@ test(
 
       await owner.getByLabel('Tu PIN', { exact: true }).fill(householdPin);
 
-      const months = owner.getByRole('link', { name: 'Meses', exact: true });
+      const months = owner.locator('#household-overview-months-toggle');
 
       await expect(months).toBeVisible();
 
@@ -413,12 +413,17 @@ test(
 
         await owner.getByRole('main').getByRole('link', { name: 'Hogar', exact: true }).click();
 
-        await owner.getByRole('link', { name: 'Meses', exact: true }).click();
+        await owner.getByRole('link', { name: 'Ver todos', exact: true }).click();
+
+        const monthToggle = owner.locator('#household-expense-months-toggle');
+
+        await monthToggle.click();
 
         await expect(owner.getByText('Supermercado', { exact: true })).toBeVisible();
 
         const monthRow = owner
-          .locator('button')
+          .locator('#household-expense-months')
+          .getByRole('button')
           .filter({ has: owner.locator(`time[datetime="${prior.slice(0, 7)}"]`) });
 
         await expect(monthRow).toContainText('$105');
@@ -426,6 +431,8 @@ test(
         await capture(owner, '07-months');
 
         await monthRow.click();
+
+        await expect(monthToggle).toBeFocused();
 
         await expect(owner.getByText('Pan del mes pasado', { exact: true })).toBeVisible();
       } finally {

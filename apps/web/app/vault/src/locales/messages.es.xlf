@@ -6413,24 +6413,12 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdSpent" datatype="html">
-        <source>Spent</source>
-        <target>Gastado</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">31,33</context>
-        </context-group>
+        <source>Spent together</source>
+        <target state="translated">Gastaron</target>
       </trans-unit>
       <trans-unit id="householdContributed" datatype="html">
         <source>Contributed</source>
-        <target>Aportado</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">37,39</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">103,105</context>
-        </context-group>
+        <target state="translated">Aportaron</target>
       </trans-unit>
       <trans-unit id="householdRename" datatype="html">
         <source>Your name in the household</source>
@@ -11420,7 +11408,7 @@
       </trans-unit>
       <trans-unit id="householdWhoPaid" datatype="html">
         <source>Who paid</source>
-        <target>Cuánto pagó cada quien</target>
+        <target>Quién pagó</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
           <context context-type="linenumber">74,76</context>
@@ -12913,6 +12901,26 @@
       <trans-unit id="chartsShared" datatype="html">
         <source>For Household: <x id="INTERPOLATION"/>, separate</source>
         <target state="translated">Para el Hogar: <x id="INTERPOLATION"/>, aparte</target>
+      </trans-unit>
+      <trans-unit id="householdRecentExpenses" datatype="html">
+        <source>Recent expenses</source>
+        <target state="translated">Últimos gastos</target>
+      </trans-unit>
+      <trans-unit id="householdEmptyOverview" datatype="html">
+        <source>See what you spend together.</source>
+        <target state="translated">Aquí verán en qué gastan juntos.</target>
+      </trans-unit>
+      <trans-unit id="householdNoEntriesInMonth" datatype="html">
+        <source>No expenses in <x id="INTERPOLATION"/> yet.</source>
+        <target state="translated">Todavía no hay gastos en <x id="INTERPOLATION"/>.</target>
+      </trans-unit>
+      <trans-unit id="householdRecurringShortcut" datatype="html">
+        <source>Recurring</source>
+        <target state="translated">Recurrentes</target>
+      </trans-unit>
+      <trans-unit id="householdSettingsShortcut" datatype="html">
+        <source>Settings</source>
+        <target state="translated">Ajustes</target>
       </trans-unit>
     </body>
   </file>
