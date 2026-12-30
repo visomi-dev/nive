@@ -19,6 +19,7 @@ import {
   householdPin,
   householdSettings,
   householdSync,
+  interruptHouseholdPublish,
   joinHousehold,
   openHouseholdPollingWindow,
 } from './support/household';
@@ -636,19 +637,32 @@ test(
 
     await page.context().setExtraHTTPHeaders(authClientHeaders());
 
-    await page.route('**/api/vault/**/sync/push', (route) => route.abort('failed'));
+    const amount = page.getByLabel('Amount', { exact: true });
+    const description = page.getByLabel('Description', { exact: true });
+    const expense = page.getByRole('link', { name: /Mercado pendiente/ });
+    const uploadNotice = page.getByText('A Household upload is waiting to sync.', { exact: true });
 
     await page.getByRole('link', { name: 'Add expense', exact: true }).click();
 
-    await page.getByLabel('Amount', { exact: true }).fill('42.50');
+    await amount.fill('42.50');
 
-    await page.getByLabel('Description', { exact: true }).fill('Mercado pendiente');
+    await description.fill('Mercado pendiente');
 
-    await page.getByRole('button', { name: 'Save transaction', exact: true }).click();
+    const retry = await interruptHouseholdPublish(page, () =>
+      page.getByRole('button', { name: 'Save transaction', exact: true }).click(),
+    );
+
+    await expect(amount).toHaveValue('42.50');
+
+    await expect(description).toHaveValue('Mercado pendiente');
+
+    await expect(uploadNotice).toBeVisible();
 
     await expect(page.getByText('Waiting for the household backup.', { exact: true })).toBeVisible(householdSync);
 
     await householdHome(page);
+
+    await expect(expense).toHaveCount(0);
 
     await page.getByRole('link', { name: 'Household settings', exact: true }).click();
 
@@ -699,7 +713,19 @@ test(
 
     await householdHome(page);
 
-    await expect(page.getByRole('link', { name: /Mercado pendiente/ })).toBeVisible();
+    await expect(expense).toHaveCount(0);
+
+    await expect(uploadNotice).toBeVisible();
+
+    await retry();
+
+    await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
+
+    await expect(expense).toHaveCount(1);
+
+    await expect(expense).toContainText('42.50');
+
+    await expect(uploadNotice).toBeHidden();
   },
 );
 

@@ -1,7 +1,9 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { householdLedgerObjectId } from '@nive/household/access';
 import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
+import { syncPushReceiptSchema, syncPushRequestSchema } from '@visomi-stack/shared-db';
 
 import {
   authClientHeaders,
@@ -22,6 +24,40 @@ export const householdPin = '048261';
 export const localPin = '063894';
 // A connected vault checks every 30 seconds if it misses a realtime hint.
 export const householdSync = { timeout: 45_000 };
+
+export async function interruptHouseholdPublish(page: Page, save: () => Promise<void>) {
+  const pushPath = '**/api/vault/**/sync/push';
+
+  await page.route(pushPath, (route) => route.abort('failed'));
+
+  const [request] = await Promise.all([page.waitForRequest(pushPath), save()]);
+  const batch = syncPushRequestSchema.parse(request.postDataJSON());
+
+  expect(batch.householdBlocks).toBe(true);
+  expect(batch.writes.map(({ envelope }) => envelope.context.objectId)).toContain(householdLedgerObjectId);
+
+  return async () => {
+    const retry = page.getByRole('button', { name: 'Sync data again', exact: true });
+
+    await expect(retry).toBeVisible(householdSync);
+
+    const accepted = page.waitForResponse(
+      (response) => response.ok() && response.url().endsWith('/sync/push'),
+      householdSync,
+    );
+
+    await page.unroute(pushPath);
+
+    await retry.click();
+
+    const response = await accepted;
+    const body: unknown = await response.json();
+    const receipt = syncPushReceiptSchema.parse(body);
+
+    expect(response.request().postData() === request.postData()).toBe(true);
+    expect(receipt.cursor).toBe(batch.head.cursor + batch.writes.length);
+  };
+}
 
 export async function openHouseholdPollingWindow(page: Page) {
   const refreshed = Promise.all([
