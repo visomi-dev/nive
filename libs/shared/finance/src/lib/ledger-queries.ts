@@ -5,6 +5,7 @@ import { budgetPeriodContaining } from './budget-period';
 import { expenseCategoryAmounts, expenseItemHistory } from './expense-items';
 import { movementKind, movementReportKind } from './household-movements';
 import { accountAmounts, listMovements, movementFilters, period, type Ledger } from './ledger';
+import { spendingSeries } from './spending-series';
 
 const balance = accountRecord.omit({ openingMinor: true }).extend({ balanceMinor: signedTotalMinor });
 
@@ -165,6 +166,30 @@ export function personalMonths(ledger: Ledger) {
         .sort(([left], [right]) => left.localeCompare(right))
         .map(([code, minor]) => ({ currency: code, minor: minor.toString() })),
     }));
+}
+
+export function personalSpending(ledger: Ledger) {
+  const currencies = new Map(ledger.accounts.map(({ id, currency: code }) => [id, code]));
+
+  function* expenses() {
+    for (const entry of ledger.movements) {
+      const { movement, voided } = entry;
+      const { accountId, date, amountMinor } = movement;
+      const code = currencies.get(accountId);
+
+      if (!code) {
+        throw new Error('account_missing');
+      }
+
+      if (movement.kind === 'expense' && spendingKind(entry) === 'expense') {
+        yield { date, currency: code, groups: expenseCategoryAmounts(movement, entry.category) };
+      } else if (!voided && movementReportKind(entry) === 'household-expense') {
+        yield { date, currency: code, shared: BigInt(amountMinor) };
+      }
+    }
+  }
+
+  return spendingSeries(expenses());
 }
 
 export function categoryExpenses(ledger: Ledger, accountId: string, category: string) {

@@ -1,0 +1,24 @@
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { personalSpending } from '@nive/finance';
+
+import { VaultWorkspace } from '../../../db/vault-workspace';
+import { SpendingCharts } from '../../../shared/spending-charts/spending-charts';
+import { LedgerStore } from '../ledger-store';
+
+@Component({
+  selector: 'app-personal-charts',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [SpendingCharts],
+  template: `<app-spending-charts area="personal" [series]="series()" [can-add]="canAdd()" />`,
+})
+export class PersonalCharts {
+  private readonly store = inject(LedgerStore);
+  private readonly workspace = inject(VaultWorkspace);
+
+  protected readonly canAdd = computed(() => Boolean(this.workspace.canWriteObject()));
+  protected readonly series = computed(() => {
+    const ledger = this.store.ledger();
+
+    return ledger ? personalSpending(ledger) : new Map();
+  });
+}

@@ -12814,6 +12814,106 @@
         <source>Use up to 48 characters of plain text for the account label.</source>
         <target>Escribe hasta 48 caracteres de texto para el nombre de la cuenta.</target>
       </trans-unit>
+      <trans-unit id="spendingCharts" datatype="html">
+        <source>Charts</source>
+        <target state="translated">Gráficas</target>
+      </trans-unit>
+      <trans-unit id="chartsFullPreviousMonth" datatype="html">
+        <source>in <x id="month"/></source>
+        <target state="translated">en <x id="month"/></target>
+      </trans-unit>
+      <trans-unit id="chartsFirstDay" datatype="html">
+        <source>on <x id="month"/> 1</source>
+        <target state="translated">el 1 de <x id="month"/></target>
+      </trans-unit>
+      <trans-unit id="chartsThroughDay" datatype="html">
+        <source>from <x id="month"/> 1 to <x id="day"/></source>
+        <target state="translated">del 1 al <x id="day"/> de <x id="month"/></target>
+      </trans-unit>
+      <trans-unit id="chartsCurrency" datatype="html">
+        <source>Currency</source>
+        <target state="translated">Moneda</target>
+      </trans-unit>
+      <trans-unit id="chartsNoPreviousSpending" datatype="html">
+        <source>No spending <x id="INTERPOLATION"/></source>
+        <target state="translated">Sin gastos <x id="INTERPOLATION"/></target>
+      </trans-unit>
+      <trans-unit id="chartsMore" datatype="html">
+        <source><x id="INTERPOLATION"/> more than you spent <x id="INTERPOLATION_1"/></source>
+        <target state="translated"><x id="INTERPOLATION"/> más que <x id="INTERPOLATION_1"/></target>
+      </trans-unit>
+      <trans-unit id="chartsLess" datatype="html">
+        <source><x id="INTERPOLATION"/> less than you spent <x id="INTERPOLATION_1"/></source>
+        <target state="translated"><x id="INTERPOLATION"/> menos que <x id="INTERPOLATION_1"/></target>
+      </trans-unit>
+      <trans-unit id="chartsEqual" datatype="html">
+        <source>Same as you spent <x id="INTERPOLATION"/></source>
+        <target state="translated">Igual que <x id="INTERPOLATION"/></target>
+      </trans-unit>
+      <trans-unit id="chartsByMonth" datatype="html">
+        <source>By month</source>
+        <target state="translated">Por mes</target>
+      </trans-unit>
+      <trans-unit id="chartsEarlierMonths" datatype="html">
+        <source>Earlier months</source>
+        <target state="translated">Meses anteriores</target>
+      </trans-unit>
+      <trans-unit id="chartsLaterMonths" datatype="html">
+        <source>Later months</source>
+        <target state="translated">Meses siguientes</target>
+      </trans-unit>
+      <trans-unit id="chartsByCategory" datatype="html">
+        <source>By category</source>
+        <target state="translated">Por categoría</target>
+      </trans-unit>
+      <trans-unit id="chartsByGroup" datatype="html">
+        <source>By group</source>
+        <target state="translated">Por grupo</target>
+      </trans-unit>
+      <trans-unit id="chartsUncategorized" datatype="html">
+        <source>Uncategorized</source>
+        <target state="translated">Sin categoría</target>
+      </trans-unit>
+      <trans-unit id="chartsNoGroup" datatype="html">
+        <source>No group</source>
+        <target state="translated">Sin grupo</target>
+      </trans-unit>
+      <trans-unit id="chartsGroupFullMonth" datatype="html">
+        <source>Change from <x id="month"/></source>
+        <target state="translated">Cambio contra <x id="month"/></target>
+      </trans-unit>
+      <trans-unit id="chartsGroupFirstDay" datatype="html">
+        <source>Change from <x id="month"/> 1</source>
+        <target state="translated">Cambio contra el 1 de <x id="month"/></target>
+      </trans-unit>
+      <trans-unit id="chartsGroupThroughDay" datatype="html">
+        <source>Change from <x id="month"/> 1 to <x id="day"/></source>
+        <target state="translated">Cambio contra el 1 al <x id="day"/> de <x id="month"/></target>
+      </trans-unit>
+      <trans-unit id="chartsGroupNoChange" datatype="html">
+        <source>No change</source>
+        <target state="translated">Sin cambio</target>
+      </trans-unit>
+      <trans-unit id="chartsViewFewer" datatype="html">
+        <source>Show fewer</source>
+        <target state="translated">Ver menos</target>
+      </trans-unit>
+      <trans-unit id="chartsViewAll" datatype="html">
+        <source>See all</source>
+        <target state="translated">Ver todos</target>
+      </trans-unit>
+      <trans-unit id="chartsNoMonthSpending" datatype="html">
+        <source>No spending this month.</source>
+        <target state="translated">Sin gastos este mes.</target>
+      </trans-unit>
+      <trans-unit id="chartsEmpty" datatype="html">
+        <source>No expenses yet.</source>
+        <target state="translated">Todavía no hay gastos.</target>
+      </trans-unit>
+      <trans-unit id="chartsShared" datatype="html">
+        <source>For Household: <x id="INTERPOLATION"/>, separate</source>
+        <target state="translated">Para el Hogar: <x id="INTERPOLATION"/>, aparte</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>
