@@ -10,6 +10,9 @@ const boundary = vi.hoisted(() => ({
   event: vi.fn(),
   shutdown: vi.fn(),
   runJob: vi.fn((_job: unknown, work: () => Promise<void>) => work()),
+  sweepJobs: vi.fn(),
+  enqueue: vi.fn(),
+  runAssistant: vi.fn(),
   redis: vi.fn(),
   synthetic: vi.fn(),
   cleanDocuments: vi.fn(),
@@ -24,9 +27,15 @@ const payments = {
 };
 
 vi.mock('@nive/backend-assistant', () => ({
-  AssistantJobStore: vi.fn(),
-  createAssistantConsumer: vi.fn(),
-  createAssistantQueue: vi.fn(),
+  AssistantJobStore: class {
+    sweep = boundary.sweepJobs;
+  },
+  createAssistantConsumer: () => ({
+    waitUntilReady: vi.fn().mockResolvedValue(undefined),
+    run: boundary.runAssistant,
+    close: vi.fn().mockResolvedValue(undefined),
+  }),
+  createAssistantQueue: () => ({ enqueue: boundary.enqueue, close: vi.fn().mockResolvedValue(undefined) }),
   runAssistantJob: vi.fn(),
 }));
 vi.mock('@nive/backend-assistant/documents', () => ({
@@ -54,6 +63,7 @@ vi.mock('./synthetic', () => {
 vi.mock('./config', () => ({
   workerConfig: () => ({
     databaseUrl: 'synthetic',
+    assistant: process.env.ASSISTANT_JOBS === 'on' ? { redisUrl: 'redis://127.0.0.1:6379', concurrency: 1 } : undefined,
     payments: process.env.PAYMENT_REMINDERS === 'on' ? payments : undefined,
     documents: process.env.DOCUMENT_STORAGE === 'on',
   }),
@@ -105,6 +115,15 @@ function pending() {
   });
 
   return { promise, resolve };
+}
+
+function mockRedisConnection() {
+  return {
+    on: vi.fn(),
+    connect: vi.fn().mockResolvedValue(undefined),
+    config: vi.fn().mockResolvedValue(['maxmemory-policy', 'noeviction']),
+    disconnect: vi.fn(),
+  };
 }
 
 it('starts payment delivery without Redis and drains it before closing the database', async () => {
@@ -189,4 +208,53 @@ it('runs document cleanup with both reminder delivery and the assistant consumer
   await vi.advanceTimersByTimeAsync(0);
 
   expect(boundary.exit).toHaveBeenCalledExactlyOnceWith(0);
+});
+
+it('starts reminders and keeps sweeping assistant jobs while document cleanup is stalled', async () => {
+  vi.stubEnv('ASSISTANT_JOBS', 'on');
+  vi.stubEnv('DOCUMENT_STORAGE', 'on');
+  boundary.redis.mockImplementation(mockRedisConnection);
+  const firstSweep = pending();
+
+  boundary.cleanDocuments.mockReturnValueOnce(pending().promise);
+  boundary.sweepJobs.mockResolvedValue([]).mockImplementationOnce(async () => {
+    await firstSweep.promise;
+
+    return [];
+  });
+
+  await start();
+
+  await vi.dynamicImportSettled();
+
+  expect(boundary.cleanDocuments).toHaveBeenCalledOnce();
+  expect(boundary.sweepJobs).toHaveBeenCalledOnce();
+  expect(boundary.startReminders).not.toHaveBeenCalled();
+
+  firstSweep.resolve();
+
+  await vi.advanceTimersByTimeAsync(6_000);
+
+  expect(boundary.startReminders).toHaveBeenCalledOnce();
+  expect(boundary.runAssistant).toHaveBeenCalledOnce();
+  expect(boundary.event).toHaveBeenCalledWith('runtime.started');
+  expect(boundary.sweepJobs).toHaveBeenCalledTimes(4);
+  expect(boundary.enqueue).toHaveBeenCalledTimes(4);
+  expect(boundary.cleanDocuments).toHaveBeenCalledOnce();
+  expect(boundary.exit).not.toHaveBeenCalled();
+
+  boundary.signals.get('SIGTERM')?.();
+
+  await vi.advanceTimersByTimeAsync(14_999);
+
+  expect(boundary.stopReminders).toHaveBeenCalledOnce();
+  expect(boundary.sweepJobs).toHaveBeenCalledTimes(4);
+  expect(boundary.cleanDocuments).toHaveBeenCalledOnce();
+  expect(boundary.close).not.toHaveBeenCalled();
+  expect(boundary.exit).not.toHaveBeenCalled();
+
+  await vi.advanceTimersByTimeAsync(1);
+
+  expect(boundary.event).toHaveBeenCalledWith('runtime.failed', 'shutdown_failed');
+  expect(boundary.exit).toHaveBeenCalledExactlyOnceWith(1);
 });
