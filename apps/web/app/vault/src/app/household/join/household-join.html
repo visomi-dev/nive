@@ -17,7 +17,7 @@
     </h1>
 
     @if (!pending() && !accepted()) {
-      <details id="household-join-disclosure">
+      <details id="household-join-disclosure" class="workspace-list-card">
         <summary app-action-row icon="details" i18n="@@householdFullHistory">What will I be able to see?</summary>
 
         <p id="household-join-history" class="pt-2" i18n="@@householdJoinDisclosure">
@@ -26,8 +26,8 @@
       </details>
     }
 
-    <!-- Keep the preview area at least as tall as its loading skeleton. -->
-    <div class="grid content-start gap-4" [class.min-h-33]="!accepted() && !pending()">
+    <!-- Reserve the height of the loading skeleton and the card padding. -->
+    <div class="workspace-form-card grid content-start gap-4" [class.min-h-41]="!accepted() && !pending()">
       @if (error()) {
         <p role="alert">{{ error() }}</p>
       }
@@ -40,7 +40,7 @@
 
           <a
             appUI="button"
-            class="w-full sm:w-fit"
+            class="workspace-primary sm:w-fit!"
             [href]="links.href('auth', '/auth/verify-email')"
             i18n="@@householdVerifyEmailAction"
           >
@@ -51,7 +51,7 @@
 
           <a
             appUI="button"
-            class="w-full sm:w-fit"
+            class="workspace-primary sm:w-fit!"
             [href]="links.signIn(returnTo)"
             i18n="@@householdInviteSignInAction"
           >
@@ -76,6 +76,7 @@
             appUI
             #finishJoin="appButton"
             [variant]="passkeyAction() ? 'secondary' : 'primary'"
+            [class.workspace-primary]="!passkeyAction()"
             uiBusyDelay="300"
             type="button"
             class="w-full sm:w-fit"
@@ -91,7 +92,7 @@
             #restart="appButton"
             uiBusyDelay="300"
             type="button"
-            class="w-full sm:w-fit"
+            class="workspace-primary sm:w-fit!"
             [disabled]="!restart.pending() && busy()"
             (click)="restart.track(startOver())"
             i18n="@@householdRestartJoin"
@@ -112,7 +113,7 @@
           <button
             appUI
             type="button"
-            class="w-full sm:w-fit"
+            class="workspace-primary sm:w-fit!"
             aria-describedby="household-join-history"
             (click)="next()"
             i18n="@@householdAcceptInvitation"
@@ -145,7 +146,7 @@
               #requestPin="appButton"
               uiBusyDelay="300"
               type="button"
-              class="w-full sm:w-fit"
+              class="workspace-primary sm:w-fit!"
               [disabled]="!requestPin.pending() && busy()"
               (click)="requestPin.track(request(true))"
               i18n="@@householdRequestWithPin"
@@ -166,6 +167,7 @@
                 appUI
                 #requestPasskey="appButton"
                 [variant]="passkeyAction() ? 'secondary' : 'primary'"
+                [class.workspace-primary]="!passkeyAction()"
                 uiBusyDelay="300"
                 type="button"
                 class="w-full sm:w-fit"
@@ -183,6 +185,7 @@
               type="button"
               [disabled]="busy()"
               (click)="pinSelected.set(true)"
+              class="border-b-0!"
               i18n="@@householdUsePin"
             >
               Use a PIN
@@ -199,7 +202,7 @@
         <button
           appUI
           type="button"
-          class="w-full sm:w-fit"
+          class="workspace-primary sm:w-fit!"
           (click)="continuePasskey()"
           i18n="@@householdContinuePasskey"
         >

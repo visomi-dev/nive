@@ -56,7 +56,7 @@ test(
 
     const main = page.getByRole('main');
 
-    await main.getByRole('link', { name: 'Household settings', exact: true }).click();
+    await main.getByRole('link', { name: 'Settings', exact: true }).click();
 
     await main.getByRole('link', { name: 'Devices', exact: true }).click();
 

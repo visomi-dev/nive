@@ -29,7 +29,7 @@ async function openBackupWhileRosterLoads(page: Page, openHousehold: () => Promi
   try {
     await openHousehold();
 
-    const settings = page.getByRole('link', { name: 'Household settings', exact: true });
+    const settings = page.getByRole('link', { name: 'Settings', exact: true });
     const invite = page.getByRole('link', { name: 'Invite someone', exact: true });
     const settingsTop = () => settings.evaluate((link) => link.getBoundingClientRect().top + window.scrollY);
 
@@ -151,7 +151,7 @@ test(
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-    await page.getByRole('link', { name: 'View all', exact: true }).click();
+    await page.getByRole('link', { name: 'Expenses and contributions', exact: true }).click();
 
     await page.getByRole('button', { name: 'Previous month', exact: true }).click();
 
@@ -159,7 +159,7 @@ test(
 
     await expect(page).toHaveURL('/app/en/household/expenses/recurring');
 
-    await expect(page.locator('.workspace-period [aria-live]')).toHaveText(monthName);
+    await expect(page.locator('app-period-control [aria-live]')).toHaveText(monthName);
 
     await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
 
