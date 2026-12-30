@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 
 import { authClientHeaders, expect, expectNoVaultFrame, test, waitForRequestWindow } from './support/fixtures';
+import { expectStackedActions } from './support/action-layout';
 import { personalTopic, vaultSync } from './support/ledger';
 import { saveShortExpense, saveShortPlan, shortSignup, useDeferredRecoveryFixture } from './support/short-signup';
 import { button, heading, pin } from './support/welcome';
@@ -207,6 +208,8 @@ for (const locale of ['en', 'es'] as const) {
       await expect(amount).toBeFocused();
 
       await expect(amount).toHaveAttribute('inputmode', 'decimal');
+
+      await expectStackedActions([save, button(page, copy.cancel)]);
 
       await expect(page.getByText(labels.context, { exact: true })).toBeVisible();
 

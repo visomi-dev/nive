@@ -190,7 +190,7 @@ for (const copy of plans) {
 
       await expect(heading(page, copy.period)).toBeFocused();
 
-      await expectStackedActions(button(page, copy.advance), button(page, copy.back));
+      await expectStackedActions([button(page, copy.advance)], { quiet: [button(page, copy.back)] });
 
       await radio(page, copy.periodOption).check();
 
@@ -663,7 +663,7 @@ test('waits for workspace discovery before showing resumed debt details', { tag:
 
   const retry = button(page, 'Try again');
 
-  await expectStackedActions(retry, page.getByRole('link', { name: 'Go to Home', exact: true }));
+  await expectStackedActions([retry], { quiet: [page.getByRole('link', { name: 'Go to Home', exact: true })] });
 
   await page.unroute(workspaces);
 

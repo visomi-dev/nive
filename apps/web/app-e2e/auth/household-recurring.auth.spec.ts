@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
+import { expectStackedActions } from './support/action-layout';
 import { householdSync } from './support/household';
 import { captureSpanishCopy, finalScreenshots } from './support/household-screenshots';
 import { beginMovement, createLedgerAccount, personalTopic, setupPersonalVault, vaultSync } from './support/ledger';
@@ -176,6 +177,11 @@ test(
 
     await template.getByLabel('Day of month (1–28)').fill('8');
 
+    await expectStackedActions([
+      template.locator('button[type=submit]'),
+      template.getByRole('button', { name: 'Cancel', exact: true }),
+    ]);
+
     await saveRecurringDuringSync(page, template);
 
     const due = recurringExpenses.getByRole('region', { name: 'Due this month' });
@@ -195,6 +201,11 @@ test(
     await expect(review.getByText(dueDateLabel, { exact: true })).toBeVisible();
 
     await expect(review.getByText(owner)).toBeVisible();
+
+    await expectStackedActions([
+      review.locator('button[type=submit]'),
+      review.getByRole('button', { name: 'Cancel', exact: true }),
+    ]);
 
     // Verify the recurring item is absent from the posted transaction list before committing.
     await page.getByRole('link', { name: 'Expenses and contributions', exact: true }).click();

@@ -377,7 +377,7 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
 
         await expect(dialog.getByRole('button')).toHaveText(['I no longer use it', 'It was lost or stolen', 'Cancel']);
 
-        await expectStackedActions({ group: cancel.locator('..'), buttons: [unused, lost] }, cancel);
+        await expectStackedActions([unused, lost, cancel], { group: cancel.locator('..') });
 
         await page.keyboard.press('Escape');
 

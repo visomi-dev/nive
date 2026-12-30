@@ -11,6 +11,7 @@ import {
   test,
   waitForRequestWindow,
 } from './support/fixtures';
+import { expectStackedActions } from './support/action-layout';
 import { openPasswordSignIn } from './support/sign-in-providers';
 import {
   addExpense,
@@ -169,6 +170,8 @@ test(
 
       await expect(page.getByRole('heading', { name: 'New expense', level: 1 })).toBeVisible();
 
+      await expectStackedActions([save, page.getByRole('link', { name: 'Cancel', exact: true })]);
+
       await captureHousehold(page, 'add');
 
       await page.getByRole('link', { name: 'Cancel', exact: true }).click();
@@ -302,6 +305,11 @@ test(
       await expect(page.getByRole('heading', { name: 'Delete this household?', level: 1 })).toBeVisible();
 
       await expect(page.getByText(/Copies already saved on devices may remain/)).toBeVisible();
+
+      await expectStackedActions([
+        page.getByRole('button', { name: 'Delete Household', exact: true }),
+        page.getByRole('button', { name: 'Cancel', exact: true }),
+      ]);
 
       await captureHousehold(page, 'delete-confirmation');
 

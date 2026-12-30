@@ -13,6 +13,7 @@ import {
   test,
   waitForRequestWindow,
 } from './support/fixtures';
+import { expectStackedActions } from './support/action-layout';
 import {
   personalTopic,
   createLedgerAccount,
@@ -206,7 +207,11 @@ for (const [title, completeDuringClick] of [
         await route.fulfill({ response });
       });
 
-      await owner.getByRole('button', { name: 'Remove from Household' }).click();
+      const remove = owner.getByRole('button', { name: 'Remove from Household' });
+
+      await expectStackedActions([remove, remove.locator('..').getByRole('button', { name: 'Cancel' })]);
+
+      await remove.click();
 
       const receipt = await committed.promise;
 

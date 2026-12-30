@@ -144,7 +144,7 @@
 }
 
 @let canShare = ready() && !capacityError() && !busy() && !active().interactiveBusy();
-<div [class]="movementId() ? 'flex flex-col gap-2 empty:hidden sm:flex-row' : 'contents'">
+<div [class]="movementId() ? 'flex flex-col gap-2 empty:hidden max-sm:ui-stacked-actions sm:flex-row' : 'contents'">
   @if (canShare && (phase() !== 'personal' || selected().size)) {
     <button
       appUI

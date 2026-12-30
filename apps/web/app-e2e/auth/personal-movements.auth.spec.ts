@@ -264,7 +264,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
   const cancelVoid = voidDialog.getByRole('button', { name: 'Cancel' });
   const confirmVoid = voidDialog.getByRole('button', { name: 'Void movement', exact: true });
 
-  await expectStackedActions(confirmVoid, cancelVoid);
+  await expectStackedActions([confirmVoid, cancelVoid]);
 
   await expect(cancelVoid).toBeFocused();
 

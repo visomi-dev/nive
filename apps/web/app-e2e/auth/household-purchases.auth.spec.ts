@@ -471,10 +471,10 @@ test(
 
         await owner.getByLabel('Monto pagado').fill('112.50');
 
-        await expectStackedActions(
+        await expectStackedActions([
           owner.getByRole('button', { name: 'Guardar compra', exact: true }),
           owner.getByRole('button', { name: 'Cancelar', exact: true }),
-        );
+        ]);
 
         await capture(owner, '05-recording', owner.getByLabel('Pagó', { exact: true }));
 
@@ -516,10 +516,10 @@ test(
 
         await expect(owner.getByText('El gasto se queda en tu Hogar.')).toBeVisible();
 
-        await expectStackedActions(
+        await expectStackedActions([
           owner.getByRole('button', { name: 'Eliminar compra', exact: true }),
           owner.getByRole('button', { name: 'Cancelar', exact: true }),
-        );
+        ]);
 
         await capture(owner, '09-delete-confirmation');
 

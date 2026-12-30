@@ -120,11 +120,9 @@ test(
 
     const importInNive = page.getByRole('link', { name: 'Import in Nive', exact: true });
 
-    await expectStackedActions(
-      importInNive,
-      page.getByRole('link', { name: 'Link your AI assistant', exact: true }),
-      page.getByRole('link', { name: 'Add transactions without a file', exact: true }),
-    );
+    await expectStackedActions([importInNive, page.getByRole('link', { name: 'Link your AI assistant', exact: true })]);
+
+    await expect(page.getByRole('link', { name: 'Add transactions without a file', exact: true })).toBeVisible();
 
     await page.goBack();
 
@@ -159,7 +157,7 @@ test(
 
     const reject = review.getByRole('button', { name: 'Reject plan' });
 
-    await expectStackedActions(review.getByRole('button', { name: 'Approve and save import' }), reject);
+    await expectStackedActions([review.getByRole('button', { name: 'Approve and save import' }), reject]);
 
     await reject.click();
 

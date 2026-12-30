@@ -258,7 +258,7 @@ test(
 
     expect(goHome!.y).toBeGreaterThanOrEqual(reviewPlan!.y + reviewPlan!.height);
 
-    await expectStackedActions(button(page, 'Check for your plan'), link(page, 'Go to Home'));
+    await expectStackedActions([button(page, 'Check for your plan')], { quiet: [link(page, 'Go to Home')] });
 
     await button(page, 'Check for your plan').click();
 
@@ -322,7 +322,7 @@ test(
 
     await expect(button(page, 'Check progress')).toBeEnabled();
 
-    await expectStackedActions(button(page, 'Check progress'), button(page, 'Back'));
+    await expectStackedActions([button(page, 'Check progress')], { quiet: [button(page, 'Back')] });
 
     await waitForRequestWindow(23);
 
