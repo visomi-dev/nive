@@ -41,8 +41,9 @@ import {
 import { Alert, Button, Field, Heading, Input, Link, LinkButton, Select, Text } from '@nive/web-angular/ui';
 
 import { LedgerDay } from '../../finance/personal/ledger-day';
-import { LedgerDate, formatLedgerMoney } from '../../finance/personal/ledger-view';
+import { LedgerDate, formatLedgerMoney, ledgerDayFormatter } from '../../finance/personal/ledger-view';
 import { PeriodControl } from '../../shared/period-control/period-control';
+import { WorkspaceShortcut } from '../../shared/workspace-shortcut/workspace-shortcut';
 import { WorkspaceBackLink } from '../../shared/workspace-back-link';
 import { HouseholdAccountPicker } from '../account-picker/account-picker';
 import { HouseholdExpenseAccount } from '../expense-account/expense-account';
@@ -107,6 +108,7 @@ type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: 
     NgTemplateOutlet,
     NavigationHeading,
     WorkspaceBackLink,
+    WorkspaceShortcut,
   ],
   templateUrl: './household-ledger-view.html',
   styleUrl: './household-ledger-view.css',
@@ -141,16 +143,8 @@ export class HouseholdLedgerView {
   private readonly postButton = viewChild<ElementRef<HTMLButtonElement>>('postButton');
   private readonly dateLocale = this.locale === 'es' ? 'es-MX' : this.locale;
   private readonly longMonth = new Intl.DateTimeFormat(this.dateLocale, { month: 'long', timeZone: 'UTC' });
-  private readonly dayMonth = new Intl.DateTimeFormat(this.dateLocale, {
-    day: 'numeric',
-    month: 'long',
-    timeZone: 'UTC',
-  });
-  private readonly shortDayMonth = new Intl.DateTimeFormat(this.dateLocale, {
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  });
+  private readonly dayMonth = ledgerDayFormatter(this.dateLocale, 'long');
+  private readonly shortDayMonth = ledgerDayFormatter(this.dateLocale, 'short');
 
   protected readonly store = inject(HouseholdStore);
 

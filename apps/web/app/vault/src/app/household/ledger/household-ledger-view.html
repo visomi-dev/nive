@@ -56,8 +56,8 @@
 
 @switch (page) {
   @case ('') {
-    <div class="workspace-split household-overview">
-      <div class="household-overview-main">
+    <div class="workspace-split workspace-overview">
+      <div class="workspace-overview-main">
         <section class="workspace-field" data-household-field>
           <ng-container [ngTemplateOutlet]="ledgerTitle" />
 
@@ -66,18 +66,18 @@
             [ngTemplateOutletContext]="{ $implicit: 'household-overview-months', forest: true }"
           />
 
-          <div class="household-field-total" aria-live="polite" aria-atomic="true">
-            <p class="household-field-label" i18n="@@householdSpent">Spent together</p>
+          <div class="workspace-field-total" aria-live="polite" aria-atomic="true">
+            <p class="workspace-field-label" i18n="@@householdSpent">Spent together</p>
 
             <strong data-household-spent class="workspace-field-amount">{{ money(monthly.spentMinor) }}</strong>
 
             @if (comparison(); as comparisonText) {
-              <p class="household-comparison">{{ comparisonText }}</p>
+              <p class="workspace-comparison">{{ comparisonText }}</p>
             }
           </div>
         </section>
 
-        <div class="household-overview-body">
+        <div class="workspace-overview-body">
           @if (showAccounts()) {
             <section class="grid gap-2" aria-labelledby="household-accounts-heading">
               <h2 appUI uiSize="sm" id="household-accounts-heading" i18n="@@householdAccountsHeading">Accounts</h2>
@@ -149,10 +149,12 @@
 
           <div class="household-shortcuts">
             @for (shortcut of shortcuts; track shortcut.path) {
-              <a [routerLink]="shortcut.path" queryParamsHandling="preserve" class="household-shortcut ui-focus-ring">
-                <span class="household-shortcut-icon">
-                  <ng-container [ngTemplateOutlet]="icon" [ngTemplateOutletContext]="{ $implicit: shortcut.icon }" />
-                </span>
+              <a
+                app-workspace-shortcut
+                [icon]="shortcut.icon"
+                [routerLink]="shortcut.path"
+                queryParamsHandling="preserve"
+              >
                 {{ shortcut.label }}
               </a>
             }
@@ -160,7 +162,7 @@
         </div>
       </div>
 
-      <div class="household-overview-body household-overview-aside">
+      <div class="workspace-overview-body household-overview-aside">
         @if (monthly.spentMinor !== '0' || monthly.contributedMinor !== '0') {
           <section class="grid gap-2" aria-labelledby="household-paid-heading">
             <h2 appUI uiSize="sm" id="household-paid-heading" i18n="@@householdWhoPaid">Who paid</h2>
@@ -207,7 +209,7 @@
 
         @if (recent().length) {
           <section aria-labelledby="household-recent-heading">
-            <div class="household-section-heading">
+            <div class="workspace-section-heading">
               <h2 appUI uiSize="sm" id="household-recent-heading" i18n="@@householdRecentExpenses">Recent expenses</h2>
 
               <ng-container [ngTemplateOutlet]="viewAll" />
@@ -310,7 +312,7 @@
         <div class="household-entry-groups">
           @for (day of dayGroups(); track day.date) {
             <section class="grid gap-2" [attr.aria-labelledby]="'household-day-' + day.date">
-              <h2 [id]="'household-day-' + day.date" class="household-day">
+              <h2 [id]="'household-day-' + day.date" class="workspace-day">
                 <time [attr.datetime]="day.date">{{ dayLabel(day.date) }}</time>
               </h2>
 

@@ -72,7 +72,7 @@ export const ledgerAccount = (page: Page, name: string) =>
 export function personalLedger(page: Page) {
   const accounts = page.getByRole('region', { name: 'Accounts', exact: true });
   const movements = page.locator('app-personal-movements');
-  const movementRows = movements.getByRole('list', { name: 'Movement list' }).getByRole('listitem');
+  const movementRows = movements.getByRole('list', { name: 'Movement list' }).locator('[data-movement-row]');
   const budgetRows = page.getByRole('list', { name: 'Budget lines' }).locator(':scope > li');
 
   return { accounts, movements, movementRows, budgetRows };
@@ -129,7 +129,27 @@ export async function personalTopic(page: Page, topic: string) {
 
   await expect(page).toHaveURL(/\/personal(?:[?#]|$)/);
 
-  await page.locator('app-personal-index').locator(`a[href*="${target}"]`).click();
+  const index = page.locator('app-personal-index');
+  const topicLink = index.locator(`a[href*="${target}"]`);
+  const emptyMovementHistory = index.getByRole('link', { name: /^(Add movement|Agregar movimiento)$/ });
+
+  if (topic === 'movements') {
+    const history = index.locator('a[href$="/personal/movements"], a[href*="/personal/movements?"]');
+
+    await expect(history.or(emptyMovementHistory).first()).toBeVisible();
+
+    const hasHistory = await history.isVisible();
+
+    if (hasHistory) {
+      await history.click();
+    } else {
+      await emptyMovementHistory.click();
+
+      await page.getByRole('link', { name: /^(Back to Movements|Volver a Movimientos)$/ }).click();
+    }
+  } else {
+    await topicLink.click();
+  }
 
   await expect(page).toHaveURL(new RegExp(`${target}(?:[?#]|$)`));
 

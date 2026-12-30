@@ -55,7 +55,7 @@ test(
     const edges = widths.map(() => [] as number[]);
     const sections = [
       { name: journey.copy.home, anchor: '.home-field', card: '.home-recent' },
-      { name: 'Personal', anchor: 'h1', card: '.workspace-card-grid a' },
+      { name: 'Personal', anchor: '[data-personal-field]', card: 'app-personal-index .workspace-list-card' },
       { name: 'Hogar', anchor: 'h1', card: '.workspace-empty' },
       { name: 'Menú', anchor: 'h1', card: '.workspace-card-grid a' },
     ];

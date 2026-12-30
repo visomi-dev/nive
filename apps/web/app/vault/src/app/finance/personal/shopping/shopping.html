@@ -55,23 +55,25 @@
 
     @if (!id()) {
       @if (toBuy()) {
-        <div class="rounded-2xl bg-emerald-900/8 p-4 dark:bg-emerald-100/10">
+        <div class="workspace-summary">
           <p appUI i18n="@@personalIndexToBuy">To buy</p>
 
-          <p class="text-3xl font-bold tabular-nums">{{ toBuy() }}</p>
+          <p class="workspace-summary-amount">{{ toBuy() }}</p>
         </div>
       }
 
       @if (!lists().length) {
-        <app-welcome-art kind="spend" prefix="personal-shopping-empty" class="block w-full max-w-48" />
+        <div class="workspace-empty">
+          <app-welcome-art kind="spend" prefix="personal-shopping-empty" class="w-full max-w-40" />
 
-        <p appUI i18n="@@shoppingEmptyBenefit">Plan what to buy and see how much it may cost.</p>
+          <p appUI i18n="@@shoppingEmptyBenefit">Plan what to buy and see how much it may cost.</p>
+        </div>
       }
 
       @if (accounts().length) {
         <a
           appUI="button"
-          class="w-full sm:w-fit"
+          class="workspace-primary"
           routerLink="/personal/shopping/add"
           queryParamsHandling="preserve"
           i18n="@@shoppingCreateList"
@@ -81,7 +83,7 @@
       } @else {
         <a
           appUI="button"
-          class="w-full sm:w-fit"
+          class="workspace-primary"
           routerLink="/personal/accounts/add"
           queryParamsHandling="preserve"
           i18n="@@personalAccountAdd"
@@ -90,7 +92,7 @@
         </a>
       }
 
-      <ul class="list-none">
+      <ul class="list-none" [class.workspace-list-card]="lists().length > 0">
         @for (list of lists(); track list.id) {
           <li>
             <a
@@ -103,7 +105,7 @@
               <span class="min-w-0 flex-1 basis-32">
                 <strong class="block">{{ list.name }}</strong>
 
-                <span class="block text-sm text-zinc-600 dark:text-zinc-300">
+                <span class="workspace-entry-context block">
                   {{ list.accountName }}
                   @if (list.archived) {
                     ·
@@ -128,7 +130,7 @@
 
   @if (accounts().length && (!route.routed || id() === 'add')) {
     <form
-      class="grid gap-3"
+      class="workspace-form-card grid gap-3"
       [attr.aria-labelledby]="route.routed ? 'personal-shopping' : 'shopping-create-title'"
       (submit)="createList.track(create($event, createName.value, createAccount.value, createCategory.value))"
     >
@@ -174,7 +176,7 @@
         #createList="appButton"
         uiBusyDelay="300"
         type="submit"
-        class="w-full sm:w-fit"
+        class="workspace-primary sm:w-fit!"
         [disabled]="!createList.pending() && !canWrite()"
       >
         <ng-container i18n="@@shoppingCreateList">Create list</ng-container>
@@ -210,15 +212,15 @@
         </p>
 
         @if (route.routed && hasPending) {
-          <div class="rounded-2xl bg-emerald-900/8 p-4 dark:bg-emerald-100/10">
+          <div class="workspace-summary">
             @if (unpricedCount) {
               <p appUI i18n="@@personalIndexToBuy">To buy</p>
 
-              <p class="text-3xl font-bold tabular-nums">{{ list.pendingItems.length }}</p>
+              <p class="workspace-summary-amount">{{ list.pendingItems.length }}</p>
             } @else {
               <p appUI i18n="@@personalShoppingEstimate">Estimated total</p>
 
-              <p class="text-3xl font-bold wrap-anywhere tabular-nums">
+              <p class="workspace-summary-amount">
                 {{ list.estimateMinor | ledgerMoney: list.currency : 'own' : true }}
               </p>
             }
@@ -267,11 +269,11 @@
       </div>
 
       @if (hasPending) {
-        <ul aria-label="Pending items" i18n-aria-label="@@shoppingPending">
+        <ul class="workspace-list-card" aria-label="Pending items" i18n-aria-label="@@shoppingPending">
           @for (item of list.pendingItems; track item.id) {
             <li>
               @if (!list.archived && itemEditorForList?.item?.id === item.id) {
-                <div class="space-y-3 border-t border-zinc-200 py-3 dark:border-zinc-700">
+                <div class="space-y-3 py-3">
                   <h3 appUI uiSize="sm">{{ item.name }}</h3>
 
                   <ng-container
@@ -290,11 +292,9 @@
                   (click)="editItem(list, item)"
                 >
                   <ng-container [ngTemplateOutlet]="itemLabel" [ngTemplateOutletContext]="{ $implicit: item }" />
-
-                  <span class="ms-auto" aria-hidden="true">›</span>
                 </button>
               } @else {
-                <div class="border-t border-zinc-200 py-2 dark:border-zinc-700">
+                <div class="workspace-entry-row">
                   <ng-container [ngTemplateOutlet]="itemLabel" [ngTemplateOutletContext]="{ $implicit: item }" />
                 </div>
               }
@@ -306,7 +306,7 @@
           <span>
             <strong class="block">{{ item.name }}</strong>
 
-            <span class="block text-sm text-zinc-600 tabular-nums dark:text-zinc-300">
+            <span class="workspace-entry-context block tabular-nums">
               @if (item.estimateMinor) {
                 {{ item.estimateMinor | ledgerMoney: list.currency : 'own' : true }}
               } @else {
@@ -322,7 +322,13 @@
       @if (!list.archived && !edit) {
         <div class="grid gap-2">
           @if (canRecordPurchase) {
-            <button appUI type="button" class="w-full sm:w-fit" [disabled]="!canWrite()" (click)="startPurchase(list)">
+            <button
+              appUI
+              type="button"
+              class="workspace-primary"
+              [disabled]="!canWrite()"
+              (click)="startPurchase(list)"
+            >
               <ng-container i18n="@@shoppingRecordPurchase">Record purchase</ng-container>
             </button>
           }
@@ -334,7 +340,7 @@
             icon="income"
             [row]="route.routed && canRecordPurchase"
             [variant]="route.routed && !canRecordPurchase ? 'primary' : 'secondary'"
-            [class]="canRecordPurchase ? '' : 'w-full sm:w-fit'"
+            [class]="canRecordPurchase ? '' : 'workspace-primary'"
             [disabled]="!canWrite()"
             (click)="openEditor({ listId: list.id, kind: 'item' })"
             i18n="@@shoppingAddItem"
@@ -431,7 +437,7 @@
                   #purchaseList="appButton"
                   uiBusyDelay="300"
                   type="submit"
-                  class="w-full sm:w-fit"
+                  class="workspace-primary sm:w-fit!"
                   [disabled]="!purchaseList.pending() && (!canWrite() || !selected().size || list.accountArchived)"
                 >
                   <ng-container i18n="@@shoppingRecordPurchase">Record purchase</ng-container>
@@ -455,7 +461,7 @@
       }
 
       <ng-template #itemEditor let-current>
-        <form class="grid gap-3" (submit)="saveItem($event, list, editorField.value, estimate)">
+        <form class="workspace-form-card grid gap-3" (submit)="saveItem($event, list, editorField.value, estimate)">
           <div class="grid items-start gap-3 sm:grid-cols-2">
             <app-field control-id="shopping-item-name" label="Item name" i18n-label="@@shoppingItemName">
               <input
@@ -530,10 +536,10 @@
         <div class="grid gap-2">
           <h3 appUI uiSize="sm" i18n="@@shoppingPurchases">Purchases</h3>
 
-          <ul class="grid gap-3">
+          <ul class="workspace-list-card grid gap-3">
             @for (purchase of list.purchases; track purchase.movement.id) {
               @let movement = purchase.movement.movement;
-              <li class="grid gap-1">
+              <li class="grid gap-1 py-3">
                 <p appUI class="tabular-nums">
                   <time [attr.datetime]="movement.date">{{ movement.date | ledgerDate }}</time>
                   · {{ movement.amountMinor | ledgerMoney: list.currency : 'own' : true }}
@@ -583,7 +589,7 @@
       uiBusyDelay="300"
       [uiBusy]="savingEditor()"
       type="submit"
-      class="w-full sm:w-fit"
+      class="workspace-primary sm:w-fit!"
       [disabled]="!savingEditor() && !canWrite()"
       i18n="@@personalSaveMovementChanges"
     >

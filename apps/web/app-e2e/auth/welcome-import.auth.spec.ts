@@ -185,7 +185,7 @@ test(
 
     const movements = page.getByRole('list', { name: 'Movement list' });
 
-    await expect(movements.getByRole('listitem')).toHaveCount(2);
+    await expect(movements.locator('[data-movement-row]')).toHaveCount(2);
 
     await expect(movements.getByText('Synthetic notebook', { exact: true })).toBeVisible();
 
@@ -201,7 +201,7 @@ test(
 
     await personalTopic(page, 'movements');
 
-    await expect(movements.getByRole('listitem')).toHaveCount(2);
+    await expect(movements.locator('[data-movement-row]')).toHaveCount(2);
 
     await personalTopic(page, 'budget');
 
@@ -337,9 +337,11 @@ test(
 
     const movements = page.getByRole('list', { name: 'Movement list' });
 
-    await expect(movements.getByRole('listitem').filter({ hasText: 'Synthetic settled invoice' })).toHaveCount(1);
+    await expect(movements.locator('[data-movement-row]').filter({ hasText: 'Synthetic settled invoice' })).toHaveCount(
+      1,
+    );
 
-    await expect(movements.getByRole('listitem')).toHaveCount(1);
+    await expect(movements.locator('[data-movement-row]')).toHaveCount(1);
   },
 );
 

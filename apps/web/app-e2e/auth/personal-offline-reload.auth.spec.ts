@@ -267,7 +267,7 @@ test(
     const movements = page.locator('app-personal-movements');
     const expense = movements
       .getByRole('list', { name: 'Movement list' })
-      .getByRole('listitem')
+      .locator('[data-movement-row]')
       .filter({ hasText: note });
 
     await setOffline(true);

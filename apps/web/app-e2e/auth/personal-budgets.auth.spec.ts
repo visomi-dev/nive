@@ -124,7 +124,7 @@ test(
 
     await expect(movements.getByText('See where your money goes as you add movements.', { exact: true })).toBeVisible();
 
-    await expect(movementList.getByRole('listitem')).toHaveCount(0);
+    await expect(movementList.locator('[data-movement-row]')).toHaveCount(0);
 
     await beginMovement(page, 'Expense');
 
@@ -244,7 +244,7 @@ test(
 
     await personalTopic(page, 'movements');
 
-    await expect(movementList.getByRole('listitem')).toHaveCount(1);
+    await expect(movementList.locator('[data-movement-row]')).toHaveCount(1);
 
     await expect(movementList.getByText('Synthetic book expense')).toBeVisible();
 
@@ -303,7 +303,7 @@ test(
 
       await personalTopic(page, 'movements');
 
-      const movement = movementList.getByRole('listitem');
+      const movement = movementList.locator('[data-movement-row]');
 
       await expect(movement).toHaveCount(1);
 

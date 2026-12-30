@@ -13342,6 +13342,22 @@
         <source>More options for transfer (<x id="direction"/>, <x id="amount"/>)</source>
         <target state="translated">Más opciones de la transferencia (<x id="direction"/>, <x id="amount"/>)</target>
       </trans-unit>
+      <trans-unit id="personalOverviewSpent" datatype="html">
+        <source>You spent</source>
+        <target>Gastaste</target>
+      </trans-unit>
+      <trans-unit id="personalOverviewRecent" datatype="html">
+        <source>Latest movements</source>
+        <target>Últimos movimientos</target>
+      </trans-unit>
+      <trans-unit id="personalOverviewMonthEmpty" datatype="html">
+        <source>No personal movements to show.</source>
+        <target>No hay movimientos personales.</target>
+      </trans-unit>
+      <trans-unit id="personalBudgetPeriodLabel" datatype="html">
+        <source><x id="start" /> to <x id="end" /></source>
+        <target><x id="start" /> al <x id="end" /></target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

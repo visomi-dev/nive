@@ -82,7 +82,7 @@ async function expectImportedLedger(page: Page) {
 
   await personalTopic(page, 'movements');
 
-  await expect(movements.getByRole('listitem').filter({ hasText: movement })).toContainText('24.50');
+  await expect(movements.locator('[data-movement-row]').filter({ hasText: movement })).toContainText('24.50');
 }
 
 async function renameAccount(page: Page, name: string, currentName = account) {

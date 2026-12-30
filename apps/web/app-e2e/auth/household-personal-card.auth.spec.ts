@@ -202,9 +202,9 @@ test(
 
     await expect(movement).toContainText('Para el Hogar');
 
-    await page.getByText('Meses', { exact: true }).click();
+    await page.locator('#personal-movement-months-toggle').click();
 
-    const month = page.locator('app-ledger-months').getByRole('button').first();
+    const month = page.locator('#personal-movement-months button:has(time)').first();
 
     await expect(month).toContainText('$0');
 

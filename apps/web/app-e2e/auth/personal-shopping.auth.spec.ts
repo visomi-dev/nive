@@ -107,7 +107,7 @@ test('records a partial shopping purchase as one budget expense', { tag: '@perso
       .getByText('See where your money goes as you add movements.', { exact: true }),
   ).toBeVisible();
 
-  await expect(movements.getByRole('listitem')).toHaveCount(0);
+  await expect(movements.locator('[data-movement-row]')).toHaveCount(0);
 
   await personalTopic(page, 'shopping');
 
@@ -141,7 +141,7 @@ test('records a partial shopping purchase as one budget expense', { tag: '@perso
 
   await personalTopic(page, 'movements');
 
-  await expect(movements.locator(':scope > li')).toHaveCount(1);
+  await expect(movements.locator('[data-movement-row]')).toHaveCount(1);
 
   await expect(movements.getByText('Synthetic notebook purchase')).toBeVisible();
 

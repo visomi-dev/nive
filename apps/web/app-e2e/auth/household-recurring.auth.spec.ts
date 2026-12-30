@@ -273,7 +273,7 @@ test(
     const movementList = page.url();
     const row = movements
       .getByRole('list', { name: 'Movement list' })
-      .getByRole('listitem')
+      .locator('[data-movement-row]')
       .filter({ hasText: movement });
 
     await openBackupWhileRosterLoads(page, () => navigate('Household'));

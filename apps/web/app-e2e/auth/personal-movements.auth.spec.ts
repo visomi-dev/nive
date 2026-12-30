@@ -64,7 +64,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   const accounts = page.locator('app-personal-accounts');
   const movements = page.locator('app-personal-movements');
-  const rows = movements.getByRole('list', { name: 'Movement list' }).locator(':scope > li');
+  const rows = movements.getByRole('list', { name: 'Movement list' }).locator('[data-movement-row]');
   const synced = () => expect(vaultSync(page)).toHaveText('Your data is synced');
   const today = localToday();
   const checking = accounts.getByRole('link', { name: /Checking/ });

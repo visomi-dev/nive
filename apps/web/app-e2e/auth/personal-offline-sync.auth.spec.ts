@@ -74,7 +74,7 @@ test(
       .getByRole('listitem');
     const expense = movements
       .getByRole('list', { name: 'Movement list' })
-      .getByRole('listitem')
+      .locator('[data-movement-row]')
       .filter({ hasText: note });
     const showBudget = async () => {
       await personalTopic(page, 'budget');

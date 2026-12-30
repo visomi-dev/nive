@@ -151,7 +151,7 @@
             </div>
           }
         } @else if (!addKind()) {
-          <ul class="list-none">
+          <ul class="workspace-list-card list-none">
             @for (kind of kinds; track kind) {
               <li>
                 <a
@@ -220,34 +220,38 @@
     @if (!embedded() && (!route.routed || !id())) {
       @if (route.routed) {
         @if (!ledger.movements.length) {
-          <app-welcome-art kind="movement" prefix="personal-movements-empty" class="block w-full max-w-48" />
+          <div class="workspace-empty">
+            <app-welcome-art kind="movement" prefix="personal-movements-empty" class="w-full max-w-40" />
 
-          <p appUI i18n="@@personalMovementsEmptyBenefit">See where your money goes as you add movements.</p>
+            <p appUI i18n="@@personalMovementsEmptyBenefit">See where your money goes as you add movements.</p>
+          </div>
         }
 
-        <div class="flex flex-wrap gap-2">
+        <div class="grid gap-2">
           <a
             appUI="button"
             routerLink="/personal/movements/add"
             queryParamsHandling="preserve"
-            class="w-full sm:w-fit"
+            class="workspace-primary"
             i18n="@@personalAddMovement"
           >
             Add movement
           </a>
 
           @if (ledger.movements.length) {
-            <button
-              app-action-row
-              icon="settings"
-              type="button"
-              [attr.aria-expanded]="filtersOpen()"
-              aria-controls="personal-movement-filters"
-              (click)="filtersOpen.update((open) => !open)"
-              i18n="@@personalFilter"
-            >
-              Filter
-            </button>
+            <div class="workspace-list-card">
+              <button
+                app-action-row
+                icon="settings"
+                type="button"
+                [attr.aria-expanded]="filtersOpen()"
+                aria-controls="personal-movement-filters"
+                (click)="filtersOpen.update((open) => !open)"
+                i18n="@@personalFilter"
+              >
+                Filter
+              </button>
+            </div>
           }
         </div>
       } @else {
@@ -292,15 +296,21 @@
       }
 
       @if (ledger.movements.length) {
-        <app-ledger-months [months]="months()" [month]="currentMonth()" (monthSelected)="setMonth($event)" />
+        <app-period-control
+          control-id="personal-movement-months"
+          [label]="monthLabel()"
+          [value]="currentMonth()"
+          [choices]="months()"
+          [previous-disabled]="monthIndex() >= months().length - 1"
+          [next-disabled]="monthIndex() === 0"
+          (stepPeriod)="stepMonth($event)"
+          (periodSelected)="setMonth($event)"
+        />
       }
 
       @if (householdSpending(); as shared) {
         @if (shared.totals.length) {
-          <section
-            class="mt-3 grid gap-2 rounded-xl border border-current/15 p-3"
-            aria-labelledby="personal-household-spending"
-          >
+          <section class="workspace-form-card grid gap-2" aria-labelledby="personal-household-spending">
             <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
               <h2 appUI uiSize="sm" id="personal-household-spending">
                 <ng-container i18n="@@personalForHousehold">For the Household</ng-container>
@@ -331,7 +341,7 @@
       }
 
       @if (route.routed && ledger.movements.length) {
-        <div id="personal-movement-filters" [hidden]="!filtersOpen()">
+        <div id="personal-movement-filters" class="workspace-form-card" [hidden]="!filtersOpen()">
           <ng-container [ngTemplateOutlet]="filters" />
         </div>
       } @else if (ledger.movements.length) {
@@ -339,59 +349,55 @@
       }
 
       <ul
-        class="divide-y divide-zinc-200 wrap-anywhere dark:divide-zinc-700"
+        class="grid list-none gap-4 wrap-anywhere"
+        role="list"
         aria-label="Movement list"
         i18n-aria-label="@@personalMovementList"
       >
-        @for (entry of visibleRows(); track entry.id) {
-          @if (route.routed) {
-            @let movement = entry.movement;
-            @let source = accounts().get(movement.accountId);
-            <li>
-              <a
-                #row
-                [id]="entry.id"
-                [href]="detailHref() + '#' + entry.id"
-                (click)="followRow($event, entry.id, row)"
-                class="workspace-row flex-wrap justify-between ui-focus-ring"
-              >
-                <span class="min-w-0 flex-1 basis-32">
-                  <strong class="block">
-                    {{ movement.note || entry.category || movementName(movementKind(entry)) }}
-                  </strong>
+        @if (route.routed) {
+          @for (group of dayGroups(); track group[0]) {
+            <li class="grid gap-2">
+              <h2 class="workspace-day" [id]="'personal-movement-day-' + group[0]">
+                <time [attr.datetime]="group[0]">{{ dayName(group[0]) }}</time>
+              </h2>
 
-                  <span class="block text-sm text-zinc-600 dark:text-zinc-300">
-                    <time [attr.datetime]="movement.date">{{ movement.date | ledgerDate }}</time>
-                    · {{ source?.name }}
-                    @if (movementReportKind(entry) === 'household-expense') {
-                      ·
-                      <ng-container i18n="@@personalForHousehold">For the Household</ng-container>
-                    }
-
-                    @if (entry.voided) {
-                      ·
-                      <ng-container i18n="@@personalMovementVoided">Void</ng-container>
-                    }
-                  </span>
-                </span>
-
-                @if (source) {
-                  <span class="ms-auto font-semibold tabular-nums">
-                    {{
-                      amountForList(entry)
-                        | ledgerMoney: source.currency : (multipleCurrencies() ? 'code' : 'own') : true
-                    }}
-                  </span>
+              <ul class="workspace-list-card" [attr.aria-labelledby]="'personal-movement-day-' + group[0]">
+                @for (entry of group[1]; track entry.id) {
+                  <li data-movement-row>
+                    <!-- eslint-disable-next-line @angular-eslint/template/elements-content -- The anchor component owns its accessible text. -->
+                    <a
+                      app-movement-row
+                      #row
+                      [id]="entry.id"
+                      [entry]="entry"
+                      [account]="accounts().get(entry.movement.accountId)"
+                      [currency-display]="multipleCurrencies() ? 'code' : 'own'"
+                      [href]="detailHref() + '#' + entry.id"
+                      (click)="followRow($event, entry.id)"
+                    ></a>
+                  </li>
                 }
-              </a>
+              </ul>
             </li>
-          } @else {
-            <li #row [id]="entry.id" tabindex="-1" class="grid gap-2 py-3 ui-focus-ring">
+          } @empty {
+            @if (ledger.movements.length) {
+              <li class="workspace-empty">
+                <app-welcome-art kind="movement" prefix="personal-movements-filter-empty" class="w-full max-w-40" />
+
+                <p appUI i18n="@@personalNoMatchingMovements">No movements match these filters.</p>
+
+                <button appUI type="button" variant="secondary" (click)="clearFilters()" i18n="@@personalClearFilters">
+                  Clear filters
+                </button>
+              </li>
+            }
+          }
+        } @else {
+          @for (entry of visibleRows(); track entry.id) {
+            <li #row [id]="entry.id" tabindex="-1" class="workspace-form-card grid gap-2 ui-focus-ring">
               <ng-container [ngTemplateOutlet]="movementDetail" [ngTemplateOutletContext]="{ $implicit: entry }" />
             </li>
-          }
-        } @empty {
-          @if (ledger.movements.length || !route.routed) {
+          } @empty {
             <li>
               @if (ledger.movements.length) {
                 <p appUI i18n="@@personalNoMatchingMovements">No movements match these filters.</p>
@@ -406,7 +412,7 @@
                 >
                   Clear filters
                 </button>
-              } @else if (!route.routed) {
+              } @else {
                 <ng-container i18n="@@personalMovementsEmpty">No movements yet.</ng-container>
               }
             </li>
@@ -452,47 +458,49 @@
     <div class="grid gap-3 wrap-anywhere">
       @let movement = entry.movement;
       @let source = accounts().get(movement.accountId);
-      <p appUI tone="muted">
-        @if (movementReportKind(entry) === 'household-expense') {
-          <ng-container i18n="@@personalForHousehold">For the Household</ng-container>
-        } @else {
-          {{ movementName(movementKind(entry)) }}
-        }
-        ·
-        <time [attr.datetime]="movement.date">{{ movement.date | ledgerDate }}</time>
-      </p>
-
-      @if (source) {
-        @if (route.routed) {
-          <div class="rounded-2xl bg-emerald-900/8 p-4 dark:bg-emerald-100/10">
-            <p class="text-3xl font-bold wrap-anywhere tabular-nums">
-              {{ movement.amountMinor | ledgerMoney: source.currency : 'own' : true }}
-            </p>
-          </div>
-        } @else {
-          <span class="font-medium tabular-nums">
-            {{ movement.amountMinor | ledgerMoney: source.currency : 'own' : true }}
-          </span>
-        }
-      }
-
-      <p appUI>
-        @if (source) {
-          {{ source.name }}
-          @if (movement.kind === 'transfer') {
-            <ng-container i18n="@@personalTransferTo">
-              → {{ accounts().get(movement.destinationId)?.name }}
-            </ng-container>
+      <div class="grid gap-3" [class.workspace-form-card]="route.routed">
+        <p appUI tone="muted">
+          @if (movementReportKind(entry) === 'household-expense') {
+            <ng-container i18n="@@personalForHousehold">For the Household</ng-container>
+          } @else {
+            {{ movementName(movementKind(entry)) }}
           }
           ·
+          <time [attr.datetime]="movement.date">{{ movement.date | ledgerDate }}</time>
+        </p>
+
+        @if (source) {
+          @if (route.routed) {
+            <div class="workspace-summary">
+              <p class="workspace-summary-amount">
+                {{ movement.amountMinor | ledgerMoney: source.currency : 'own' : true }}
+              </p>
+            </div>
+          } @else {
+            <span class="font-medium tabular-nums">
+              {{ movement.amountMinor | ledgerMoney: source.currency : 'own' : true }}
+            </span>
+          }
         }
 
-        @if (entry.category) {
-          {{ entry.category }}
-        } @else {
-          <span tone="muted" i18n="@@personalUncategorized">Uncategorized</span>
-        }
-      </p>
+        <p appUI>
+          @if (source) {
+            {{ source.name }}
+            @if (movement.kind === 'transfer') {
+              <ng-container i18n="@@personalTransferTo">
+                → {{ accounts().get(movement.destinationId)?.name }}
+              </ng-container>
+            }
+            ·
+          }
+
+          @if (entry.category) {
+            {{ entry.category }}
+          } @else {
+            <span tone="muted" i18n="@@personalUncategorized">Uncategorized</span>
+          }
+        </p>
+      </div>
 
       @if (source && movement.kind === 'expense' && movement.items?.length) {
         <app-expense-items-detail

@@ -597,7 +597,7 @@ test(
     await personalTopic(page, 'movements');
 
     const movements = page.getByRole('list', { name: 'Movement list' });
-    const row = (note: string) => movements.getByRole('listitem').filter({ hasText: note });
+    const row = (note: string) => movements.locator('[data-movement-row]').filter({ hasText: note });
 
     const personal = page.locator('app-personal-movements');
 

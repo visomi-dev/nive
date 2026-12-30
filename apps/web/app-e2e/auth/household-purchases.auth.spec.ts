@@ -623,9 +623,9 @@ test('lists Personal spending separately for two currencies', { tag: '@personal'
 
   await page.getByLabel('Tu PIN', { exact: true }).fill('048261');
 
-  const panel = page.locator('app-ledger-months');
+  const panel = page.locator('#personal-movement-months');
 
-  await panel.getByText('Meses', { exact: true }).click();
+  await page.locator('#personal-movement-months-toggle').click();
 
   const row = panel.getByRole('button', { name: /MXN.*USD/ });
 

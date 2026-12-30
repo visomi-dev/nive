@@ -47,7 +47,86 @@ test('opens Personal charts, selects a month and reopens the chart', { tag: '@pe
 
   await page.getByRole('link', { name: 'Back to Personal', exact: true }).click();
 
-  const link = page.locator('app-personal-index').getByRole('link', { name: 'Charts', exact: true });
+  const index = page.locator('app-personal-index');
+  const month = index.locator('#personal-overview-months-toggle');
+  const menu = index.locator('#personal-overview-months');
+  const amount = index.locator('[data-personal-spent]');
+  const shortcuts = index.locator('a[app-workspace-shortcut]');
+
+  await expect(amount).toHaveText('$50');
+
+  await expect(index.locator('.workspace-comparison')).toContainText('$20 more');
+
+  await month.press('Enter');
+
+  await expect(month).toHaveAttribute('aria-expanded', 'true');
+
+  await menu.locator(`time[datetime="${previous}"]`).click();
+
+  await expect(month).toBeFocused();
+
+  await expect(amount).toHaveText('$30');
+
+  await month.press('Enter');
+
+  await month.press('Escape');
+
+  await expect(month).toHaveAttribute('aria-expanded', 'false');
+
+  await expect(month).toBeFocused();
+
+  await page.evaluate(() => document.documentElement.style.setProperty('font-size', '200%'));
+
+  await expect(page.locator('html')).toHaveCSS('font-size', '32px');
+
+  await expect(shortcuts).toHaveText(['Accounts', 'Budget', 'Goals', 'Debts', 'Charts', 'Shopping']);
+
+  await expect
+    .poll(() =>
+      shortcuts.evaluateAll((elements) =>
+        elements.map((element) => {
+          const bounds = element.getBoundingClientRect();
+
+          return (
+            bounds.height >= 44 &&
+            bounds.width >= 44 &&
+            bounds.left >= 0 &&
+            bounds.right <= innerWidth &&
+            element.scrollWidth <= element.clientWidth
+          );
+        }),
+      ),
+    )
+    .toEqual([true, true, true, true, true, true]);
+
+  await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
+
+  await index.getByRole('link', { name: 'View all', exact: true }).click();
+
+  const movementList = page.getByRole('list', { name: 'Movement list' });
+  const dayCards = movementList.locator('ul.workspace-list-card');
+
+  await expect(dayCards).toHaveCount(2);
+
+  await expect(dayCards.nth(0).getByText('Books', { exact: true })).toBeVisible();
+
+  await expect(dayCards.nth(1).getByText('Bicycle', { exact: true })).toBeVisible();
+
+  const movementMonth = page.locator('#personal-movement-months-toggle');
+
+  await movementMonth.press('Enter');
+
+  await page.locator(`#personal-movement-months time[datetime="${previous}"]`).click();
+
+  await expect(movementMonth).toBeFocused();
+
+  await expect(dayCards).toHaveCount(1);
+
+  await expect(dayCards.getByText('Bicycle', { exact: true })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Back to Personal', exact: true }).click();
+
+  const link = index.getByRole('link', { name: 'Charts', exact: true });
 
   await link.click();
 

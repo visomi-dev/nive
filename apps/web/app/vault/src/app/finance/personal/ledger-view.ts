@@ -37,6 +37,10 @@ function financeLocale(locale: string): string {
   return locale === 'es' ? 'es-MX' : locale;
 }
 
+export function ledgerDayFormatter(locale: string, month: 'short' | 'long') {
+  return new Intl.DateTimeFormat(financeLocale(locale), { day: 'numeric', month, timeZone: 'UTC' });
+}
+
 export function formatLedgerDate(value: string, locale: string, month = false): string {
   const options: Intl.DateTimeFormatOptions = month
     ? { year: 'numeric', month: 'long', timeZone: 'UTC' }

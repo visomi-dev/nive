@@ -227,7 +227,7 @@ test(
 
     await personalTopic(page, 'movements');
 
-    const movements = page.getByRole('list', { name: 'Movement list' }).getByRole('listitem');
+    const movements = page.getByRole('list', { name: 'Movement list' }).locator('[data-movement-row]');
 
     await expect(movements).toHaveCount(3);
 

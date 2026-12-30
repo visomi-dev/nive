@@ -284,7 +284,7 @@ export const sourceTags = {
   'apps/web/app/vault/src/app/vault/ceremony/recovery-reminder.*': ['@welcome', '@recovery', '@personal'],
   'apps/web/app/vault/src/app/db/**': vaultTags,
   'apps/web/app/vault/src/app/shared/**': vaultTags,
-  'apps/web/app/vault/src/app/shared/workspace-{back-link.ts,canvas.css}': ['@shell', '@personal', '@i18n'],
+  'apps/web/app/vault/src/app/shared/workspace-*': ['@household', '@shell', '@personal', '@i18n'],
   'apps/web/app/vault/src/app/vault/**': vaultTags,
   'apps/web/app/vault/src/app/vault/{devices/**,vault-page.*,vault-routes.ts,vault-selection.ts}': [
     '@shell',

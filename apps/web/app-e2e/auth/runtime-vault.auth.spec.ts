@@ -307,7 +307,7 @@ test(
 
     await personalTopic(page, 'movements');
 
-    await expect(movements.getByRole('listitem').filter({ hasText: movement })).toHaveCount(1);
+    await expect(movements.locator('[data-movement-row]').filter({ hasText: movement })).toHaveCount(1);
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
@@ -350,7 +350,7 @@ test(
 
     await personalTopic(page, 'movements');
 
-    const posted = movements.getByRole('listitem').filter({ hasText: note });
+    const posted = movements.locator('[data-movement-row]').filter({ hasText: note });
 
     await expect(posted).toHaveCount(1);
 
@@ -491,7 +491,7 @@ test(
       stdout: expect.stringContaining('"status":"exported"'),
     });
 
-    await expect(movements.getByRole('listitem').filter({ hasText: importedNote })).toHaveCount(0);
+    await expect(movements.locator('[data-movement-row]').filter({ hasText: importedNote })).toHaveCount(0);
 
     const apply = local.command(['apply', '--plan', exportPath]);
 
@@ -519,9 +519,9 @@ test(
 
     await personalTopic(page, 'movements');
 
-    await expect(movements.getByRole('listitem').filter({ hasText: importedNote })).toHaveCount(1);
+    await expect(movements.locator('[data-movement-row]').filter({ hasText: importedNote })).toHaveCount(1);
 
-    await expect(movements.getByRole('listitem').filter({ hasText: refund.note })).toHaveCount(1);
+    await expect(movements.locator('[data-movement-row]').filter({ hasText: refund.note })).toHaveCount(1);
 
     await expect(local.execute(prepare, { timeout: 15_000 })).resolves.toMatchObject({
       stdout: '{"status":"already_applied"}\n',

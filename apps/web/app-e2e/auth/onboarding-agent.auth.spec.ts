@@ -372,7 +372,7 @@ test(
 
     await page.getByRole('navigation').getByRole('link', { name: 'Personal', exact: true }).click();
 
-    await expect(page.locator('app-personal-index a[href$="/personal/budget"]')).toContainText('$7,432.50');
+    await expect(page.locator('app-personal-index').getByRole('link', { name: 'Budget', exact: true })).toBeVisible();
 
     await personalTopic(page, 'budget');
 
@@ -552,7 +552,9 @@ test(
 
     await personalTopic(page, 'movements');
 
-    await expect(movements.getByRole('listitem').filter({ hasText: 'Synthetic first movement' })).toHaveCount(1);
+    await expect(movements.locator('[data-movement-row]').filter({ hasText: 'Synthetic first movement' })).toHaveCount(
+      1,
+    );
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
