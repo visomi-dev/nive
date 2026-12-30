@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
-import { expectActionAligned } from './support/action-layout';
+import { expectActionAligned, expectStackedActions } from './support/action-layout';
 import {
   authClientHeaders,
   completeAuthRequest,
@@ -262,12 +262,15 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
   await expect(voidDialog.getByText('Amount: $25')).toBeVisible();
 
   const cancelVoid = voidDialog.getByRole('button', { name: 'Cancel' });
+  const confirmVoid = voidDialog.getByRole('button', { name: 'Void movement', exact: true });
+
+  await expectStackedActions(confirmVoid, cancelVoid);
 
   await expect(cancelVoid).toBeFocused();
 
   await page.keyboard.press('Shift+Tab');
 
-  await expect(voidDialog.getByRole('button', { name: 'Void movement', exact: true })).toBeFocused();
+  await expect(confirmVoid).toBeFocused();
 
   await page.keyboard.press('Tab');
 

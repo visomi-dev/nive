@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { z } from 'zod';
 
+import { expectStackedActions } from './support/action-layout';
 import { beginApproval } from './support/change-confirmation';
 import {
   authClientHeaders,
@@ -257,6 +258,8 @@ test(
 
     expect(goHome!.y).toBeGreaterThanOrEqual(reviewPlan!.y + reviewPlan!.height);
 
+    await expectStackedActions(button(page, 'Check for your plan'), link(page, 'Go to Home'));
+
     await button(page, 'Check for your plan').click();
 
     const waiting = heading(page, 'Your assistant is putting your plan together');
@@ -318,6 +321,8 @@ test(
     await expect(page.getByRole('status').filter({ hasText: 'Waiting for your plan to sync.' })).toBeVisible();
 
     await expect(button(page, 'Check progress')).toBeEnabled();
+
+    await expectStackedActions(button(page, 'Check progress'), button(page, 'Back'));
 
     await waitForRequestWindow(23);
 

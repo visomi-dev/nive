@@ -48,28 +48,30 @@ export type ApprovedImport = { plan: FinalizedImportReconciliationPlan; accountI
         </p>
       }
 
-      <button
-        appUI
-        uiBusyDelay="300"
-        [uiBusy]="validating() || busy()"
-        type="button"
-        [disabled]="!(validating() || busy()) && (busy() || validating() || !complete())"
-        (click)="approve($event)"
-        i18n="@@importApprove"
-      >
-        Approve and save import
-      </button>
+      <div class="flex flex-wrap gap-2 max-sm:ui-stacked-actions">
+        <button
+          appUI
+          uiBusyDelay="300"
+          [uiBusy]="validating() || busy()"
+          type="button"
+          [disabled]="!(validating() || busy()) && (busy() || validating() || !complete())"
+          (click)="approve($event)"
+          i18n="@@importApprove"
+        >
+          Approve and save import
+        </button>
 
-      <button
-        appUI
-        variant="secondary"
-        type="button"
-        [disabled]="busy() || validating()"
-        (click)="reject($event)"
-        i18n="@@personalReject"
-      >
-        Reject plan
-      </button>
+        <button
+          appUI
+          variant="secondary"
+          type="button"
+          [disabled]="busy() || validating()"
+          (click)="reject($event)"
+          i18n="@@personalReject"
+        >
+          Reject plan
+        </button>
+      </div>
     </section>
   `,
 })

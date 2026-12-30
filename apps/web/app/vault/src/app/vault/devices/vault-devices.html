@@ -153,32 +153,8 @@
         <p appUI role="status" i18n="@@vaultAccessWait">Wait for the current vault action to finish.</p>
       }
 
-      <div class="flex flex-wrap items-center gap-2">
-        <button
-          appUI
-          variant="secondary"
-          type="button"
-          class="min-h-11 w-fit"
-          (click)="closeAccess(accessDialog)"
-          [disabled]="accessProgress() === 'updating'"
-          i18n="@@vaultAccessCancel"
-        >
-          Cancel
-        </button>
-
+      <div class="flex flex-wrap items-center gap-2 max-sm:ui-stacked-actions">
         @if (review.ids.length) {
-          <button
-            appUI
-            variant="secondary"
-            type="button"
-            class="min-h-11 w-fit"
-            [disabled]="workspace.interactiveBusy() || !!accessProgress() || accessError()"
-            (click)="confirmAccess(accessDialog)"
-            i18n="@@vaultUnusedDevice"
-          >
-            I no longer use it
-          </button>
-
           <button
             appUI
             variant="danger"
@@ -189,6 +165,18 @@
             i18n="@@vaultLostDevice"
           >
             It was lost or stolen
+          </button>
+
+          <button
+            appUI
+            variant="secondary"
+            type="button"
+            class="min-h-11 w-fit"
+            [disabled]="workspace.interactiveBusy() || !!accessProgress() || accessError()"
+            (click)="confirmAccess(accessDialog)"
+            i18n="@@vaultUnusedDevice"
+          >
+            I no longer use it
           </button>
         } @else {
           <button
@@ -204,6 +192,19 @@
             Confirm
           </button>
         }
+
+        <button
+          appUI
+          variant="secondary"
+          type="button"
+          class="min-h-11 w-fit"
+          autofocus
+          (click)="closeAccess(accessDialog)"
+          [disabled]="accessProgress() === 'updating'"
+          i18n="@@vaultAccessCancel"
+        >
+          Cancel
+        </button>
       </div>
     </div>
   }

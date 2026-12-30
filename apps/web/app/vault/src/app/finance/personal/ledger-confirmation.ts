@@ -43,21 +43,7 @@ type Confirmation = {
             }
           </ul>
 
-          <div class="flex flex-wrap gap-2">
-            <button
-              #cancel
-              appUI
-              type="button"
-              variant="secondary"
-              autofocus
-              [disabled]="confirmButton.pending()"
-              (click)="dialog.close()"
-              (keydown.shift.tab)="wrapFocus($event, confirm)"
-              i18n="@@personalCancel"
-            >
-              Cancel
-            </button>
-
+          <div class="flex flex-wrap gap-2 max-sm:ui-stacked-actions">
             <button
               #confirm
               appUI
@@ -66,9 +52,23 @@ type Confirmation = {
               type="button"
               [variant]="request.destructive ? 'danger' : 'primary'"
               (click)="confirmButton.track(accept(dialog))"
-              (keydown.tab)="wrapFocus($event, cancel)"
+              (keydown.shift.tab)="wrapFocus($event, cancel)"
             >
               {{ request.action }}
+            </button>
+
+            <button
+              #cancel
+              appUI
+              type="button"
+              variant="secondary"
+              autofocus
+              [disabled]="confirmButton.pending()"
+              (click)="dialog.close()"
+              (keydown.tab)="wrapFocus($event, confirm)"
+              i18n="@@personalCancel"
+            >
+              Cancel
             </button>
           </div>
         </div>
