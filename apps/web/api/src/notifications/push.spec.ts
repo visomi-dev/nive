@@ -22,6 +22,7 @@ it.each([
 it.each([
   'http://fcm.googleapis.com/token',
   'https://fcm.googleapis.com:8443/token',
+  'https://fcm.googleapis.com:65536/token',
   'https://127.0.0.1/token',
   'https://[::1]/token',
   'https://fcm.googleapis.com.evil.example/token',
@@ -35,6 +36,7 @@ it.each([
   'https://fcm.googleapis.com/token#fragment',
   'https://fcm.googleapis.com/token\n',
   `https://fcm.googleapis.com/${'x'.repeat(2048)}`,
+  `https://fcm.googleapis.com/${'"'.repeat(2020)}`,
 ])('rejects out-of-policy push endpoints: %s', (endpoint) => {
   expect(pushEndpoint(endpoint)).toBeUndefined();
 });
@@ -47,6 +49,7 @@ it('validates both VAPID keys together and selects a safe subject', () => {
   expect(webPushConfig({})).toBeUndefined();
   expect(webPushConfig({ WEB_PUSH_PUBLIC_KEY: '', WEB_PUSH_PRIVATE_KEY: '' })).toBeUndefined();
   expect(webPushConfig(env, 'https://site.example.test')).toEqual({ ...first, subject: 'https://site.example.test' });
+  expect(webPushConfig(env)?.subject).toBe('https://gonive.com');
   expect(webPushConfig(env, 'http://127.0.0.1:3000')?.subject).toBe('https://gonive.com');
 
   for (const invalid of [

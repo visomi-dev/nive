@@ -46,7 +46,6 @@ export { anonymous } from './auth/shared/authorization';
 export type { AuthorizationContext, AuthorizationPolicy, AuthorizationRequirement } from './auth/shared/authorization';
 export { authConfig } from './auth/shared/config';
 export { webPushConfig } from './notifications/config';
-export { PushNotifications } from './notifications/service';
 export { createBackupObjects } from './db/s3-backup';
 export const vaultApiVersion = 1;
 

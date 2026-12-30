@@ -90,6 +90,20 @@ describe('gateway composition', () => {
     createGatewayApp({ api, backupObjects });
     expect(api.createApp).toHaveBeenCalledWith(expect.objectContaining({ basePath: '/api', backupObjects }));
   });
+
+  it('forwards the configured Web Push settings to the embedded API', () => {
+    const api = apiFixture();
+    const webPush = {
+      subject: 'https://synthetic.example.test',
+      publicKey: 'synthetic-public',
+      privateKey: 'synthetic-private',
+    };
+
+    createGatewayApp({ api, webPush });
+
+    expect(api.createApp).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ basePath: '/api', webPush }));
+  });
+
   it('serves packaged public branding without authentication, cookies or website fallbacks', async () => {
     const authenticate = vi.fn<RequestHandler>((_request, _response, next) =>
       next(new Error('synthetic_auth_unavailable')),

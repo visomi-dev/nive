@@ -96,10 +96,39 @@ const credential = { id: 'AQ', rawId: 'AQ', type: 'public-key' };
 const registration = { ...credential, response: { clientDataJSON: 'Ag', attestationObject: 'Aw' } };
 const assertion = { ...credential, response: { clientDataJSON: 'Ag', authenticatorData: 'Aw', signature: 'BA' } };
 
+function expectSessionRotation(fixture: ReturnType<typeof routes>) {
+  expect(fixture.logIn).not.toHaveBeenCalled();
+  expect(fixture.save).not.toHaveBeenCalled();
+  expect(fixture.rotation.transaction).toHaveBeenCalledOnce();
+  expect(fixture.rotation.lock).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'update');
+  expect(fixture.createSession).toHaveBeenCalledOnce();
+  const [request, data] = fixture.createSession.mock.calls[0];
+  const sid = request.sessionID;
+
+  expect(sid).toMatch(/^[A-Za-z0-9_-]{32}$/);
+  expect(sid).not.toBe('synthetic-session');
+  expect(data).toMatchObject({ passport: { user: { id: user.id } }, csrf: expect.any(String) });
+  expect(data.csrf).not.toBe('synthetic_csrf');
+  expect(fixture.rotation.rows.get(sid)).toMatchObject({ sid, sess: data, revokedAt: null });
+  expect(fixture.rotation.rows.get('synthetic-session')).toMatchObject({
+    revokedAt: expect.any(Date),
+    expire: new Date(0),
+    sess: {},
+  });
+  expect(fixture.rotation.moveSubscription).toHaveBeenCalledExactlyOnceWith('synthetic-session', user.id, sid);
+
+  return data;
+}
+
 it('starts independent proof and registers the first passkey for the Vault session', async () => {
   const fixture = routes();
   const path = '/passkeys/change';
-  const owner = { ...vaultOwner, user: { ...user, method: 'password' as const }, headers: { 'x-auth-locale': 'en' } };
+  const owner = {
+    ...vaultOwner,
+    user: { ...user, method: 'password' as const },
+    headers: { 'x-auth-locale': 'en' },
+    totpEnrolled: 'synthetic-enrollment',
+  };
   const proof = { flowId: challengeId, factor: 'email', expiresAt: new Date(0).toISOString() };
 
   fixture.firstProof.start.mockResolvedValue(proof);
@@ -133,6 +162,7 @@ it('starts independent proof and registers the first passkey for the Vault sessi
     user: owner.user,
     first: true,
   });
+  expect(expectSessionRotation(fixture).totpEnrolled).toBe(owner.totpEnrolled);
 });
 
 it.each([
@@ -302,6 +332,6 @@ it('binds replacement routes to the Vault session and sends a notice after commi
     challengeId,
     assertion,
   );
-  expect(fixture.logIn).toHaveBeenCalledExactlyOnceWith(user, expect.any(Function));
+  expect(expectSessionRotation(fixture).totpEnrolled).toBeUndefined();
   expect(fixture.notifications.notify).toHaveBeenCalledExactlyOnceWith(user.email, 'passkey_replaced', 'en');
 });
