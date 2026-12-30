@@ -1,3 +1,4 @@
+import { openMoreOptions } from './support/more-options';
 import { expect, signup, test } from './support/fixtures';
 import { beginMovement, createLedgerAccount, personalTopic, setupPersonalVault, vaultSync } from './support/ledger';
 
@@ -79,9 +80,11 @@ test(
 
     await personalTopic(page, 'budget');
 
-    await budgets.getByText('Change frequency', { exact: true }).click();
+    const frequency = await openMoreOptions(budgets);
 
-    await budgets.getByLabel('How often').selectOption('biweekly');
+    await frequency.getByText('Change frequency', { exact: true }).click();
+
+    await frequency.getByLabel('How often').selectOption('biweekly');
 
     await expect(budgets.getByText(current, { exact: true })).toBeVisible();
 
@@ -99,7 +102,7 @@ test(
 
     await expect(amounts).toHaveText(['$25', '$0']);
 
-    await expect(budgets.locator('p.tabular-nums')).toHaveText('$25');
+    await expect(budgets.locator('.workspace-summary-amount')).toHaveText('$25');
 
     await expect(pending).toHaveCount(0);
 
@@ -115,13 +118,13 @@ test(
 
     await expect(amounts).toHaveText(['$100', '$0']);
 
-    await expect(budgets.locator('p.tabular-nums')).toHaveText('$100');
+    await expect(budgets.locator('.workspace-summary-amount')).toHaveText('$100');
 
     await personalTopic(page, 'movements');
 
     await expect(movements.getByText('See where your money goes as you add movements.', { exact: true })).toBeVisible();
 
-    await expect(movementList.getByRole('listitem')).toHaveCount(0);
+    await expect(movementList.locator('[data-movement-row]')).toHaveCount(0);
 
     await beginMovement(page, 'Expense');
 
@@ -151,7 +154,7 @@ test(
 
     await expect(amounts).toHaveText(['$100', '$40']);
 
-    await expect(budgets.locator('p.tabular-nums')).toHaveText('$60');
+    await expect(budgets.locator('.workspace-summary-amount')).toHaveText('$60');
 
     const calculation = 'planned $100 plus incoming carryover $0 minus spent $40 equals $60 carried to';
 
@@ -171,7 +174,7 @@ test(
 
     await expect(amounts).toHaveText(['$25', '$0']);
 
-    await expect(budgets.locator('p.tabular-nums')).toHaveText('$25');
+    await expect(budgets.locator('.workspace-summary-amount')).toHaveText('$25');
 
     await openCarryover();
 
@@ -197,7 +200,7 @@ test(
 
     await expect(amounts).toHaveText(['$25', '$0']);
 
-    await expect(budgets.locator('p.tabular-nums')).toHaveText('$25');
+    await expect(budgets.locator('.workspace-summary-amount')).toHaveText('$25');
 
     await openCarryover();
 
@@ -217,7 +220,7 @@ test(
 
     await expect(amounts).toHaveText(['$25', '$0', '$60']);
 
-    await expect(budgets.locator('p.tabular-nums')).toHaveText('$85');
+    await expect(budgets.locator('.workspace-summary-amount')).toHaveText('$85');
 
     await expect(budgets.getByText(calculation)).toBeVisible();
 
@@ -241,13 +244,15 @@ test(
 
     await personalTopic(page, 'movements');
 
-    await expect(movementList.getByRole('listitem')).toHaveCount(1);
+    await expect(movementList.locator('[data-movement-row]')).toHaveCount(1);
 
     await expect(movementList.getByText('Synthetic book expense')).toBeVisible();
 
     await openBooks();
 
-    await budgets.getByRole('button', { name: 'Edit budget', exact: true }).click();
+    const budgetOptions = await openMoreOptions(budgets);
+
+    await budgetOptions.getByRole('button', { name: 'Edit budget', exact: true }).click();
 
     const planned = budgets.getByLabel('Planned amount', { exact: true });
 
@@ -263,7 +268,7 @@ test(
 
     await expect(amounts).toHaveText(['$30', '$0', '$60']);
 
-    await expect(budgets.locator('p.tabular-nums')).toHaveText('$90');
+    await expect(budgets.locator('.workspace-summary-amount')).toHaveText('$90');
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
@@ -292,13 +297,13 @@ test(
 
       await expect(amounts).toHaveText(['$30', '$0', '$60']);
 
-      await expect(budgets.locator('p.tabular-nums')).toHaveText('$90');
+      await expect(budgets.locator('.workspace-summary-amount')).toHaveText('$90');
 
       await expect(budgetLine.getByText(calculation)).toBeVisible();
 
       await personalTopic(page, 'movements');
 
-      const movement = movementList.getByRole('listitem');
+      const movement = movementList.locator('[data-movement-row]');
 
       await expect(movement).toHaveCount(1);
 
@@ -322,7 +327,7 @@ test(
 
       await expect(amounts).toHaveText(['$100', '$40']);
 
-      await expect(budgets.locator('p.tabular-nums')).toHaveText('$60');
+      await expect(budgets.locator('.workspace-summary-amount')).toHaveText('$60');
 
       await expect(budgetLine.getByText('Approved for the next period', { exact: true })).toBeVisible();
 

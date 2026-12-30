@@ -404,7 +404,11 @@ export async function saveShortExpense(page: Page, journey: Awaited<ReturnType<t
 
   await expect(heading(page, 'Personal')).toBeVisible();
 
-  await expect(page.getByRole('link', { name: /^(Movements|Movimientos)/ })).toBeVisible();
+  await expect(
+    page
+      .getByRole('region', { name: locale === 'es' ? 'Últimos movimientos' : 'Latest movements', exact: true })
+      .getByRole('link', { name: locale === 'es' ? 'Ver todos' : 'View all', exact: true }),
+  ).toBeVisible();
 
   await take('11-personal');
 

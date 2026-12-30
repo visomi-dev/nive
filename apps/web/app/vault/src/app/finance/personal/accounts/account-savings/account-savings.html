@@ -63,7 +63,11 @@
       <details class="min-w-0">
         <summary app-action-row icon="account" i18n="@@personalValuationRecord">Record account value</summary>
 
-        <form novalidate (submit)="reviewValue.track(saveValuation($event))" class="mt-2 grid gap-3">
+        <form
+          novalidate
+          (submit)="reviewValue.track(saveValuation($event))"
+          class="workspace-form-card mt-2 grid gap-3"
+        >
           <fieldset [disabled]="!editable()" class="grid min-w-0 gap-3 sm:grid-cols-2">
             <app-field
               [control-id]="prefix() + '-value'"
@@ -112,7 +116,7 @@
             uiBusyDelay="300"
             type="submit"
             [disabled]="!reviewValue.pending() && !editable()"
-            class="w-full sm:w-fit"
+            class="workspace-primary sm:w-fit!"
             i18n="@@personalValuationReviewAction"
           >
             Review account value
@@ -146,7 +150,7 @@
     novalidate
     [attr.aria-labelledby]="pageTitle() || null"
     (submit)="reviewGoal.track(saveGoal($event))"
-    class="mt-2 grid gap-3"
+    class="workspace-form-card mt-2 grid gap-3"
   >
     <fieldset [disabled]="!editable()" class="grid min-w-0 gap-3 sm:grid-cols-2">
       <app-field
@@ -229,7 +233,7 @@
       uiBusyDelay="300"
       type="submit"
       [disabled]="!reviewGoal.pending() && !editable()"
-      class="w-full sm:w-fit"
+      class="workspace-primary sm:w-fit!"
       i18n="@@personalGoalReviewAction"
     >
       Review goal

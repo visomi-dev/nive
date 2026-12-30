@@ -41,7 +41,9 @@ if (basename(process.argv[1] ?? '') === 'agent.mjs') {
       const data = await response.clone().json();
       const receipt = data as { protocol: number; cursor: number };
 
-      if (request.writes.length === 1 && receipt.protocol === 2 && receipt.cursor === request.head.cursor + 1) {
+      const writeCount = request.writes.length;
+
+      if (writeCount > 0 && receipt.protocol === 2 && receipt.cursor === request.head.cursor + writeCount) {
         appendFileSync(file, 'retried and accepted once\n');
       }
     }

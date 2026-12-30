@@ -40,12 +40,14 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { MoreOptions } from '@nive/web-angular/shared/more-options/more-options';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerConfirmation } from '../ledger-confirmation';
 import { LedgerDay } from '../ledger-day';
+import { PeriodControl } from '../../../shared/period-control/period-control';
 import { WorkspaceBackLink } from '../../../shared/workspace-back-link';
 import { topicRoute } from '../personal-route';
 import { PersonalState } from '../personal-state';
@@ -62,7 +64,9 @@ const emptyDraft = { accountId: '', category: '', amount: '' };
   imports: [
     WelcomeArt,
     ActionRow,
+    MoreOptions,
     WorkspaceBackLink,
+    PeriodControl,
     NgTemplateOutlet,
     NavigationHeading,
     Button,
@@ -144,8 +148,19 @@ export class Budgets {
   protected readonly categoryError = signal('');
 
   protected readonly period = computed(() => budgetPeriodContaining(this.kind(), this.anchor() || this.today()));
-  protected readonly compactPeriod = computed(() => {
+  protected readonly periodDates = computed(() => {
     const { start, end } = this.period();
+    const first = formatLedgerDate(start, this.locale);
+    const last = formatLedgerDate(end, this.locale);
+
+    return $localize`:@@personalBudgetPeriodLabel:${first}:start: to ${last}:end:`;
+  });
+  protected readonly compactPeriod = computed(() => {
+    const { start, end, kind } = this.period();
+
+    if (kind === 'monthly') {
+      return formatLedgerDate(start.slice(0, 7), this.locale, true);
+    }
 
     return formatLedgerRange(
       start,
@@ -166,6 +181,7 @@ export class Budgets {
 
   protected readonly route = topicRoute();
   protected readonly id = this.route.id;
+
   protected readonly detail = computed(() => this.budgets().find((row) => this.id() === this.categoryFragment(row)));
   protected readonly detailsInView = computed(() => {
     if (!this.route.routed) {
@@ -178,7 +194,7 @@ export class Budgets {
   });
   protected readonly totals = computed(() =>
     totalsByCurrency(
-      this.budgets().filter(({ archived }) => !archived),
+      this.budgets().filter(({ archived, budget }) => !archived && budget),
       ({ availableMinor }) => availableMinor,
     ),
   );
@@ -211,6 +227,8 @@ export class Budgets {
     schedule: this.kind(),
   }));
 
+  protected readonly earlierLabel = $localize`:@@personalBudgetEarlier:Earlier`;
+  protected readonly laterLabel = $localize`:@@personalBudgetLater:Later`;
   protected readonly busy = this.changes.busy;
   protected readonly proposalError = this.proposals.error;
   protected readonly evidence = categoryMovements;

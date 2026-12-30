@@ -627,6 +627,13 @@ when necessary. No real Google account, customer records or developer database i
 used. See the [application guide](../apps/web/app/README.md) for route, SSR and
 challenge-restart behavior and the remaining manual device/provider checks.
 
+CI, local auth runs, and `pnpm try` start the Household block writer. The auth
+Playwright configuration defaults `E2E_HOUSEHOLD_BLOCKS` to `on` and rejects other
+values. The auth fixture passes `HOUSEHOLD_BLOCKS=on` to its gateway process.
+Compose provides the isolated backing services. The compatibility test creates
+a legacy Household and reopens it with the normal blocks-enabled gateway. CI also sets
+`E2E_HOUSEHOLD_ACCOUNTS=on`; the setting defaults to `off` in local runs.
+
 ## Affected end-to-end specs
 
 Run an E2E project's affected specs with the same Nx and area filters as pull requests.

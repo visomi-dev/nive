@@ -208,3 +208,65 @@ it('identifies the caller when the directory contains two members with the same 
     { id: self, name: 'Synthetic member A' },
   ]);
 });
+
+it('gates only the first account and rechecks the setting before authorizing the write', async () => {
+  const ledger = createHouseholdLedger('MXN', { id: crypto.randomUUID(), name: 'Synthetic owner' });
+  const value = { id: crypto.randomUUID(), name: 'Shared cash', openingMinor: '300', openingDate: '2026-05-01' };
+  const withAccount = changeHouseholdLedger(ledger, { kind: 'add-account', value });
+  const target = { objectId: householdLedgerObjectId };
+  const accountsEnabled = signal(false);
+  const object = signal({ text: JSON.stringify(ledger), household: ledger, revision: 1 });
+  const saveObject = vi.fn(async (_text: string, _revision: number, authorize: () => void) => {
+    accountsEnabled.set(false);
+    authorize();
+  });
+
+  TestBed.configureTestingModule({
+    providers: [
+      HouseholdStore,
+      {
+        provide: VaultWorkspace,
+        useValue: {
+          target: () => target,
+          vaultReady: allowed,
+          canWriteObject: allowed,
+          saveObject,
+          privateResource: {
+            householdBlocksEnabled: () => false,
+            householdAccountsEnabled: accountsEnabled,
+            householdUnreadable: () => false,
+            object,
+            guard: () => allowed,
+          },
+        },
+      },
+    ],
+  });
+
+  const store = TestBed.inject(HouseholdStore);
+
+  expect(store.accountsAvailable()).toBe(false);
+
+  await expect(store.save(() => withAccount)).rejects.toThrow('household_accounts_disabled');
+
+  expect(saveObject).not.toHaveBeenCalled();
+
+  accountsEnabled.set(true);
+  expect(store.accountsAvailable()).toBe(true);
+
+  await expect(store.save(() => withAccount)).rejects.toThrow('household_accounts_disabled');
+
+  object.set({ text: JSON.stringify(withAccount), household: withAccount, revision: 2 });
+  expect(store.accountsAvailable()).toBe(true);
+
+  await expect(
+    store.save(() =>
+      changeHouseholdLedger(withAccount, {
+        kind: 'edit-account',
+        value: { ...value, openingMinor: '400' },
+      }),
+    ),
+  ).resolves.toBeUndefined();
+
+  expect(saveObject).toHaveBeenLastCalledWith(expect.stringContaining('"openingMinor":"400"'), 2, expect.any(Function));
+});

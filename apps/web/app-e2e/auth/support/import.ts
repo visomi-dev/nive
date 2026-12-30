@@ -135,5 +135,5 @@ export async function expectPairedImportReplay(
 
   const movements = page.getByRole('list', { name: 'Movement list' });
 
-  await expect(movements.getByRole('listitem').filter({ hasText: row.note })).toHaveCount(1);
+  await expect(movements.locator('[data-movement-row]').filter({ hasText: row.note })).toHaveCount(1);
 }

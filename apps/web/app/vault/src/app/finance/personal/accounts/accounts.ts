@@ -34,6 +34,7 @@ import {
 import { VaultError } from '@visomi-stack/shared-db';
 import { Button, Field, Heading, Input, Link, LinkButton, Select, Text } from '@nive/web-angular/ui';
 import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { MoreOptions } from '@nive/web-angular/shared/more-options/more-options';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Navigation } from '@nive/web-angular/shared/navigation';
@@ -84,6 +85,7 @@ const accountForm: SchemaFn<AccountDraft> = (path) => {
   imports: [
     NgTemplateOutlet,
     ActionRow,
+    MoreOptions,
     WelcomeArt,
     WorkspaceBackLink,
     NavigationHeading,

@@ -2,6 +2,7 @@ import { APP_BASE_HREF, DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, Service, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Session } from '@nive/web-angular/auth/session/session';
+import { DocumentWork } from '@nive/web-angular/shared/document-work';
 import { firstValueFrom, fromEvent, takeUntil, type Observable } from 'rxjs';
 
 import {
@@ -38,6 +39,7 @@ export class PushPreferences {
   private readonly session = inject(Session);
   private readonly device = inject(PushDevice);
   private readonly destroy = inject(DestroyRef);
+  private readonly documentWork = inject(DocumentWork);
 
   private readonly view = signal<PushWindow | null>(null);
   private readonly online = signal(false);
@@ -47,6 +49,8 @@ export class PushPreferences {
   private readonly pending = signal(false);
   private readonly failure = signal(false);
   private readonly testSent = signal(false);
+
+  private readonly protectChange = this.documentWork.protect(this.pending, this.destroy);
 
   private context?: PushSession;
   private preferences = false;

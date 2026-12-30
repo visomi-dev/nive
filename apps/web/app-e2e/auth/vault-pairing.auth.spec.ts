@@ -624,7 +624,7 @@ for (const extraOutput of [false, true]) {
             const resume = page.getByRole('button', { name: 'Approve device', exact: true });
             const cancel = page.getByRole('button', { name: 'Cancel', exact: true });
 
-            await expectStackedActions(resume, cancel);
+            await expectStackedActions([resume, cancel]);
 
             await page.evaluate(() => Reflect.deleteProperty(navigator.userActivation, 'isActive'));
 

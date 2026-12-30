@@ -375,8 +375,8 @@ on reconciliation.
 
 ### Work with the Household ledger
 
-`nive household month [--month YYYY-MM]` lists monthly totals, expenses, contributions, and
-participant and entry IDs. Use an active participant ID for `--payer` or `--member`. Use
+`nive household month [--month YYYY-MM]` lists monthly totals, expenses, contributions, transfers,
+and participant and entry IDs. Use an active participant ID for `--payer` or `--member`. Use
 `--json` for machine-readable output and `--scope <scope-id>` to select a Household.
 
 ```sh
@@ -409,6 +409,27 @@ an edit to clear it. In MCP, supply `account` on the expense value, edit changes
 record operation. Set it to `null` to clear it on an edit. An assistant uses only a label
 the person explicitly supplies. A new or changed label requires approval. The review
 shows the shared label before saving.
+
+### Use Household accounts
+
+Run `nive household accounts` or call `nive_household_accounts` for account IDs, opening
+dates, archive status and calculated balances in minor units. Choose an account with the
+person before setting `--account-id` on an expense, contribution or purchase payment
+(`accountId` in MCP). On edit, use an empty CLI value or MCP `null` to remove the balance
+link. Keep the legacy label field `account` empty when using an account ID. Recurring
+expenses use the account already set on their template.
+
+```sh
+nive household transfer add --from <account-id> --to <account-id> --amount-minor 7500 --date 2026-12-08
+nive household transfer edit --id <transfer-id> --amount-minor 8000
+nive household transfer void --id <transfer-id>
+```
+
+Use `nive_household_transfer_add`, `nive_household_transfer_edit`, and
+`nive_household_transfer_void` for the same operations in MCP. The month read gives transfer
+IDs. Transfers and account-linked writes require approval. The review shows the account
+names. Create, edit and archive accounts in the web app. Update agents older than
+0.6.0 before adding the first account. See [the activation order](deployment.md#activate-household-accounts).
 
 ### Plan Household purchases
 

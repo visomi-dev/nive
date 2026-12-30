@@ -92,36 +92,34 @@ export function saveWelcomeBudget(
 }
 
 /** The signup writes an account and its first budget in a single receipt. */
-export function welcomeExpenseDefaults(ledger: Ledger) {
-  for (const { requestId, results } of ledger.history ?? []) {
-    const [first, second] = results;
+export function welcomeSignupAccount(ledger: Ledger) {
+  const accounts = ledger.accounts.filter(({ id }) =>
+    ledger.history?.some(
+      ({ requestId, results }) =>
+        requestId === id &&
+        results.length === 2 &&
+        results.every((result) => 'accountId' in result && result.accountId === id),
+    ),
+  );
 
-    if (
-      results.length !== 2 ||
-      !('accountId' in first) ||
-      !('accountId' in second) ||
-      first.accountId !== second.accountId
-    ) {
-      continue;
-    }
+  return accounts.length === 1 ? accounts[0] : undefined;
+}
 
-    const account = ledger.accounts.find(({ id, archived }) => id === first.accountId && !archived);
-    const budget = ledger.budgets.find(
-      ({ accountId, category }) =>
-        accountId === first.accountId &&
-        (category === budgetCategory || category === 'My spending' || category === 'Mis gastos'),
-    );
-
-    if (account && budget && (requestId === account.id || account.currency === 'MXN')) {
-      return {
-        accountId: account.id,
-        accountName: account.name,
-        category: budget.category,
-        currency: account.currency,
-        period: budgetLinePeriod(budget).kind,
-      };
-    }
+export function welcomeExpenseDefaults(ledger: Ledger, account = welcomeSignupAccount(ledger)) {
+  if (!account || account.archived) {
+    return undefined;
   }
 
-  return undefined;
+  const categories = new Set(
+    ledger.budgets
+      .filter(
+        ({ accountId, category }) =>
+          accountId === account.id && [budgetCategory, 'My spending', 'Mis gastos'].includes(category),
+      )
+      .map(({ category }) => category),
+  );
+
+  return categories.size === 1
+    ? { accountId: account.id, accountName: account.name, category: [...categories][0], currency: account.currency }
+    : undefined;
 }

@@ -99,7 +99,7 @@ test(
 
     const movements = page.getByRole('list', { name: 'Movement list' });
 
-    await expect(movements.getByRole('listitem')).toHaveCount(11);
+    await expect(movements.locator('[data-movement-row]')).toHaveCount(11);
 
     await expect(movements.getByText('Synthetic entry 11', { exact: true })).toBeVisible();
 
@@ -124,7 +124,7 @@ test(
 
     await personalTopic(page, 'movements');
 
-    await expect(movements.getByRole('listitem')).toHaveCount(11);
+    await expect(movements.locator('[data-movement-row]')).toHaveCount(11);
 
     await button(page, copy.viewWords).click();
 
@@ -144,7 +144,7 @@ test(
 
     await expect(movements.getByText('Synthetic after import', { exact: true })).toBeVisible();
 
-    await expect(movements.getByRole('listitem')).toHaveCount(12);
+    await expect(movements.locator('[data-movement-row]')).toHaveCount(12);
   },
 );
 
@@ -373,7 +373,7 @@ test(
 
     await setLedgerDay(page, '2026-12-16');
 
-    await expect(page.getByRole('link', { name: 'Set your plan' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Make your next budget' })).toBeVisible();
 
     await button(page, copy.add).click();
 

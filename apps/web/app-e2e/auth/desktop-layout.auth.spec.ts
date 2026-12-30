@@ -54,8 +54,12 @@ test(
 
     const edges = widths.map(() => [] as number[]);
     const sections = [
-      { name: journey.copy.home, anchor: '.home-field', card: '.home-recent' },
-      { name: 'Personal', anchor: 'h1', card: '.workspace-card-grid a' },
+      { name: journey.copy.home, anchor: '.home-field', card: '.home-recent .workspace-list-card' },
+      {
+        name: 'Personal',
+        anchor: '[data-personal-field]',
+        card: '[aria-labelledby="personal-recent-heading"] .workspace-list-card',
+      },
       { name: 'Hogar', anchor: 'h1', card: '.workspace-empty' },
       { name: 'Menú', anchor: 'h1', card: '.workspace-card-grid a' },
     ];
@@ -104,6 +108,21 @@ test(
     for (const [index, positions] of edges.entries()) {
       expect(Math.max(...positions) - Math.min(...positions), `left edge at ${widths[index]}px`).toBeLessThan(1);
     }
+
+    await sidebar.getByRole('link', { name: 'Personal', exact: true }).click();
+
+    const personalField = main.locator('[data-personal-field]');
+    const personalRecent = main.getByRole('region', { name: 'Últimos movimientos', exact: true });
+
+    await expect(personalRecent).toBeVisible();
+
+    const personalFieldBounds = await personalField.boundingBox();
+    const personalRecentBounds = await personalRecent.boundingBox();
+
+    expect(personalRecentBounds!.x).toBeGreaterThan(personalFieldBounds!.x + personalFieldBounds!.width);
+    expect(personalRecentBounds!.y).toBeCloseTo(personalFieldBounds!.y, 0);
+
+    await sidebar.getByRole('link', { name: 'Menú', exact: true }).click();
 
     const menu = main.locator('.workspace-card-grid');
     const firstCard = await menu.getByRole('link').first().boundingBox();

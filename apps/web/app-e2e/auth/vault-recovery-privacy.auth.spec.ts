@@ -253,6 +253,10 @@ test.describe('Home recovery reminder', () => {
 
     await expect(viewWords).toBeVisible();
 
+    await viewWords.evaluate((button) => button.scrollIntoView({ block: 'center', behavior: 'instant' }));
+
+    await expect(viewWords).toBeInViewport({ ratio: 1 });
+
     const target = await buttonCenter();
 
     const pullRoute = '**/sync/pull';

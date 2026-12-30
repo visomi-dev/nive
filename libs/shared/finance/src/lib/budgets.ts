@@ -134,7 +134,7 @@ export function budgetsForPeriod(ledger: Ledger, period: BudgetPeriod, today: st
     });
 }
 
-function effectiveDebtPlans(ledger: Ledger, month: string) {
+export function effectiveDebtPlans(ledger: Ledger, month: string) {
   const effective = new Map<Currency, DebtPlanRevision>();
 
   for (const plan of ledger.debtPlans ?? []) {
@@ -146,7 +146,7 @@ function effectiveDebtPlans(ledger: Ledger, month: string) {
   return effective.values();
 }
 
-function transfersInPeriod(ledger: Ledger, period: BudgetPeriod, month: string, today: string) {
+export function debtTransfersInPeriod(ledger: Ledger, period: BudgetPeriod, month: string, today: string) {
   const transfers = new Map<string, bigint>();
   const end = today < period.end ? today : period.end;
 
@@ -174,7 +174,7 @@ function monthlyDebtPayments(ledger: Ledger, period: BudgetPeriod, month: string
     return [];
   }
 
-  const transfers = transfersInPeriod(ledger, period, month, today);
+  const transfers = debtTransfersInPeriod(ledger, period, month, today);
 
   return plans.flatMap((plan) => {
     const payments = approvedDebtPayments(plan).get(month);

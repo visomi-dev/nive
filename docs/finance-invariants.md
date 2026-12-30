@@ -7,7 +7,7 @@
 | Movement dates are calendar dates. Weeks run Monday through Sunday, half-months split after the 15th, and months end on their last calendar day. Each range includes both endpoints. The local date sets the default period and the current/previous-month correction window.                                                                                                                                                                                                                                                                                                                                                               | [`budget-period.ts`](../libs/shared/finance/src/lib/budget-period.ts), [`change-plan.ts`](../libs/shared/finance/src/lib/change-plan.ts)                                                                      |
 | Budget spending is the sum of non-void Personal spending allocated to its account, category and dates. Available equals planned plus approved incoming carryover minus spent. Budget history includes periods with expenses in an established chain, even without a planned amount or approved carryover. Carryovers advance one period at a time, including deficits. Historical edits update spending while preserving approved amounts. Shopping estimates stay outside spending. Projected shopping shortfalls include any existing deficit. A purchase posts one expense. Price suggestions use recorded item amounts and unit prices. | [`budgets.ts`](../libs/shared/finance/src/lib/budgets.ts), [`shopping.ts`](../libs/shared/finance/src/lib/shopping.ts)                                                                                        |
 | Edits and voids keep the movement ID and record prior values. Void movements stay visible in history and contribute zero. A bootstrap retry uses its saved receipt.                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | [`ledger.ts`](../libs/shared/finance/src/lib/ledger.ts), [`bootstrap.ts`](../libs/shared/finance/src/lib/bootstrap.ts)                                                                                        |
-| Household monthly spending and contributions each reconcile to the corresponding entries and member subtotals. Voids stay visible in their month and contribute zero.                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | [`household-ledger.ts`](../libs/shared/household/src/lib/household-ledger.ts)                                                                                                                                 |
+| Household monthly spending reconciles to personal payments and Household account payments. Contributions reconcile to member subtotals. Voids stay visible in history and contribute zero.                                                                                                                                                                                                                                                                                                                                                                                                                                                  | [`household-ledger.ts`](../libs/shared/household/src/lib/household-ledger.ts)                                                                                                                                 |
 
 Web, CLI and MCP consume these shared calculations. [Seeded Vitest fixtures](../libs/shared/finance/src/lib/finance-invariants.spec.ts) cover reconciliation, transfer neutrality, correction isolation, currency separation and calendar boundaries.
 
@@ -27,6 +27,30 @@ Each vault applies its own voids. Personal uses the completed link as the histor
 sharing. It keeps that classification after a Household void or departure because those
 events are outside the Personal ledger. The classification applies to existing links when
 read. Existing ledger formats and stored block totals keep their serialization.
+
+## Household accounts
+
+A Household account balance equals its signed opening balance plus non-void contributions and
+incoming transfers, minus non-void expenses and outgoing transfers. All calculations use
+`bigint` in the Household currency. A transfer has two distinct accounts and zero net effect
+on the Household's combined balance, spending, shopping plan and member totals. Voiding either
+kind of entry preserves its history. Editing keeps the original entry ID.
+
+A Household-paid expense contributes to that account's monthly spending. Its stored payer
+preserves the participant reference. Members' paid amounts reflect direct payments and their
+contributed amounts reflect contributions, including money brought over from Personal. In
+Personal, a completed contribution link classifies the source movement as a transfer.
+
+Linked entries, including voids, must be dated on or after each account's opening date.
+A recurring template posts from its assigned account beginning with the first due date on or
+after opening. Active templates prevent archiving the account. Archived accounts keep their
+balances and links. Existing entries can retain an archived account on edit. A Household
+can keep up to 20 accounts, including archived ones.
+
+Version 2 counts transfers in the 400-entry allowance shared with contributions. Expenses
+retain their separate 400-entry allowance. Version 3 counts all three types in the combined
+15,000-entry allowance. Accounts live in the v3 index and transfers in the existing monthly
+blocks. An absent account or transfer field stays absent on serialization.
 
 ## Household purchases
 

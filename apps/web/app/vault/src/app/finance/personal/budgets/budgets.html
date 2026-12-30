@@ -28,19 +28,51 @@
     }
 
     @for (screen of [id()]; track screen) {
-      <h1 class="workspace-title" #heading appUI appNavigationHeading [appHeadingFocus]="true" id="personal-budgets">
-        @if (detail(); as row) {
-          {{ row.category }}
-        } @else if (id() === 'add') {
-          <ng-container i18n="@@personalCreateBudget">Create budget</ng-container>
-        } @else if (id() === 'carryover') {
-          <ng-container i18n="@@budgetPendingCarryover">Review what to carry over</ng-container>
-        } @else if (id() === 'payments') {
-          <ng-container i18n="@@personalBudgetPayments">Payments and savings</ng-container>
-        } @else {
-          <ng-container i18n="@@personalTopicBudget">Budget</ng-container>
+      <div class="flex min-w-0 items-center justify-between gap-2">
+        <h1 class="workspace-title" #heading appUI appNavigationHeading [appHeadingFocus]="true" id="personal-budgets">
+          @if (detail(); as row) {
+            {{ row.category }}
+          } @else if (id() === 'add') {
+            <ng-container i18n="@@personalCreateBudget">Create budget</ng-container>
+          } @else if (id() === 'carryover') {
+            <ng-container i18n="@@budgetPendingCarryover">Review what to carry over</ng-container>
+          } @else if (id() === 'payments') {
+            <ng-container i18n="@@personalBudgetPayments">Payments and savings</ng-container>
+          } @else {
+            <ng-container i18n="@@personalTopicBudget">Budget</ng-container>
+          }
+        </h1>
+
+        @if (!id()) {
+          <app-more-options #frequencyOptions>
+            <details>
+              <summary app-action-row icon="settings" i18n="@@personalBudgetFrequency">Change frequency</summary>
+
+              <app-field control-id="budget-kind" label="How often" i18n-label="@@budgetKind">
+                <select
+                  #periodKind
+                  appUI
+                  id="budget-kind"
+                  [value]="kind()"
+                  (change)="chooseKind(periodKind.value); frequencyOptions.close()"
+                >
+                  <option value="weekly">{{ kindLabel('weekly') }}</option>
+
+                  <option value="biweekly">{{ kindLabel('biweekly') }}</option>
+
+                  <option value="monthly">{{ kindLabel('monthly') }}</option>
+                </select>
+              </app-field>
+            </details>
+          </app-more-options>
+        } @else if (detail(); as row) {
+          @if (!row.archived && !editing()) {
+            <app-more-options>
+              <ng-container [ngTemplateOutlet]="budgetEdit" [ngTemplateOutletContext]="{ $implicit: row }" />
+            </app-more-options>
+          }
         }
-      </h1>
+      </div>
     }
 
     @if (!id() && totals().length) {
@@ -94,39 +126,13 @@
 
   @let selected = period();
   @if (!route.routed || !id()) {
-    <div class="workspace-period">
-      <button
-        appUI
-        class="min-h-11 min-w-11 px-0"
-        type="button"
-        variant="secondary"
-        (click)="move('previous')"
-        aria-label="Earlier"
-        i18n-aria-label="@@personalBudgetEarlier"
-      >
-        <span aria-hidden="true">‹</span>
-      </button>
-
-      <p appUI class="min-w-0 text-center" aria-live="polite" aria-atomic="true">
-        <span aria-hidden="true">{{ compactPeriod() }}</span>
-
-        <span class="sr-only" i18n="@@budgetPeriodDates">
-          {{ selected.start | ledgerDate }} to {{ selected.end | ledgerDate }}
-        </span>
-      </p>
-
-      <button
-        appUI
-        class="min-h-11 min-w-11 px-0"
-        type="button"
-        variant="secondary"
-        (click)="move('next')"
-        aria-label="Later"
-        i18n-aria-label="@@personalBudgetLater"
-      >
-        <span aria-hidden="true">›</span>
-      </button>
-    </div>
+    <app-period-control
+      [label]="compactPeriod()"
+      [accessible-label]="periodDates()"
+      [previous-label]="earlierLabel"
+      [next-label]="laterLabel"
+      (stepPeriod)="move($event === -1 ? 'previous' : 'next')"
+    />
   } @else if (id() !== 'add') {
     <p appUI tone="muted" uiSize="sm" i18n="@@budgetPeriodDates">
       {{ selected.start | ledgerDate }} to {{ selected.end | ledgerDate }}
@@ -135,9 +141,11 @@
 
   @if (route.routed && !id()) {
     @if (!budgets().length) {
-      <app-welcome-art kind="spend" prefix="personal-budget-empty" class="block w-full max-w-48" />
+      <div class="workspace-empty">
+        <app-welcome-art kind="spend" prefix="personal-budget-empty" class="w-full max-w-40" />
 
-      <p appUI i18n="@@personalBudgetEmptyBenefit">Plan what to spend and see what you have left.</p>
+        <p appUI i18n="@@personalBudgetEmptyBenefit">Plan what to spend and see what you have left.</p>
+      </div>
     }
 
     @if (pending().length || hasDismissed()) {
@@ -153,7 +161,12 @@
       </a>
     }
 
-    <ul class="list-none" aria-label="Budget lines" i18n-aria-label="@@budgetLines">
+    <ul
+      class="list-none"
+      [class.workspace-list-card]="budgets().length > 0"
+      aria-label="Budget lines"
+      i18n-aria-label="@@budgetLines"
+    >
       @for (row of budgets(); track categoryFragment(row)) {
         <li>
           <a
@@ -166,7 +179,7 @@
             <span class="min-w-0 flex-1 basis-32">
               <strong class="block">{{ row.category }}</strong>
 
-              <span class="block text-sm text-zinc-600 dark:text-zinc-300">
+              <span class="workspace-entry-context block">
                 @let display = multipleCurrencies() ? 'code' : 'own';
                 @if (row.budget) {
                   <span i18n="@@personalBudgetSpentOfPlanned">
@@ -200,20 +213,6 @@
       }
     </ul>
 
-    <details>
-      <summary app-action-row icon="settings" i18n="@@personalBudgetFrequency">Change frequency</summary>
-
-      <app-field control-id="budget-kind" label="How often" i18n-label="@@budgetKind">
-        <select #periodKind appUI id="budget-kind" [value]="kind()" (change)="chooseKind(periodKind.value)">
-          <option value="weekly">{{ kindLabel('weekly') }}</option>
-
-          <option value="biweekly">{{ kindLabel('biweekly') }}</option>
-
-          <option value="monthly">{{ kindLabel('monthly') }}</option>
-        </select>
-      </app-field>
-    </details>
-
     @if (budgetView()?.debtPayments?.length || budgetView()?.goalContributions?.length) {
       <a
         app-action-row
@@ -232,7 +231,7 @@
     } @else if (!budgets().length) {
       <a
         appUI="button"
-        class="w-full sm:w-fit"
+        class="workspace-primary"
         routerLink="/personal/accounts/add"
         queryParamsHandling="preserve"
         i18n="@@personalAccountAdd"
@@ -247,7 +246,7 @@
     @if (view && (view.budgets.length || view.debtPayments.length || view.goalContributions.length)) {
       <ul class="grid gap-3 sm:grid-cols-2" aria-label="Budget lines" i18n-aria-label="@@budgetLines">
         @for (row of !route.routed || id() === 'payments' ? view.debtPayments : []; track row.accountId) {
-          <li class="min-w-0 space-y-2 wrap-anywhere">
+          <li class="workspace-form-card min-w-0 space-y-2 wrap-anywhere">
             <h3 appUI uiSize="sm">{{ debtPaymentTitle(row.accountName) }}</h3>
 
             <dl class="grid grid-cols-2 gap-x-3 gap-y-1 tabular-nums">
@@ -273,7 +272,7 @@
         }
 
         @for (row of !route.routed || id() === 'payments' ? view.goalContributions : []; track row.goalId) {
-          <li class="min-w-0 space-y-2 wrap-anywhere">
+          <li class="workspace-form-card min-w-0 space-y-2 wrap-anywhere">
             <h3 appUI uiSize="sm">{{ goalContributionTitle(row.goalName) }}</h3>
 
             @if (row.suspended) {
@@ -323,7 +322,7 @@
 
         @for (row of detailsInView(); track row.accountId + ':' + row.category) {
           @let display = route.routed && !multipleCurrencies() ? 'own' : 'code';
-          <li class="min-w-0 space-y-2 wrap-anywhere">
+          <li class="workspace-form-card min-w-0 space-y-2 wrap-anywhere">
             @if (!route.routed) {
               <h3 appUI uiSize="sm">{{ row.category }}</h3>
             }
@@ -347,12 +346,12 @@
             }
 
             @if (route.routed) {
-              <div class="rounded-2xl bg-emerald-900/8 p-4 dark:bg-emerald-100/10">
+              <div class="workspace-summary">
                 @if (!row.availableMinor.startsWith('-')) {
                   <p appUI i18n="@@personalBudgetLeft">You have left</p>
                 }
 
-                <p class="text-3xl font-bold wrap-anywhere tabular-nums">
+                <p class="workspace-summary-amount">
                   <ng-container [ngTemplateOutlet]="amountLeft" [ngTemplateOutletContext]="{ $implicit: row }" />
                 </p>
               </div>
@@ -428,19 +427,8 @@
               </details>
             }
 
-            @if (!row.archived && (!route.routed || !editing())) {
-              <button
-                appUI
-                type="button"
-                [variant]="route.routed ? 'primary' : 'secondary'"
-                [class.mt-4]="route.routed"
-                class="w-full sm:w-fit"
-                [disabled]="!canWrite()"
-                (click)="edit(row)"
-                i18n="@@budgetEdit"
-              >
-                Edit budget
-              </button>
+            @if (!route.routed && !row.archived) {
+              <ng-container [ngTemplateOutlet]="budgetEdit" [ngTemplateOutletContext]="{ $implicit: row }" />
             }
           </li>
         }
@@ -453,7 +441,7 @@
   @if (showForm()) {
     @let target = formTarget()?.period ?? selected;
     <form
-      class="grid gap-3"
+      class="workspace-form-card grid gap-3"
       (submit)="saveBudget.track(save($event))"
       [attr.aria-labelledby]="route.routed && id() === 'add' ? 'personal-budgets' : 'budget-form-title'"
       aria-describedby="budget-form-period"
@@ -542,7 +530,7 @@
           #saveBudget="appButton"
           uiBusyDelay="300"
           type="submit"
-          class="w-full sm:w-fit"
+          class="workspace-primary sm:w-fit!"
           [disabled]="!saveBudget.pending() && !canWrite()"
           i18n="@@budgetSave"
         >
@@ -574,14 +562,14 @@
 
       <ul class="grid gap-3">
         @for (proposal of pending(); track proposal.digest) {
-          <li class="grid min-w-0 gap-2 wrap-anywhere">
+          <li class="workspace-form-card grid min-w-0 gap-2 wrap-anywhere">
             <p appUI>{{ explanation(proposal) }}</p>
 
             <div class="grid gap-2">
               <button
                 appUI
                 #approveBudget="appButton"
-                class="w-full sm:w-fit"
+                class="workspace-primary sm:w-fit!"
                 [uiBusyPaused]="!!ledgerReview.pending()"
                 uiBusyDelay="300"
                 type="button"
@@ -639,7 +627,7 @@
 <ng-template #addBudget>
   <a
     appUI="button"
-    class="w-full sm:w-fit"
+    class="workspace-primary"
     routerLink="/personal/budget/add"
     [queryParams]="periodParams()"
     queryParamsHandling="merge"
@@ -647,4 +635,21 @@
   >
     Create budget
   </a>
+</ng-template>
+
+<ng-template #budgetEdit let-row>
+  <button
+    appUI
+    type="button"
+    app-action-row
+    icon="edit"
+    [row]="route.routed"
+    [variant]="route.routed ? 'ghost' : 'secondary'"
+    [class]="route.routed ? '' : 'w-full sm:w-fit'"
+    [disabled]="!canWrite()"
+    (click)="edit(row)"
+    i18n="@@budgetEdit"
+  >
+    Edit budget
+  </button>
 </ng-template>

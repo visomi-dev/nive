@@ -26,7 +26,7 @@
 
     <a
       appUI="button"
-      class="w-full sm:w-fit"
+      class="workspace-primary"
       [routerLink]="routed() ? '/personal/accounts/add' : '/personal'"
       queryParamsHandling="preserve"
       [fragment]="routed() ? undefined : 'personal-account-form'"
@@ -41,6 +41,7 @@
       novalidate
       [attr.aria-labelledby]="routed() ? 'personal-movements-title' : null"
       class="space-y-3"
+      [class.workspace-form-card]="routed()"
       (submit)="submit($event)"
     >
       <fieldset [disabled]="!editable()" class="grid min-w-0 gap-3 sm:grid-cols-2">
@@ -252,7 +253,7 @@
             [uiBusy]="saving()"
             [uiBusyPaused]="reviewing()"
             type="submit"
-            class="w-full sm:w-fit"
+            class="workspace-primary sm:w-fit!"
             [disabled]="!saving() && !canSubmit()"
             i18n="@@personalSaveMovementChanges"
           >
@@ -265,7 +266,7 @@
             [uiBusy]="saving()"
             [uiBusyPaused]="reviewing()"
             type="submit"
-            class="w-full sm:w-fit"
+            class="workspace-primary sm:w-fit!"
             [disabled]="!saving() && !canSubmit()"
             i18n="@@personalSaveMovement"
           >
