@@ -22,7 +22,8 @@ type NotificationWorkerScope = EventTarget & {
   NotificationEvent: new (type: string, init: { notification: Notification }) => Event;
 };
 
-test.use({ serviceWorkers: 'allow' });
+// Chromium headless shell denies native notifications even after Playwright grants permission.
+test.use({ channel: 'chromium', serviceWorkers: 'allow' });
 
 async function fakePush(context: BrowserContext, permission: NotificationPermission) {
   await context.addInitScript(
