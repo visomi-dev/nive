@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 
+import { expectCenteredActionRow } from './support/action-layout';
 import { ageDeferredBootstrap, authClientHeaders, expect, saveRecoveryWords, test } from './support/fixtures';
 import {
   bootstrapPath,
@@ -213,16 +214,29 @@ for (const locale of ['en', 'es'] as const) {
 
       await expect(review).toBeVisible();
 
-      await expect(
-        review.getByRole('button', {
-          name: english ? 'Approve and save import' : 'Aprobar y guardar importación',
-          exact: true,
-        }),
-      ).toBeDisabled();
+      const approve = review.getByRole('button', {
+        name: english ? 'Approve and save import' : 'Aprobar y guardar importación',
+        exact: true,
+      });
+
+      await expect(approve).toBeDisabled();
+
+      await expect
+        .poll(async () => {
+          const action = await approve.boundingBox();
+          const card = await review.locator('app-import-account').last().boundingBox();
+
+          return action && card ? action.y - card.y - card.height : 0;
+        })
+        .toBeGreaterThanOrEqual(16);
 
       await expect(page).toHaveURL(`/app/${locale}/welcome`);
 
-      await button(page, english ? 'Back to my plan' : 'Volver a mi plan').click();
+      const returnToPlan = button(page, english ? 'Back to my plan' : 'Volver a mi plan');
+
+      await expectCenteredActionRow(button(page, english ? 'Back' : 'Atrás'), returnToPlan);
+
+      await returnToPlan.click();
 
       await expect(heading(page, copy.plan)).toBeFocused();
 

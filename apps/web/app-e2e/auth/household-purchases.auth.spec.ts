@@ -4,6 +4,7 @@ import type { Locator, Page } from '@playwright/test';
 import { budgetPeriodContaining, localCalendarDate, previousBudgetPeriod } from '@nive/finance';
 import { z } from 'zod';
 
+import { expectStackedActions } from './support/action-layout';
 import { authClientHeaders, expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import {
   createHousehold,
@@ -315,6 +316,15 @@ test(
 
         await expect(beans).toHaveAttribute('aria-pressed', 'false');
 
+        await expectStackedActions(
+          owner.getByRole('button', { name: 'Registrar compra', exact: true }),
+          owner.getByRole('button', { name: 'Agregar artículo', exact: true }),
+          owner.getByRole('button', { name: 'Editar compra', exact: true }),
+          owner.getByRole('button', { name: 'Repetir compra', exact: true }),
+          owner.getByRole('button', { name: 'Archivar compra', exact: true }),
+          owner.getByRole('button', { name: 'Eliminar compra', exact: true }),
+        );
+
         await capture(owner, '03-purchase');
 
         await openSharedPurchase(member, memberHome);
@@ -377,6 +387,11 @@ test(
 
         await owner.getByLabel('Monto pagado').fill('112.50');
 
+        await expectStackedActions(
+          owner.getByRole('button', { name: 'Guardar compra', exact: true }),
+          owner.getByRole('button', { name: 'Cancelar', exact: true }),
+        );
+
         await capture(owner, '05-recording', owner.getByLabel('Pagó', { exact: true }));
 
         await owner.getByRole('button', { name: 'Guardar compra' }).click();
@@ -402,6 +417,11 @@ test(
         await expect(owner.getByRole('heading', { name: '¿Eliminar esta compra?' })).toBeVisible();
 
         await expect(owner.getByText('El gasto se queda en tu Hogar.')).toBeVisible();
+
+        await expectStackedActions(
+          owner.getByRole('button', { name: 'Eliminar compra', exact: true }),
+          owner.getByRole('button', { name: 'Cancelar', exact: true }),
+        );
 
         await capture(owner, '09-delete-confirmation');
 

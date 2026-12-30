@@ -14,6 +14,7 @@ import {
   virtualPasskey,
   waitForRequestWindow,
 } from './support/fixtures';
+import { expectStackedActions } from './support/action-layout';
 import { openLocalImporter } from './support/import';
 import {
   completeVaultPull,
@@ -115,6 +116,20 @@ test(
 
     await expect(page.getByRole('heading', { name: 'Import in Nive' })).toBeVisible();
 
+    await page.getByRole('link', { name: 'Import options', exact: true }).click();
+
+    const importInNive = page.getByRole('link', { name: 'Import in Nive', exact: true });
+
+    await expectStackedActions(
+      importInNive,
+      page.getByRole('link', { name: 'Link your AI assistant', exact: true }),
+      page.getByRole('link', { name: 'Add transactions without a file', exact: true }),
+    );
+
+    await page.goBack();
+
+    await expect(page.getByRole('heading', { name: 'Import in Nive' })).toBeVisible();
+
     const statement = await readFile(join(workspaceRoot, 'docs/fixtures/personal-import/statement.csv'), 'utf8');
     const file = info.outputPath('statement.csv');
     const oversized = info.outputPath('too-many-rows.csv');
@@ -142,7 +157,11 @@ test(
 
     const review = importer.locator('app-import-review');
 
-    await review.getByRole('button', { name: 'Reject plan' }).click();
+    const reject = review.getByRole('button', { name: 'Reject plan' });
+
+    await expectStackedActions(review.getByRole('button', { name: 'Approve and save import' }), reject);
+
+    await reject.click();
 
     await input.setInputFiles(file);
 
