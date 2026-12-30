@@ -107,6 +107,15 @@ test(
       ],
     );
 
+    await pg.query(
+      `WITH added AS (
+         INSERT INTO assistant_jobs (user_id, next_step, expires_at)
+         VALUES ($1, 2, now() + interval '1 hour') RETURNING id
+       )
+       INSERT INTO assistant_job_steps (job_id, number) SELECT id, 1 FROM added`,
+      [owner],
+    );
+
     await pg.query("INSERT INTO auth_rate_limits VALUES ($1, 1, now() + interval '1 hour')", [name]);
 
     await pg.query("INSERT INTO site_visit_days VALUES ($1, current_date, 'home', 'en', 1)", [name]);
@@ -133,6 +142,8 @@ test(
 
     match(dry.stdout, /"public.auth_users": 1 rows/);
     match(dry.stdout, /"public.notification_push_subscriptions": 1 rows/);
+    match(dry.stdout, /"public.assistant_jobs": 1 rows/);
+    match(dry.stdout, /"public.assistant_job_steps": 1 rows/);
     match(dry.stdout, /"public.auth_credentials": 2 rows/);
     match(dry.stdout, /"public.vault_sync_publish_proofs": 0 rows/);
     match(dry.stdout, /Redis DB 0: 1 keys/);

@@ -35,6 +35,27 @@ bytes and HTTP behavior. See [email branding and BIMI](email-branding.md) for th
 mail-origin configuration, immutable URLs, rollback constraints and separate BIMI
 activation requirements.
 
+## Assistant worker
+
+The Railway assistant worker service does not exist. Creating the service
+incurs a cost and requires separate approval. The current synthetic handler
+refuses to run with `NODE_ENV=production`.
+
+The image build selects the standalone worker with `APP_NAME=jobs-worker`.
+It owns no HTTP listener and needs no public ingress. Apply the PostgreSQL
+migration before starting it. Allow 17 seconds for shutdown, including up to
+15 seconds for draining and closing dependencies and one second for telemetry.
+
+For synthetic local development on a free port block, use the checkout's
+rootless Podman Compose launcher. The local profile uses Redis database 1 for
+wake-ups and publishes no worker port.
+
+```sh
+ASSISTANT_JOBS=on pnpm dev:compose --profile assistant up -d --build jobs-worker
+```
+
+See [worker configuration](configuration.md) and [job recovery and limits](architecture.md#assistant-jobs).
+
 ## Web Push
 
 Set both VAPID variables on the Railway gateway to enable notification settings.
@@ -517,6 +538,7 @@ Auth, App and Vault origins to share a parent domain, protocol and port.
 | PostgreSQL authentication        | `auth_users`, `auth_credentials` with one active passkey per account, `auth_sessions`, `auth_challenges`, `auth_flows` including email, Google and recovery flows, `auth_federated_identities`, `auth_totp_enrollments`, `auth_recovery_codes`, `auth_device_approvals`, and `auth_rate_limits`.                                                                                                                                              |
 | PostgreSQL workspaces and access | `persistence_tenants`, `persistence_memberships`, `persistence_scopes`, `persistence_grants`, `persistence_records`, `persistence_commands`, and `cloud_share_links`.                                                                                                                                                                                                                                                                         |
 | PostgreSQL vaults and runtime    | `vault_key_scopes`, `vault_key_membership`, `vault_key_devices`, `vault_key_challenges`, `vault_recovery_copies`, `vault_household_invites`, `vault_opaque_streams`, `vault_opaque_units`, `vault_opaque_events`, `vault_opaque_commands`, `vault_sync_publish_proofs`, `vault_backup_staging`, and `vault_backup_reclamation`. These include encrypted ledger history, runtime pairing and grants, backup references, and queued operations. |
+| PostgreSQL assistant             | `assistant_jobs` and `assistant_job_steps`, including all jobs and checkpoints. Any remaining queue wake-ups refer to deleted jobs and have no effect.                                                                                                                                                                                                                                                                                        |
 | PostgreSQL observability         | `site_visit_days`. Administrator roles and sessions are cleared along with all other accounts.                                                                                                                                                                                                                                                                                                                                                |
 | Redis                            | All keys in database 0 of the dedicated standalone app broker, including realtime state, using synchronous `FLUSHDB`. Postgres holds Express sessions and auth rate limits.                                                                                                                                                                                                                                                                   |
 | Private S3 bucket                | Every object under `vault-backups/`, the app's user-data prefix. Listing and deletion are paginated. The production target is Railway's `private-files` bucket, which supports unversioned objects. The script refuses a bucket that reports versioning.                                                                                                                                                                                      |
@@ -691,18 +713,13 @@ under `web-gateway`. Filter using `feature`, `operation`, `flow` or `phase` as a
 The authenticated app also offers a bounded dashboard and an instrumentation
 example. See [owner observability setup](observability-dashboard.md).
 
-### Disable export and plan future workers
+### Disable export
 
 In an authorized operational change, remove the three receiver settings together
 to disable export, then verify application readiness. An earlier executable may
 also require its retired tracing toggle when rolling back. Review any IaC plan
 separately, including proposed variable deletions. Retain Jaeger storage for its
 configured retention interval.
-
-A future queue worker must own initialization and shutdown, drain active jobs
-before closing dependencies and telemetry, and fit within the environment's
-shutdown budget. Configure queue persistence, eviction policy and concurrency
-explicitly when introducing that capability.
 
 References: [Jaeger storage](https://www.jaegertracing.io/docs/2.22/storage/badger/),
 [Collector Docker images](https://opentelemetry.io/docs/collector/install/docker/),

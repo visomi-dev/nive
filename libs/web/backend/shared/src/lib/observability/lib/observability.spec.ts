@@ -126,17 +126,16 @@ describe('observability runtime', () => {
 
     expect(result).toBe('completed');
 
-    await expect(
-      f.telemetry.runJob(boundary, async () => {
-        throw failure;
-      }),
-    ).rejects.toBe(failure);
+    await expect(f.telemetry.runJob(boundary, () => Promise.reject(failure), { logCorrelation: false })).rejects.toBe(
+      failure,
+    );
 
     http.finish('success', 200);
     const spans = f.spans.getFinishedSpans();
 
     expect(spans.filter((span) => span.name === 'job.execute')[0].parentSpanContext?.spanId).toBe(carrier?.spanId);
-    expect(f.lines.map((line) => line.outcome)).toContain('job_failed');
+    expect(f.lines[1].outcome).toBe('job_failed');
+    expect(Object.keys(f.lines[1]).filter((key) => ['requestId', 'traceId', 'spanId'].includes(key))).toEqual([]);
     expect(JSON.stringify(f.lines)).not.toContain(marker);
     expect(f.telemetry.correlation()).toBeUndefined();
   });

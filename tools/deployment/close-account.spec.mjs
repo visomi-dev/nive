@@ -122,3 +122,30 @@ test('counts subscriptions linked to the account and its sessions', async () => 
 
   equal(counts.get('public.notification_push_subscriptions'), '2');
 });
+
+test('counts assistant jobs and checkpoints by the account that owns the job', async () => {
+  const db = {
+    query: async (statement, args) => {
+      if (statement.includes('FROM assistant_job_steps')) {
+        equal(statement.includes('job_id IN (SELECT id FROM assistant_jobs WHERE user_id = $1)'), true);
+        deepEqual(args, [id]);
+
+        return { rows: [{ count: '3' }] };
+      }
+
+      if (statement.includes('FROM assistant_jobs')) {
+        equal(statement.includes('WHERE user_id = $1'), true);
+        deepEqual(args, [id]);
+
+        return { rows: [{ count: '2' }] };
+      }
+
+      return { rows: [{ count: '0' }] };
+    },
+  };
+  const rows = await countAccountRows(db, id, 'synthetic@example.test', { tenants: [] });
+  const counts = new Map(rows);
+
+  equal(counts.get('public.assistant_jobs'), '2');
+  equal(counts.get('public.assistant_job_steps'), '3');
+});
