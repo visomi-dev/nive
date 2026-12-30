@@ -1213,7 +1213,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/app-update-notice/app-update-notice.html</context>
-          <context context-type="linenumber">51,53</context>
+          <context context-type="linenumber">47,50</context>
         </context-group>
       </trans-unit>
       <trans-unit id="appUpdateConfirmHeading" datatype="html">
@@ -1234,7 +1234,7 @@
         <source> Cancel </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/app-update-notice/app-update-notice.html</context>
-          <context context-type="linenumber">47,50</context>
+          <context context-type="linenumber">51,53</context>
         </context-group>
       </trans-unit>
       <trans-unit id="accountStartupFailure" datatype="html">
