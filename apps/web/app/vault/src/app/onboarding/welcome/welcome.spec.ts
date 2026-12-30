@@ -23,6 +23,7 @@ async function welcome(
   initialState = 'new',
   initialLedger: ReturnType<typeof emptyLedger> | null = null,
   method = 'passkey',
+  hasHousehold = false,
 ) {
   const state = signal(initialState);
   const ledger = signal(initialLedger);
@@ -71,7 +72,7 @@ async function welcome(
         { provide: LedgerDay, useValue: { today: () => '2026-12-14' } },
         {
           provide: WelcomeEntry,
-          useValue: { state, detect: async () => undefined },
+          useValue: { state, detect: async () => undefined, hasHousehold: () => hasHousehold },
         },
       ],
     },
@@ -145,7 +146,12 @@ it.each([false, true])(
 
     writeCheckpoint(window, account, checkpoint);
 
-    const { fixture, host } = await welcome(withData ? 'existing' : 'empty', ledger);
+    const { fixture, host, state } = await welcome('empty', ledger);
+
+    state.set(withData ? 'existing' : 'empty');
+
+    await fixture.whenStable();
+
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const actions = host.querySelector('.ui-stacked-actions')!;
     const last = actions.lastElementChild as HTMLButtonElement;
@@ -160,6 +166,32 @@ it.each([false, true])(
   },
 );
 
+it.each([
+  { step: 'agent-plan', short: true, state: 'existing' },
+  { step: 'agent-plan', short: undefined, state: 'existing' },
+  { step: 'plan', short: true, state: 'existing' },
+  { step: 'agent-plan', short: true, state: 'empty' },
+] as const)('opens Home instead of an old $step step (short: $short, Personal: $state)', async (saved) => {
+  writeCheckpoint(window, account, {
+    ...defaultCheckpoint(crypto.randomUUID()),
+    step: saved.step,
+    short: saved.short,
+    method: saved.step === 'plan' ? 'web' : 'agent',
+    vaultCreated: true,
+  });
+
+  const navigate = vi.spyOn(Router.prototype, 'navigateByUrl').mockResolvedValue(true);
+
+  try {
+    await welcome(saved.state, emptyLedger(), 'passkey', saved.state === 'empty');
+
+    expect(navigate.mock.calls[0][0].toString()).toBe('/home');
+    expect(readCheckpoint(window, account)).toBeNull();
+  } finally {
+    navigate.mockRestore();
+  }
+});
+
 it('keeps the connection error and recognizes a different budget cadence on a later check', async () => {
   const id = crypto.randomUUID();
   const ledger = addAccount(emptyLedger(), id, { name: 'Synthetic checking', currency: 'MXN', openingMinor: '0' });
@@ -172,7 +204,12 @@ it('keeps the connection error and recognizes a different budget cadence on a la
     vaultCreated: true,
   });
 
-  const { fixture, host, refresh } = await welcome('existing', ledger);
+  const { fixture, host, refresh, state } = await welcome('empty', ledger);
+
+  state.set('existing');
+
+  await fixture.whenStable();
+
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
   const check = [...host.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Check progress')!;
 
@@ -364,7 +401,11 @@ it('resumes the agent prompt and completes after an arbitrary budget appears in 
 
   writeCheckpoint(window, account, draft);
 
-  const { fixture, host, ledger } = await welcome('existing', initial);
+  const { fixture, host, ledger, state } = await welcome('empty', initial);
+
+  state.set('existing');
+
+  await fixture.whenStable();
 
   expect(host.querySelector('h1')?.textContent).toContain('Your data is here');
   expect(host.querySelector('a[href="/personal/budget?schedule=monthly"]')?.textContent).toContain('Set your plan');

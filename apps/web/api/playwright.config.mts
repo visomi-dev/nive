@@ -2,10 +2,10 @@ import { mkdtempSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { workspaceRoot } from '@nx/devkit';
-import { nxE2EPreset } from '@nx/playwright/preset';
 import { defineConfig } from '@playwright/test';
 
 import { playwrightPortCheck, resolvePorts } from '../../../libs/development/testing/src/lib/ports.cjs';
+import { e2ePreset } from '../../../tools/e2e-impact/playwright-preset.mjs';
 
 const { ports } = resolvePorts();
 const origin = `http://127.0.0.1:${ports.e2eApi}`;
@@ -18,7 +18,7 @@ const telemetryDirectory = process.env.E2E_TELEMETRY_DIR ?? mkdtempSync(join(tem
 process.env.E2E_TELEMETRY_DIR = telemetryDirectory;
 
 export default defineConfig({
-  ...nxE2EPreset(import.meta.dirname, { testDir: './e2e' }),
+  ...e2ePreset(import.meta.dirname, { testDir: './e2e' }),
   testMatch: '**/*.e2e.spec.ts',
   globalTeardown: './e2e/support/teardown.ts',
   workers: 1,
