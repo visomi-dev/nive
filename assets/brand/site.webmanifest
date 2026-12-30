@@ -1,6 +1,6 @@
 {
   "name": "Nive",
-  "display": "browser",
+  "display": "standalone",
   "scope": "../",
   "start_url": "../",
   "icons": [

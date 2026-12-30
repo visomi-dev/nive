@@ -24,6 +24,7 @@ test('classifies every schema table, keeping only the Drizzle migration journal'
   const journal = table('drizzle.__drizzle_migrations');
 
   equal(wipe.length, new Set(wipeTables).size);
+  equal(wipeTables.includes('public.notification_push_subscriptions'), true);
   deepEqual(classifyTables([journal, ...wipe]), wipe);
   throws(() => classifyTables([journal, ...wipe, table('future.users')]), /future\.users/);
   throws(() => classifyTables(wipe), /drizzle\.__drizzle_migrations/);

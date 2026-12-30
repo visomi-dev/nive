@@ -37,6 +37,7 @@ const linkedAuth = {
   auth_challenges: `subject_id = $1 OR email = $2 OR session_id IN (${userSessions})`,
   auth_totp_enrollments: `user_id = $1 OR session_id IN (${userSessions})`,
   auth_credentials: 'user_id = $1',
+  notification_push_subscriptions: `user_id = $1 OR session_id IN (${userSessions})`,
   auth_federated_identities: 'user_id = $1',
   auth_recovery_codes: 'user_id = $1',
   vault_household_invites: 'invitee_id = $1 OR email = $2',
@@ -82,7 +83,7 @@ const supportedTables = [
   .map((table) => `public.${table}`)
   .toSorted();
 const expectedTables = [...keep, ...supportedTables].toSorted();
-const reviewedReferences = '6ce3846bab4add33b356561e383d51784a70c03ddecee3660f330b9e606db326';
+const reviewedReferences = '29f7fa69f66405be6374292af2b9e4655a7954bb8a283acdfdd87c43854904fd';
 const schemaMatches =
   JSON.stringify(supportedTables) === JSON.stringify(wipeTables) &&
   createHash('sha256').update(JSON.stringify(expectedReferences)).digest('hex') === reviewedReferences;

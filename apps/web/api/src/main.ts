@@ -15,7 +15,7 @@ import { httpConnectionDrainer, initializeObservability, proxyConfiguration } fr
 
 import packageJson from '../package.json' with { type: 'json' };
 
-import { authConfig, createApp, createAuthentication } from './app';
+import { authConfig, createApp, createAuthentication, webPushConfig } from './app';
 import type { AuthRuntime } from './auth/runtime';
 import { createBackupObjects } from './db/s3-backup';
 
@@ -33,6 +33,8 @@ let application: ReturnType<typeof createApp> | undefined;
 let backupObjects: BackupObjects | undefined;
 
 try {
+  const webPush = webPushConfig(process.env, process.env.SITE_ORIGIN);
+
   if (process.env.DATABASE_URL) {
     const {
       GOOGLE_AUTH_CLIENT_ID: googleClientId,
@@ -71,6 +73,7 @@ try {
 
   application = createApp({
     observability,
+    webPush,
     ...(backupObjects ? { backupObjects } : {}),
     ...(auth ? { auth } : {}),
     ...proxyConfiguration(process.env.AUTH_TRUST_PROXY),

@@ -97,6 +97,8 @@ services:
       - VAULT_ORIGIN
       - APP_ORIGIN
       - AUTH_ORIGIN
+      - WEB_PUSH_PUBLIC_KEY=${WEB_PUSH_PUBLIC_KEY:-}
+      - WEB_PUSH_PRIVATE_KEY=${WEB_PUSH_PRIVATE_KEY:-}
       - SESSION_SECRET=${SESSION_SECRET:?Set a high-entropy SESSION_SECRET of at least 32 bytes}
       - SMTP_HOST=${SMTP_HOST:-}
       - SMTP_PORT=${SMTP_PORT:-587}

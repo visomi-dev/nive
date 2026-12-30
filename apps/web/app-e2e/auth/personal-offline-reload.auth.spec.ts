@@ -4,7 +4,7 @@ import { unlinkSync, writeFileSync } from 'node:fs';
 
 import type { Locator, Page } from '@playwright/test';
 
-import { waitForAppShellPrefetch } from '../support/app-worker';
+import { waitForAppShellPrefetch, waitForCachedAppShell } from '../support/app-worker';
 
 import { openMoreOptions } from './support/more-options';
 import {
@@ -12,6 +12,7 @@ import {
   expect,
   logout,
   requestPairingWithPin,
+  signInDestination,
   signup,
   test as authTest,
   waitForRequestWindow,
@@ -415,6 +416,12 @@ test(
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await logout(page);
+
+    await expect(page).toHaveURL(signInDestination('en'));
+
+    await page.waitForLoadState('load');
+
+    await waitForCachedAppShell(page, 'en');
 
     await setOffline(true);
 

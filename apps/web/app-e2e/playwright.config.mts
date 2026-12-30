@@ -118,12 +118,12 @@ export default defineConfig(
           },
           {
             name: 'auth-firefox',
-            testIgnore: ['**/passkeys.auth.spec.ts'],
+            testIgnore: ['**/passkeys.auth.spec.ts', '**/push-notifications.auth.spec.ts'],
             use: { ...devices['Desktop Firefox'] },
           },
           {
             name: 'auth-webkit',
-            testIgnore: ['**/passkeys.auth.spec.ts'],
+            testIgnore: ['**/passkeys.auth.spec.ts', '**/push-notifications.auth.spec.ts'],
             use: { ...devices['Desktop Safari'] },
           },
         ],

@@ -8,6 +8,10 @@
 
 <router-outlet />
 
+@if (notice; as component) {
+  <ng-container [ngComponentOutlet]="component" />
+}
+
 @if (documentLayer; as layer) {
   <ng-container [ngComponentOutlet]="layer.component" />
 }

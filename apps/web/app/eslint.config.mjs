@@ -18,6 +18,8 @@ export default [
             ...moduleBoundaryOptions.checkDynamicDependenciesExceptions,
             '@nive/web-vault/home/opening/home-opening',
             '@nive/web-vault/home/opening/home-opening-layer',
+            '@nive/web-vault/notifications/push-notice/push-notice',
+            '@nive/web-vault/notifications/push-preferences',
             '@nive/web-vault/shared/db/http',
             '@nive/web-vault/shared/realtime/browser-realtime-session',
             '@nive/web-vault/shared/storage/local-data',

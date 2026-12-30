@@ -92,6 +92,28 @@ test('renders sign-in through Angular with a fresh nonce and working hydration',
   }
 });
 
+test(
+  'installs the app as a standalone web app while the public site opens in the browser',
+  area,
+  async ({ request }) => {
+    for (const locale of ['en', 'es']) {
+      const response = await request.get(`/app/${locale}/brand/site.webmanifest`);
+
+      expect(response.ok()).toBe(true);
+      const manifest = await response.json();
+
+      expect(manifest).toMatchObject({ display: 'standalone', scope: '../', start_url: '../' });
+    }
+
+    const site = await request.get('/site.webmanifest');
+
+    expect(site.ok()).toBe(true);
+    const siteManifest = await site.json();
+
+    expect(siteManifest).toMatchObject({ display: 'browser' });
+  },
+);
+
 test('serves locale-scoped worker files and the CSR shell with its own CSP', area, async ({ request }) => {
   for (const locale of ['en', 'es']) {
     const root = `${String(test.info().project.metadata['vaultOrigin'])}/app/${locale}/`;

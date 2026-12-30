@@ -1,0 +1,41 @@
+<div role="status" aria-live="polite" aria-atomic="true">
+  @if (notice(); as message) {
+    <div appUI="card" tone="raised" padding="sm" layout="plain" class="push-notice">
+      <p>
+        @switch (message.kind) {
+          @case ('job-finished') {
+            <ng-container i18n="@@pushNoticeFinished">Your assistant is done. Tap to see the result.</ng-container>
+          }
+          @case ('job-waiting') {
+            <ng-container i18n="@@pushNoticeWaiting">Your assistant needs you to open Nive to continue.</ng-container>
+          }
+          @case ('test') {
+            <ng-container i18n="@@pushNoticeTest">Notifications work on this device.</ng-container>
+          }
+          @case ('generic') {
+            <ng-container i18n="@@pushNoticeGeneric">You have a new notification.</ng-container>
+          }
+        }
+      </p>
+
+      <div class="push-actions">
+        @if (message.job; as job) {
+          <a appUI [routerLink]="['/assistant/jobs', job]" (click)="notice.set(undefined)" i18n="@@pushNoticeView">
+            View
+          </a>
+        }
+
+        <button
+          appUI
+          variant="ghost"
+          size="sm"
+          type="button"
+          (click)="notice.set(undefined)"
+          i18n="@@pushNoticeDismiss"
+        >
+          Dismiss
+        </button>
+      </div>
+    </div>
+  }
+</div>

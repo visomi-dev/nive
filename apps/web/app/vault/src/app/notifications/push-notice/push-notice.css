@@ -1,0 +1,32 @@
+.push-notice {
+  position: fixed;
+  z-index: 40;
+  inset-block-end: max(0.75rem, env(safe-area-inset-bottom));
+  inset-inline: 1rem;
+  display: grid;
+  gap: 0.5rem;
+  max-width: 24rem;
+  margin-inline: auto;
+}
+
+@media (width < 64rem) {
+  .push-notice {
+    /* Leave room for the workspace navigation and the phone's safe area. */
+    inset-block-end: calc(5.25rem + max(0.75rem, env(safe-area-inset-bottom)));
+  }
+}
+
+.push-actions {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.push-actions > * {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+}

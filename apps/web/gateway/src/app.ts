@@ -21,6 +21,7 @@ import { accountDocument, hasHost, publicAuthDocument, rejectForeignOrigin, type
 
 type GatewayOptions = {
   api: ApiModule;
+  webPush?: Parameters<ApiModule['createApp']>[0]['webPush'];
   origins?: WebOrigins;
   visits?: VisitAnalytics;
   backupObjects?: BackupObjects;
@@ -108,6 +109,7 @@ export function createGatewayApp(options: GatewayOptions) {
     auth: options.auth,
     observability: options.observability,
     trustProxy: options.trustProxy,
+    ...(options.webPush ? { webPush: options.webPush } : {}),
     ...(options.api.vaultApiVersion === 1 && options.backupObjects ? { backupObjects: options.backupObjects } : {}),
   });
   const siteOrigin = origins?.site;

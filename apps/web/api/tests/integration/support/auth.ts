@@ -11,11 +11,14 @@ import { testPostgres } from '@visomi-stack/dev-testing/postgres';
 import { beforeAll, afterAll, beforeEach, expect } from 'vitest';
 
 import type { ChangeIntent } from '../../../src/auth/change-proof/contract';
-import { createApp, createAuthentication, authConfig } from '../../../src/app';
+import { createApp, createAuthentication, authConfig, type AppOptions } from '../../../src/app';
 
 export const password = 'Synthetic password 42!';
 
-export function authenticationFixture({ googleSecret = 'synthetic-google-secret' }: { googleSecret?: string } = {}) {
+export function authenticationFixture({
+  googleSecret = 'synthetic-google-secret',
+  appOptions,
+}: { googleSecret?: string; appOptions?: Omit<AppOptions, 'auth'> } = {}) {
   let postgres: Awaited<ReturnType<typeof testPostgres>>;
   let resource: ReturnType<typeof createDatabase>;
   let server: Server;
@@ -54,7 +57,7 @@ export function authenticationFixture({ googleSecret = 'synthetic-google-secret'
     };
 
     runtime = createAuthentication({ database: resource.db, pool: resource.pool, config, mail });
-    server.on('request', createApp({ auth: runtime }));
+    server.on('request', createApp({ ...appOptions, auth: runtime }));
   }, 120000);
   beforeEach(async () => {
     await resource.db.delete(authSchema.rateLimits);
@@ -82,7 +85,7 @@ export function authenticationFixture({ googleSecret = 'synthetic-google-secret'
     let cookie = '';
     let csrf = '';
     const call = async (method: string, path: string, input?: unknown, headers?: Record<string, string>) => {
-      const response = await fetch(`${origin}${path.startsWith('/vault/') ? '' : '/auth'}${path}`, {
+      const response = await fetch(`${origin}${/^\/(?:vault|notifications)\//.test(path) ? '' : '/auth'}${path}`, {
         method,
         redirect: 'manual',
         headers: {

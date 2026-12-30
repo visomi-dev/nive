@@ -2,19 +2,21 @@ import { APP_BASE_HREF } from '@angular/common';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
   ErrorHandler,
+  inject,
   isDevMode,
   mergeApplicationConfig,
-  provideBrowserGlobalErrorListeners,
   provideAppInitializer,
-  inject,
+  provideBrowserGlobalErrorListeners,
   type ApplicationConfig,
 } from '@angular/core';
 import { provideServiceWorker } from '@angular/service-worker';
 import { authInterceptor } from '@nive/web-angular/auth/session/interceptor';
 import { BrowserSession, OFFLINE_ELIGIBILITY_KEY } from '@nive/web-angular/auth/session/browser-session';
 import { offlineEligibilityKey } from '@nive/web-angular/auth/session/offline-eligibility';
+import { LOGOUT_CLEANUP } from '@nive/web-angular/auth/session/logout';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { SESSION_NOTICES } from '@nive/web-angular/auth/session/session-notices';
+import { PushPreferences } from '@nive/web-vault/notifications/push-preferences';
 import { BrowserRealtimeSession } from '@nive/web-vault/shared/realtime/browser-realtime-session';
 import { vaultRequestFence } from '@nive/web-vault/shared/db/http';
 import { vaultStorageKey } from '@nive/web-vault/shared/storage/local-data';
@@ -27,6 +29,14 @@ const baseHref = /^\/app\/(en|es)\//.exec(globalThis.location?.pathname ?? '')?.
 const browserConfig: ApplicationConfig = {
   providers: [
     BrowserSession,
+    {
+      provide: LOGOUT_CLEANUP,
+      useFactory: () => {
+        const push = inject(PushPreferences);
+
+        return () => push.unsubscribeOnLogout();
+      },
+    },
     { provide: OFFLINE_ELIGIBILITY_KEY, useValue: vaultStorageKey(offlineEligibilityKey) },
     { provide: Session, useExisting: BrowserSession },
     BrowserRealtimeSession,

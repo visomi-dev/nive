@@ -6,6 +6,10 @@ type FeatureOperation = `${TelemetryFeature}.${string}` | 'telemetry.runtime';
 export const httpOperations = {
   api_home: 'api.home',
   api_openapi: 'api.openapi',
+  notifications_readPush: 'api.notifications.push.read',
+  notifications_registerPush: 'api.notifications.push.register',
+  notifications_removePush: 'api.notifications.push.remove',
+  notifications_testPush: 'api.notifications.push.test',
   observability_snapshot: 'observability.snapshot',
   observability_example: 'observability.example',
   telemetry_runtime: 'telemetry.runtime',
