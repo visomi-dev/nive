@@ -2,16 +2,16 @@
 import '../../../libs/development/testing/src/loopback-origins.cjs';
 
 import { workspaceRoot } from '@nx/devkit';
-import { nxE2EPreset } from '@nx/playwright/preset';
 import { defineConfig, devices } from '@playwright/test';
 
 import { playwrightPortCheck, resolvePorts } from '../../../libs/development/testing/src/lib/ports.cjs';
+import { e2ePreset } from '../../../tools/e2e-impact/playwright-preset.mjs';
 
 const { ports } = resolvePorts();
 const origin = `http://www.nive.localhost:${ports.e2eSite}`;
 
 export default defineConfig({
-  ...nxE2EPreset(import.meta.dirname, { testDir: './e2e' }),
+  ...e2ePreset(import.meta.dirname, { testDir: './e2e' }),
   use: { baseURL: origin, trace: 'off' },
   webServer: [
     playwrightPortCheck('e2eSite'),
