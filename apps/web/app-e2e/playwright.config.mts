@@ -49,6 +49,11 @@ const publicPages = defineConfig({
       },
       use: { ...devices['Desktop Chrome'] },
     },
+    {
+      name: 'gateway-angular-firefox',
+      testMatch: '**/local-data-cutover.spec.ts',
+      use: { ...devices['Desktop Firefox'] },
+    },
   ],
 });
 
