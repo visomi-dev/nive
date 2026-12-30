@@ -228,6 +228,25 @@ body:has(.document-startup-loader) {
   }
 }
 
+/* Place the main action first in the markup so the layout follows the tab order. */
+@utility ui-stacked-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: --spacing(2);
+
+  & > :is(a, button) {
+    justify-self: center;
+    min-block-size: 44px;
+    max-inline-size: 100%;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  & > :first-child {
+    inline-size: 100%;
+  }
+}
+
 @utility ui-consent-card {
   inline-size: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
   max-inline-size: 20rem;

@@ -111,23 +111,6 @@
   line-height: 1.25;
 }
 
-.decision-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.stacked-actions {
-  display: grid;
-  justify-items: center;
-  gap: 0.5rem;
-}
-
-.primary-action {
-  width: 100%;
-  min-height: 44px;
-}
-
 .feature-art {
   width: min(14rem, 100%);
   justify-self: center;

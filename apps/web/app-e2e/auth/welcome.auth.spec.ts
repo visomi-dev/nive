@@ -26,6 +26,7 @@ import {
   resumeLegacyWelcome,
   startHandoff,
 } from './support/welcome';
+import { expectStackedActions } from './support/action-layout';
 import { enterWelcomeDebtCard } from './support/welcome-debt';
 
 const monthlyPlans = [
@@ -188,6 +189,8 @@ for (const copy of plans) {
       await page.keyboard.press('Enter');
 
       await expect(heading(page, copy.period)).toBeFocused();
+
+      await expectStackedActions(button(page, copy.advance), button(page, copy.back));
 
       await radio(page, copy.periodOption).check();
 
@@ -649,6 +652,22 @@ test('waits for workspace discovery before showing resumed debt details', { tag:
   await radio(page, 'Credit card').check();
 
   await button(page, 'Continue').click();
+
+  await expect(heading(page, 'Enter your debt details')).toBeVisible();
+
+  const workspaces = /\/api\/vault\/workspaces(?:\?|$)/;
+
+  await page.route(workspaces, (route) => route.fulfill({ status: 503 }));
+
+  await page.reload();
+
+  const retry = button(page, 'Try again');
+
+  await expectStackedActions(retry, page.getByRole('link', { name: 'Go to Home', exact: true }));
+
+  await page.unroute(workspaces);
+
+  await retry.click();
 
   await expect(heading(page, 'Enter your debt details')).toBeVisible();
 

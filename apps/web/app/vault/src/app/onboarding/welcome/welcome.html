@@ -12,17 +12,16 @@
 
 @if (showAgent()) {
   <app-agent-setup [inline]="true" (connected)="agentConnected.set($event)">
-    <div class="decision-actions">
+    <div class="flex flex-wrap gap-2">
       <a appUI class="inline-flex min-h-11 items-center" routerLink="/home" i18n="@@agentLeaveForLater">Finish later</a>
 
       <ng-container *ngTemplateOutlet="webFallback" />
     </div>
 
-    <div agent-complete class="stacked-actions">
+    <div agent-complete class="ui-stacked-actions">
       <button
         appUI
         type="button"
-        class="primary-action"
         uiBusyDelay="300"
         [uiBusy]="advanceBusy"
         (click)="advance()"
@@ -112,31 +111,7 @@
 
       <p appUI role="status">{{ message }}</p>
 
-      <button
-        appUI
-        #retryVault="appButton"
-        uiBusyDelay="300"
-        type="button"
-        variant="secondary"
-        [disabled]="!retryVault.pending() && workspace.busy()"
-        (click)="retryVault.track(retry())"
-        i18n="@@guidedRetry"
-      >
-        Try again
-      </button>
-
-      @if (state === 'unavailable') {
-        <a
-          appUI="button"
-          variant="ghost"
-          class="ui-quiet-action justify-self-start"
-          routerLink="/home"
-          [state]="homeState"
-          i18n="@@guidedFinish"
-        >
-          Go to Home
-        </a>
-      }
+      <ng-container *ngTemplateOutlet="retryActions; context: { allowHome: state === 'unavailable' }" />
     } @else {
       @if (state === 'pending-setup' && !hasCheckpoint()) {
         <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedPendingSetup">
@@ -342,9 +317,7 @@
               <p appUI role="status" i18n="@@guidedAgentPlanPending">Waiting for your plan to sync.</p>
             }
 
-            <div class="decision-actions">
-              <ng-container *ngTemplateOutlet="backAction" />
-
+            <div class="ui-stacked-actions">
               <button
                 appUI
                 #checkPlan="appButton"
@@ -356,6 +329,8 @@
               >
                 Check progress
               </button>
+
+              <ng-container *ngTemplateOutlet="backAction" />
             </div>
           }
           @case ('import') {
@@ -373,7 +348,7 @@
 
             <app-local-import #importer [request]="draft.importId" />
 
-            <div class="decision-actions">
+            <div class="flex flex-wrap gap-2">
               <ng-container *ngTemplateOutlet="backAction; context: { busy: importer.busy() }" />
 
               <button
@@ -458,7 +433,6 @@
                 #openPlan="appButton"
                 uiBusyDelay="300"
                 type="button"
-                class="primary-action"
                 (click)="openPlan.track(openDebtPlan(debt.id))"
                 i18n="@@guidedDebtPlanAction"
               >
@@ -497,37 +471,43 @@
           <div appUI="alert" tone="warning" role="alert">{{ error() }}</div>
 
           @if (draft.step === 'create') {
-            <button
-              appUI
-              #retryVault="appButton"
-              uiBusyDelay="300"
-              type="button"
-              variant="secondary"
-              [disabled]="!retryVault.pending() && workspace.busy()"
-              (click)="retryVault.track(retry())"
-              i18n="@@guidedRetry"
-            >
-              Try again
-            </button>
-
-            @if (!workspace.objectBackups()) {
-              <a
-                appUI="button"
-                variant="ghost"
-                class="ui-quiet-action justify-self-start"
-                routerLink="/home"
-                [state]="homeState"
-                i18n="@@guidedFinish"
-              >
-                Go to Home
-              </a>
-            }
+            <ng-container *ngTemplateOutlet="retryActions; context: { allowHome: !workspace.objectBackups() }" />
           }
         }
       }
     }
   </section>
 }
+
+<ng-template #retryActions let-allowHome="allowHome">
+  <div class="ui-stacked-actions">
+    <button
+      appUI
+      #retryVault="appButton"
+      uiBusyDelay="300"
+      type="button"
+      variant="secondary"
+      [disabled]="!retryVault.pending() && workspace.busy()"
+      (click)="retryVault.track(retry())"
+      i18n="@@guidedRetry"
+    >
+      Try again
+    </button>
+
+    @if (allowHome) {
+      <a
+        appUI="button"
+        variant="ghost"
+        class="ui-quiet-action"
+        routerLink="/home"
+        [state]="homeState"
+        i18n="@@guidedFinish"
+      >
+        Go to Home
+      </a>
+    }
+  </div>
+</ng-template>
 
 <ng-template #agentInstructions>
   <p appUI tone="muted" i18n="@@guidedAgentPaste">
@@ -596,10 +576,10 @@
 </ng-template>
 
 <ng-template #decisionActions>
-  <div class="decision-actions">
-    <ng-container *ngTemplateOutlet="backAction" />
-
+  <div class="ui-stacked-actions">
     <ng-container *ngTemplateOutlet="continueAction" />
+
+    <ng-container *ngTemplateOutlet="backAction" />
   </div>
 </ng-template>
 
@@ -683,7 +663,6 @@
   <button
     appUI
     type="submit"
-    class="primary-action"
     uiBusyDelay="300"
     [uiBusy]="advanceBusy"
     [disabled]="draft?.step === 'household-question' && !draft?.household"

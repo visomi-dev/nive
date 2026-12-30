@@ -267,7 +267,7 @@
         <p appUI i18n="@@householdDeleteKeepsExpense">The expense stays in Household.</p>
       }
 
-      <div class="flex flex-wrap gap-2">
+      <div class="flex flex-wrap gap-2 max-sm:ui-stacked-actions">
         <button
           appUI
           variant="danger"
@@ -531,7 +531,7 @@
   }
 
   @if (!form) {
-    <div class="flex flex-wrap gap-2">
+    <div class="flex flex-wrap gap-2" [class]="editable ? 'max-sm:ui-stacked-actions' : ''">
       @if (editable) {
         <button
           appUI
@@ -548,7 +548,7 @@
           appUI
           variant="secondary"
           type="button"
-          class="min-h-11 w-full sm:w-fit"
+          class="min-h-11 sm:w-fit"
           [disabled]="!canSave() || purchase.items.length >= itemLimit"
           (click)="edit('item', purchase)"
           i18n="@@householdPurchaseItemAdd"
@@ -696,7 +696,7 @@
 </ng-template>
 
 <ng-template #saveButtons>
-  <div class="flex flex-wrap gap-2">
+  <div class="flex flex-wrap gap-2 max-sm:ui-stacked-actions">
     <button appUI type="submit" class="min-h-11 w-full sm:w-fit" [disabled]="!canSave()">
       @if (editor()?.kind === 'item') {
         <ng-container i18n="@@householdPurchaseSaveItem">Save item</ng-container>
@@ -705,14 +705,7 @@
       }
     </button>
 
-    <button
-      appUI
-      variant="secondary"
-      type="button"
-      class="min-h-11 w-full sm:w-fit"
-      [disabled]="saving()"
-      (click)="cancel()"
-    >
+    <button appUI variant="secondary" type="button" class="min-h-11 sm:w-fit" [disabled]="saving()" (click)="cancel()">
       {{ cancelled }}
     </button>
   </div>

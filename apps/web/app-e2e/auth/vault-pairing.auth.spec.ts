@@ -1,7 +1,7 @@
 import type { Page, Request } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
-import { expectActionAligned } from './support/action-layout';
+import { expectActionAligned, expectStackedActions } from './support/action-layout';
 import { expectLedgerAccount, openPersonal, publishLedgerAccount } from './support/ledger';
 import {
   authClientHeaders,
@@ -605,7 +605,31 @@ for (const extraOutput of [false, true]) {
             (request) =>
               request.url().endsWith('/code') && request.method() === 'POST' && request.postDataJSON()?.step === 'a1',
           ),
-          page.getByRole('button', { name: 'Approve this device', exact: true }).click(),
+          (async () => {
+            const approve = page.getByRole('button', { name: 'Approve this device', exact: true });
+
+            if (extraOutput) {
+              // Exercise the explicit continuation when the initiating gesture has expired.
+              await page.evaluate(() => {
+                Object.defineProperty(navigator.userActivation, 'isActive', { configurable: true, value: false });
+              });
+            }
+
+            await approve.click();
+
+            if (!extraOutput) {
+              return;
+            }
+
+            const resume = page.getByRole('button', { name: 'Approve device', exact: true });
+            const cancel = page.getByRole('button', { name: 'Cancel', exact: true });
+
+            await expectStackedActions(resume, cancel);
+
+            await page.evaluate(() => Reflect.deleteProperty(navigator.userActivation, 'isActive'));
+
+            await resume.click();
+          })(),
         ]);
 
         expect(answer.method()).toBe('POST');
