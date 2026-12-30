@@ -68,7 +68,9 @@ async function setup(url = listPath) {
 
   const harness = await RouterTestingHarness.create(url);
   const host = harness.routeNativeElement!;
-  const rows = () => [...host.querySelectorAll<HTMLAnchorElement>('ul[aria-label="Movement list"] > li > a')];
+  const rows = () => [
+    ...host.querySelectorAll<HTMLAnchorElement>('ul[aria-label="Movement list"] [data-movement-row] > a'),
+  ];
   const button = (label: string) =>
     [...host.querySelectorAll('button')].find((node) => node.textContent?.trim() === label)!;
   const select = async (filter: string, value: string) => {

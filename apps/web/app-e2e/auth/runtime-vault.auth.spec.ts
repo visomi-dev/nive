@@ -10,6 +10,7 @@ import { exampleVaultWorkspacePageSchema, rosterSchema, syncReadSchema } from '@
 import { z } from 'zod';
 import type { Page } from '@playwright/test';
 
+import { openMoreOptions } from './support/more-options';
 import {
   authClientHeaders,
   continueAfterSignup,
@@ -306,7 +307,7 @@ test(
 
     await personalTopic(page, 'movements');
 
-    await expect(movements.getByRole('listitem').filter({ hasText: movement })).toHaveCount(1);
+    await expect(movements.locator('[data-movement-row]').filter({ hasText: movement })).toHaveCount(1);
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
@@ -349,7 +350,7 @@ test(
 
     await personalTopic(page, 'movements');
 
-    const posted = movements.getByRole('listitem').filter({ hasText: note });
+    const posted = movements.locator('[data-movement-row]').filter({ hasText: note });
 
     await expect(posted).toHaveCount(1);
 
@@ -490,7 +491,7 @@ test(
       stdout: expect.stringContaining('"status":"exported"'),
     });
 
-    await expect(movements.getByRole('listitem').filter({ hasText: importedNote })).toHaveCount(0);
+    await expect(movements.locator('[data-movement-row]').filter({ hasText: importedNote })).toHaveCount(0);
 
     const apply = local.command(['apply', '--plan', exportPath]);
 
@@ -518,9 +519,9 @@ test(
 
     await personalTopic(page, 'movements');
 
-    await expect(movements.getByRole('listitem').filter({ hasText: importedNote })).toHaveCount(1);
+    await expect(movements.locator('[data-movement-row]').filter({ hasText: importedNote })).toHaveCount(1);
 
-    await expect(movements.getByRole('listitem').filter({ hasText: refund.note })).toHaveCount(1);
+    await expect(movements.locator('[data-movement-row]').filter({ hasText: refund.note })).toHaveCount(1);
 
     await expect(local.execute(prepare, { timeout: 15_000 })).resolves.toMatchObject({
       stdout: '{"status":"already_applied"}\n',
@@ -853,7 +854,7 @@ test(
         return JSON.parse(stdout) as {
           data: {
             totals: { members: { id: string; name: string; active: boolean }[] };
-            expenses: { payerId: string }[];
+            expenses: { id: string; payerId: string }[];
           };
         };
       };
@@ -892,11 +893,15 @@ test(
 
       const interrupted = await readFile(snapshot, 'utf8');
 
-      expect(JSON.parse(interrupted)).toMatchObject({ outbox: { write: { protocol: 2 }, seen: false } });
-
-      await expect(readMonth()).resolves.toMatchObject({
-        data: { expenses: expect.arrayContaining([expect.objectContaining({ id: expenseId, description: entry })]) },
+      expect(JSON.parse(interrupted)).toMatchObject({
+        outbox: { write: { protocol: 2, householdBlocks: true }, seen: false },
       });
+
+      const retried = await readMonth();
+
+      expect(retried.data.expenses.filter(({ id }) => id === expenseId)).toEqual([
+        expect.objectContaining({ description: entry, payerId: participant!.id, amountMinor: '725' }),
+      ]);
 
       const reconciled = await readFile(snapshot, 'utf8');
 
@@ -955,7 +960,11 @@ test(
 
       await row.getByRole('link').click();
 
-      await expect(owner.getByRole('button', { name: 'Void transaction', exact: true })).toBeVisible();
+      const expenseOptions = await openMoreOptions(owner);
+
+      await expect(expenseOptions.getByRole('button', { name: 'Void transaction', exact: true })).toBeVisible();
+
+      await owner.keyboard.press('Escape');
 
       await householdHome(owner);
 

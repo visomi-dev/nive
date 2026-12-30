@@ -111,6 +111,8 @@ async function setup(url: string, { online = true, open = false, hasHousehold = 
             release: vi.fn(),
             localLatestBinding: async () => binding,
             localAlternate: async () => undefined,
+            recheckWaiting: vi.fn(),
+            hasWaitingPin: () => false,
             canResume: () => open,
           },
           ready: () => open,

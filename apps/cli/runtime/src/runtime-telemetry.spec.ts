@@ -100,6 +100,8 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
         .filter(
           (name) =>
             !name.startsWith('nive_household_purchase_') &&
+            !name.startsWith('nive_household_transfer_') &&
+            name !== 'nive_household_accounts' &&
             name !== 'nive_item_history' &&
             name !== 'nive_household_item_history',
         )
@@ -135,6 +137,12 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
     await active.callTool({ name: 'nive_household_purchase_plan', arguments: { date: marker } });
 
     await cli(['household', 'purchase', 'plan', '--date', marker]).catch(() => undefined);
+
+    await active.callTool({ name: 'nive_household_accounts', arguments: { scopeId: marker } });
+
+    await active.callTool({ name: 'nive_household_transfer_add', arguments: { value: { note: marker } } });
+
+    await cli(['household', 'transfer', 'add', '--from', marker]).catch(() => undefined);
 
     if (requests.length < 2) {
       await once(reports, 'received', { signal: AbortSignal.timeout(processTimeoutMs) });

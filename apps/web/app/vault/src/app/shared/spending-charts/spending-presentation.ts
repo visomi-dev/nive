@@ -13,6 +13,7 @@ export function spendingComparisonText(
   month: string,
   currency: Currency,
   locale: string,
+  display: 'own' | 'code' = 'own',
 ): string {
   const period = comparisonPeriod(month, throughDay);
 
@@ -24,7 +25,7 @@ export function spendingComparisonText(
     return $localize`:@@chartsEqual:Same as you spent ${period}:INTERPOLATION:`;
   }
 
-  const amount = formatLedgerMoney(magnitude(difference).toString(), currency, locale, 'own', true);
+  const amount = formatLedgerMoney(magnitude(difference).toString(), currency, locale, display, true);
 
   return difference > 0n
     ? $localize`:@@chartsMore:${amount}:INTERPOLATION: more than you spent ${period}:INTERPOLATION_1:`

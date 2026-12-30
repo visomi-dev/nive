@@ -13,6 +13,7 @@ import {
   virtualPasskey,
   waitForRequestWindow,
 } from './support/fixtures';
+import { expectStackedActions } from './support/action-layout';
 import { addExpense, createHousehold, householdSettings, householdPin, openHousehold } from './support/household';
 import { enterResetPin, forgotPin, submitResetWords, verifyResetAccount } from './support/pin-reset';
 
@@ -45,7 +46,10 @@ async function lockAndReload(page: Page) {
 
   await expect(locked.getByLabel(localPin, { exact: true })).toHaveCount(0);
 
-  await expect(locked.getByRole('button', { name: 'Use a PIN', exact: true })).toBeVisible();
+  await expectStackedActions([
+    locked.getByRole('button', { name: 'Use a passkey', exact: true }),
+    locked.getByRole('button', { name: 'Use a PIN', exact: true }),
+  ]);
 }
 
 async function selectPin(page: Page) {

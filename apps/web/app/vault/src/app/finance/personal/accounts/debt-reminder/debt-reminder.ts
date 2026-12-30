@@ -17,6 +17,8 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { localCalendarDate } from '@nive/finance';
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { DocumentWork } from '@nive/web-angular/shared/document-work';
 import { Button, Card, Field, Heading, Input, Link, Select, Text } from '@nive/web-angular/ui';
 
 import { isPaymentReference, paymentNoticeText } from '../../../../notifications/payment-notice';
@@ -50,14 +52,16 @@ function suggestedDate(paymentDay: number, now: Date): string {
 
 @Component({
   selector: 'app-debt-reminder',
-  imports: [Button, Card, Field, Heading, Input, Link, PushGuidance, RouterLink, Select, Text],
+  imports: [ActionRow, Button, Card, Field, Heading, Input, Link, PushGuidance, RouterLink, Select, Text],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'contents' },
   templateUrl: './debt-reminder.html',
 })
 export class DebtReminder {
   private readonly reminders = inject(PaymentReminders);
   private readonly destroy = inject(DestroyRef);
   private readonly locale = inject(LOCALE_ID);
+  private readonly documentWork = inject(DocumentWork);
 
   private readonly focus = signal<'title' | 'date' | null>(null);
 
@@ -68,8 +72,8 @@ export class DebtReminder {
 
   protected readonly push = inject(PushPreferences);
 
-  protected readonly reminder = signal<PaymentReminder | null | undefined>(undefined);
   protected readonly editor = signal<PaymentSchedule | null>(null);
+  protected readonly reminder = signal<PaymentReminder | null | undefined>(undefined);
   protected readonly busy = signal(false);
   protected readonly failure = signal('');
   protected readonly confirmation = signal<'paid' | 'tomorrow' | null>(null);
@@ -232,7 +236,10 @@ export class DebtReminder {
     }
   }
 
-  private readonly prepare = afterNextRender(() => this.destroy.onDestroy(this.push.open()));
+  private readonly prepare = afterNextRender(() => {
+    this.documentWork.protect(() => this.editor() !== null || this.busy(), this.destroy);
+    this.destroy.onDestroy(this.push.open());
+  });
 
   private readonly refresh = effect(() => {
     this.reminders.noticeVersion();

@@ -1,0 +1,58 @@
+<div
+  class="pointer-events-none fixed inset-x-0 z-[55] flex justify-end px-[max(0.75rem,env(safe-area-inset-left),env(safe-area-inset-right))]"
+  [class]="
+    startupFailed() ? 'bottom-[max(0.5rem,env(safe-area-inset-bottom))]' : 'top-[max(0.5rem,env(safe-area-inset-top))]'
+  "
+>
+  <div
+    class="pointer-events-auto flex max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-black/15 bg-surface p-1.5 ps-3 text-ink shadow-lg dark:border-white/20"
+    [class.sr-only]="!updates.available()"
+  >
+    <span role="status" aria-atomic="true" class="text-sm font-medium">
+      @if (updates.available()) {
+        <ng-container i18n="@@appUpdateAvailable">A new version is available</ng-container>
+      }
+    </span>
+
+    @if (updates.available()) {
+      <button
+        appUI
+        type="button"
+        size="sm"
+        class="min-h-11"
+        [disabled]="!canApply()"
+        (click)="apply()"
+        i18n="@@appUpdateAction"
+      >
+        Update
+      </button>
+    }
+  </div>
+</div>
+
+<dialog
+  appUI
+  #confirm
+  uiSize="sm"
+  aria-labelledby="app-update-confirm-heading"
+  aria-describedby="app-update-confirm-description"
+  (close)="confirmationClosed()"
+>
+  <div class="grid gap-4">
+    <h2 appUI uiSize="md" id="app-update-confirm-heading" i18n="@@appUpdateConfirmHeading">Update now?</h2>
+
+    <p appUI id="app-update-confirm-description" i18n="@@appUpdateConfirmDescription">
+      You could lose changes you haven’t saved.
+    </p>
+
+    <div class="flex flex-wrap gap-2 max-sm:ui-stacked-actions">
+      <button appUI type="button" [disabled]="!canApply()" (click)="confirmUpdate()" i18n="@@appUpdateAction">
+        Update
+      </button>
+
+      <button appUI type="button" variant="secondary" autofocus (click)="closeConfirmation()" i18n="@@appUpdateCancel">
+        Cancel
+      </button>
+    </div>
+  </div>
+</dialog>

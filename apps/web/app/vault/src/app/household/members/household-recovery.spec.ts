@@ -40,7 +40,7 @@ it('only shows the retirement disclosure when another member has an older backup
 
   await view.whenStable();
 
-  expect(host.querySelector('summary')).toBeNull();
+  expect(host.querySelector('app-more-options')).toBeNull();
 
   records.update((value) => [
     { payload: { change: { kind: 'approve', memberKind: 'recovery', proof: { deviceId: 'older' } } } },
@@ -49,5 +49,13 @@ it('only shows the retirement disclosure when another member has an older backup
 
   await view.whenStable();
 
-  expect(host.querySelector('summary')?.textContent).toContain('Remove a member’s old backup');
+  const disclosure = host.querySelector<HTMLButtonElement>('app-more-options button[app-action-row]')!;
+
+  expect(disclosure.textContent).toContain('Remove a member’s old backup');
+  expect(host.querySelector('#household-old-backup')).toBeNull();
+  disclosure.click();
+
+  await view.whenStable();
+
+  expect(host.querySelector('#household-old-backup')).not.toBeNull();
 });

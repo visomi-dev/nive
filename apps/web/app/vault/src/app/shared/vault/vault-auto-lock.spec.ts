@@ -35,3 +35,23 @@ it('reports expiration before suspended timers run and locks when the tab return
     vi.useRealTimers();
   }
 });
+
+it('still locks after five monotonic minutes when the wall clock moves backward', () => {
+  vi.useFakeTimers();
+  let elapsed = 0;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => elapsed);
+  const lock = vi.fn();
+  const activity = watchVaultActivity(document, lock);
+
+  try {
+    vi.setSystemTime(Date.now() - 60 * 60_000);
+    elapsed = 300_000;
+    window.dispatchEvent(new Event('focus'));
+
+    expect(lock).toHaveBeenCalledOnce();
+  } finally {
+    activity.stop();
+    clock.mockRestore();
+    vi.useRealTimers();
+  }
+});

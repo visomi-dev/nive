@@ -185,6 +185,7 @@ export default defineRailway((context) => {
       ...otlp,
       JAEGER_QUERY_URL: 'http://${{jaeger.RAILWAY_PRIVATE_DOMAIN}}:16686',
       HOUSEHOLD_BLOCKS: 'on',
+      HOUSEHOLD_ACCOUNTS: 'on',
       PAYMENT_REMINDERS: 'on',
       WEB_PUSH_PUBLIC_KEY: preserve(),
       WEB_PUSH_PRIVATE_KEY: preserve(),

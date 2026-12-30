@@ -35,6 +35,22 @@ For each device:
    saving the 12 words first.
 6. Verify password sign-in with a PIN vault. Add its first passkey with independent proof
    and confirm that the same credential can sign in and unlock.
+7. Link Personal and Household to the same passkey. After locking, open
+   Personal and then Household. Repeat in the opposite order and after
+   reloading. Count one prompt in each order when the provider returns both
+   outputs. With no local Household wrapper, inspect the Personal unlock and
+   confirm that it requests one output. On a provider with a single output,
+   confirm that the other space asks for its passkey.
+8. On a browser with both local PIN wrappers, try a shared PIN, then different
+   PINs. With a shared PIN, switch as soon as the first space opens and check
+   that the second opens without a second PIN. Repeat in the opposite order.
+   With different PINs, check for an ordinary PIN prompt with no error. Lock
+   from each space and from Security, and verify in a second tab that both
+   spaces need unlocking again. Repeat after sign-out, cancellation and page exit.
+9. With a key waiting, interact with the open vault for more than five minutes
+   before opening the other space. Repeat with five minutes of inactivity and
+   confirm that both spaces need unlocking. When the last vault closes by itself,
+   verify a retained sign-in key follows the original five-minute deadline.
 
 Follow the [release order](deployment.md#single-passkey-release-order) for the production cutover.
 

@@ -18,7 +18,7 @@
     The plan includes active debt with a balance in {{ account().currency }}.
   </p>
 
-  <form #form class="grid gap-3" (submit)="reviewPlan.track(review($event, form))">
+  <form #form class="workspace-form-card grid gap-3" (submit)="reviewPlan.track(review($event, form))">
     <fieldset class="grid min-w-0 gap-3 sm:grid-cols-3" [disabled]="!editable() || reviewing() || saving()">
       <app-field [control-id]="anchor() + '-cap'" label="Monthly payment cap" i18n-label="@@personalDebtPlanCap">
         <input appUI [id]="anchor() + '-cap'" name="cap" inputmode="decimal" required (input)="clearPreview()" />
@@ -52,7 +52,7 @@
       [variant]="preview()?.proposal ? 'secondary' : 'primary'"
       uiBusyDelay="300"
       type="submit"
-      class="w-full sm:w-fit"
+      class="workspace-primary sm:w-fit!"
       [disabled]="!reviewPlan.pending() && (!editable() || reviewing() || saving())"
       i18n="@@personalDebtPlanReview"
     >

@@ -21,6 +21,7 @@ import { vaultSetupReturn } from '../vault/vault-navigation';
 import { vaultStorageKey } from '../shared/storage/local-data';
 
 import { recoveryDeferralStatus } from './deferred-recovery';
+import { preferWorkspace, selectPinPeer } from './vault-workspace-selection';
 import { checkMembership } from './example-membership';
 import { readRecoveryWords, verifyRecoveryIdentity } from './example-vault-recovery';
 import {
@@ -41,27 +42,6 @@ const sessionWorkspaceKinds = new WeakMap<
 
 function workspaceKey({ tenantId, scopeId }: Pick<VaultTarget, 'tenantId' | 'scopeId'>): string {
   return `${tenantId}/${scopeId}`;
-}
-
-function preferWorkspace(
-  item: VaultWorkspacePage['items'][number],
-  current: VaultWorkspacePage['items'][number] | undefined,
-  kind: VaultWorkspaceKind,
-  selected?: Pick<VaultTarget, 'tenantId' | 'scopeId'>,
-): boolean {
-  if (item.kind !== kind || (kind === 'personal' && !item.owner)) {
-    return false;
-  }
-
-  if (selected) {
-    return item.tenantId === selected.tenantId && item.scopeId === selected.scopeId;
-  }
-
-  if (!current) {
-    return true;
-  }
-
-  return item.owner === current.owner ? item.createdAt < current.createdAt : item.owner;
 }
 
 function revokedDeviceKey(binding: WrappingContext): string {
@@ -224,12 +204,14 @@ export class VaultWorkspaces {
       throw new VaultError('unavailable');
     }
 
-    const { workspace, pendingSetup } = await this.findWorkspace('personal', abortSignal);
+    const { workspace, pendingSetup, hasHousehold } = await this.findWorkspace('personal', abortSignal);
 
     abortSignal.throwIfAborted();
     this.rememberWorkspace(vaultStorageKey(`nive:personal-workspace:${ownerId}`), workspace);
 
-    return { target: workspace ? { ...workspace, objectId: personalLedgerObjectId } : null, pendingSetup };
+    const target = workspace && { ...workspace, objectId: personalLedgerObjectId };
+
+    return { target, pendingSetup, hasHousehold };
   }
 
   async householdTarget(
@@ -464,6 +446,10 @@ export class VaultWorkspaces {
     return kind === 'family' ? 'household' : kind;
   }
 
+  pinPeerKey(target: VaultTarget, household: boolean, abortSignal: AbortSignal) {
+    return selectPinPeer(this.workspacePages(abortSignal, true), target, household);
+  }
+
   async recoveryTargets(abortSignal: AbortSignal): Promise<{ target: VaultTarget; use: VaultPasskeyUse }[]> {
     const households: { target: VaultTarget; use: VaultPasskeyUse }[] = [];
     let personal: VaultWorkspacePage['items'][number] | undefined;
@@ -501,14 +487,14 @@ export class VaultWorkspaces {
   ) {
     let primary: VaultWorkspacePage['items'][number] | undefined;
     let explicit: VaultWorkspacePage['items'][number] | undefined;
-    let pendingSetup = false;
-    let hasPersonal = false;
+    const discovery = { pendingSetup: false, hasPersonal: false, hasHousehold: false };
 
     for await (const page of this.workspacePages(abortSignal)) {
-      pendingSetup ||= page.pendingSetup === true;
+      discovery.pendingSetup ||= page.pendingSetup === true;
 
       for (const item of page.items) {
-        hasPersonal ||= preferWorkspace(item, undefined, 'personal');
+        discovery.hasPersonal ||= preferWorkspace(item, undefined, 'personal');
+        discovery.hasHousehold ||= item.kind === 'family' && !item.deletingBackup;
 
         if (preferWorkspace(item, primary, kind)) {
           primary = item;
@@ -529,17 +515,16 @@ export class VaultWorkspaces {
     return {
       workspace: workspace ? { tenantId: workspace.tenantId, scopeId: workspace.scopeId } : null,
       isDefault: Boolean(workspace && workspace === primary),
-      pendingSetup,
-      hasPersonal,
+      ...discovery,
     };
   }
 
-  private async *workspacePages(abortSignal: AbortSignal) {
+  private async *workspacePages(abortSignal: AbortSignal, openVault = false) {
     let after: string | null = null;
 
     do {
       const page: Awaited<ReturnType<VaultWorkspaces['readWorkspacePage']>> = await retryVaultRequest(
-        () => this.readWorkspacePage(abortSignal, after),
+        () => this.readWorkspacePage(abortSignal, after, openVault),
         abortSignal,
         this.api.waitForLimit,
       );
@@ -549,7 +534,7 @@ export class VaultWorkspaces {
     } while (after);
   }
 
-  private async readWorkspacePage(abortSignal: AbortSignal, after?: string | null) {
+  private async readWorkspacePage(abortSignal: AbortSignal, after?: string | null, openVault = false) {
     const kinds = this.workspaceKinds();
     const query = new URLSearchParams({ includeDeleting: 'true' });
 
@@ -557,7 +542,9 @@ export class VaultWorkspaces {
       query.set('after', after);
     }
 
-    const raw = await this.api.vault(`/workspaces?${query}`, undefined, abortSignal);
+    const raw = await (openVault
+      ? this.api.readOpenVaultDirectory(query, abortSignal)
+      : this.api.vault(`/workspaces?${query}`, undefined, abortSignal));
     const page = exampleVaultWorkspacePageSchema.parse(raw);
 
     abortSignal.throwIfAborted();

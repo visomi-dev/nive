@@ -94,9 +94,18 @@ export const vaultApiContracts = [
   })),
 ].map((contract) => ({ ...contract, path: `${vaultPath}${contract.path}` }));
 
-export function createVaultRouter(auth: AuthRuntime, objects?: BackupObjects, householdBlocks = false) {
+export function createVaultRouter(
+  auth: AuthRuntime,
+  objects?: BackupObjects,
+  householdFeatures = { blocks: false, accounts: false },
+) {
   const router = Router();
-  const access = new Access(auth.database, validatePersistenceComposition(syntheticHybridPolicy), householdBlocks);
+  const access = new Access(
+    auth.database,
+    validatePersistenceComposition(syntheticHybridPolicy),
+    householdFeatures.blocks,
+    householdFeatures.accounts,
+  );
   const maintenance = new PersistenceMaintenance(access, objects);
 
   router.use(...persistenceGuards(auth));

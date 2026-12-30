@@ -44,6 +44,11 @@ export async function fakePush(context: BrowserContext, permission: Notification
           return 'granted';
         },
       });
+
+      if (!window.PushManager) {
+        Object.defineProperty(window, 'PushManager', { configurable: true, value: class PushManager {} });
+      }
+
       Object.defineProperty(ServiceWorkerRegistration.prototype, 'pushManager', {
         configurable: true,
         get(this: ServiceWorkerRegistration) {

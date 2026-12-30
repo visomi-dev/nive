@@ -52,6 +52,9 @@ export class HouseholdStore {
         )
       : stored;
   });
+  readonly accountsAvailable = computed(
+    () => Boolean(this.ledger()?.accounts?.length) || this.resource.householdAccountsEnabled?.() === true,
+  );
   readonly needsProfile = computed(() => !this.unreadable() && this.object()?.text === null);
   readonly canRenameOwner = computed(() => !this.directory || this.directory.directory()?.role === 'owner');
   readonly activeMembers = computed(() => {
@@ -151,6 +154,15 @@ export class HouseholdStore {
     requireWritableHousehold(next, this.blocksEnabled());
     parseHouseholdLedger(next);
 
+    const createsFirstAccount = !current?.accounts?.length && Boolean(next.accounts?.length);
+    const authorizeAccounts = () => {
+      if (createsFirstAccount && !this.resource.householdAccountsEnabled()) {
+        throw new Error('household_accounts_disabled');
+      }
+    };
+
+    authorizeAccounts();
+
     if (next === current && (checklistQueued || current?.version === 3)) {
       return;
     }
@@ -159,6 +171,7 @@ export class HouseholdStore {
       const latest = this.object();
 
       requireWritableHousehold(latest?.household, this.blocksEnabled());
+      authorizeAccounts();
 
       if (!isCurrent() || this.workspace.target() !== target || this.unreadable()) {
         throw new VaultError('stale-operation');
