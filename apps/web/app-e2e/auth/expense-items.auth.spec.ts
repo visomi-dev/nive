@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { localCalendarDate } from '@nive/finance';
 import type { Locator, Page } from '@playwright/test';
 
+import { openMoreOptions } from './support/more-options';
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import { createHousehold, householdHome, householdPin, householdSync } from './support/household';
 import { createLedgerAccount, personalTopic, setupPersonalVault, vaultSync } from './support/ledger';
@@ -192,7 +193,9 @@ test(
 
     await capture(page, 'not-itemized', detail.getByText('Sin desglosar', { exact: true }));
 
-    await page.getByRole('button', { name: 'Editar', exact: true }).click();
+    const editOptions = await openMoreOptions(page);
+
+    await editOptions.getByRole('button', { name: 'Editar', exact: true }).click();
 
     const editor = page.locator('app-expense-items-editor');
     const rows = editor.locator('details details');
@@ -380,7 +383,9 @@ test(
 
     await page.getByRole('link', { name: new RegExp(longName) }).click();
 
-    await page.getByRole('button', { name: 'Editar', exact: true }).click();
+    const sharedExpenseOptions = await openMoreOptions(page);
+
+    await sharedExpenseOptions.getByRole('button', { name: 'Editar', exact: true }).click();
 
     await expect(summaries).toHaveCount(40);
 

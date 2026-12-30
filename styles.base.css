@@ -375,7 +375,7 @@ body:has(.document-startup-loader) {
   overflow-wrap: anywhere;
 }
 
-.workspace-row.ui-button-loader[aria-busy] {
+.workspace-row.ui-button-loader[aria-busy='true'] {
   padding-inline-end: var(--ui-button-loader-inset);
 }
 

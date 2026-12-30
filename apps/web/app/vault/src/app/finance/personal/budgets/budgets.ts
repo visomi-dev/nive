@@ -40,6 +40,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { MoreOptions } from '@nive/web-angular/shared/more-options/more-options';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
@@ -62,6 +63,7 @@ const emptyDraft = { accountId: '', category: '', amount: '' };
   imports: [
     WelcomeArt,
     ActionRow,
+    MoreOptions,
     WorkspaceBackLink,
     NgTemplateOutlet,
     NavigationHeading,

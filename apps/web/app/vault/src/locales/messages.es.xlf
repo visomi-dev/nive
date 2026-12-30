@@ -13330,6 +13330,18 @@
         <source>Choose an opening date on or before the first transaction.</source>
         <target>Elige una fecha de apertura igual o anterior al primer movimiento.</target>
       </trans-unit>
+      <trans-unit id="moreOptions" datatype="html">
+        <source>More options</source>
+        <target state="translated">Más opciones</target>
+      </trans-unit>
+      <trans-unit id="moreOptionsClose" datatype="html">
+        <source> Close options </source>
+        <target state="translated">Cerrar opciones</target>
+      </trans-unit>
+      <trans-unit id="householdTransferOptions" datatype="html">
+        <source>More options for transfer (<x id="direction"/>, <x id="amount"/>)</source>
+        <target state="translated">Más opciones de la transferencia (<x id="direction"/>, <x id="amount"/>)</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

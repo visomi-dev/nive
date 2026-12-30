@@ -114,16 +114,45 @@
   </form>
 } @else if (current && screen() === 'accounts/detail') {
   <section appUI="card" class="grid gap-2" aria-labelledby="household-account-detail">
-    <h1
-      #detailTitle
-      appUI
-      appNavigationHeading
-      [appHeadingFocus]="true"
-      class="workspace-title"
-      id="household-account-detail"
-    >
-      {{ current.name }}
-    </h1>
+    <div class="flex items-center justify-between gap-2">
+      <h1
+        #detailTitle
+        appUI
+        appNavigationHeading
+        [appHeadingFocus]="true"
+        class="workspace-title min-w-0 wrap-anywhere"
+        id="household-account-detail"
+      >
+        {{ current.name }}
+      </h1>
+
+      @if (canSave && !transfer() && !archiveReview() && !voidReview()) {
+        <app-more-options>
+          <a
+            app-action-row
+            icon="edit"
+            routerLink="/household/accounts/edit"
+            [fragment]="current.id"
+            queryParamsHandling="preserve"
+            i18n="@@householdAccountEdit"
+          >
+            Edit account
+          </a>
+
+          @if (!current.archived) {
+            <button
+              app-action-row
+              icon="archive"
+              type="button"
+              (click)="reviewArchive()"
+              i18n="@@householdAccountArchive"
+            >
+              Archive account
+            </button>
+          }
+        </app-more-options>
+      }
+    </div>
 
     @if (current.archived) {
       <p appUI tone="muted" i18n="@@householdAccountArchived">Archived account</p>
@@ -313,10 +342,11 @@
 
       <ul class="workspace-list-card">
         @for (row of movements(); track row.entry.id) {
+          @let amount = (row.incoming ? '+' : '−') + money(row.entry.amountMinor);
           <li class="workspace-entry-row">
-            <div class="grid min-w-0 gap-1">
+            <div class="grid min-w-0 gap-1 wrap-anywhere">
               @if (row.transfer) {
-                <strong [id]="'household-account-entry-' + row.entry.id">{{ row.label }}</strong>
+                <strong>{{ row.label }}</strong>
 
                 @if (row.transfer.note) {
                   <span>{{ row.transfer.note }}</span>
@@ -341,14 +371,19 @@
                   <ng-container i18n="@@householdVoided">Voided</ng-container>
                 }
               </span>
+            </div>
+
+            <div class="flex items-center justify-end gap-1">
+              <strong class="workspace-entry-value wrap-anywhere" [class.line-through]="row.entry.voided">
+                {{ amount }}
+              </strong>
 
               @if (row.transfer && !row.entry.voided && canSave && !archiveReview() && !voidReview()) {
-                <div class="household-stacked-actions">
+                <app-more-options [label]="transferOptionsLabel(row.label, amount)">
                   <button
-                    appUI
+                    app-action-row
+                    icon="edit"
                     type="button"
-                    variant="secondary"
-                    [attr.aria-describedby]="'household-account-entry-' + row.entry.id"
                     (click)="openTransfer(row.transfer)"
                     i18n="@@householdTransferEdit"
                   >
@@ -356,49 +391,23 @@
                   </button>
 
                   <button
-                    appUI
+                    app-action-row
+                    icon="close"
                     type="button"
-                    variant="secondary"
-                    [attr.aria-describedby]="'household-account-entry-' + row.entry.id"
                     (click)="reviewVoid(row.transfer)"
                     i18n="@@householdTransferVoid"
                   >
                     Void transfer
                   </button>
-                </div>
+                </app-more-options>
               }
             </div>
-
-            <strong class="workspace-entry-value" [class.line-through]="row.entry.voided">
-              {{ row.incoming ? '+' : '−' }}{{ money(row.entry.amountMinor) }}
-            </strong>
           </li>
         } @empty {
           <li class="py-3" i18n="@@householdAccountEmpty">No transactions yet.</li>
         }
       </ul>
     </section>
-
-    @if (canSave && !archiveReview() && !voidReview()) {
-      <div class="household-stacked-actions">
-        <a
-          appUI="button"
-          variant="secondary"
-          routerLink="/household/accounts/edit"
-          [fragment]="current.id"
-          queryParamsHandling="preserve"
-          i18n="@@householdAccountEdit"
-        >
-          Edit account
-        </a>
-
-        @if (!current.archived) {
-          <button appUI type="button" variant="secondary" (click)="reviewArchive()" i18n="@@householdAccountArchive">
-            Archive account
-          </button>
-        }
-      </div>
-    }
   }
 } @else {
   <h1 appUI appNavigationHeading [appHeadingFocus]="true" class="workspace-title" i18n="@@householdAccountUnavailable">

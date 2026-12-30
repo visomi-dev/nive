@@ -29,40 +29,54 @@
     }
 
     @for (screen of [viewKey()]; track screen) {
-      <h1
-        class="workspace-title"
-        #heading
-        appUI
-        appNavigationHeading
-        [appHeadingFragment]="!id() && (goalId() || navigationRow()) ? 'personal-movements' : ''"
-        id="personal-movements-title"
-        [appHeadingFocus]="true"
-      >
-        @if (action() === 'import') {
-          <ng-container i18n="@@personalImportStatement">Import bank statement</ng-container>
-        } @else if (id() === 'add') {
-          @switch (addKind()) {
-            @case ('expense') {
-              <ng-container i18n="@@personalAddExpense">Add expense</ng-container>
+      <div class="flex min-w-0 items-center justify-between gap-2">
+        <h1
+          class="workspace-title"
+          #heading
+          appUI
+          appNavigationHeading
+          [appHeadingFragment]="!id() && (goalId() || navigationRow()) ? 'personal-movements' : ''"
+          id="personal-movements-title"
+          [appHeadingFocus]="true"
+        >
+          @if (action() === 'import') {
+            <ng-container i18n="@@personalImportStatement">Import bank statement</ng-container>
+          } @else if (id() === 'add') {
+            @switch (addKind()) {
+              @case ('expense') {
+                <ng-container i18n="@@personalAddExpense">Add expense</ng-container>
+              }
+              @case ('income') {
+                <ng-container i18n="@@personalAddIncome">Add income</ng-container>
+              }
+              @case ('transfer') {
+                <ng-container i18n="@@personalAddTransfer">Add transfer</ng-container>
+              }
+              @default {
+                <ng-container i18n="@@personalAddMovement">Add movement</ng-container>
+              }
             }
-            @case ('income') {
-              <ng-container i18n="@@personalAddIncome">Add income</ng-container>
-            }
-            @case ('transfer') {
-              <ng-container i18n="@@personalAddTransfer">Add transfer</ng-container>
-            }
-            @default {
-              <ng-container i18n="@@personalAddMovement">Add movement</ng-container>
+          } @else if (action() === 'edit') {
+            <ng-container i18n="@@personalEditHeading">Edit movement</ng-container>
+          } @else if (detail(); as entry) {
+            {{ entry.movement.note || movementName(movementKind(entry)) }}
+          } @else {
+            <ng-container i18n="@@personalMovements">Movements</ng-container>
+          }
+        </h1>
+
+        @if (id() && !action()) {
+          @if (detail(); as entry) {
+            @if (!entry.voided) {
+              <app-more-options>
+                <ng-container [ngTemplateOutlet]="movementOptions" [ngTemplateOutletContext]="{ $implicit: entry }" />
+
+                <ng-container [ngTemplateOutlet]="voidOption" [ngTemplateOutletContext]="{ $implicit: entry }" />
+              </app-more-options>
             }
           }
-        } @else if (action() === 'edit') {
-          <ng-container i18n="@@personalEditHeading">Edit movement</ng-container>
-        } @else if (detail(); as entry) {
-          {{ entry.movement.note || movementName(movementKind(entry)) }}
-        } @else {
-          <ng-container i18n="@@personalMovements">Movements</ng-container>
         }
-      </h1>
+      </div>
     }
   } @else {
     <h2 appUI uiSize="md" id="personal-movements-title" i18n="@@personalMovements">Movements</h2>
@@ -517,21 +531,14 @@
         <p appUI tone="muted" i18n="@@householdCopyAlreadyLinked">Already in your household</p>
       }
 
-      @if (!entry.voided) {
+      @let showShare = movement.kind === 'expense' && source && !entry.householdLink;
+      @if (!entry.voided && (!route.routed || showShare)) {
         <div class="flex flex-wrap gap-2">
-          <button
-            appUI
-            type="button"
-            [variant]="route.routed ? 'primary' : 'secondary'"
-            class="w-full sm:w-fit"
-            [disabled]="!canWrite() || !!editing()"
-            (click)="edit(entry)"
-            i18n="@@personalEdit"
-          >
-            Edit
-          </button>
+          @if (!route.routed) {
+            <ng-container [ngTemplateOutlet]="movementOptions" [ngTemplateOutletContext]="{ $implicit: entry }" />
+          }
 
-          @if (movement.kind === 'expense' && source && !entry.householdLink) {
+          @if (showShare) {
             <button
               appUI
               type="button"
@@ -544,20 +551,6 @@
               i18n="@@personalShareWithHousehold"
             >
               Share with household
-            </button>
-          } @else if (movement.kind === 'income' && !entry.householdLink) {
-            <button
-              appUI
-              type="button"
-              app-action-row
-              [row]="route.routed"
-              icon="income"
-              [variant]="route.routed ? 'ghost' : 'secondary'"
-              [disabled]="!canWrite() || !!editing()"
-              (click)="markWithdrawal(entry)"
-              i18n="@@personalHouseholdWithdrawalAction"
-            >
-              Mark household withdrawal
             </button>
           }
         </div>
@@ -583,26 +576,67 @@
         </details>
       }
 
-      @if (!entry.voided) {
+      @if (!route.routed && !entry.voided) {
         <div>
-          <button
-            appUI
-            #voidButton="appButton"
-            [uiBusyPaused]="!!ledgerReview.pending()"
-            uiBusyDelay="300"
-            type="button"
-            app-action-row
-            [row]="route.routed"
-            icon="archive"
-            [variant]="route.routed ? 'ghost' : 'secondary'"
-            [disabled]="!voidButton.pending() && (!canWrite() || !!editing())"
-            (click)="voidButton.track(voidMovement(entry.id))"
-            i18n="@@personalVoid"
-          >
-            Void transaction
-          </button>
+          <ng-container [ngTemplateOutlet]="voidOption" [ngTemplateOutletContext]="{ $implicit: entry }" />
         </div>
       }
     </div>
+  }
+</ng-template>
+
+<ng-template #movementOptions let-entry>
+  @if (!entry.voided) {
+    <button
+      appUI
+      type="button"
+      app-action-row
+      [row]="route.routed"
+      icon="edit"
+      [variant]="route.routed ? 'ghost' : 'secondary'"
+      [class]="route.routed ? '' : 'w-full sm:w-fit'"
+      [disabled]="!canWrite() || !!editing()"
+      (click)="edit(entry)"
+      i18n="@@personalEdit"
+    >
+      Edit
+    </button>
+
+    @if (entry.movement.kind === 'income' && !entry.householdLink) {
+      <button
+        appUI
+        type="button"
+        app-action-row
+        [row]="route.routed"
+        icon="income"
+        [variant]="route.routed ? 'ghost' : 'secondary'"
+        [disabled]="!canWrite() || !!editing()"
+        (click)="markWithdrawal(entry)"
+        i18n="@@personalHouseholdWithdrawalAction"
+      >
+        Mark household withdrawal
+      </button>
+    }
+  }
+</ng-template>
+
+<ng-template #voidOption let-entry>
+  @if (!entry.voided) {
+    <button
+      appUI
+      #voidButton="appButton"
+      [uiBusyPaused]="!!ledgerReview.pending()"
+      uiBusyDelay="300"
+      type="button"
+      app-action-row
+      [row]="route.routed"
+      icon="archive"
+      [variant]="route.routed ? 'ghost' : 'secondary'"
+      [disabled]="!voidButton.pending() && (!canWrite() || !!editing())"
+      (click)="voidButton.track(voidMovement(entry.id))"
+      i18n="@@personalVoid"
+    >
+      Void transaction
+    </button>
   }
 </ng-template>

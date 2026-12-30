@@ -46,6 +46,7 @@ import {
 } from '@nive/household';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { ActionRow, actionRowIcons } from '@nive/web-angular/shared/action-row/action-row';
+import { MoreOptions } from '@nive/web-angular/shared/more-options/more-options';
 import { Button, Field, Heading, Input, Link, Select, Text } from '@nive/web-angular/ui';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 
@@ -88,6 +89,7 @@ const purchaseDetails = (purchase: PlannedPurchase | undefined) =>
   selector: 'app-household-purchases',
   imports: [
     ActionRow,
+    MoreOptions,
     NgTemplateOutlet,
     RouterLink,
     NavigationHeading,

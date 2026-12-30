@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 import { authClientHeaders, expect, expectNoVaultFrame, test, waitForRequestWindow } from './support/fixtures';
 import { expectStackedActions } from './support/action-layout';
 import { personalTopic, vaultSync } from './support/ledger';
+import { openMoreOptions } from './support/more-options';
 import { saveShortExpense, saveShortPlan, shortSignup, useDeferredRecoveryFixture } from './support/short-signup';
 import { button, heading, pin } from './support/welcome';
 
@@ -543,9 +544,11 @@ for (const locale of ['en', 'es'] as const) {
       const budgetCategory = budgets.getByLabel(labels.budgetCategory, { exact: true });
       const planned = budgets.getByLabel(labels.planned, { exact: true });
 
-      await budgets.getByText(labels.frequency, { exact: true }).click();
+      const frequency = await openMoreOptions(budgets);
 
-      await budgets.getByLabel(labels.schedule, { exact: true }).selectOption('biweekly');
+      await frequency.getByText(labels.frequency, { exact: true }).click();
+
+      await frequency.getByLabel(labels.schedule, { exact: true }).selectOption('biweekly');
 
       for (const [category, value] of [
         [labels.mainCategory, '6000'],

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { workspaceRoot } from '@nx/devkit';
 import type { Page } from '@playwright/test';
 
+import { openMoreOptions } from './support/more-options';
 import {
   clickDuring,
   expect,
@@ -241,7 +242,9 @@ test(
 
     await expect(source).toBeVisible();
 
-    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const movementOptions = await openMoreOptions(page);
+
+    await movementOptions.getByRole('button', { name: 'Edit', exact: true }).click();
 
     await expect(page.getByRole('heading', { name: 'Edit movement', level: 1 })).toBeFocused();
 

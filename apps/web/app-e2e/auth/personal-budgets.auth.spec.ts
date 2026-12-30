@@ -1,3 +1,4 @@
+import { openMoreOptions } from './support/more-options';
 import { expect, signup, test } from './support/fixtures';
 import { beginMovement, createLedgerAccount, personalTopic, setupPersonalVault, vaultSync } from './support/ledger';
 
@@ -79,9 +80,11 @@ test(
 
     await personalTopic(page, 'budget');
 
-    await budgets.getByText('Change frequency', { exact: true }).click();
+    const frequency = await openMoreOptions(budgets);
 
-    await budgets.getByLabel('How often').selectOption('biweekly');
+    await frequency.getByText('Change frequency', { exact: true }).click();
+
+    await frequency.getByLabel('How often').selectOption('biweekly');
 
     await expect(budgets.getByText(current, { exact: true })).toBeVisible();
 
@@ -247,7 +250,9 @@ test(
 
     await openBooks();
 
-    await budgets.getByRole('button', { name: 'Edit budget', exact: true }).click();
+    const budgetOptions = await openMoreOptions(budgets);
+
+    await budgetOptions.getByRole('button', { name: 'Edit budget', exact: true }).click();
 
     const planned = budgets.getByLabel('Planned amount', { exact: true });
 

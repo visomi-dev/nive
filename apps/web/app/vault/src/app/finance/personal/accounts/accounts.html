@@ -96,23 +96,31 @@
       }
     } @else {
       @for (screen of [id()!]; track screen) {
-        <h1
-          class="workspace-title"
-          id="selected-account"
-          appUI
-          appNavigationHeading
-          [appHeadingFocus]="!detail() || fragmentInView() !== debtPlanFragment(screen)"
-        >
+        <div class="flex min-w-0 items-center justify-between gap-2">
+          <h1
+            class="workspace-title"
+            id="selected-account"
+            appUI
+            appNavigationHeading
+            [appHeadingFocus]="!detail() || fragmentInView() !== debtPlanFragment(screen)"
+          >
+            @if (detail(); as account) {
+              {{ account.name }}
+            } @else if (debts && screen === 'add') {
+              <ng-container i18n="@@personalAddDebt">Add debt</ng-container>
+            } @else if (screen === 'add') {
+              <ng-container i18n="@@personalAccountAdd">Add account</ng-container>
+            } @else {
+              <ng-container i18n="@@personalItemUnavailable">This item isn’t available.</ng-container>
+            }
+          </h1>
+
           @if (detail(); as account) {
-            {{ account.name }}
-          } @else if (debts && screen === 'add') {
-            <ng-container i18n="@@personalAddDebt">Add debt</ng-container>
-          } @else if (screen === 'add') {
-            <ng-container i18n="@@personalAccountAdd">Add account</ng-container>
-          } @else {
-            <ng-container i18n="@@personalItemUnavailable">This item isn’t available.</ng-container>
+            <app-more-options>
+              <ng-container [ngTemplateOutlet]="accountOptions" [ngTemplateOutletContext]="{ $implicit: account }" />
+            </app-more-options>
           }
-        </h1>
+        </div>
 
         <ng-container [ngTemplateOutlet]="accountStatus" />
       }
@@ -298,54 +306,8 @@
                 </button>
               }
 
-              <button
-                appUI
-                type="button"
-                app-action-row
-                [row]="route.routed"
-                icon="edit"
-                [variant]="route.routed ? 'ghost' : 'secondary'"
-                [attr.aria-label]="renameLabel(account.name)"
-                [disabled]="!canWrite() || editing()"
-                (click)="startRename(account)"
-                i18n="@@personalRename"
-              >
-                Rename
-              </button>
-
-              @if (!account.archived) {
-                <button
-                  appUI
-                  type="button"
-                  app-action-row
-                  [row]="route.routed"
-                  icon="settings"
-                  [variant]="route.routed ? 'ghost' : 'secondary'"
-                  [attr.aria-label]="profileEditLabel(account.name)"
-                  [disabled]="!canWrite() || editing()"
-                  (click)="startProfileEdit(account)"
-                  i18n="@@personalEditAccountType"
-                >
-                  Edit account type
-                </button>
-
-                <button
-                  appUI
-                  #archiveAccount="appButton"
-                  [uiBusyPaused]="!!ledgerReview.pending()"
-                  uiBusyDelay="300"
-                  type="button"
-                  app-action-row
-                  [row]="route.routed"
-                  icon="archive"
-                  [variant]="route.routed ? 'ghost' : 'secondary'"
-                  [attr.aria-label]="archiveLabel(account.name)"
-                  [disabled]="!archiveAccount.pending() && (!canWrite() || editing())"
-                  (click)="archiveAccount.track(archive(account))"
-                  i18n="@@personalArchive"
-                >
-                  Archive account
-                </button>
+              @if (!route.routed) {
+                <ng-container [ngTemplateOutlet]="accountOptions" [ngTemplateOutletContext]="{ $implicit: account }" />
               }
             </div>
 
@@ -724,4 +686,56 @@
       }
     }
   </p>
+</ng-template>
+
+<ng-template #accountOptions let-account>
+  <button
+    appUI
+    type="button"
+    app-action-row
+    [row]="route.routed"
+    icon="edit"
+    [variant]="route.routed ? 'ghost' : 'secondary'"
+    [attr.aria-label]="renameLabel(account.name)"
+    [disabled]="!canWrite() || editing()"
+    (click)="startRename(account)"
+    i18n="@@personalRename"
+  >
+    Rename
+  </button>
+
+  @if (!account.archived) {
+    <button
+      appUI
+      type="button"
+      app-action-row
+      [row]="route.routed"
+      icon="settings"
+      [variant]="route.routed ? 'ghost' : 'secondary'"
+      [attr.aria-label]="profileEditLabel(account.name)"
+      [disabled]="!canWrite() || editing()"
+      (click)="startProfileEdit(account)"
+      i18n="@@personalEditAccountType"
+    >
+      Edit account type
+    </button>
+
+    <button
+      appUI
+      #archiveAccount="appButton"
+      [uiBusyPaused]="!!ledgerReview.pending()"
+      uiBusyDelay="300"
+      type="button"
+      app-action-row
+      [row]="route.routed"
+      icon="archive"
+      [variant]="route.routed ? 'ghost' : 'secondary'"
+      [attr.aria-label]="archiveLabel(account.name)"
+      [disabled]="!archiveAccount.pending() && (!canWrite() || editing())"
+      (click)="archiveAccount.track(archive(account))"
+      i18n="@@personalArchive"
+    >
+      Archive account
+    </button>
+  }
 </ng-template>

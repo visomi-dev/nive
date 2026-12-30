@@ -22,6 +22,8 @@ import {
   type HouseholdChange,
   type HouseholdTransfer,
 } from '@nive/household';
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { MoreOptions } from '@nive/web-angular/shared/more-options/more-options';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Button, Card, Field, Heading, Input, Link, LinkButton, Text } from '@nive/web-angular/ui';
 
@@ -41,6 +43,7 @@ type TransferEditor = { id: string; original?: HouseholdTransfer };
   selector: 'app-household-account-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ActionRow,
     Button,
     Card,
     Field,
@@ -50,6 +53,7 @@ type TransferEditor = { id: string; original?: HouseholdTransfer };
     LedgerDate,
     Link,
     LinkButton,
+    MoreOptions,
     NavigationHeading,
     RouterLink,
     Text,
@@ -148,6 +152,10 @@ export class HouseholdAccountView {
   protected readonly fromLabel = $localize`:@@householdTransferFromLabel:From account`;
   protected readonly toLabel = $localize`:@@householdTransferToLabel:To account`;
   protected readonly chooseAccount = $localize`:@@householdTransferChoose:Choose an account`;
+
+  protected transferOptionsLabel(label: string, amount: string): string {
+    return $localize`:@@householdTransferOptions:More options for transfer (${label}:direction:, ${amount}:amount:)`;
+  }
 
   protected money(minor: string): string {
     return formatLedgerMoney(minor, this.currency(), this.locale);

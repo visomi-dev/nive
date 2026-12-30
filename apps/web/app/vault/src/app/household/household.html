@@ -521,9 +521,26 @@
 
 <ng-template #settings>
   @if (screen === 'settings') {
-    <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@householdSettings">
-      Household settings
-    </h1>
+    <div class="flex min-w-0 items-center justify-between gap-2">
+      <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@householdSettings">
+        Household settings
+      </h1>
+
+      @if (role() === 'owner') {
+        <app-more-options>
+          <a
+            app-action-row
+            icon="archive"
+            class="text-red-700! dark:text-red-300!"
+            routerLink="/household/settings/delete"
+            queryParamsHandling="preserve"
+            i18n="@@householdDelete"
+          >
+            Delete Household
+          </a>
+        </app-more-options>
+      }
+    </div>
 
     <ng-container [ngTemplateOutlet]="workspaceFeedback" />
 
@@ -564,21 +581,6 @@
         </li>
       }
     </ul>
-
-    @if (role() === 'owner') {
-      <div class="workspace-list-card">
-        <a
-          app-action-row
-          icon="archive"
-          class="text-red-700! dark:text-red-300!"
-          routerLink="/household/settings/delete"
-          queryParamsHandling="preserve"
-          i18n="@@householdDelete"
-        >
-          Delete Household
-        </a>
-      </div>
-    }
   } @else {
     @if (screen === 'settings/people') {
       <app-household-members

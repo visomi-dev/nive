@@ -459,7 +459,7 @@ export const globalEntrypoints = [
 ] as const;
 
 export const viaImportGraph = [
-  'apps/web/app/src/app/{layouts,ui}/**',
+  '{apps/web/app/src/app/{layouts,ui},libs/web/frontend/angular/src/shared/more-options}/**',
   'libs/{backend/shared,development/testing,web/backend/shared,web/frontend/ui,web/shared/observability}/**',
   'apps/web/app-e2e/{auth,src}/{fixtures,support}/**',
   'apps/web/app-e2e/support/**',

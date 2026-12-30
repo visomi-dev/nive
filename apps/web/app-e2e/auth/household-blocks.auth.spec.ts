@@ -13,6 +13,7 @@ import {
   openHousehold,
 } from './support/household';
 import { setupPersonalVault, vaultSync } from './support/ledger';
+import { openMoreOptions } from './support/more-options';
 
 test(
   'publishes a Household block move for the second member',
@@ -49,7 +50,9 @@ test(
       previous.setUTCMonth(previous.getUTCMonth() - 1);
       const moved = previous.toISOString().slice(0, 10);
 
-      await owner.getByRole('link', { name: 'Edit', exact: true }).click();
+      const expenseOptions = await openMoreOptions(owner);
+
+      await expenseOptions.getByRole('link', { name: 'Edit', exact: true }).click();
 
       await owner.getByLabel('Date', { exact: true }).fill(moved);
 

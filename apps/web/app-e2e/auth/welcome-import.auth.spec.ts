@@ -9,6 +9,7 @@ import { personalTopic, setLedgerDay } from './support/ledger';
 import {
   button,
   completeGuidedPinSetup,
+  editWelcomeBudget,
   finishWithoutHousehold,
   heading,
   radio,
@@ -178,9 +179,7 @@ test(
 
     await expect(budget.locator('p.tabular-nums')).toHaveText('$12,000');
 
-    await budget.getByRole('button', { name: 'Edit budget', exact: true }).click();
-
-    await expect(budget.getByRole('heading', { name: 'Edit budget', exact: true })).toBeVisible();
+    await editWelcomeBudget(budget, 'Edit budget');
 
     await personalTopic(page, 'movements');
 

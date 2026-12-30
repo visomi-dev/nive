@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 import { exampleVaultWorkspacePageSchema } from '@visomi-stack/shared-db';
 
+import { openMoreOptions } from './support/more-options';
 import {
   authClientHeaders,
   chooseRecoveryPin,
@@ -194,7 +195,9 @@ for (const [title, completeDuringClick] of [
 
       const row = owner.getByRole('listitem').filter({ hasText: memberName });
 
-      await row.getByRole('button', { name: 'Remove member' }).click();
+      const memberOptions = await openMoreOptions(owner);
+
+      await memberOptions.getByRole('button', { name: 'Remove member' }).click();
 
       await owner.route(rotation, async (route) => {
         const response = await route.fetch();

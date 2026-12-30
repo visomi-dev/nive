@@ -4,6 +4,7 @@ import { workspaceRoot } from '@nx/devkit';
 import type { Page } from '@playwright/test';
 import { syncPageSchema } from '@visomi-stack/shared-db';
 
+import { openMoreOptions } from './support/more-options';
 import {
   authClientHeaders,
   expect,
@@ -93,7 +94,9 @@ async function renameAccount(page: Page, name: string, currentName = account) {
 
   const row = accounts.locator('li[tabindex="-1"]');
 
-  await row.getByRole('button', { name: `Rename ${currentName}`, exact: true }).click();
+  const accountOptions = await openMoreOptions(page);
+
+  await accountOptions.getByRole('button', { name: `Rename ${currentName}`, exact: true }).click();
 
   await row.getByLabel('Account name', { exact: true }).fill(name);
 

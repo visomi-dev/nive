@@ -18,6 +18,7 @@ import {
   waitForRequestWindow,
 } from './fixtures';
 import { vaultSync } from './ledger';
+import { openMoreOptions } from './more-options';
 import { shortSignup, saveShortPlan, useDeferredRecoveryFixture } from './short-signup';
 
 export const householdPin = '048261';
@@ -296,7 +297,9 @@ export async function removeHouseholdMember(owner: Page, name: string) {
 
   const row = owner.getByRole('listitem').filter({ hasText: name }).filter({ hasText: 'Member' });
 
-  await row.getByRole('button', { name: 'Remove member' }).click();
+  const memberOptions = await openMoreOptions(owner);
+
+  await memberOptions.getByRole('group', { name, exact: true }).getByRole('button', { name: 'Remove member' }).click();
 
   await expect(owner.getByText(/keep copies of what they already received/)).toBeVisible();
 
@@ -447,7 +450,9 @@ function createHouseholdForMethod(page: Page, method: 'pin' | 'passkey') {
 }
 
 export async function openHouseholdDeletion(page: Page): Promise<void> {
-  await page.getByRole('link', { name: 'Delete Household', exact: true }).click();
+  const options = await openMoreOptions(page);
+
+  await options.getByRole('link', { name: 'Delete Household', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Delete this household?', level: 1 })).toBeVisible();
 

@@ -1,4 +1,5 @@
 import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { MoreOptions } from '@nive/web-angular/shared/more-options/more-options';
 import { LoadingStatus } from '@nive/web-angular/ui/feedback/loading-status';
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
@@ -63,6 +64,7 @@ import { HouseholdRecovery } from './members/household-recovery';
   selector: 'app-household',
   imports: [
     ActionRow,
+    MoreOptions,
     LoadingStatus,
     VaultDevices,
     PinRetirement,

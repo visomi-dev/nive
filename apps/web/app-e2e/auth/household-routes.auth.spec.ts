@@ -1,4 +1,3 @@
-import type { Locator, Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
 import {
@@ -35,6 +34,8 @@ import {
   finalScreenshots,
 } from './support/household-screenshots';
 import { setupPersonalVault, vaultSync } from './support/ledger';
+import { moreOptionsTrigger, openMoreOptions } from './support/more-options';
+import { expectMemberActions, expectReflow } from './support/household-topic-steps';
 
 test.use({
   timezoneId: 'America/Mexico_City',
@@ -51,44 +52,6 @@ test.use({
 
 const householdTopicsTimeout = finalScreenshots ? 480_000 : 240_000;
 
-async function expectReflow(page: Page, ...controls: Locator[]): Promise<void> {
-  await page.setViewportSize({ width: 320, height: 844 });
-
-  await page.evaluate(() => {
-    document.documentElement.style.fontSize = '200%';
-  });
-
-  await expect(page.locator('html')).toHaveCSS('font-size', '32px');
-
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-
-  for (const control of controls) {
-    await expect(control).toBeVisible();
-  }
-
-  await page.evaluate(() => {
-    document.documentElement.style.removeProperty('font-size');
-  });
-
-  await page.setViewportSize({ width: 390, height: 844 });
-}
-
-async function expectMemberActions(page: Page, roleLabel: string, removeLabel: string): Promise<void> {
-  const role = page.getByRole('button', { name: roleLabel, exact: true });
-  const remove = page.getByRole('button', { name: removeLabel, exact: true });
-
-  await expectReflow(page, role, remove);
-
-  const roleBox = await role.boundingBox();
-  const removeBox = await remove.boundingBox();
-
-  expect(roleBox).not.toBeNull();
-  expect(removeBox).not.toBeNull();
-  expect(removeBox!.x).toBe(roleBox!.x);
-  expect(removeBox!.width).toBe(roleBox!.width);
-  expect(removeBox!.y).toBe(roleBox!.y + roleBox!.height);
-}
-
 function recordVaultRequests(requests: Map<string, number>, peakPerMinute: number): void {
   if (process.env['HOUSEHOLD_REQUEST_COUNTS']) {
     process.stdout.write(`HOUSEHOLD_REQUESTS ${JSON.stringify({ ...Object.fromEntries(requests), peakPerMinute })}\n`);
@@ -102,6 +65,7 @@ test(
   { tag: ['@household'] },
   async ({ page, browser, baseURL }) => {
     test.setTimeout(householdTopicsTimeout);
+
     const recipient = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
 
     try {
@@ -161,6 +125,8 @@ test(
       await expect(
         mateo.getByRole('link', { name: /Invitations|Your name in the household|Delete Household/ }),
       ).toHaveCount(0);
+
+      await expect(moreOptionsTrigger(mateo)).toHaveCount(0);
 
       const add = page.getByRole('link', { name: 'Add expense', exact: true });
 
@@ -274,7 +240,9 @@ test(
 
       await captureHousehold(page, 'detail');
 
-      await page.getByRole('link', { name: 'Edit', exact: true }).click();
+      const expenseOptions = await openMoreOptions(page);
+
+      await expenseOptions.getByRole('link', { name: 'Edit', exact: true }).click();
 
       await expect(page).toHaveURL(`/app/en/household/expenses/edit${detail.hash}`);
 
@@ -361,7 +329,7 @@ test(
 
       await expect(page.getByText('Despensa', { exact: true })).toBeVisible();
 
-      await expectReflow(page, page.getByRole('link', { name: 'Edit', exact: true }));
+      await expectReflow(page, moreOptionsTrigger(page));
 
       await page.context().setOffline(true);
 
@@ -384,7 +352,7 @@ test(
 
       await expect(page.getByRole('heading', { name: 'Gasto', level: 1 })).toBeVisible(householdSync);
 
-      await expectReflow(page, page.getByRole('link', { name: 'Editar', exact: true }));
+      await expectReflow(page, moreOptionsTrigger(page));
 
       await page.emulateMedia({ colorScheme: 'light' });
 
@@ -446,7 +414,9 @@ test(
 
       await settings.click();
 
-      await page.getByRole('link', { name: 'Eliminar el hogar', exact: true }).click();
+      const settingsOptions = await openMoreOptions(page);
+
+      await settingsOptions.getByRole('link', { name: 'Eliminar el hogar', exact: true }).click();
 
       await expect(page.getByRole('heading', { name: '¿Eliminar este hogar?', level: 1 })).toBeVisible();
 
@@ -547,7 +517,9 @@ test('keeps the reconciled Household writer while moving between topics', { tag:
   });
 
   await measure('edit', async () => {
-    await page.getByRole('link', { name: 'Edit', exact: true }).click();
+    const expenseOptions = await openMoreOptions(page);
+
+    await expenseOptions.getByRole('link', { name: 'Edit', exact: true }).click();
 
     await expect(page.getByLabel('Description', { exact: true })).toHaveValue('Despensa de prueba');
   });

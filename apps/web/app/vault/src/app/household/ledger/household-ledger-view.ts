@@ -1,4 +1,5 @@
 import { ActionRow, actionRowIcons } from '@nive/web-angular/shared/action-row/action-row';
+import { MoreOptions } from '@nive/web-angular/shared/more-options/more-options';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import {
   Component,
@@ -19,14 +20,9 @@ import { Router, RouterLink } from '@angular/router';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { shiftSpendingMonth, formatMoney, localCalendarDate } from '@nive/finance';
 import {
-  changeHouseholdLedger,
   householdCapacity,
-  householdBlockNoticeAt,
-  householdBlockActionNoticeAt,
-  HouseholdStorageLimit,
   householdCapacityActionNoticeAt,
   householdCapacityNoticeAt,
-  HouseholdCapacityError,
   dueRecurring,
   householdMonth,
   householdSpending,
@@ -44,8 +40,6 @@ import {
 } from '@nive/household';
 import { Alert, Button, Field, Heading, Input, Link, LinkButton, Select, Text } from '@nive/web-angular/ui';
 
-import { HouseholdSaveDeferred } from '../../db/vault-contracts';
-import { isSyncConflict } from '../../db/vault-sync-conflict';
 import { LedgerDay } from '../../finance/personal/ledger-day';
 import { LedgerDate, formatLedgerMoney } from '../../finance/personal/ledger-view';
 import { PeriodControl } from '../../shared/period-control/period-control';
@@ -56,21 +50,19 @@ import { HouseholdStore } from '../household-store';
 import { ExpenseItemsDetail } from '../../shared/expense-items/expense-items-detail';
 import { ExpenseItemsEditor } from '../../shared/expense-items/expense-items-editor';
 
-import {
-  householdCapacityFull,
-  householdCombinedCapacityNotice,
-  householdStorageLimitMessage,
-} from './household-capacity-message';
+import { householdCapacityNotice } from './household-capacity-message';
 import {
   householdEntryChange,
   householdEntryAmount,
   householdRecurringChange,
   householdEntryMatches,
-  existingHouseholdAddition,
+  applyHouseholdEntryChange,
+  householdEditor,
+  householdEntrySaveFeedback,
+  type Edit,
   type EntrySnapshot,
   type RecurringEdit,
   householdEntryDateRange,
-  householdEntryValidationError,
   householdExpenseItemsFor,
 } from './household-entry-form';
 import {
@@ -88,17 +80,13 @@ import {
 
 const householdPageSize = 25;
 
-type Edit = {
-  kind: HouseholdEntryKind;
-  date: string;
-  entry?: Entry;
-};
 type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: string; expenseId: string };
 
 @Component({
   selector: 'app-household-ledger-view',
   imports: [
     ActionRow,
+    MoreOptions,
     WelcomeArt,
     Alert,
     Button,
@@ -178,25 +166,7 @@ export class HouseholdLedgerView {
   protected readonly error = linkedSignal({ source: this.viewKey, computation: () => '' });
   protected readonly edit = linkedSignal({
     source: () => ({ screen: this.screen(), fragment: this.fragment() }),
-    computation: ({ screen }): Edit | null => {
-      if (screen === 'expenses/edit') {
-        const row = untracked(this.selected);
-
-        return row && !row.entry.voided ? { kind: row.kind, date: row.entry.date, entry: row.entry } : null;
-      }
-
-      if (screen === 'expenses/add' || screen === 'expenses/contribution') {
-        const today = localCalendarDate();
-        const month = untracked(this.month);
-
-        return {
-          kind: screen === 'expenses/add' ? 'expense' : 'contribution',
-          date: today.startsWith(month) ? today : `${month}-01`,
-        };
-      }
-
-      return null;
-    },
+    computation: ({ screen }) => householdEditor(screen, untracked(this.month), untracked(this.selected)),
   });
   protected readonly editorAccount = linkedSignal({
     source: () => ({ edit: this.edit(), fragment: this.fragment() }),
@@ -260,7 +230,6 @@ export class HouseholdLedgerView {
   );
   protected readonly selected = computed(() => findHouseholdEntry(this.ledger(), this.fragment()));
   protected readonly monthName = computed(() => this.longMonth.format(new Date(`${this.month()}-01T00:00:00Z`)));
-  protected readonly editing = computed(() => Boolean(this.recurringEdit() ?? this.confirmingPost()));
   protected readonly warnItems = computed(() => this.ledger().expenses.every(({ items }) => !items?.length));
 
   protected readonly icons = actionRowIcons;
@@ -283,36 +252,7 @@ export class HouseholdLedgerView {
   }
 
   protected capacityNotice(kind: HouseholdEntryKind, threshold: number): string {
-    const entry = this.capacity().find((item) => item.kind === kind || item.kind === 'combined');
-
-    if (!entry) {
-      return '';
-    }
-
-    const { used, limit, remaining } = entry;
-
-    if (entry.kind === 'combined') {
-      const thresholdForBlocks =
-        threshold === this.overviewNoticeAt ? householdBlockNoticeAt : householdBlockActionNoticeAt;
-
-      if (used < thresholdForBlocks || (threshold === this.overviewNoticeAt && kind === 'contribution')) {
-        return '';
-      }
-
-      return householdCombinedCapacityNotice(entry, this.locale);
-    }
-
-    if (used < threshold) {
-      return '';
-    }
-
-    if (!remaining) {
-      return householdCapacityFull({ kind, limit });
-    }
-
-    return kind === 'expense'
-      ? $localize`:@@householdExpenseCapacityNotice:You’ve used ${used}:used: of ${limit}:limit: expense slots. Voided expenses still count.`
-      : $localize`:@@householdContributionCapacityNotice:You’ve used ${used}:used: of ${limit}:limit: contribution slots. Voided contributions still count.`;
+    return householdCapacityNotice(this.capacity(), kind, threshold, this.locale);
   }
 
   protected entryFragment({ kind, entry }: ListedEntry): string {
@@ -493,7 +433,7 @@ export class HouseholdLedgerView {
           throw new Error('household_ledger_changed');
         }
 
-        return this.applyChange(ledger, operation);
+        return applyHouseholdEntryChange(ledger, operation);
       });
 
       if ('value' in operation && 'date' in operation.value) {
@@ -518,68 +458,14 @@ export class HouseholdLedgerView {
 
       this.message.set($localize`:@@householdSaved:Your household change was saved.`);
     } catch (error) {
-      if (error instanceof HouseholdStorageLimit) {
-        this.error.set(householdStorageLimitMessage());
+      const feedback = householdEntrySaveFeedback(error, this.locale);
 
-        return;
+      if (feedback?.kind === 'message') {
+        this.message.set(feedback.text);
+      } else if (feedback) {
+        this.error.set(feedback.text);
       }
-
-      if (error instanceof HouseholdCapacityError) {
-        this.error.set(error.capacity.map((entry) => householdCapacityFull(entry, this.locale)).join(' '));
-
-        return;
-      }
-
-      this.showSaveFailure(error);
     }
-  }
-
-  private showSaveFailure(error: unknown): void {
-    const validationError = householdEntryValidationError(error);
-
-    if (validationError) {
-      this.error.set(validationError);
-
-      return;
-    }
-
-    if (error instanceof HouseholdSaveDeferred) {
-      if (error.phase === 'stage') {
-        this.message.set(
-          $localize`:@@householdUploadInterrupted:Your details are still in this form. Try saving again when you’re connected and the upload has finished.`,
-        );
-      }
-
-      return;
-    }
-
-    if (isSyncConflict(error)) {
-      this.error.set(
-        $localize`:@@householdSaveConflict:Your Household changed. Review the synced entries before saving again.`,
-      );
-
-      return;
-    }
-
-    this.error.set($localize`:@@householdSaveError:Couldn’t save the change. Check the details and try again.`);
-  }
-
-  private applyChange(ledger: HouseholdLedger, operation: HouseholdChange): HouseholdLedger {
-    if (operation.kind === 'post-recurring' && ledger.expenses.some(({ id }) => id === operation.expenseId)) {
-      return ledger;
-    }
-
-    const existing = existingHouseholdAddition(ledger, operation);
-
-    if (existing && 'value' in operation) {
-      if (Object.entries(operation.value).every(([key, value]) => Reflect.get(existing, key) === value)) {
-        return ledger;
-      }
-
-      throw new Error('household_ledger_changed');
-    }
-
-    return changeHouseholdLedger(ledger, operation);
   }
 
   private readonly focusEditor = afterRenderEffect({

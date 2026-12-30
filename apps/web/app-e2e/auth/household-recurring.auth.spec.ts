@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
+import { openMoreOptions } from './support/more-options';
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import { expectStackedActions } from './support/action-layout';
 import { householdSync } from './support/household';
@@ -189,6 +190,19 @@ test(
     await expect(template).toBeHidden(householdSync);
 
     await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
+
+    const recurringOptions = await openMoreOptions(page);
+    const schedule = recurringOptions.getByRole('group', { name: recurring, exact: true });
+
+    await expect(schedule.getByRole('button', { name: 'Pause recurring expense', exact: true })).toBeEnabled();
+
+    await schedule.getByRole('button', { name: 'Edit', exact: true }).click();
+
+    const updateSchedule = recurringExpenses.getByRole('form', { name: 'Edit recurring expense', exact: true });
+
+    await expect(updateSchedule.getByLabel('Description')).toBeFocused();
+
+    await updateSchedule.getByRole('button', { name: 'Cancel', exact: true }).click();
 
     await expect(due.getByText(recurring, { exact: false })).toBeVisible();
 

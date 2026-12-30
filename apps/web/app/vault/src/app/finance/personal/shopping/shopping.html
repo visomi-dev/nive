@@ -28,15 +28,27 @@
     }
 
     @for (screen of [id()]; track screen) {
-      <h1 class="workspace-title" #heading appUI appNavigationHeading [appHeadingFocus]="true" id="personal-shopping">
+      <div class="flex min-w-0 items-center justify-between gap-2">
+        <h1 class="workspace-title" #heading appUI appNavigationHeading [appHeadingFocus]="true" id="personal-shopping">
+          @if (detail(); as list) {
+            {{ list.name }}
+          } @else if (id() === 'add') {
+            <ng-container i18n="@@shoppingCreateList">Create list</ng-container>
+          } @else {
+            <ng-container i18n="@@personalTopicShopping">Shopping</ng-container>
+          }
+        </h1>
+
         @if (detail(); as list) {
-          {{ list.name }}
-        } @else if (id() === 'add') {
-          <ng-container i18n="@@shoppingCreateList">Create list</ng-container>
-        } @else {
-          <ng-container i18n="@@personalTopicShopping">Shopping</ng-container>
+          @if (!list.archived && !editor()) {
+            <app-more-options>
+              <ng-container [ngTemplateOutlet]="listOptions" [ngTemplateOutletContext]="{ $implicit: list }" />
+
+              <ng-container [ngTemplateOutlet]="archiveListOption" [ngTemplateOutletContext]="{ $implicit: list }" />
+            </app-more-options>
+          }
         }
-      </h1>
+      </div>
     }
 
     <p role="status" [class.sr-only]="!status()">{{ status() }}</p>
@@ -330,19 +342,9 @@
             Add item
           </button>
 
-          <button
-            appUI
-            type="button"
-            app-action-row
-            [row]="route.routed"
-            icon="edit"
-            [variant]="route.routed ? 'ghost' : 'secondary'"
-            [disabled]="!canWrite()"
-            (click)="openEditor({ listId: list.id, kind: 'rename' })"
-            i18n="@@shoppingRenameList"
-          >
-            Rename list
-          </button>
+          @if (!route.routed) {
+            <ng-container [ngTemplateOutlet]="listOptions" [ngTemplateOutletContext]="{ $implicit: list }" />
+          }
         </div>
       }
 
@@ -559,23 +561,9 @@
         </div>
       }
 
-      @if (!list.archived && !edit) {
+      @if (!route.routed && !list.archived && !edit) {
         <div>
-          <button
-            appUI
-            #archiveList="appButton"
-            uiBusyDelay="300"
-            type="button"
-            app-action-row
-            [row]="route.routed"
-            icon="archive"
-            [variant]="route.routed ? 'ghost' : 'secondary'"
-            [disabled]="!archiveList.pending() && !canWrite()"
-            (click)="archiveList.track(update(list.id, { action: 'archive' }))"
-            i18n="@@shoppingArchiveList"
-          >
-            Archive list
-          </button>
+          <ng-container [ngTemplateOutlet]="archiveListOption" [ngTemplateOutletContext]="{ $implicit: list }" />
         </div>
       }
     </article>
@@ -614,4 +602,38 @@
       Cancel
     </button>
   </div>
+</ng-template>
+
+<ng-template #listOptions let-list>
+  <button
+    appUI
+    type="button"
+    app-action-row
+    [row]="route.routed"
+    icon="edit"
+    [variant]="route.routed ? 'ghost' : 'secondary'"
+    [disabled]="!canWrite()"
+    (click)="openEditor({ listId: list.id, kind: 'rename' })"
+    i18n="@@shoppingRenameList"
+  >
+    Rename list
+  </button>
+</ng-template>
+
+<ng-template #archiveListOption let-list>
+  <button
+    appUI
+    #archiveList="appButton"
+    uiBusyDelay="300"
+    type="button"
+    app-action-row
+    [row]="route.routed"
+    icon="archive"
+    [variant]="route.routed ? 'ghost' : 'secondary'"
+    [disabled]="!archiveList.pending() && !canWrite()"
+    (click)="archiveList.track(update(list.id, { action: 'archive' }))"
+    i18n="@@shoppingArchiveList"
+  >
+    Archive list
+  </button>
 </ng-template>

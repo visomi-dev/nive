@@ -15,6 +15,7 @@ import {
   viewChildren,
 } from '@angular/core';
 import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { MoreOptions } from '@nive/web-angular/shared/more-options/more-options';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import type { ElementRef } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
@@ -66,6 +67,7 @@ const movementStep = 50;
   selector: 'app-personal-movements',
   imports: [
     ActionRow,
+    MoreOptions,
     WelcomeArt,
     WorkspaceBackLink,
     NavigationHeading,

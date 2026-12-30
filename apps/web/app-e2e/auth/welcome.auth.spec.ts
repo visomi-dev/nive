@@ -18,6 +18,7 @@ import { personalTopic, createLedgerAccount, setupPersonalVault, vaultSync } fro
 import {
   button,
   completeGuidedPinSetup,
+  editWelcomeBudget,
   finishWithoutHousehold,
   heading,
   householdQuestion,
@@ -299,9 +300,7 @@ for (const copy of plans) {
 
       await expect(budgets.locator('dd')).toHaveText(['$12,000', '$0']);
 
-      await budgets.getByRole('button', { name: copy.editBudget, exact: true }).click();
-
-      await expect(budgets.getByRole('heading', { name: copy.editBudget, exact: true })).toBeVisible();
+      await editWelcomeBudget(budgets, copy.editBudget);
 
       await personalTopic(page, 'accounts');
 

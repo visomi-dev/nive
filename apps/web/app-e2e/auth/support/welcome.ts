@@ -1,11 +1,20 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
-import { register, saveRecoveryWords } from './fixtures';
+import { expect, register, saveRecoveryWords } from './fixtures';
+import { openMoreOptions } from './more-options';
 
 export const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 export const radio = (page: Page, name: string) => page.getByRole('radio', { name, exact: true });
 export const pin = '048261';
+
+export async function editWelcomeBudget(budget: Locator, label: string): Promise<void> {
+  const options = await openMoreOptions(budget);
+
+  await options.getByRole('button', { name: label, exact: true }).click();
+
+  await expect(budget.getByRole('heading', { name: label, exact: true })).toBeVisible();
+}
 
 export async function completeGuidedPinSetup(page: Page, { saveWords = true } = {}): Promise<void> {
   await page.getByRole('button', { name: /^Use a PIN$/ }).click();

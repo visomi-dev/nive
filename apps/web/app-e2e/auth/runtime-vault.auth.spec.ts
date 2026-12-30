@@ -10,6 +10,7 @@ import { exampleVaultWorkspacePageSchema, rosterSchema, syncReadSchema } from '@
 import { z } from 'zod';
 import type { Page } from '@playwright/test';
 
+import { openMoreOptions } from './support/more-options';
 import {
   authClientHeaders,
   continueAfterSignup,
@@ -959,7 +960,11 @@ test(
 
       await row.getByRole('link').click();
 
-      await expect(owner.getByRole('button', { name: 'Void transaction', exact: true })).toBeVisible();
+      const expenseOptions = await openMoreOptions(owner);
+
+      await expect(expenseOptions.getByRole('button', { name: 'Void transaction', exact: true })).toBeVisible();
+
+      await owner.keyboard.press('Escape');
 
       await householdHome(owner);
 

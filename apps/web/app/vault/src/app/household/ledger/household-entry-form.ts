@@ -1,14 +1,21 @@
-import { budgetPeriodContaining, parseMoney, type Currency } from '@nive/finance';
-import type {
-  HouseholdChange,
-  HouseholdContribution,
-  HouseholdEntryKind,
-  HouseholdExpense,
-  HouseholdLedger,
-  HouseholdRecurringExpense,
+import { budgetPeriodContaining, localCalendarDate, parseMoney, type Currency } from '@nive/finance';
+import {
+  changeHouseholdLedger,
+  HouseholdCapacityError,
+  HouseholdStorageLimit,
+  type HouseholdChange,
+  type HouseholdContribution,
+  type HouseholdEntryKind,
+  type HouseholdExpense,
+  type HouseholdLedger,
+  type HouseholdRecurringExpense,
 } from '@nive/household';
 
-import type { Entry } from './household-ledger-display';
+import { HouseholdSaveDeferred } from '../../db/vault-contracts';
+import { isSyncConflict } from '../../db/vault-sync-conflict';
+
+import { householdCapacityFull, householdStorageLimitMessage } from './household-capacity-message';
+import type { Entry, ListedEntry } from './household-ledger-display';
 
 export function householdEntryAmount(fields: FormData, currency: Currency): string {
   return parseMoney(
@@ -192,4 +199,87 @@ export function existingHouseholdAddition(ledger: HouseholdLedger, operation: Ho
     default:
       return undefined;
   }
+}
+
+export type Edit = {
+  kind: HouseholdEntryKind;
+  date: string;
+  entry?: Entry;
+};
+
+export function householdEditor(screen: string, month: string, row: ListedEntry | undefined): Edit | null {
+  if (screen === 'expenses/edit') {
+    return row && !row.entry.voided ? { kind: row.kind, date: row.entry.date, entry: row.entry } : null;
+  }
+
+  if (screen === 'expenses/add' || screen === 'expenses/contribution') {
+    const today = localCalendarDate();
+
+    return {
+      kind: screen === 'expenses/add' ? 'expense' : 'contribution',
+      date: today.startsWith(month) ? today : `${month}-01`,
+    };
+  }
+
+  return null;
+}
+
+export function applyHouseholdEntryChange(ledger: HouseholdLedger, operation: HouseholdChange): HouseholdLedger {
+  if (operation.kind === 'post-recurring' && ledger.expenses.some(({ id }) => id === operation.expenseId)) {
+    return ledger;
+  }
+
+  const existing = existingHouseholdAddition(ledger, operation);
+
+  if (existing && 'value' in operation) {
+    if (Object.entries(operation.value).every(([key, value]) => Reflect.get(existing, key) === value)) {
+      return ledger;
+    }
+
+    throw new Error('household_ledger_changed');
+  }
+
+  return changeHouseholdLedger(ledger, operation);
+}
+
+export function householdEntrySaveFeedback(
+  error: unknown,
+  locale: string,
+): { kind: 'error' | 'message'; text: string } | undefined {
+  if (error instanceof HouseholdStorageLimit) {
+    return { kind: 'error', text: householdStorageLimitMessage() };
+  }
+
+  if (error instanceof HouseholdCapacityError) {
+    return { kind: 'error', text: error.capacity.map((entry) => householdCapacityFull(entry, locale)).join(' ') };
+  }
+
+  const validationError = householdEntryValidationError(error);
+
+  if (validationError) {
+    return { kind: 'error', text: validationError };
+  }
+
+  if (error instanceof HouseholdSaveDeferred) {
+    if (error.phase === 'stage') {
+      return {
+        kind: 'message',
+        text: $localize`:@@householdUploadInterrupted:Your details are still in this form. Try saving again when you’re connected and the upload has finished.`,
+      };
+    }
+
+    return;
+  }
+
+  if (isSyncConflict(error)) {
+    return {
+      kind: 'error',
+      text: $localize`:@@householdSaveConflict:Your Household changed. Review the synced entries before saving again.`,
+    };
+  }
+
+  return {
+    kind: 'error',
+    text: $localize`:@@householdSaveError:Couldn’t save the change. Check the details and try again.`,
+  };
 }

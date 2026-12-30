@@ -15,6 +15,7 @@ import {
   openHousehold,
 } from './support/household';
 import { createLedgerAccount, seedLedgerMovement, setupPersonalVault, vaultSync } from './support/ledger';
+import { moreOptionsTrigger, openMoreOptions } from './support/more-options';
 
 const enabled = process.env['E2E_HOUSEHOLD_ACCOUNTS'] === 'on';
 const first = 'Cuenta de la casa';
@@ -220,7 +221,18 @@ test.describe('Household accounts on', () => {
 
       await waitForRequestWindow(22);
 
-      await button(page, 'Edit transfer').click();
+      const transferRow = main(page)
+        .getByRole('listitem')
+        .filter({ hasText: `From ${second}` });
+      const transferLabel = /^More options for transfer \(From Ahorro para reparaciones, /;
+
+      await expect(transferRow.getByRole('button')).toHaveCount(1);
+
+      const editOptions = await openMoreOptions(transferRow, 'Enter', transferLabel);
+
+      await editOptions.getByRole('button', exact('Edit transfer')).click();
+
+      await expect(main(page).getByRole('heading', exact('Edit transfer'))).toBeFocused();
 
       await input(page, 'Amount').fill('200');
 
@@ -230,7 +242,9 @@ test.describe('Household accounts on', () => {
 
       await waitForRequestWindow(22);
 
-      await button(page, 'Void transfer').click();
+      const voidOptions = await openMoreOptions(transferRow, undefined, transferLabel);
+
+      await voidOptions.getByRole('button', exact('Void transfer')).click();
 
       await expect(main(page).getByRole('heading', exact('Void this transfer?'))).toBeFocused();
 
@@ -242,6 +256,8 @@ test.describe('Household accounts on', () => {
       await expectBalance(page, first, /1,200/);
 
       await expect(main(page).getByText(/Voided/)).toBeVisible();
+
+      await expect(moreOptionsTrigger(transferRow, transferLabel)).toHaveCount(0);
 
       await expectWidth(page, 1366, 900);
 
@@ -324,7 +340,20 @@ test.describe('Household accounts on', () => {
 
       await accountLink(page, first).click();
 
-      await link(page, 'Edit account').click();
+      const details = main(page).getByRole('region', exact(first));
+      const archiveOptions = await openMoreOptions(details);
+
+      await archiveOptions.getByRole('button', exact('Archive account')).click();
+
+      const archiveReview = main(page).getByRole('region', { name: /Archive this account/ });
+
+      await expect(archiveReview.getByRole('heading')).toBeFocused();
+
+      await archiveReview.getByRole('button', exact('Cancel')).click();
+
+      const editOptions = await openMoreOptions(details);
+
+      await editOptions.getByRole('link', exact('Edit account')).click();
 
       await input(page, 'Opening balance').fill('1300');
 
