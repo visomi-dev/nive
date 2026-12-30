@@ -1,5 +1,16 @@
 import { sql } from 'drizzle-orm';
-import { check, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import {
+  check,
+  index,
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 import { users } from './schema-auth';
 
@@ -60,6 +71,7 @@ export const assistantJobs = pgTable(
     expiresAt: timestampColumn('expires_at').notNull(),
   },
   (t) => [
+    unique('assistant_jobs_owner_id').on(t.userId, t.id),
     index('assistant_jobs_user_idx').on(t.userId, t.createdAt),
     index('assistant_jobs_due_idx')
       .on(t.nextRunAt)

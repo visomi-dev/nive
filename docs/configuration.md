@@ -33,8 +33,9 @@ restart or rebuild the relevant executable.
 | `SMTP_USER`, `SMTP_PASSWORD`                                                                                     | Yes, as a pair                                                               | Optional provider credentials. Replace together and check a synthetic delivery before revoking the old pair.                                                                                                                                                                                                                                              |
 | `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`                                                                    | Private key only                                                             | Optional VAPID pair for Web Push. Supply both together. Replacing the pair invalidates existing browser subscriptions.                                                                                                                                                                                                                                    |
 | `REALTIME_REDIS_URL`                                                                                             | Yes                                                                          | Private Redis connection from the broker. A split realtime process requires it, and the embedded gateway can use in-memory events when it is unset. Rotate across every publisher and subscriber and verify WebSocket notifications and reconnect. PostgreSQL remains authoritative.                                                                      |
-| `ASSISTANT_JOBS`                                                                                                 | No                                                                           | Only `on` starts the assistant worker. Defaults to off in every environment. The synthetic handler refuses to start with `NODE_ENV=production`.                                                                                                                                                                                                           |
+| `ASSISTANT_JOBS`                                                                                                 | No                                                                           | Only `on` starts the assistant job consumer. Defaults to off in every environment. The synthetic handler refuses to start with `NODE_ENV=production`.                                                                                                                                                                                                     |
 | `ASSISTANT_JOB_CONCURRENCY`                                                                                      | No                                                                           | Number of concurrent deliveries per worker process, from 1 to 10. Defaults to 2. PostgreSQL permits one running job per person across workers.                                                                                                                                                                                                            |
+| `DOCUMENT_STORAGE`                                                                                               | No                                                                           | Defaults to off. The authenticated API exposes document routes and the jobs worker sweeps document storage when set to `on`. Both use the private bucket and PostgreSQL.                                                                                                                                                                                  |
 | `QUEUE_REDIS_URL`                                                                                                | Yes                                                                          | Redis connection for assistant wake-up signals. Configure it separately from `REALTIME_REDIS_URL`. Startup requires access to read `maxmemory-policy` with `CONFIG GET`, and the server must report `noeviction`.                                                                                                                                         |
 | `PRIVATE_S3_ENDPOINT`, `PRIVATE_S3_BUCKET`                                                                       | No                                                                           | S3 provider origin and destination bucket name. Use a private bucket and preserve object keys when moving buckets. See [Vault storage](vault.md#storage-availability) for URL rules and [restore](persistence.md#backup-and-restore) for reference checks.                                                                                                |
 | `PRIVATE_S3_ACCESS_KEY`, `PRIVATE_S3_SECRET_KEY`                                                                 | Yes, as a pair                                                               | Scoped bucket credential from the storage provider, with the required read, write and delete rights. Replace as a pair, check a synthetic backup round trip and revoke the old pair.                                                                                                                                                                      |
@@ -59,7 +60,7 @@ The [API entry](../apps/web/api/src/main.ts), [gateway entry](../apps/web/gatewa
 [realtime entry](../apps/web/realtime/src/main.ts), [Angular startup](../libs/web/frontend/angular/src/server/standalone.ts)
 and [SSR policy](../libs/web/frontend/angular/src/server/ssr-proxy-policy.ts) own runtime inputs.
 The [SMTP adapter](../libs/backend/shared/src/lib/mail/smtp.ts),
-[bucket adapter](../apps/web/api/src/db/s3-backup.ts) and
+[bucket adapter](../libs/backend/shared/src/lib/storage/private-objects.ts) and
 [OTLP adapter](../libs/web/backend/shared/src/lib/observability/lib/otlp.ts)
 validate their own settings.
 
@@ -85,6 +86,31 @@ See [Railway credentials](deployment.md#railway-service-credentials) and
 inputs. Railway supplies `RAILWAY_PRIVATE_DOMAIN` for the private service URLs.
 The [Jaeger configuration](../.railway/jaeger.yaml) reads `JAEGER_HTPASSWD`,
 which Railway maps from the shared `JAEGER_HTPASSWD_LINE`.
+
+### Encrypted document storage
+
+The API accepts opaque ciphertext with the encrypted name inside it. Clients
+must enforce a 10,000,000-byte plaintext limit. The server enforces a hard ciphertext
+limit of 10,065,536 bytes, allowing up to 65,536 bytes for encryption and metadata
+inside the ciphertext. It cannot independently measure the plaintext size.
+Each account can reserve 1,000,000,000 ciphertext bytes across completed,
+pending and deleting documents.
+
+Start at `POST /api/documents` with `{ "ciphertextBytes": … }`. Upload numbered
+parts from 1 as uncompressed `application/octet-stream` to
+`PUT /api/documents/{id}/parts/{part}`. Each part is 1,048,576 bytes except the
+final part, which uses the remaining bytes. Retry a part with identical bytes.
+Publish with `POST /api/documents/{id}/complete` before the one-hour reservation
+expires. `GET /api/documents` lists completed documents with an optional `after`
+cursor. `GET /api/documents/{id}` serves ciphertext. `DELETE /api/documents/{id}`
+removes access and job references. A `202` means bucket cleanup is queued.
+
+Keep the switch off in production. If enabled for isolated development, run the
+API or gateway and `jobs-worker` with the same private bucket and database
+settings. The worker uses its existing startup and two-second sweep to expire
+pending uploads and retry deletions. Document cleanup can run independently of
+`ASSISTANT_JOBS`. Disabling document storage pauses the sweep. Account closure
+and reset still clean the document bucket prefix.
 
 ## Compose and verification inputs
 

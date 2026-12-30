@@ -43,9 +43,11 @@ const linkedAuth = {
   vault_household_invites: 'invitee_id = $1 OR email = $2',
 };
 
-// Deleting the user cascades through its jobs and their checkpoints.
-const linkedJobs = {
+// Deleting the user cascades through its jobs, checkpoints, documents and links.
+const linkedData = {
   assistant_jobs: 'user_id = $1',
+  documents: 'user_id = $1',
+  assistant_job_documents: 'user_id = $1',
   assistant_job_steps: 'job_id IN (SELECT id FROM assistant_jobs WHERE user_id = $1)',
 };
 
@@ -80,7 +82,7 @@ const tenantData = [
 const supportedTables = [
   ...Object.keys(tenantTables),
   ...Object.keys(linkedAuth),
-  ...Object.keys(linkedJobs),
+  ...Object.keys(linkedData),
   'auth_users',
   'auth_sessions',
   'auth_rate_limits',
@@ -90,7 +92,7 @@ const supportedTables = [
   .map((table) => `public.${table}`)
   .toSorted();
 const expectedTables = [...keep, ...supportedTables].toSorted();
-const reviewedReferences = '7453c3b5378201bbccfcd3bcf6a30d20e1e01bd702482c31f69b3b93d156dde9';
+const reviewedReferences = 'c010f422f004420b4f38b4723d8be67f564b86a7f15b991bb582b210f3c48b4f';
 const schemaMatches =
   JSON.stringify(supportedTables) === JSON.stringify(wipeTables) &&
   createHash('sha256').update(JSON.stringify(expectedReferences)).digest('hex') === reviewedReferences;
@@ -318,7 +320,7 @@ export async function countAccountRows(db, id, email, { tenants }) {
 
   counts.push(['public.auth_users', count]);
 
-  for (const [table, condition] of Object.entries({ ...linkedAuth, ...linkedJobs })) {
+  for (const [table, condition] of Object.entries({ ...linkedAuth, ...linkedData })) {
     const invitations = table === 'vault_household_invites';
     const filter = invitations ? `(${condition}) OR tenant_id = ANY($3::uuid[])` : condition;
     const args = invitations ? [id, email, tenants] : authArgs(id, email, condition);

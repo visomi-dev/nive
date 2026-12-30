@@ -338,7 +338,7 @@ export const sourceTags = {
   ],
   'apps/web/api/src/auth/{router,runtime}*.ts': ['@api', ...authTags],
   'apps/web/api/src/auth/shared/**': ['@api', ...authTags],
-  'apps/web/api/src/db/{backup-payload,s3-backup*}.ts': ['@backup'],
+  '{apps/web/api/src/db/{backup-payload,s3-backup*},libs/backend/shared/**/private-objects*}.ts': ['@backup'],
   'apps/web/api/src/db/passkey-removal.ts': ['@passkeys', '@backup', '@vault-unlock'],
   'apps/web/api/src/db/pairing-origin*.ts': ['@pairing', '@household'],
   'apps/web/api/src/db/{devices,device-schemas}.ts': ['@vault-setup', '@pairing', '@recovery', '@household'],
@@ -475,7 +475,7 @@ export const noE2e = [
   '**/*.md',
   '.env.example',
   '**/eslint.config.{js,cjs,mjs,ts,cts,mts}',
-  '{tools/lint-rules/**,apps/jobs/worker/**,libs/backend/assistant/**,libs/backend/db/src/lib/schema-assistant.ts}',
+  '{tools/lint-rules/**,apps/jobs/worker/**,libs/backend/assistant/**,libs/backend/db/src/lib/schema-{assistant,documents}.ts,apps/web/api/src/documents/**}',
   // These scripts are exercised by deployment, operator, and unit checks.
   'tools/deployment/{affected.spec,bimi-check,bimi-check.spec,close-account,close-account-db,close-account.integration,close-account.spec,data-operation-storage,jaeger-check,reset-all-data,reset-all-data.integration,reset-all-data.spec,resolve-browser-error,resolve-browser-error.spec,smoke,telemetry-report,telemetry-report.spec}.mjs',
   'tools/deployment/container.sh',
