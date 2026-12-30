@@ -113,17 +113,64 @@ function setup(permission: NotificationPermission, local = false) {
 
   fixture.detectChanges();
 
-  return { preferences, http, en, es, enManager, notification, fixture };
+  return { preferences, http, en, es, enManager, esManager, notification, fixture };
 }
 
-it.each(['denied', 'default'] as const)('skips background work when permission is %s', async (permission) => {
-  const { preferences, http, notification, fixture } = setup(permission);
+it.each(['denied', 'default'] as const)(
+  'opens preferences without a lookup when permission is %s',
+  async (permission) => {
+    const { preferences, http, enManager, esManager, notification, fixture } = setup(permission);
+
+    await fixture.whenStable();
+
+    http.expectNone(api);
+    expect(preferences.visible()).toBe(false);
+
+    const close = preferences.open();
+
+    http.expectOne(api).flush({ publicKey, subscription: null });
+
+    await vi.waitFor(() => {
+      expect(preferences.visible()).toBe(true);
+      expect(preferences.ready()).toBe(permission === 'default');
+    });
+
+    expect(enManager.getSubscription).not.toHaveBeenCalled();
+    expect(esManager.getSubscription).not.toHaveBeenCalled();
+    expect(notification.requestPermission).not.toHaveBeenCalled();
+
+    close();
+  },
+);
+
+it.each(['denied', 'default'] as const)('skips push lookup on logout when permission is %s', async (permission) => {
+  const { preferences, en, es, enManager, esManager, fixture } = setup(permission, true);
+
+  preferences.unsubscribeOnLogout();
 
   await fixture.whenStable();
 
-  http.expectNone(api);
-  expect(preferences.visible()).toBe(false);
-  expect(notification.requestPermission).not.toHaveBeenCalled();
+  expect(enManager.getSubscription).not.toHaveBeenCalled();
+  expect(esManager.getSubscription).not.toHaveBeenCalled();
+  expect(en.unsubscribe).not.toHaveBeenCalled();
+  expect(es.unsubscribe).not.toHaveBeenCalled();
+});
+
+it('looks up and removes subscriptions on logout when permission is granted', async () => {
+  const { preferences, en, es, enManager, esManager, notification } = setup('default', true);
+
+  // Permission can change before the next browser event updates the preference state.
+  await notification.requestPermission();
+
+  expect(preferences.unsubscribeOnLogout()).toBeUndefined();
+
+  await vi.waitFor(() => {
+    expect(en.unsubscribe).toHaveBeenCalledOnce();
+    expect(es.unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  expect(enManager.getSubscription).toHaveBeenCalledOnce();
+  expect(esManager.getSubscription).toHaveBeenCalledOnce();
 });
 
 it('clears both leftover locale registrations without enrolling a new session', async () => {
