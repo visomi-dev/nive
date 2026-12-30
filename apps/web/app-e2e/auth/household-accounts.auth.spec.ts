@@ -333,6 +333,9 @@ test.describe('Household accounts on', () => {
       await button(page, 'Save account').click();
 
       await expectBalance(page, first, /1,300/);
+
+      // A late roster read must not outlive the test.
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
     },
   );
 
