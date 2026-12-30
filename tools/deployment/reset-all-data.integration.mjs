@@ -127,6 +127,8 @@ test(
     const document = randomUUID();
     const ciphertext = randomBytes(32);
     const targets = readTargets(environment);
+    const objects = connectBackup(targets, environment);
+    const bucketKeys = () => Array.fromAsync(objects.listObjects(), ({ key }) => key);
 
     await pg.query(
       "INSERT INTO documents (id, user_id, ciphertext_bytes, received_bytes, state) VALUES ($1, $2, $3, $3, 'ready')",
@@ -138,7 +140,7 @@ test(
       [owner, document],
     );
 
-    await connectBackup(targets, environment).putObject(`documents/${owner}/${document}/1`, ciphertext);
+    await objects.putObject(`documents/${owner}/${document}/1`, ciphertext);
 
     await pg.query("INSERT INTO auth_rate_limits VALUES ($1, 1, now() + interval '1 hour')", [name]);
 
@@ -158,6 +160,7 @@ test(
 
       await saved.body?.cancel();
     }
+    const beforeObjects = await bucketKeys();
     const journal = await pg.query('SELECT * FROM drizzle.__drizzle_migrations ORDER BY id');
     const schema = await pg.query(
       "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1",
@@ -190,8 +193,10 @@ test(
     await rejects(run('--apply', '--confirm', confirmation), { code: 1 });
 
     const afterRefusal = await redis.get(name);
+    const afterRefusalObjects = await bucketKeys();
 
     equal(afterRefusal, name);
+    deepEqual(afterRefusalObjects.toSorted(), beforeObjects.toSorted());
 
     await pg.query('DROP TABLE future_account_data');
 
@@ -221,6 +226,10 @@ test(
 
     deepEqual(retainedJournal.rows, journal.rows);
     deepEqual(retainedSchema.rows, schema.rows);
+
+    const remainingObjects = await bucketKeys();
+
+    deepEqual(remainingObjects, ['fixture-readiness']);
 
     const readiness = await s3Request('GET', 'fixture-readiness');
     const preservedObject = await readiness.text();
