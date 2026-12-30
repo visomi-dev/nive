@@ -1,3 +1,4 @@
+import { personalImportSkill } from '@nive/backend-assistant-import';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
@@ -40,8 +41,7 @@ const tools = [
   },
   {
     name: 'nive_prepare_import',
-    description:
-      'Review up to 2,000 structured rows in the unlocked vault. Use an existing statement account ID or provide a complete new account. For a transfer, set category to null and include transfer.side (debit if money left the statement account, credit if it entered) and transfer.counterpartyAccountId. Include exact minor units, source references and any budgets with observed basis months. When available, include each row’s file.digest (SHA-256 of the original file) and file.position (row, plus sheet or page if applicable). Use needsReview and null for uncertain values. The owner reviews ambiguous rows and chooses post, skip, or an eligible link through MCP elicitation or a terminal plan file. Posting an invoice requires confirming settlement. For a longer history, send separate batches of up to 2,000 rows with distinct request IDs and keep original file positions. Send only structured data. Retry the identical batch with the same requestId.',
+    description: personalImportSkill.mcp.prepareImport,
     inputSchema: z.toJSONSchema(prepareImportInput),
     annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
