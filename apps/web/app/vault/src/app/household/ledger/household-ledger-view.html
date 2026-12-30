@@ -77,6 +77,51 @@
         </section>
 
         <div class="household-overview-body">
+          @if (showAccounts()) {
+            <section class="grid gap-2" aria-labelledby="household-accounts-heading">
+              <h2 appUI uiSize="sm" id="household-accounts-heading" i18n="@@householdAccountsHeading">Accounts</h2>
+
+              <ul class="workspace-list-card">
+                @for (account of accountBalances(); track account.id) {
+                  <li>
+                    <a
+                      class="workspace-entry-row no-underline ui-focus-ring"
+                      routerLink="/household/accounts/detail"
+                      [fragment]="account.id"
+                      queryParamsHandling="preserve"
+                    >
+                      <span class="min-w-0">
+                        <strong>{{ account.name }}</strong>
+
+                        @if (account.archived) {
+                          <span class="workspace-entry-context block" i18n="@@householdAccountArchived">
+                            Archived account
+                          </span>
+                        }
+                      </span>
+
+                      <strong class="workspace-entry-value">{{ money(account.balanceMinor) }}</strong>
+                    </a>
+                  </li>
+                }
+
+                @if (canAddAccount()) {
+                  <li>
+                    <a
+                      app-action-row
+                      icon="account"
+                      routerLink="/household/accounts/add"
+                      queryParamsHandling="preserve"
+                      i18n="@@householdAccountAdd"
+                    >
+                      Add account
+                    </a>
+                  </li>
+                }
+              </ul>
+            </section>
+          }
+
           <ng-container [ngTemplateOutlet]="addExpense" />
 
           @let contributionNotice = capacityNotice('contribution', overviewNoticeAt);
@@ -120,7 +165,7 @@
             <h2 appUI uiSize="sm" id="household-paid-heading" i18n="@@householdWhoPaid">Who paid</h2>
 
             <ul class="workspace-list-card">
-              @for (member of paidShares(); track member.id) {
+              @for (member of paidShares(); track $index) {
                 <li class="workspace-entry-row household-payer">
                   <span class="household-avatar" aria-hidden="true">
                     {{ member.name.charAt(0).toLocaleUpperCase() }}
@@ -332,7 +377,23 @@
           </div>
         }
 
-        @if ('account' in row.entry && row.entry.account) {
+        @if (accountNames().get(row.entry.accountId ?? ''); as accountName) {
+          <div>
+            <dt class="font-semibold" i18n="@@householdSharedAccount">Household account</dt>
+
+            <dd>
+              <a
+                appUI
+                class="inline-flex min-h-11 items-center"
+                routerLink="/household/accounts/detail"
+                [fragment]="row.entry.accountId"
+                queryParamsHandling="preserve"
+              >
+                {{ accountName }}
+              </a>
+            </dd>
+          </div>
+        } @else if ('account' in row.entry && row.entry.account) {
           <div class="min-w-0 wrap-anywhere">
             <dt class="font-semibold" i18n="@@householdAccountLabel">Account label</dt>
 
@@ -348,11 +409,13 @@
           </div>
         }
 
-        <div>
-          <dt class="font-semibold">{{ row.kind === 'expense' ? payerLabel : contributorLabel }}</dt>
+        @if (row.kind === 'contribution' || !row.entry.accountId) {
+          <div>
+            <dt class="font-semibold">{{ row.kind === 'expense' ? payerLabel : contributorLabel }}</dt>
 
-          <dd>{{ names().get(row.memberId) }}</dd>
-        </div>
+            <dd>{{ names().get(row.memberId) }}</dd>
+          </div>
+        }
 
         <div>
           <dt class="font-semibold" i18n="@@householdDate">Date</dt>
@@ -377,7 +440,7 @@
           Void this transaction? It stays in the list and comes out of your totals.
         </p>
 
-        <div class="flex flex-col gap-2 sm:flex-row">
+        <div class="household-stacked-actions">
           <button
             #confirmButton
             appUI
@@ -572,7 +635,12 @@
             </strong>
 
             <span class="workspace-entry-context block">
-              {{ names().get(row.memberId) }}
+              @if (row.kind === 'expense' && row.entry.accountId) {
+                {{ accountNames().get(row.entry.accountId) }}
+              } @else {
+                {{ names().get(row.memberId) }}
+              }
+
               @if ('group' in row.entry && row.entry.group) {
                 · {{ row.entry.group }}
               }
@@ -671,15 +739,28 @@
       </app-field>
     </div>
 
-    <app-field control-id="household-participant" [label]="editor.kind === 'expense' ? payerLabel : contributorLabel">
-      <select appUI id="household-participant" name="member" required>
-        @for (member of participants(defaultParticipant); track member.id) {
-          <option [value]="member.id" [selected]="member.id === defaultParticipant">
-            {{ member.name }}
-          </option>
-        }
-      </select>
-    </app-field>
+    @if (accounts().length) {
+      <app-household-account-picker
+        control-id="household-entry-shared-account"
+        [accounts]="accounts()"
+        [retained-id]="editor.entry?.accountId"
+        [(value)]="editorAccount"
+      />
+    }
+
+    @if (editor.kind === 'expense' && editorAccount()) {
+      <input type="hidden" name="member" [value]="defaultParticipant" />
+    } @else {
+      <app-field control-id="household-participant" [label]="editor.kind === 'expense' ? payerLabel : contributorLabel">
+        <select appUI id="household-participant" name="member" required>
+          @for (member of participants(defaultParticipant); track member.id) {
+            <option [value]="member.id" [selected]="member.id === defaultParticipant">
+              {{ member.name }}
+            </option>
+          }
+        </select>
+      </app-field>
+    }
 
     <app-field control-id="household-description" [label]="editor.kind === 'expense' ? descriptionLabel : noteLabel">
       <input
@@ -711,11 +792,13 @@
         </datalist>
       </app-field>
 
-      <app-household-expense-account
-        control-id="household-expense-account"
-        [value]="entry && 'account' in entry ? (entry.account ?? '') : ''"
-        [suggestions]="accountLabels()"
-      />
+      @if (!editorAccount()) {
+        <app-household-expense-account
+          control-id="household-expense-account"
+          [value]="entry && 'account' in entry ? (entry.account ?? '') : ''"
+          [suggestions]="accountLabels()"
+        />
+      }
 
       <app-expense-items-editor
         prefix="household-expense"
@@ -740,7 +823,7 @@
 
     <ng-container [ngTemplateOutlet]="saveError" />
 
-    <div class="flex flex-col gap-2 sm:flex-row">
+    <div class="household-stacked-actions">
       <button
         appUI
         #saveEntry="appButton"
@@ -757,7 +840,8 @@
         appUI="button"
         variant="secondary"
         class="w-full sm:w-fit"
-        routerLink="/household/expenses"
+        [routerLink]="entryReturn().path"
+        [fragment]="entryReturn().id"
         queryParamsHandling="preserve"
       >
         {{ cancelLabel }}
@@ -855,6 +939,15 @@
           </app-field>
         </div>
 
+        @if (accounts().length) {
+          <app-household-account-picker
+            control-id="household-recurring-shared-account"
+            [accounts]="accounts()"
+            [retained-id]="editor.entry?.accountId"
+            [value]="editor.entry?.accountId ?? ''"
+          />
+        }
+
         <app-field control-id="household-recurring-payer" [label]="payerLabel">
           <select appUI id="household-recurring-payer" name="member" required>
             @for (member of participants(payerId); track member.id) {
@@ -863,7 +956,7 @@
           </select>
         </app-field>
 
-        <div class="flex flex-col gap-2 sm:flex-row">
+        <div class="household-stacked-actions">
           <button
             appUI
             #saveSchedule="appButton"
@@ -895,7 +988,12 @@
             </div>
 
             <p appUI tone="muted">
-              {{ names().get(item.payerId) }} ·
+              @if (item.accountId) {
+                {{ accountNames().get(item.accountId) }} ·
+              } @else {
+                {{ names().get(item.payerId) }} ·
+              }
+
               <ng-container i18n="@@householdRecurringOnDay">Day {{ item.dayOfMonth }}</ng-container>
 
               @if (!item.active) {
@@ -1001,9 +1099,15 @@
             </div>
 
             <div class="wrap-anywhere">
-              <dt>{{ payerLabel }}</dt>
+              @if (pending.entry.accountId) {
+                <dt i18n="@@householdSharedAccount">Household account</dt>
 
-              <dd>{{ names().get(pending.entry.payerId) }}</dd>
+                <dd>{{ accountNames().get(pending.entry.accountId) }}</dd>
+              } @else {
+                <dt>{{ payerLabel }}</dt>
+
+                <dd>{{ names().get(pending.entry.payerId) }}</dd>
+              }
             </div>
           </dl>
 
@@ -1014,7 +1118,7 @@
 
           <ng-container [ngTemplateOutlet]="saveError" />
 
-          <div class="flex flex-col gap-2 sm:flex-row">
+          <div class="household-stacked-actions">
             <button
               #postButton
               appUI

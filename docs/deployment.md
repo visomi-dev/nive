@@ -382,6 +382,24 @@ production image. Gateway startup does not run migrations. Email verification
 needs SMTP configuration. See the [API guide](../apps/web/api/README.md) and
 [database initialization](development.md#container-database-initialization).
 
+### Activate Household accounts
+
+The API reads `HOUSEHOLD_ACCOUNTS` at startup. It accepts `off` and `on` and
+defaults to `off`. The authorized Household device roster reports the setting
+when enabled. It controls creating the first account in each Household. Any
+Household with existing accounts keeps them available when the setting is off.
+
+1. Deploy the compatible API and web app with `HOUSEHOLD_ACCOUNTS=off`.
+2. Publish the compatible npm runtime version.
+3. Update every device and linked assistant that opens the Household. Reload older
+   browser tabs so they use the new app. Check for installed web apps and offline devices.
+4. Set `HOUSEHOLD_ACCOUNTS=on` after all readers and writers are compatible.
+
+Agent 0.5.0 and older app builds reject a Household ledger once it contains the new
+fields. Turning the setting off stops new Households from adopting accounts. Older
+clients still need an update to open ledgers that already contain accounts, so keep
+a compatible app and runtime available.
+
 ## Close one account
 
 **Irreversible. Michael must approve each run.** Confirm the request before

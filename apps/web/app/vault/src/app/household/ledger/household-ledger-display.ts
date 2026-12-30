@@ -75,13 +75,19 @@ export function householdComparison(
   );
 }
 
-export function householdPaidShares({ members, spentMinor }: ReturnType<typeof householdMonth>) {
+export function householdPaidShares({ accounts, members, spentMinor }: ReturnType<typeof householdMonth>) {
   const total = BigInt(spentMinor);
 
-  return members.map((member) => ({
-    ...member,
-    share: extent(BigInt(member.paidMinor), total),
-  }));
+  return [
+    ...members.map((member) => ({ ...member, share: extent(BigInt(member.paidMinor), total) })),
+    ...(accounts ?? [])
+      .filter(({ paidMinor }) => paidMinor !== '0')
+      .map((account) => ({
+        ...account,
+        contributedMinor: '0',
+        share: extent(BigInt(account.paidMinor), total),
+      })),
+  ];
 }
 
 export function householdRows(ledger: HouseholdLedger, month: string) {

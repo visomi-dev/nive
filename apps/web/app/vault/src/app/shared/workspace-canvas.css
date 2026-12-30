@@ -172,3 +172,22 @@ app-shell.workspace-frame [data-slot='shell-panel'] {
     background: color-mix(in srgb, var(--nive-brand) 10%, var(--nive-surface));
   }
 }
+
+/* Use equal-height rows for a group even when a translated button wraps. */
+.household-stacked-actions {
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: 0.5rem;
+}
+
+.household-stacked-actions > :is(a, button) {
+  min-block-size: 3.125rem;
+  white-space: normal;
+}
+
+@media (width >= 40rem) {
+  .household-stacked-actions {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
