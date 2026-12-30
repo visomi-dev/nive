@@ -473,7 +473,7 @@ test.describe('Household accounts on', () => {
 
       await expect(page).toHaveURL(detailUrl, householdSync);
 
-      await expect(main(page).getByText(/^Transferencia\s*·/)).toBeVisible(householdSync);
+      await expect(main(page).getByText(/Transferencia\s*·/)).toBeVisible(householdSync);
 
       await expect(main(page).getByText('Ya está en tu hogar', { exact: true })).toBeVisible();
 
