@@ -72,7 +72,7 @@ export async function openHouseholdPollingWindow(page: Page) {
 }
 
 export async function householdSettings(page: Page, section: 'Household members' | 'Invitations' | 'Household backup') {
-  await page.getByRole('link', { name: 'Household settings', exact: true }).click();
+  await page.getByRole('link', { name: /^(Settings|Household settings)$/ }).click();
 
   await page.getByRole('link', { name: section, exact: true }).click();
 }

@@ -56,7 +56,7 @@ test(
     const sections = [
       { name: journey.copy.home, anchor: '.home-field', card: '.home-recent' },
       { name: 'Personal', anchor: 'h1', card: '.workspace-card-grid a' },
-      { name: 'Hogar', anchor: 'h1', card: '.household-empty' },
+      { name: 'Hogar', anchor: 'h1', card: '.workspace-empty' },
       { name: 'Menú', anchor: 'h1', card: '.workspace-card-grid a' },
     ];
 

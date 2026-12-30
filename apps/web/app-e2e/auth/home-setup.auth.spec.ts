@@ -1,6 +1,7 @@
 import { localCalendarDate } from '@nive/finance';
 import type { Page } from '@playwright/test';
 
+import { expectStackedActions } from './support/action-layout';
 import { authClientHeaders, expect, register, test } from './support/fixtures';
 import { createHousehold } from './support/household';
 import { createLedgerAccount, seedLedgerMovement, setupPersonalVault, vaultSync } from './support/ledger';
@@ -202,9 +203,13 @@ test(
 
     await openAssistantCheck(page, key, false, title);
 
-    await expect(page.getByRole('link', { name: 'Set your plan' })).toHaveAttribute(
-      'href',
-      '/app/en/personal/budget?schedule=biweekly',
+    const planLink = page.getByRole('link', { name: 'Set your plan' });
+
+    await expect(planLink).toHaveAttribute('href', '/app/en/personal/budget?schedule=biweekly');
+
+    await expectStackedActions(
+      { group: planLink.locator('..'), buttons: [planLink, button(page, 'Check progress')] },
+      button(page, 'Leave it for later'),
     );
 
     await checkAssistantProgress(page, 'One movement is here. You still need a budget.');
