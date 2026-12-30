@@ -75,7 +75,9 @@ it.each([true, false])(
 
     expect(stored.receivedBytes).toBe(partBytes);
 
-    await expect(storage.bucket.get(documentPartKey(document, 1), partBytes)).resolves.toEqual(otherBytes);
+    const storedPart = await storage.bucket.get(documentPartKey(document, 1), partBytes);
+
+    expect(storedPart.equals(otherBytes), 'the stored part matches the winning upload').toBe(true);
 
     await expectStatus(part(owner.browser, document.id, 2, finalBytes), 204);
 
@@ -160,7 +162,9 @@ it('reuses an immutable part after an interrupted write and reclaims an abandone
 
   await expect(cleanDocumentStorage(fixture.db, objects)).resolves.toBe('none');
 
-  await expect(storage.bucket.get(key, bytes.length)).resolves.toEqual(bytes);
+  const storedPart = await storage.bucket.get(key, bytes.length);
+
+  expect(storedPart.equals(bytes), 'the stored part survives the retry and expiry').toBe(true);
 
   const [queued] = await fixture.db.select().from(documents).where(eq(documents.id, document.id));
 
