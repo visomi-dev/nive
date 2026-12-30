@@ -128,6 +128,7 @@ test(
 
     const { owner, reference, detail } = await createReminderDebt(page);
     const debts = new URL('personal/debts', workerScope).href;
+    const debtsWithSelection = `${debts}${detail.hash}`;
     const reminderUrl = `${reminderApi}/${reference}`;
     const tag = `payment:${reference}`;
     const reminder = page.getByRole('region', { name: 'Reminder', exact: true });
@@ -222,7 +223,7 @@ test(
 
     await page.getByRole('link', { name: 'Back to Debts' }).click();
 
-    await expect(page).toHaveURL(debts);
+    await expect(page).toHaveURL(debtsWithSelection);
 
     await page.locator('html').evaluate((html) => html.setAttribute('data-reminder-document', 'open'));
 

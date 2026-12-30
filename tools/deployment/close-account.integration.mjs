@@ -244,8 +244,10 @@ async function snapshot(pg) {
 async function listObjects(objects) {
   const keys = [];
 
-  for await (const entry of objects.listObjects({ prefix: 'vault-backups/' })) {
-    keys.push(entry.key);
+  for (const prefix of ['vault-backups/', 'documents/']) {
+    for await (const entry of objects.listObjects({ prefix })) {
+      keys.push(entry.key);
+    }
   }
 
   return keys.toSorted();
@@ -290,7 +292,9 @@ test(
 
     const controlKey = `${scopeKey(sibling)}retained`;
     const boundaryKey = `vault-backups/${scope}-different/retained`;
-    const controlDocument = `documents/${control}/${randomUUID()}/1`;
+    const controlDocumentId = randomUUID();
+    const controlDocument = `documents/${control}/${controlDocumentId}/1`;
+    const retainedKeys = [controlKey, boundaryKey, controlDocument].toSorted();
 
     const put = async (key, value) => {
       const response = await request('PUT', key, value);
@@ -309,6 +313,11 @@ test(
     );
 
     const controlBytes = randomBytes(32);
+
+    await pg.query(
+      "INSERT INTO documents (id, user_id, ciphertext_bytes, received_bytes, state) VALUES ($1, $2, $3, $3, 'ready')",
+      [controlDocumentId, control, controlBytes.length],
+    );
 
     await objects.putObject(controlDocument, controlBytes);
 
@@ -453,10 +462,17 @@ test(
 
     await pg.query("UPDATE vault_backup_staging SET expires_at = now() - interval '1 hour'");
 
-    const steps = ['access', 'backups', 'database', 'late-backups'];
+    const lateBackup = `${scopeKey(scope)}late`;
+    const lateDocument = `documents/${id}/${pending}/2`;
+    const expectedKeys = {
+      access: beforeObjects,
+      backups: retainedKeys,
+      database: [...retainedKeys, lateBackup, lateDocument].toSorted(),
+      'late-backups': retainedKeys,
+    };
     const interrupt = new Error('synthetic interruption');
 
-    for (const step of steps) {
+    for (const [step, keys] of Object.entries(expectedKeys)) {
       await rejects(
         closeAccount(args, environment, closeEmail, {
           emit: () => undefined,
@@ -466,9 +482,9 @@ test(
             }
 
             if (stage === 'database') {
-              await put(`${scopeKey(scope)}late`, privateValue);
+              await put(lateBackup, privateValue);
 
-              await objects.putObject(`documents/${id}/${pending}/2`, randomBytes(32));
+              await objects.putObject(lateDocument, randomBytes(32));
             }
 
             throw interrupt;
@@ -476,6 +492,10 @@ test(
         }),
         interrupt,
       );
+
+      const stageKeys = await listObjects(objects);
+
+      deepEqual(stageKeys, keys, `Bucket keys after ${step}`);
 
       if (step === 'access') {
         const {
@@ -486,9 +506,6 @@ test(
         );
 
         deepEqual(fenced, { email: null, email_verified_at: null, password_hash: null, auth_version: 2 });
-        const afterFence = await listObjects(objects);
-
-        deepEqual(afterFence, beforeObjects);
       }
     }
 
@@ -500,13 +517,16 @@ test(
     const remainingKeys = await listObjects(objects);
     const controlObject = await request('GET', controlKey);
     const boundaryObject = await request('GET', boundaryKey);
+    const controlDocumentObject = await request('GET', controlDocument);
     const controlBody = await controlObject.text();
     const boundaryBody = await boundaryObject.text();
+    const controlDocumentBody = await controlDocumentObject.arrayBuffer();
 
     deepEqual(remainingRows, controlRows);
-    deepEqual(remainingKeys, [controlKey, boundaryKey, controlDocument].toSorted());
+    deepEqual(remainingKeys, retainedKeys);
     equal(controlBody, 'synthetic-control-object');
     equal(boundaryBody, 'synthetic-boundary-object');
+    deepEqual(Buffer.from(controlDocumentBody), controlBytes);
 
     // Refusals share the unchanged-state assertion with populated workspaces and objects.
     const adminEmail = 'admin@example.test';
