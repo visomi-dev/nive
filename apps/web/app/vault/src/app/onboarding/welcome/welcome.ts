@@ -680,14 +680,13 @@ export class Welcome {
     // Data that arrives while this screen is open must not interrupt the setup in progress.
     this.arriving = false;
 
-    const setupSteps = this.steps().filter((step) => step !== 'household-question' && step !== 'done');
-
     return (
       (state === 'existing' || this.entry.hasHousehold()) &&
       !draft.entry &&
       !householdSetupStep(draft.step) &&
       !this.route.snapshot.queryParamMap.has('returnTo') &&
-      setupSteps.includes(draft.step) &&
+      draft.step !== 'household-question' &&
+      draft.step !== 'done' &&
       !this.savedPlan() &&
       this.importCount() === null
     );
