@@ -389,14 +389,16 @@ defaults to `off`. The authorized Household device roster reports the setting
 when enabled. It controls creating the first account in each Household. Any
 Household with existing accounts keeps them available when the setting is off.
 
-1. Deploy the compatible API and web app with `HOUSEHOLD_ACCOUNTS=off`.
-2. Publish the compatible npm runtime version.
-3. Update every device and linked assistant that opens the Household. Reload older
-   browser tabs so they use the new app. Check for installed web apps and offline devices.
-4. Set `HOUSEHOLD_ACCOUNTS=on` after all readers and writers are compatible.
+`.railway/railway.ts` sets it to `on` in production. For a new environment:
 
-Agent 0.5.0 and older app builds reject a Household ledger once it contains the new
-fields. Turning the setting off stops new Households from adopting accounts. Older
+1. Deploy the compatible API and web app with `HOUSEHOLD_ACCOUNTS=off`.
+2. Publish `@gonive/mcp` 0.6.0 or later.
+3. Set `HOUSEHOLD_ACCOUNTS=on`.
+4. Before adding the first account, update every linked assistant and reload older browser
+   tabs and installed web apps that open the Household.
+
+A Household without accounts keeps the format that agent 0.5.0 reads. That version and
+older app builds reject the Household ledger once it contains an account. Turning the setting off stops new Households from adopting accounts. Older
 clients still need an update to open ledgers that already contain accounts, so keep
 a compatible app and runtime available.
 

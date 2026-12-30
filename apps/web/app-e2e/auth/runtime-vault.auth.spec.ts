@@ -853,7 +853,7 @@ test(
         return JSON.parse(stdout) as {
           data: {
             totals: { members: { id: string; name: string; active: boolean }[] };
-            expenses: { payerId: string }[];
+            expenses: { id: string; payerId: string }[];
           };
         };
       };
@@ -892,11 +892,15 @@ test(
 
       const interrupted = await readFile(snapshot, 'utf8');
 
-      expect(JSON.parse(interrupted)).toMatchObject({ outbox: { write: { protocol: 2 }, seen: false } });
-
-      await expect(readMonth()).resolves.toMatchObject({
-        data: { expenses: expect.arrayContaining([expect.objectContaining({ id: expenseId, description: entry })]) },
+      expect(JSON.parse(interrupted)).toMatchObject({
+        outbox: { write: { protocol: 2, householdBlocks: true }, seen: false },
       });
+
+      const retried = await readMonth();
+
+      expect(retried.data.expenses.filter(({ id }) => id === expenseId)).toEqual([
+        expect.objectContaining({ description: entry, payerId: participant!.id, amountMinor: '725' }),
+      ]);
 
       const reconciled = await readFile(snapshot, 'utf8');
 

@@ -428,8 +428,8 @@ nive household transfer void --id <transfer-id>
 Use `nive_household_transfer_add`, `nive_household_transfer_edit`, and
 `nive_household_transfer_void` for the same operations in MCP. The month read gives transfer
 IDs. Transfers and account-linked writes require approval. The review shows the account
-names. Create, edit and archive accounts in the web app. Update older runtimes before enabling
-the setting. See [the activation order](deployment.md#activate-household-accounts).
+names. Create, edit and archive accounts in the web app. Update agents older than
+0.6.0 before adding the first account. See [the activation order](deployment.md#activate-household-accounts).
 
 ### Plan Household purchases
 

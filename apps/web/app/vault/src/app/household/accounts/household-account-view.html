@@ -35,6 +35,12 @@
   >
     @if (!current) {
       <p appUI tone="muted" i18n="@@householdAccountVisible">Everyone in your Household can see this balance.</p>
+
+      @if (!accounts().length) {
+        <p appUI tone="muted" i18n="@@householdShoppingAssistantUpdate">
+          Update your connected AI assistants before saving.
+        </p>
+      }
     }
 
     <app-field control-id="household-account-name" label="Account name" i18n-label="@@householdAccountName">
