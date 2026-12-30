@@ -12971,8 +12971,8 @@
         <target state="translated">Tu navegador bloqueó los avisos de Nive. Actívalos en los ajustes del navegador y vuelve aquí.</target>
       </trans-unit>
       <trans-unit id="pushPreferenceHelp" datatype="html">
-        <source>We’ll tell you when your assistant is done, even if you close Nive. Notifications never show amounts or accounts.</source>
-        <target state="translated">Te avisamos cuando tu asistente termine, aunque cierres Nive. El aviso no muestra montos ni cuentas.</target>
+        <source>Try Nive notifications on this device. They arrive even if you close the app, and never show amounts or accounts.</source>
+        <target state="translated">Prueba los avisos de Nive en este dispositivo. Llegan aunque cierres la app y no muestran montos ni cuentas.</target>
       </trans-unit>
       <trans-unit id="pushSendTest" datatype="html">
         <source> Send a test notification </source>
