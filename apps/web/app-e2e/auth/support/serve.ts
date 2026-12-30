@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { gunzipSync } from 'node:zlib';
 
+import { generateVAPIDKeys } from 'web-push';
 import { workspaceRoot } from '@nx/devkit';
 import { syntheticJaegerTrace } from '@visomi-stack/dev-testing';
 import { resolvePorts } from '@visomi-stack/dev-testing/ports';
@@ -191,6 +192,8 @@ async function serve(): Promise<void> {
       'dist/apps/web/gateway/main.js',
     ];
 
+    const webPush = generateVAPIDKeys();
+
     stage = 'gateway';
     child = spawn(process.execPath, gatewayArgs, {
       cwd: workspaceRoot,
@@ -210,6 +213,8 @@ async function serve(): Promise<void> {
         APEX_ORIGIN: `http://nive.localhost:${ports.e2eAuth}`,
         VAULT_ORIGIN: `http://vault.nive.localhost:${ports.e2eAuth}`,
         SESSION_SECRET: authFixtureSessionSecret,
+        WEB_PUSH_PUBLIC_KEY: webPush.publicKey,
+        WEB_PUSH_PRIVATE_KEY: webPush.privateKey,
         AUTH_TRUST_PROXY: '127.0.0.1',
         GOOGLE_AUTH_CLIENT_ID: 'nive-e2e-synthetic.apps.googleusercontent.com',
         GOOGLE_AUTH_CLIENT_SECRET: 'nive-e2e-synthetic-google-secret',

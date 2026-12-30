@@ -201,6 +201,7 @@ function configureApplication({
     visits,
     ...(backupObjects ? { backupObjects } : {}),
     api,
+    webPush: api.webPushConfig?.(process.env, origins.site),
     site,
     application: angular,
     auth,

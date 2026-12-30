@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 
-// The Angular builds copy the same manifest and its icons into their locale directories.
+// The app and public site share the icon inventory.
 /* eslint-disable @nx/enforce-module-boundaries */
 import manifestSource from '../../../../../assets/brand/site.webmanifest?raw';
 import normal192 from '../../../../../assets/brand/icon-192.png?url';
@@ -31,5 +31,7 @@ export const GET: APIRoute = () => {
     icon.src = url;
   }
 
-  return new Response(JSON.stringify(manifest), { headers: { 'content-type': 'application/manifest+json' } });
+  return new Response(JSON.stringify({ ...manifest, display: 'browser' }), {
+    headers: { 'content-type': 'application/manifest+json' },
+  });
 };

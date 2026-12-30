@@ -12914,6 +12914,82 @@
         <source>For Household: <x id="INTERPOLATION"/>, separate</source>
         <target state="translated">Para el Hogar: <x id="INTERPOLATION"/>, aparte</target>
       </trans-unit>
+      <trans-unit id="pushNoticeFinished" datatype="html">
+        <source>Your assistant is done. Tap to see the result.</source>
+        <target state="translated">Tu asistente terminó. Toca para ver el resultado.</target>
+      </trans-unit>
+      <trans-unit id="pushNoticeWaiting" datatype="html">
+        <source>Your assistant needs you to open Nive to continue.</source>
+        <target state="translated">Tu asistente necesita que abras Nive para continuar.</target>
+      </trans-unit>
+      <trans-unit id="pushNoticeTest" datatype="html">
+        <source>Notifications work on this device.</source>
+        <target state="translated">Los avisos funcionan en este dispositivo.</target>
+      </trans-unit>
+      <trans-unit id="pushNoticeGeneric" datatype="html">
+        <source>You have a new notification.</source>
+        <target state="translated">Tienes un aviso nuevo.</target>
+      </trans-unit>
+      <trans-unit id="pushNoticeView" datatype="html">
+        <source>View</source>
+        <target state="translated">Ver</target>
+      </trans-unit>
+      <trans-unit id="pushNoticeDismiss" datatype="html">
+        <source> Dismiss </source>
+        <target state="translated">Cerrar</target>
+      </trans-unit>
+      <trans-unit id="pushPreferenceLabel" datatype="html">
+        <source>Notifications on this device</source>
+        <target state="translated">Avisos en este dispositivo</target>
+      </trans-unit>
+      <trans-unit id="pushInstallShare" datatype="html">
+        <source>Tap Share in Safari.</source>
+        <target state="translated">Toca Compartir en Safari.</target>
+      </trans-unit>
+      <trans-unit id="pushInstallHome" datatype="html">
+        <source>Choose Add to Home Screen.</source>
+        <target state="translated">Elige Agregar a inicio.</target>
+      </trans-unit>
+      <trans-unit id="pushInstallOpen" datatype="html">
+        <source>Open Nive from your Home Screen and turn on notifications.</source>
+        <target state="translated">Abre Nive desde ahí y activa los avisos.</target>
+      </trans-unit>
+      <trans-unit id="pushInstallSignIn" datatype="html">
+        <source>You’ll need to sign in again the first time.</source>
+        <target state="translated">La primera vez tendrás que entrar de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="pushUnsupported" datatype="html">
+        <source>This browser doesn’t support notifications from Nive.</source>
+        <target state="translated">Este navegador no permite recibir avisos de Nive.</target>
+      </trans-unit>
+      <trans-unit id="pushPhoneDenied" datatype="html">
+        <source>Your phone blocked Nive notifications. Turn them on in your phone settings, then come back here.</source>
+        <target state="translated">Tu teléfono bloqueó los avisos de Nive. Actívalos en los ajustes del teléfono y vuelve aquí.</target>
+      </trans-unit>
+      <trans-unit id="pushBrowserDenied" datatype="html">
+        <source>Your browser blocked Nive notifications. Allow them in your browser settings, then come back here.</source>
+        <target state="translated">Tu navegador bloqueó los avisos de Nive. Actívalos en los ajustes del navegador y vuelve aquí.</target>
+      </trans-unit>
+      <trans-unit id="pushPreferenceHelp" datatype="html">
+        <source>We’ll tell you when your assistant is done, even if you close Nive. Notifications never show amounts or accounts.</source>
+        <target state="translated">Te avisamos cuando tu asistente termine, aunque cierres Nive. El aviso no muestra montos ni cuentas.</target>
+      </trans-unit>
+      <trans-unit id="pushSendTest" datatype="html">
+        <source> Send a test notification </source>
+        <target state="translated">Enviar un aviso de prueba</target>
+      </trans-unit>
+      <trans-unit id="pushWorking" datatype="html">
+        <source>Updating notifications…</source>
+        <target state="translated">Estamos actualizando tus avisos…</target>
+      </trans-unit>
+      <trans-unit id="pushFailed" datatype="html">
+        <source>We couldn’t update notifications. Try again.</source>
+        <target state="translated">No pudimos actualizar tus avisos. Inténtalo de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="pushTestSent" datatype="html">
+        <source>We sent a test notification.</source>
+        <target state="translated">Te enviamos un aviso de prueba.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

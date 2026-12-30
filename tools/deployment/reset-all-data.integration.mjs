@@ -1,11 +1,12 @@
 import { deepEqual, equal, match, rejects } from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
 
 import { Redis } from 'ioredis';
 import { Pool } from 'pg';
+import { generateVAPIDKeys } from 'web-push';
 
 import { runTestCompose } from '../../libs/development/testing/src/lib/compose';
 import { testPostgres } from '../../libs/development/testing/src/lib/postgres';
@@ -94,6 +95,18 @@ test(
       JSON.stringify({ passport: { user: { id: owner } } }),
     ]);
 
+    await pg.query(
+      `INSERT INTO notification_push_subscriptions (user_id, session_id, endpoint, p256dh, auth, locale)
+       VALUES ($1, $2, $3, $4, $5, 'en')`,
+      [
+        owner,
+        name,
+        `https://fcm.googleapis.com/push/${name}`,
+        generateVAPIDKeys().publicKey,
+        randomBytes(16).toString('base64url'),
+      ],
+    );
+
     await pg.query("INSERT INTO auth_rate_limits VALUES ($1, 1, now() + interval '1 hour')", [name]);
 
     await pg.query("INSERT INTO site_visit_days VALUES ($1, current_date, 'home', 'en', 1)", [name]);
@@ -119,6 +132,7 @@ test(
     const dry = await run();
 
     match(dry.stdout, /"public.auth_users": 1 rows/);
+    match(dry.stdout, /"public.notification_push_subscriptions": 1 rows/);
     match(dry.stdout, /"public.auth_credentials": 2 rows/);
     match(dry.stdout, /"public.vault_sync_publish_proofs": 0 rows/);
     match(dry.stdout, /Redis DB 0: 1 keys/);

@@ -129,6 +129,14 @@ reads and signed sync history after missed notifications. The optional split
 realtime executable shares PostgreSQL auth and uses the Redis broker. Background
 worker and queue processing remain outside this runtime.
 
+The Web Push capability binds one subscription to each full browser session.
+An endpoint belongs to one session at a time. Revoking a session or its linked
+Personal vault device removes the subscription. Jobs can use the exported
+`PushNotifications` service to send completion or waiting notices. Delivery
+checks the current session and accepts only approved push service hosts. The
+locale-scoped app worker presents a notice with its kind and optional job ID.
+The test action sends only to the requesting browser session.
+
 The container runtime defaults to the gateway. The `APP_NAME` build argument
 also supports `web-api` and `web-realtime`. Compose applies migrations through
 a one-shot database initializer. The HTTP executables own startup and shutdown.

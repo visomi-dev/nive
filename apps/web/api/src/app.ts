@@ -35,11 +35,18 @@ import { createVaultRouter, vaultApiContracts, vaultPath } from './db/router';
 import { createObservabilityRouter, observabilityPath, privateObservability } from './observability/router';
 import { householdBlocksEnabled } from './household/blocks-switch';
 import { createRuntimeIntake } from './observability/runtime-intake';
+import type { WebPushConfig } from './notifications/config';
+import { pushContracts } from './notifications/contract';
+import { createPushRouter } from './notifications/router';
+import type { PushSender } from './notifications/sender';
+import { PushNotifications } from './notifications/service';
 
 export { createAuthentication } from './auth/runtime';
 export { anonymous } from './auth/shared/authorization';
 export type { AuthorizationContext, AuthorizationPolicy, AuthorizationRequirement } from './auth/shared/authorization';
 export { authConfig } from './auth/shared/config';
+export { webPushConfig } from './notifications/config';
+export { PushNotifications } from './notifications/service';
 export { createBackupObjects } from './db/s3-backup';
 export const vaultApiVersion = 1;
 
@@ -52,6 +59,8 @@ export type AppOptions = {
   trustProxy?: string[] | 1;
   basePath?: string;
   backupObjects?: BackupObjects;
+  webPush?: WebPushConfig;
+  pushSender?: PushSender;
 };
 
 export function createApp(options: AppOptions = {}) {
@@ -140,6 +149,9 @@ function registerSurface(
 
     app.use(observabilityPath, createObservabilityRouter(options.auth, process.env));
     app.use('/vault/agent', localAgentRouter(options.auth), authErrorHandler);
+    const push = new PushNotifications(options.auth.database, options.webPush, options.pushSender);
+
+    app.use(createPushRouter(options.auth, push));
     app.use(vaultPath, createVaultRouter(options.auth, options.backupObjects, householdBlocks));
   } else {
     app.use('/auth', (_request, _response, next) => next(new HttpError(503, 'authentication_unavailable')));
@@ -205,5 +217,5 @@ function apiContracts({ auth }: AppOptions) {
     return [];
   }
 
-  return [...vaultApiContracts, ...passkeyRecoveryApiContracts];
+  return [...vaultApiContracts, ...passkeyRecoveryApiContracts, ...Object.values(pushContracts)];
 }

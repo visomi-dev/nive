@@ -1,10 +1,11 @@
 import { deepEqual, equal, match, rejects } from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { Pool } from 'pg';
+import { generateVAPIDKeys } from 'web-push';
 
 import { testPostgres } from '../../libs/development/testing/src/lib/postgres';
 import { backupS3Client, testBackupS3 } from '../../libs/development/testing/src/lib/s3';
@@ -142,6 +143,18 @@ async function authRows(pg, id, email, sid, guest) {
     VALUES ($1, $3, now() + interval '1 hour'), ($2, '{}'::jsonb, now() + interval '1 hour')
   `,
     [sid, guest, JSON.stringify({ passport: { user: { id, email } } })],
+  );
+
+  await pg.query(
+    `INSERT INTO notification_push_subscriptions (user_id, session_id, endpoint, p256dh, auth, locale)
+     VALUES ($1, $2, $3, $4, $5, 'en')`,
+    [
+      id,
+      sid,
+      `https://fcm.googleapis.com/push/${sid}:${privateValue}`,
+      generateVAPIDKeys().publicKey,
+      randomBytes(16).toString('base64url'),
+    ],
   );
 
   await pg.query(
@@ -335,6 +348,7 @@ test(
 
     equal(dry.code, 0, dry.stderr);
     match(dry.stdout, /auth_credentials: 1 rows/);
+    match(dry.stdout, /notification_push_subscriptions: 1 rows/);
     match(dry.stdout, /vault_sync_publish_proofs: 1 rows/);
     match(dry.stdout, /Account backup objects: 3/);
     match(dry.stdout, new RegExp(id));

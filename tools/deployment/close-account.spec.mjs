@@ -1,7 +1,7 @@
 import { deepEqual, equal, notEqual, rejects, throws } from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { checkMemberships } from './close-account-db.mjs';
+import { checkMemberships, countAccountRows } from './close-account-db.mjs';
 import { backupKeys, closeArgs, closeEmail, closeToken } from './close-account.mjs';
 import { readTargets } from './data-operation-storage.mjs';
 
@@ -102,4 +102,23 @@ test('requires exact scoped prefixes from object storage', async () => {
     ),
     /outside an account backup prefix/,
   );
+});
+
+test('counts subscriptions linked to the account and its sessions', async () => {
+  const db = {
+    query: async (statement, args) => {
+      if (statement.includes('FROM notification_push_subscriptions')) {
+        equal(statement.includes('user_id = $1 OR session_id IN (SELECT sid FROM auth_sessions'), true);
+        deepEqual(args, [id]);
+
+        return { rows: [{ count: '2' }] };
+      }
+
+      return { rows: [{ count: '0' }] };
+    },
+  };
+  const rows = await countAccountRows(db, id, 'synthetic@example.test', { tenants: [] });
+  const counts = new Map(rows);
+
+  equal(counts.get('public.notification_push_subscriptions'), '2');
 });

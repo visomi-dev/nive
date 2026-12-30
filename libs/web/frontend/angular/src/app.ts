@@ -22,6 +22,7 @@ export const ACCOUNT_STARTUP_ERROR = new InjectionToken<string>('Account startup
 export const APP_DOCUMENT_LAYER = new InjectionToken<{ component: Type<unknown>; coversNavigation: Signal<boolean> }>(
   'App document layer',
 );
+export const APP_NOTICE = new InjectionToken<Type<unknown>>('App notice component');
 export const serverRenderedAccount = makeStateKey<boolean>('account-server-rendered');
 
 @Component({
@@ -36,6 +37,7 @@ export class App {
   protected readonly navigation = inject(Navigation);
   protected readonly startupError = inject(ACCOUNT_STARTUP_ERROR, { optional: true });
   protected readonly serverRendered = inject(TransferState).get(serverRenderedAccount, false);
+  protected readonly notice = inject(APP_NOTICE, { optional: true });
   protected readonly documentLayer = inject(APP_DOCUMENT_LAYER, { optional: true });
 
   protected readonly starting = computed(() => this.startupError !== null && !this.navigation.initialRouteReady());

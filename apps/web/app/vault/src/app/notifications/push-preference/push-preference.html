@@ -1,0 +1,80 @@
+@if (push.visible()) {
+  <div class="workspace-row push-preference">
+    @switch (push.support()) {
+      @case ('install') {
+        <p class="push-label" i18n="@@pushPreferenceLabel">Notifications on this device</p>
+
+        <ol class="push-install">
+          <li i18n="@@pushInstallShare">Tap Share in Safari.</li>
+
+          <li i18n="@@pushInstallHome">Choose Add to Home Screen.</li>
+
+          <li i18n="@@pushInstallOpen">Open Nive from your Home Screen and turn on notifications.</li>
+        </ol>
+
+        <p class="text-muted" i18n="@@pushInstallSignIn">You’ll need to sign in again the first time.</p>
+      }
+      @case ('unsupported') {
+        <p class="text-muted" i18n="@@pushUnsupported">This browser doesn’t support notifications from Nive.</p>
+      }
+      @case ('available') {
+        <label class="push-toggle">
+          <span class="push-label" i18n="@@pushPreferenceLabel">Notifications on this device</span>
+
+          <input
+            appUI="switch"
+            type="checkbox"
+            aria-describedby="push-preference-help"
+            [checked]="push.on()"
+            [disabled]="push.busy() || !push.ready() || push.permission() === 'denied'"
+            [attr.aria-busy]="push.busy()"
+            (click)="change($event)"
+          />
+        </label>
+
+        <div id="push-preference-help" class="text-muted">
+          @if (push.permission() === 'denied') {
+            @if (push.handheld()) {
+              <p i18n="@@pushPhoneDenied">
+                Your phone blocked Nive notifications. Turn them on in your phone settings, then come back here.
+              </p>
+            } @else {
+              <p i18n="@@pushBrowserDenied">
+                Your browser blocked Nive notifications. Allow them in your browser settings, then come back here.
+              </p>
+            }
+          } @else {
+            <p i18n="@@pushPreferenceHelp">
+              We’ll tell you when your assistant is done, even if you close Nive. Notifications never show amounts or
+              accounts.
+            </p>
+          }
+        </div>
+
+        @if (push.on()) {
+          <button
+            appUI
+            variant="secondary"
+            size="sm"
+            type="button"
+            [disabled]="push.busy()"
+            (click)="push.sendTest()"
+            i18n="@@pushSendTest"
+          >
+            Send a test notification
+          </button>
+        }
+
+        <div role="status">
+          @if (push.busy()) {
+            <span class="sr-only" i18n="@@pushWorking">Updating notifications…</span>
+          } @else if (push.error()) {
+            <p i18n="@@pushFailed">We couldn’t update notifications. Try again.</p>
+          } @else if (push.confirmed()) {
+            <p i18n="@@pushTestSent">We sent a test notification.</p>
+          }
+        </div>
+      }
+    }
+  </div>
+}

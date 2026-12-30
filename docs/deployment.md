@@ -35,6 +35,12 @@ bytes and HTTP behavior. See [email branding and BIMI](email-branding.md) for th
 mail-origin configuration, immutable URLs, rollback constraints and separate BIMI
 activation requirements.
 
+## Web Push
+
+Set both VAPID variables on the Railway gateway to enable notification settings.
+Keep the pair across deploys. Replacing it invalidates subscriptions. See
+[configuration and secrets](configuration.md#application-settings) for key generation.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every PR and push to `main`:

@@ -21,7 +21,10 @@ export type EmbeddedAuthentication = {
     watchVault?: (session: { id: string; user: unknown; csrf?: string }, proof: unknown) => Promise<VaultWatchTarget>;
   };
 };
+type WebPushConfig = { publicKey: string; privateKey: string; subject: string };
+
 export type ApiModule = {
+  webPushConfig?: (environment: NodeJS.ProcessEnv, siteOrigin: string) => WebPushConfig | undefined;
   vaultApiVersion?: 1;
   createBackupObjects?: (environment: NodeJS.ProcessEnv) => BackupObjects | undefined;
   createApp: (options: {
@@ -33,6 +36,7 @@ export type ApiModule = {
     helmetMode: 'inherited';
     trustProxy?: string[] | 1;
     backupObjects?: BackupObjects;
+    webPush?: WebPushConfig;
   }) => RequestHandler;
   authConfig: (input: {
     origin: string;
