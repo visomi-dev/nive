@@ -1624,38 +1624,6 @@
           <context context-type="linenumber">5,8</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="authGoogleRetry" datatype="html">
-        <source> Try Google again </source>
-      <target>Volver a intentar con Google</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/google-button/google-button.html</context>
-          <context context-type="linenumber">43,46</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authGoogleLinkProgress" datatype="html">
-        <source>Linking your Google account…</source>
-      <target>Vinculando tu cuenta de Google…</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/google-progress/google-progress.html</context>
-          <context context-type="linenumber">18,21</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authGoogleReauthProgress" datatype="html">
-        <source>Confirming with Google…</source>
-      <target>Confirmando con Google…</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/google-progress/google-progress.html</context>
-          <context context-type="linenumber">21,24</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authGoogleSignInProgress" datatype="html">
-        <source>Signing in with Google…</source>
-      <target>Entrando con Google…</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/google-progress/google-progress.html</context>
-          <context context-type="linenumber">24,28</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="authGoogleManageDescription" datatype="html">
         <source> Link Google so you can use it to sign in. Confirm that it’s you before linking or unlinking it. </source>
       <target>Vincula tu cuenta de Google para entrar con ella. Para vincularla o desvincularla, confirma que eres tú.</target>

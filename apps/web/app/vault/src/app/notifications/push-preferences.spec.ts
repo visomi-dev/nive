@@ -235,7 +235,7 @@ it('preloads the key in preferences and requests permission synchronously on ena
 
   const close = preferences.open();
 
-  http.expectOne(api).flush({ publicKey, subscription: null });
+  http.expectOne(api).flush({ publicKey, subscription: null, paymentReminders: true });
 
   await vi.waitFor(() => expect(preferences.ready()).toBe(true));
 
@@ -253,6 +253,7 @@ it('preloads the key in preferences and requests permission synchronously on ena
   await enabling;
 
   expect(preferences.on()).toBe(true);
+  expect(preferences.paymentReminders()).toBe(true);
   expect(documentWork.inProgress()).toBe(false);
 
   const disabling = preferences.toggle(false);
@@ -262,8 +263,46 @@ it('preloads the key in preferences and requests permission synchronously on ena
   await disabling;
 
   expect(preferences.on()).toBe(false);
+  expect(preferences.paymentReminders()).toBe(true);
   expect(en.unsubscribe).toHaveBeenCalledOnce();
   close();
+});
+
+it('keeps the reminder capability offline and refreshes it while another consumer remains open', async () => {
+  const storage = { getItem: vi.fn().mockReturnValue(null), setItem: vi.fn() };
+
+  override(window, 'sessionStorage', storage);
+
+  const { preferences, http, fixture } = setup('default');
+
+  await fixture.whenStable();
+
+  const closePreferences = preferences.open();
+  const closeReminder = preferences.open();
+
+  http.expectOne(api).flush({ publicKey, subscription: null, paymentReminders: true });
+
+  await vi.waitFor(() => expect(preferences.ready()).toBe(true));
+
+  closePreferences();
+  override(window.navigator, 'onLine', false);
+  window.dispatchEvent(new Event('offline'));
+
+  expect(preferences.connected()).toBe(false);
+  expect(preferences.paymentReminders()).toBe(true);
+  expect(storage.setItem).toHaveBeenCalledWith('nive:payment-reminders-available', 'on');
+  http.expectNone(api);
+
+  override(window.navigator, 'onLine', true);
+  window.dispatchEvent(new Event('online'));
+  http.expectOne(api).flush({ publicKey, subscription: null });
+
+  await fixture.whenStable();
+
+  expect(preferences.connected()).toBe(true);
+  expect(preferences.paymentReminders()).toBe(false);
+  expect(storage.setItem).toHaveBeenCalledWith('nive:payment-reminders-available', 'off');
+  closeReminder();
 });
 
 it('hides unavailable configuration and offline status', async () => {

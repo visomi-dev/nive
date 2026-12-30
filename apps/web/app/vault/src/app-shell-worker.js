@@ -52,6 +52,7 @@ self.addEventListener('fetch', (event) => {
 });
 
 const jobId = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
+const paymentReference = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const locale = scope.pathname === '/app/es/' ? 'es' : 'en';
 const noticeText = {
   en: {
@@ -59,34 +60,42 @@ const noticeText = {
     'job-waiting': 'Your assistant needs you to open Nive to continue.',
     test: 'Notifications work on this device.',
     generic: 'You have a new notification.',
+    payment: 'You have a payment to review.',
   },
   es: {
     'job-finished': 'Tu asistente de IA terminó. Toca para ver el resultado.',
     'job-waiting': 'Abre Nive para que tu asistente de IA siga con la tarea.',
     test: 'Los avisos funcionan en este dispositivo.',
     generic: 'Tienes un aviso nuevo.',
+    payment: 'Tienes un pago por revisar.',
   },
 };
+
+function validIdentifier(value, pattern) {
+  return typeof value === 'string' && value.length === 36 && pattern.test(value);
+}
 
 function readNotice(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload) || payload.v !== 1) {
     return null;
   }
 
-  const { kind, job } = payload;
+  const { kind, job, reference } = payload;
   const size = Object.keys(payload).length;
 
   if (size === 2 && kind === 'test') {
     return { kind };
   }
 
-  if (
-    size === 3 &&
-    (kind === 'job-finished' || kind === 'job-waiting') &&
-    typeof job === 'string' &&
-    job.length === 36 &&
-    jobId.test(job)
-  ) {
+  if (size !== 3) {
+    return null;
+  }
+
+  if (kind === 'payment' && validIdentifier(reference, paymentReference)) {
+    return { kind, reference };
+  }
+
+  if ((kind === 'job-finished' || kind === 'job-waiting') && validIdentifier(job, jobId)) {
     return { kind, job: job.toLowerCase() };
   }
 
@@ -131,7 +140,7 @@ async function presentNotice(notice) {
   await self.registration.showNotification('Nive', {
     body: noticeText[locale][message.kind],
     icon: new URL('brand/icon-192.png', scope).href,
-    tag: message.job ? `${message.kind}:${message.job}` : message.kind,
+    tag: [message.kind, message.job ?? message.reference].filter(Boolean).join(':'),
     ...(notice ? { data: { v: 1, ...notice } } : {}),
   });
 }
@@ -146,8 +155,27 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const notice = readNotice(event.notification.data);
 
-  event.waitUntil(openNotice(notice?.job));
+  event.waitUntil(notice?.reference ? openPaymentNotice(notice.reference) : openNotice(notice?.job));
 });
+
+async function openPaymentNotice(reference) {
+  const target = new URL(`personal/debts/detail#${reference}`, scope).href;
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const client = windows.find((window) => window.url.startsWith(scope.href));
+
+  if (client) {
+    await client.focus().catch(() => undefined);
+
+    const acknowledged = await requestNavigation(client, { type: 'nive:open-payment', reference });
+
+    if (acknowledged) {
+      return;
+    }
+  }
+
+  // Opening a separate document preserves the unlocked app if a window cannot acknowledge the message.
+  await self.clients.openWindow(target);
+}
 
 async function openNotice(job) {
   const target = new URL(job ? `assistant/jobs/${job}` : 'menu/preferences', scope).href;
@@ -161,7 +189,7 @@ async function openNotice(job) {
       return;
     }
 
-    const acknowledged = await requestJobNavigation(window, job);
+    const acknowledged = await requestNavigation(window, { type: 'nive:open', job });
 
     if (acknowledged || window.url === target) {
       return;
@@ -177,7 +205,7 @@ async function openNotice(job) {
   await self.clients.openWindow(target);
 }
 
-function requestJobNavigation(client, job) {
+function requestNavigation(client, message) {
   return new Promise((resolve) => {
     const { port1, port2 } = new MessageChannel();
     const finish = (acknowledged) => {
@@ -194,7 +222,7 @@ function requestJobNavigation(client, job) {
     };
 
     try {
-      client.postMessage({ type: 'nive:open', job }, [port2]);
+      client.postMessage(message, [port2]);
     } catch {
       port2.close();
       finish(false);

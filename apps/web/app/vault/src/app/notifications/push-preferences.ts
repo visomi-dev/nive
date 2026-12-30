@@ -20,6 +20,7 @@ import { PushDevice } from './push-device';
 
 const endpoint = '/api/notifications/push';
 const requestOptions = { timeout: 8000, transferCache: false } as const;
+const paymentCapabilityKey = 'nive:payment-reminders-available';
 
 type PushSession = {
   ownerId: string;
@@ -44,6 +45,7 @@ export class PushPreferences {
   private readonly view = signal<PushWindow | null>(null);
   private readonly online = signal(false);
   private readonly status = signal<PushStatus | null>(null);
+  private readonly cachedPaymentCapability = signal(false);
   private readonly currentRegistration = signal(false);
   private readonly enabled = signal(false);
   private readonly pending = signal(false);
@@ -53,7 +55,7 @@ export class PushPreferences {
   private readonly protectChange = this.documentWork.protect(this.pending, this.destroy);
 
   private context?: PushSession;
-  private preferences = false;
+  private consumers = 0;
 
   readonly permission = signal<NotificationPermission>('default');
 
@@ -68,19 +70,24 @@ export class PushPreferences {
     return view ? isPhoneOrTablet(view) : false;
   });
   readonly visible = computed(() => this.session.full() && this.online() && Boolean(this.status()?.publicKey));
+  readonly paymentReminders = computed(() =>
+    this.online() ? this.session.full() && this.status()?.paymentReminders === true : this.cachedPaymentCapability(),
+  );
+  readonly statusKnown = computed(() => this.status() !== null);
   readonly on = computed(() => this.permission() === 'granted' && this.enabled());
 
+  readonly connected = this.online.asReadonly();
   readonly ready = this.currentRegistration.asReadonly();
   readonly busy = this.pending.asReadonly();
   readonly error = this.failure.asReadonly();
   readonly confirmed = this.testSent.asReadonly();
 
   open(): () => void {
-    this.preferences = true;
+    this.consumers++;
     this.refreshCurrent();
 
     return () => {
-      this.preferences = false;
+      this.consumers--;
     };
   }
 
@@ -100,7 +107,7 @@ export class PushPreferences {
         await this.request(context, this.http.delete(endpoint, requestOptions));
 
         this.enabled.set(false);
-        this.status.set({ publicKey: key, subscription: null });
+        this.status.set({ ...this.status(), publicKey: key, subscription: null });
 
         await context.local?.unsubscribe();
 
@@ -124,7 +131,12 @@ export class PushPreferences {
       const local = await this.enroll(context, registration, key);
 
       context.reconciled = true;
-      this.status.set({ publicKey: key, subscription: { endpoint: local.endpoint, locale: this.locale } });
+      this.status.set({
+        ...this.status(),
+        publicKey: key,
+        subscription: { endpoint: local.endpoint, locale: this.locale },
+      });
+
       this.enabled.set(true);
 
       await this.clearOtherLocale();
@@ -148,7 +160,7 @@ export class PushPreferences {
           this.enabled.set(false);
           const key = this.status()?.publicKey ?? null;
 
-          this.status.set({ publicKey: key, subscription: null });
+          this.status.set({ ...this.status(), publicKey: key, subscription: null });
 
           await context.local?.unsubscribe().catch(() => undefined);
 
@@ -304,7 +316,7 @@ export class PushPreferences {
       return;
     }
 
-    if (!this.preferences && !needsReconcile) {
+    if (!this.consumers && !needsReconcile) {
       return;
     }
 
@@ -316,7 +328,7 @@ export class PushPreferences {
   private async refresh(context: PushSession, view: PushWindow): Promise<void> {
     const support = this.support();
 
-    if (!this.preferences && support !== 'available') {
+    if (!this.consumers && support !== 'available') {
       return;
     }
 
@@ -326,6 +338,15 @@ export class PushPreferences {
       this.assertCurrent(context);
       this.status.set(status);
       this.enabled.set(Boolean(status.subscription) && context.reconciled);
+      const paymentCapability = status.paymentReminders === true;
+
+      this.cachedPaymentCapability.set(paymentCapability);
+
+      try {
+        view.sessionStorage.setItem(paymentCapabilityKey, paymentCapability ? 'on' : 'off');
+      } catch {
+        // Offline guidance can still use the last capability seen by this document.
+      }
 
       const disabled = !status.publicKey && Boolean(status.subscription);
 
@@ -380,7 +401,11 @@ export class PushPreferences {
       if (!matchingEndpoint || !local || !usesApplicationKey(local, publicKey)) {
         const renewed = await this.enroll(context, registration, publicKey);
 
-        this.status.set({ publicKey, subscription: { endpoint: renewed.endpoint, locale: this.locale } });
+        this.status.set({
+          ...this.status(),
+          publicKey,
+          subscription: { endpoint: renewed.endpoint, locale: this.locale },
+        });
       }
 
       this.assertCurrent(context);
@@ -398,6 +423,12 @@ export class PushPreferences {
 
     if (!view) {
       return;
+    }
+
+    try {
+      this.cachedPaymentCapability.set(view.sessionStorage.getItem(paymentCapabilityKey) === 'on');
+    } catch {
+      // No known configuration is available after an offline reload.
     }
 
     const update = () => {

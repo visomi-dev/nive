@@ -1,3 +1,4 @@
+import type { PushSender, WebPushConfig } from '@nive/backend-notifications';
 import {
   currentObservability,
   HttpError,
@@ -36,17 +37,17 @@ import { createObservabilityRouter, observabilityPath, privateObservability } fr
 import { householdAccountsEnabled } from './household/accounts-switch';
 import { householdBlocksEnabled } from './household/blocks-switch';
 import { createRuntimeIntake } from './observability/runtime-intake';
-import type { WebPushConfig } from './notifications/config';
 import { pushContracts } from './notifications/contract';
+import { paymentContracts } from './notifications/payment-contract';
 import { createPushRouter } from './notifications/router';
-import type { PushSender } from './notifications/sender';
 import { PushNotifications } from './notifications/service';
 
 export { createAuthentication } from './auth/runtime';
 export { anonymous } from './auth/shared/authorization';
 export type { AuthorizationContext, AuthorizationPolicy, AuthorizationRequirement } from './auth/shared/authorization';
 export { authConfig } from './auth/shared/config';
-export { webPushConfig } from './notifications/config';
+export { webPushConfig } from '@nive/backend-notifications';
+export { PushNotifications } from './notifications/service';
 export { createBackupObjects } from './db/s3-backup';
 export const vaultApiVersion = 1;
 
@@ -61,6 +62,7 @@ export type AppOptions = {
   backupObjects?: BackupObjects;
   webPush?: WebPushConfig;
   pushSender?: PushSender;
+  paymentReminders?: boolean;
 };
 
 export function createApp(options: AppOptions = {}) {
@@ -151,7 +153,7 @@ function registerSurface(
     app.use('/vault/agent', localAgentRouter(options.auth), authErrorHandler);
     const push = new PushNotifications(options.auth.database, options.webPush, options.pushSender);
 
-    app.use(createPushRouter(options.auth, push));
+    app.use(createPushRouter(options.auth, push, Boolean(options.paymentReminders && options.webPush)));
     app.use(vaultPath, createVaultRouter(options.auth, options.backupObjects, householdFeatures));
   } else {
     app.use('/auth', (_request, _response, next) => next(new HttpError(503, 'authentication_unavailable')));
@@ -217,5 +219,10 @@ function apiContracts({ auth }: AppOptions) {
     return [];
   }
 
-  return [...vaultApiContracts, ...passkeyRecoveryApiContracts, ...Object.values(pushContracts)];
+  return [
+    ...vaultApiContracts,
+    ...passkeyRecoveryApiContracts,
+    ...Object.values(pushContracts),
+    ...Object.values(paymentContracts),
+  ];
 }

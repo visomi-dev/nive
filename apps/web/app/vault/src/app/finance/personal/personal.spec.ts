@@ -18,6 +18,8 @@ import {
 import { VaultError } from '@visomi-stack/shared-db';
 
 import { VaultWorkspace } from '../../db/vault-workspace';
+import { PaymentReminders } from '../../notifications/payment-reminders';
+import { PushPreferences } from '../../notifications/push-preferences';
 import { vaultMessage } from '../../shared/vault/vault-messages';
 
 import { PersonalActivityState } from './activity/personal-activity-state';
@@ -26,6 +28,9 @@ import { LedgerStore } from './ledger-store';
 import { localDate } from './ledger-view';
 import { PersonalFinance } from './personal';
 import { personalRoutes } from './personal-routes';
+
+const closePreferences = () => undefined;
+const openPreferences = () => closePreferences;
 
 async function personal(
   ledger: Ledger = emptyLedger(),
@@ -53,7 +58,14 @@ async function personal(
   };
 
   TestBed.configureTestingModule({
-    providers: [provideRouter([{ path: 'personal', component: PersonalFinance, children: personalRoutes }])],
+    providers: [
+      provideRouter([{ path: 'personal', component: PersonalFinance, children: personalRoutes }]),
+      { provide: PaymentReminders, useValue: { noticeVersion: signal(0) } },
+      {
+        provide: PushPreferences,
+        useValue: { open: openPreferences, paymentReminders: signal(false), statusKnown: signal(false) },
+      },
+    ],
   });
 
   TestBed.overrideComponent(PersonalFinance, {

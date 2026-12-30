@@ -4587,7 +4587,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">562,564</context>
+          <context context-type="linenumber">566,568</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalAccountAdd" datatype="html">
@@ -4598,15 +4598,15 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">573,575</context>
+          <context context-type="linenumber">577,579</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">584,589</context>
+          <context context-type="linenumber">588,593</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">227</context>
+          <context context-type="linenumber">229</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/budgets/budgets.html</context>
@@ -4757,36 +4757,40 @@
         <source> Change balance </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">316,317</context>
+          <context context-type="linenumber">320,321</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalTodayBalanceLabel" datatype="html">
         <source>Today’s balance</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">334,335</context>
+          <context context-type="linenumber">338,339</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalSaveBalance" datatype="html">
         <source> Save balance </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">365,366</context>
+          <context context-type="linenumber">369,370</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalCancel" datatype="html">
         <source> Cancel </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">377,378</context>
+          <context context-type="linenumber">381,382</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">448,449</context>
+          <context context-type="linenumber">452,453</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">489,490</context>
+          <context context-type="linenumber">493,494</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">128,129</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/budgets/budgets.html</context>
@@ -4813,18 +4817,18 @@
         <source>Value history</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">387,390</context>
+          <context context-type="linenumber">391,394</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalAccountName" datatype="html">
         <source>Account name</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">405,406</context>
+          <context context-type="linenumber">409,410</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">614,615</context>
+          <context context-type="linenumber">618,619</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.html</context>
@@ -4835,60 +4839,60 @@
         <source> Save name </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">436,437</context>
+          <context context-type="linenumber">440,441</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalProfileSave" datatype="html">
         <source>Save account type</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">477,478</context>
+          <context context-type="linenumber">481,482</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">527</context>
+          <context context-type="linenumber">529</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalPeriodTotals" datatype="html">
         <source> Balance breakdown </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">505,508</context>
+          <context context-type="linenumber">509,512</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalPeriodOpening" datatype="html">
         <source>Starting balance</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">515,517</context>
+          <context context-type="linenumber">519,521</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalPeriodChange" datatype="html">
         <source>Net change</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">523,525</context>
+          <context context-type="linenumber">527,529</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalPeriodClosing" datatype="html">
         <source>Ending balance</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">531,533</context>
+          <context context-type="linenumber">535,537</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalFilteredChange" datatype="html">
         <source>From matching movements</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">540,542</context>
+          <context context-type="linenumber">544,546</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalAddAnAccount" datatype="html">
         <source> Add an account </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">606,610</context>
+          <context context-type="linenumber">610,614</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movement-editor.html</context>
@@ -4899,7 +4903,7 @@
         <source>Currency</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">634,635</context>
+          <context context-type="linenumber">638,639</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.html</context>
@@ -4918,14 +4922,14 @@
         <source>Account added.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">698,700</context>
+          <context context-type="linenumber">702,704</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalSaved" datatype="html">
         <source>Saved to your data.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">701,703</context>
+          <context context-type="linenumber">705,707</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.html</context>
@@ -4940,49 +4944,49 @@
         <source> Rename </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">720,723</context>
+          <context context-type="linenumber">724,727</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalEditAccountType" datatype="html">
         <source> Edit account type </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">736,740</context>
+          <context context-type="linenumber">740,744</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalArchive" datatype="html">
         <source> Archive account </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
-          <context context-type="linenumber">754,757</context>
+          <context context-type="linenumber">758,761</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalBackAddGoal" datatype="html">
         <source>Back to Add goal</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">218</context>
+          <context context-type="linenumber">220</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalBackDebts" datatype="html">
         <source>Back to Debts</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">220</context>
+          <context context-type="linenumber">222</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalBackAccounts" datatype="html">
         <source>Back to Accounts</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">221</context>
+          <context context-type="linenumber">223</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalAccountOpening" datatype="html">
         <source>Opening amount</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">224</context>
+          <context context-type="linenumber">226</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.html</context>
@@ -4997,147 +5001,418 @@
         <source>How much do you owe?</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">225</context>
+          <context context-type="linenumber">227</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalOpeningInvalid" datatype="html">
         <source>Enter a valid opening balance in this currency.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">253</context>
+          <context context-type="linenumber">255</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalBalanceInvalid" datatype="html">
         <source>Enter a valid balance in this currency.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">322</context>
+          <context context-type="linenumber">324</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalProfileEditLabel" datatype="html">
         <source>Edit account type for <x id="account" equiv-text="name"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">413</context>
+          <context context-type="linenumber">415</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalRenameLabel" datatype="html">
         <source>Rename <x id="account" equiv-text="name"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">423</context>
+          <context context-type="linenumber">425</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalArchiveLabel" datatype="html">
         <source>Archive <x id="account" equiv-text="name"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">427</context>
+          <context context-type="linenumber">429</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalNameInvalid" datatype="html">
         <source>Enter an account name.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">431</context>
+          <context context-type="linenumber">433</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalArchiveTitle" datatype="html">
         <source>Archive account?</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">473</context>
+          <context context-type="linenumber">475</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalArchiveDescription" datatype="html">
         <source>The account and its balance stay visible. You can’t use it for new movements.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">474</context>
+          <context context-type="linenumber">476</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalArchiveSummary" datatype="html">
         <source><x id="account" equiv-text="account.name"/> · <x id="balance" equiv-text="balance"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">475</context>
+          <context context-type="linenumber">477</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalArchiveAction" datatype="html">
         <source>Archive account</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">477</context>
+          <context context-type="linenumber">479</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalProfileReviewAccount" datatype="html">
         <source><x id="account" equiv-text="account.name"/> · <x id="type" equiv-text="type"/> · <x id="balance" equiv-text="balance"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">502</context>
+          <context context-type="linenumber">504</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalProfileRemoveSchedules" datatype="html">
         <source>This change removes the saved installment schedules.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">513</context>
+          <context context-type="linenumber">515</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalProfileReviewTitle" datatype="html">
         <source>Save these account details?</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">523</context>
+          <context context-type="linenumber">525</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalProfileAddTitle" datatype="html">
         <source>Add this account?</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">524</context>
+          <context context-type="linenumber">526</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalProfileReviewHelp" datatype="html">
         <source>Your balance stays the same.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">525</context>
+          <context context-type="linenumber">527</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalProfileReviewRate" datatype="html">
         <source>Annual rate for estimates <x id="rate" equiv-text="rate"/>% · Payment day <x id="day" equiv-text="profile.paymentDay"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">541</context>
+          <context context-type="linenumber">543</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalProfileReviewFixed" datatype="html">
         <source>Fixed monthly payment <x id="payment" equiv-text="payment"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">547</context>
+          <context context-type="linenumber">549</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalProfileReviewTerm" datatype="html">
         <source>Loan term in months <x id="months" equiv-text="profile.termMonths"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">550</context>
+          <context context-type="linenumber">552</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalProfileReviewMinimum" datatype="html">
         <source>Minimum monthly payment <x id="payment" equiv-text="payment"/> · Statement cut day <x id="day" equiv-text="profile.statementCutDay"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">559</context>
+          <context context-type="linenumber">561</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalProfileReviewInstallment" datatype="html">
         <source>Purchase <x id="total" equiv-text="total"/> · <x id="months" equiv-text="entry.months"/> months · <x id="amount" equiv-text="installment"/> per installment · First due <x id="date" equiv-text="month"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.ts</context>
-          <context context-type="linenumber">568</context>
+          <context context-type="linenumber">570</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderTitle" datatype="html">
+        <source>Reminder</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">3,6</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderUnsupportedDebt" datatype="html">
+        <source>Reminders aren’t available for this debt.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">6,8</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderOffline" datatype="html">
+        <source>Connect to the internet to manage your reminder.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">8,9</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderPaused" datatype="html">
+        <source>Payment reminders are turned off.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">10,12</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderRemove" datatype="html">
+        <source>Remove reminder</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">14,16</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">197,198</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderPaidConfirmation" datatype="html">
+        <source>We updated your reminder. No movement was recorded.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">28,32</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderRecord" datatype="html">
+        <source> Record the payment </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">36,38</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderTomorrowConfirmation" datatype="html">
+        <source>Your reminder is set for tomorrow.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">39,43</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderWhen" datatype="html">
+        <source>When should we remind you?</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">45,47</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderDay" datatype="html">
+        <source>Day</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">47</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderTime" datatype="html">
+        <source>Time</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">60</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderRepeat" datatype="html">
+        <source>Repeat</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">72</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderOnce" datatype="html">
+        <source>Once</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">74,76</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">166,168</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderMonthly" datatype="html">
+        <source> Every month </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">77,78</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderPreview" datatype="html">
+        <source>Here’s how it will look</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">83,85</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderDisclosure" datatype="html">
+        <source> To remind you, Nive stores the date and time outside your vault. The name and amount stay inside. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">93,96</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderPermissionPhone" datatype="html">
+        <source> When you save, your phone will ask to allow notifications. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">99,101</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderPermissionDevice" datatype="html">
+        <source> When you save, this device will ask to allow notifications. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">103,105</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderSave" datatype="html">
+        <source> Save reminder </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">116,117</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderPaid" datatype="html">
+        <source> I paid it </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">143,144</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderTomorrow" datatype="html">
+        <source> Remind me tomorrow </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">155,157</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderMonthlySummary" datatype="html">
+        <source>Every month on day <x id="INTERPOLATION" equiv-text="{{ current.originalDay }}"/></source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">163,164</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderNext" datatype="html">
+        <source>Next reminder <x id="INTERPOLATION" equiv-text="{{ next }}"/></source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">169,170</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderChange" datatype="html">
+        <source>Change reminder</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">182,183</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderChangeShort" datatype="html">
+        <source> Change </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">186,189</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderRemoveShort" datatype="html">
+        <source> Remove </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">201,203</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderNoSubscription" datatype="html">
+        <source> This device won’t get reminders until you turn on notifications. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">209,212</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderEnableNotifications" datatype="html">
+        <source> Turn on notifications </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">222,225</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="pushFailed" datatype="html">
+        <source>We couldn’t update notifications. Try again.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">227,229</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-preference/push-preference.html</context>
+          <context context-type="linenumber">61,62</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderIntroPhone" datatype="html">
+        <source> We’ll remind you on your phone so you don’t miss the payment. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">236,238</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderIntroDevice" datatype="html">
+        <source> We’ll remind you on this device so you don’t miss the payment. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">240,242</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderAdd" datatype="html">
+        <source> Remind me about this payment </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">254,256</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderRetry" datatype="html">
+        <source> Try again </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.html</context>
+          <context context-type="linenumber">258,260</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderLoadFailed" datatype="html">
+        <source>We couldn’t open your reminder. Try again.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.ts</context>
+          <context context-type="linenumber">204</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderPast" datatype="html">
+        <source>Choose a date and time in the future.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.ts</context>
+          <context context-type="linenumber">226</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderLimit" datatype="html">
+        <source>Remove another reminder before adding this one.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.ts</context>
+          <context context-type="linenumber">229</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="paymentReminderChangeFailed" datatype="html">
+        <source>We couldn’t update your reminder. Try again.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.ts</context>
+          <context context-type="linenumber">232</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalActivityTitle" datatype="html">
@@ -11563,6 +11838,62 @@
           <context context-type="linenumber">80,82</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="paymentNoticeText" datatype="html">
+        <source>You have a payment to review.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/payment-notice.ts</context>
+          <context context-type="linenumber">1</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="pushInstallShare" datatype="html">
+        <source>Tap Share in Safari.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-guidance/push-guidance.html</context>
+          <context context-type="linenumber">4,6</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="pushInstallHome" datatype="html">
+        <source>Choose Add to Home Screen.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-guidance/push-guidance.html</context>
+          <context context-type="linenumber">6,8</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="pushInstallOpen" datatype="html">
+        <source>Open Nive from your Home Screen and turn on notifications.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-guidance/push-guidance.html</context>
+          <context context-type="linenumber">8,11</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="pushInstallSignIn" datatype="html">
+        <source>You’ll need to sign in again the first time.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-guidance/push-guidance.html</context>
+          <context context-type="linenumber">11,13</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="pushUnsupported" datatype="html">
+        <source>This browser doesn’t support notifications from Nive.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-guidance/push-guidance.html</context>
+          <context context-type="linenumber">14,16</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="pushPhoneDenied" datatype="html">
+        <source> Your phone blocked Nive notifications. Turn them on in your phone settings, then come back here. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-guidance/push-guidance.html</context>
+          <context context-type="linenumber">20,22</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="pushBrowserDenied" datatype="html">
+        <source> Your browser blocked Nive notifications. Allow them in your browser settings, then come back here. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-guidance/push-guidance.html</context>
+          <context context-type="linenumber">24,27</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="pushNoticeFinished" datatype="html">
         <source>Your assistant is done. Tap to see the result.</source>
         <context-group purpose="location">
@@ -11595,14 +11926,18 @@
         <source> View </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-notice/push-notice.html</context>
-          <context context-type="linenumber">24,26</context>
+          <context context-type="linenumber">27,29</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-notice/push-notice.html</context>
+          <context context-type="linenumber">39,41</context>
         </context-group>
       </trans-unit>
       <trans-unit id="pushNoticeDismiss" datatype="html">
         <source> Dismiss </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-notice/push-notice.html</context>
-          <context context-type="linenumber">36,38</context>
+          <context context-type="linenumber">51,53</context>
         </context-group>
       </trans-unit>
       <trans-unit id="pushPreferenceLabel" datatype="html">
@@ -11613,91 +11948,42 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-preference/push-preference.html</context>
-          <context context-type="linenumber">22,25</context>
+          <context context-type="linenumber">14,17</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="pushInstallShare" datatype="html">
-        <source>Tap Share in Safari.</source>
+      <trans-unit id="pushPreferencePaymentHelp" datatype="html">
+        <source> Get payment reminders on this device, even when Nive is closed. They don’t show amounts or accounts. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-preference/push-preference.html</context>
-          <context context-type="linenumber">8,10</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="pushInstallHome" datatype="html">
-        <source>Choose Add to Home Screen.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-preference/push-preference.html</context>
-          <context context-type="linenumber">10,12</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="pushInstallOpen" datatype="html">
-        <source>Open Nive from your Home Screen and turn on notifications.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-preference/push-preference.html</context>
-          <context context-type="linenumber">12,15</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="pushInstallSignIn" datatype="html">
-        <source>You’ll need to sign in again the first time.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-preference/push-preference.html</context>
-          <context context-type="linenumber">15,17</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="pushUnsupported" datatype="html">
-        <source>This browser doesn’t support notifications from Nive.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-preference/push-preference.html</context>
-          <context context-type="linenumber">18,20</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="pushPhoneDenied" datatype="html">
-        <source> Your phone blocked Nive notifications. Turn them on in your phone settings, then come back here. </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-preference/push-preference.html</context>
-          <context context-type="linenumber">40,41</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="pushBrowserDenied" datatype="html">
-        <source> Your browser blocked Nive notifications. Allow them in your browser settings, then come back here. </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-preference/push-preference.html</context>
-          <context context-type="linenumber">44,45</context>
+          <context context-type="linenumber">33,35</context>
         </context-group>
       </trans-unit>
       <trans-unit id="pushPreferenceHelp" datatype="html">
         <source> Try Nive notifications on this device. They arrive even if you close the app, and never show amounts or accounts. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-preference/push-preference.html</context>
-          <context context-type="linenumber">49,51</context>
+          <context context-type="linenumber">37,39</context>
         </context-group>
       </trans-unit>
       <trans-unit id="pushSendTest" datatype="html">
         <source> Send a test notification </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-preference/push-preference.html</context>
-          <context context-type="linenumber">65,66</context>
+          <context context-type="linenumber">53,54</context>
         </context-group>
       </trans-unit>
       <trans-unit id="pushWorking" datatype="html">
         <source>Updating notifications…</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-preference/push-preference.html</context>
-          <context context-type="linenumber">71,72</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="pushFailed" datatype="html">
-        <source>We couldn’t update notifications. Try again.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-preference/push-preference.html</context>
-          <context context-type="linenumber">73,74</context>
+          <context context-type="linenumber">59,60</context>
         </context-group>
       </trans-unit>
       <trans-unit id="pushTestSent" datatype="html">
         <source>We sent a test notification.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/notifications/push-preference/push-preference.html</context>
-          <context context-type="linenumber">75,77</context>
+          <context context-type="linenumber">63,65</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentChooseClient" datatype="html">

@@ -300,6 +300,10 @@
                 >
                   Build your payment plan
                 </a>
+
+                @if (debts && route.view() === 'detail') {
+                  <app-debt-reminder [reference]="account.id" [payment-day]="account.profile.paymentDay" />
+                }
               }
             }
 

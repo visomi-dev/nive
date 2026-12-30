@@ -57,6 +57,7 @@ const householdBlocks = process.env['E2E_HOUSEHOLD_BLOCKS'] ?? 'on';
 const composeProvider = process.env['TEST_COMPOSE_CLI'];
 const composeEnvironment: Record<string, string> = composeProvider ? { TEST_COMPOSE_CLI: composeProvider } : {};
 const windows = process.platform === 'win32';
+const chromiumOnlyAuthSpecs = ['**/passkeys.auth.spec.ts', '**/push-notifications.auth.spec.ts'];
 
 if (authMode) {
   if (householdBlocks !== 'on') {
@@ -118,12 +119,12 @@ export default defineConfig(
           },
           {
             name: 'auth-firefox',
-            testIgnore: ['**/passkeys.auth.spec.ts', '**/push-notifications.auth.spec.ts'],
+            testIgnore: [...chromiumOnlyAuthSpecs, '**/payment-reminders.auth.spec.ts'],
             use: { ...devices['Desktop Firefox'] },
           },
           {
             name: 'auth-webkit',
-            testIgnore: ['**/passkeys.auth.spec.ts', '**/push-notifications.auth.spec.ts'],
+            testIgnore: chromiumOnlyAuthSpecs,
             use: { ...devices['Desktop Safari'] },
           },
         ],

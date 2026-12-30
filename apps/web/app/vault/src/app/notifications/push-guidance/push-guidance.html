@@ -1,0 +1,29 @@
+@switch (push.support()) {
+  @case ('install') {
+    <ol class="list-decimal space-y-1 ps-5">
+      <li i18n="@@pushInstallShare">Tap Share in Safari.</li>
+
+      <li i18n="@@pushInstallHome">Choose Add to Home Screen.</li>
+
+      <li i18n="@@pushInstallOpen">Open Nive from your Home Screen and turn on notifications.</li>
+    </ol>
+
+    <p class="mt-2 text-muted" i18n="@@pushInstallSignIn">You’ll need to sign in again the first time.</p>
+  }
+  @case ('unsupported') {
+    <p class="text-muted" i18n="@@pushUnsupported">This browser doesn’t support notifications from Nive.</p>
+  }
+  @case ('available') {
+    @if (push.permission() === 'denied') {
+      @if (push.handheld()) {
+        <p class="text-muted" i18n="@@pushPhoneDenied">
+          Your phone blocked Nive notifications. Turn them on in your phone settings, then come back here.
+        </p>
+      } @else {
+        <p class="text-muted" i18n="@@pushBrowserDenied">
+          Your browser blocked Nive notifications. Allow them in your browser settings, then come back here.
+        </p>
+      }
+    }
+  }
+}

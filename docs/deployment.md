@@ -35,11 +35,11 @@ bytes and HTTP behavior. See [email branding and BIMI](email-branding.md) for th
 mail-origin configuration, immutable URLs, rollback constraints and separate BIMI
 activation requirements.
 
-## Assistant worker
+## Jobs worker
 
-The Railway assistant worker service does not exist. Creating the service
-incurs a cost and requires separate approval. The current synthetic handler
-refuses to run with `NODE_ENV=production`.
+The Railway jobs worker service is not declared in the production project. The
+synthetic assistant handler refuses to run with `NODE_ENV=production`. The
+payment-reminder mode can run in production with assistant processing off.
 
 The image build selects the standalone worker with `APP_NAME=jobs-worker`.
 It owns no HTTP listener and needs no public ingress. Apply the PostgreSQL
@@ -54,7 +54,16 @@ wake-ups and publishes no worker port.
 ASSISTANT_JOBS=on pnpm dev:compose --profile assistant up -d --build jobs-worker
 ```
 
-See [worker configuration](configuration.md) and [job recovery and limits](architecture.md#assistant-jobs).
+For payment reminders, supply the same Web Push key pair to the web server and
+worker. The Compose `reminders` profile uses PostgreSQL and exposes no worker
+port. It does not depend on Redis.
+
+```sh
+PAYMENT_REMINDERS=on pnpm dev:compose --profile reminders up -d --build app payment-reminders-worker
+```
+
+See [worker configuration](configuration.md), [payment reminder delivery](architecture.md#payment-reminders)
+and [assistant job recovery and limits](architecture.md#assistant-jobs).
 
 ## Web Push
 
@@ -538,6 +547,7 @@ Auth, App and Vault origins to share a parent domain, protocol and port.
 | PostgreSQL authentication        | `auth_users`, `auth_credentials` with one active passkey per account, `auth_sessions`, `auth_challenges`, `auth_flows` including email, Google and recovery flows, `auth_federated_identities`, `auth_totp_enrollments`, `auth_recovery_codes`, `auth_device_approvals`, and `auth_rate_limits`.                                                                                                                                              |
 | PostgreSQL workspaces and access | `persistence_tenants`, `persistence_memberships`, `persistence_scopes`, `persistence_grants`, `persistence_records`, `persistence_commands`, and `cloud_share_links`.                                                                                                                                                                                                                                                                         |
 | PostgreSQL vaults and runtime    | `vault_key_scopes`, `vault_key_membership`, `vault_key_devices`, `vault_key_challenges`, `vault_recovery_copies`, `vault_household_invites`, `vault_opaque_streams`, `vault_opaque_units`, `vault_opaque_events`, `vault_opaque_commands`, `vault_sync_publish_proofs`, `vault_backup_staging`, and `vault_backup_reclamation`. These include encrypted ledger history, runtime pairing and grants, backup references, and queued operations. |
+| PostgreSQL notifications         | `notification_push_subscriptions` and `notification_payment_reminders`.                                                                                                                                                                                                                                                                                                                                                                       |
 | PostgreSQL assistant             | `assistant_jobs` and `assistant_job_steps`, including all jobs and checkpoints. Any remaining queue wake-ups refer to deleted jobs and have no effect.                                                                                                                                                                                                                                                                                        |
 | PostgreSQL observability         | `site_visit_days`. Administrator roles and sessions are cleared along with all other accounts.                                                                                                                                                                                                                                                                                                                                                |
 | Redis                            | All keys in database 0 of the dedicated standalone app broker, including realtime state, using synchronous `FLUSHDB`. Postgres holds Express sessions and auth rate limits.                                                                                                                                                                                                                                                                   |

@@ -60,6 +60,7 @@ import {
 import { AccountDebtPlan } from './account-debt-plan';
 import { AccountProfileFields, accountType, accountTypeLabel, ratePercent } from './account-profile-fields';
 import { AccountSavings } from './account-savings/account-savings';
+import { DebtReminder } from './debt-reminder/debt-reminder';
 
 type AccountBalance = ReturnType<typeof accountBalances>[number];
 const savingsProfile = { kind: 'savings' } as const;
@@ -92,6 +93,7 @@ const accountForm: SchemaFn<AccountDraft> = (path) => {
     AccountDebtPlan,
     AccountProfileFields,
     AccountSavings,
+    DebtReminder,
     Button,
     Link,
     LedgerDate,
