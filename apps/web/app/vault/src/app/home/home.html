@@ -38,7 +38,7 @@
 
 <div
   class="home-page workspace-canvas"
-  [class.home-with-spending]="showExpenses && !quickExpense && !viewingWords() && !startingWelcome()"
+  [class.workspace-split]="showExpenses && !quickExpense && !viewingWords() && !startingWelcome()"
 >
   @if (!viewingWords() && !startingWelcome()) {
     @if (quickExpense) {

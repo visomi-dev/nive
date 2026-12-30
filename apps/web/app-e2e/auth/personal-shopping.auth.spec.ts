@@ -97,7 +97,7 @@ test('records a partial shopping purchase as one budget expense', { tag: '@perso
 
   await expect(amounts).toHaveText(['$100', '$0']);
 
-  await expect(budgets.locator('p.tabular-nums')).toHaveText('$100');
+  await expect(budgets.locator('.workspace-summary-amount')).toHaveText('$100');
 
   await personalTopic(page, 'movements');
 
@@ -149,5 +149,5 @@ test('records a partial shopping purchase as one budget expense', { tag: '@perso
 
   await expect(amounts).toHaveText(['$100', '$18']);
 
-  await expect(budgets.locator('p.tabular-nums')).toHaveText('$82');
+  await expect(budgets.locator('.workspace-summary-amount')).toHaveText('$82');
 });

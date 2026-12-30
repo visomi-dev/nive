@@ -171,13 +171,16 @@ test(
 
     await personalTopic(page, 'budget');
 
-    await page.getByRole('link', { name: /^My spending\b/ }).click();
+    await page
+      .getByRole('link')
+      .filter({ has: page.getByText('My spending', { exact: true }) })
+      .click();
 
     const budget = page.getByRole('region', { name: 'My spending', exact: true });
 
     await expect(budget.locator('dd')).toHaveText(['$12,000', '$0']);
 
-    await expect(budget.locator('p.tabular-nums')).toHaveText('$12,000');
+    await expect(budget.locator('.workspace-summary-amount')).toHaveText('$12,000');
 
     await editWelcomeBudget(budget, 'Edit budget');
 
@@ -211,7 +214,12 @@ test(
 
     await personalTopic(page, 'accounts');
 
-    await expect(page.locator('app-personal-accounts').getByRole('link', { name: /^Main account\b/ })).toHaveCount(1);
+    await expect(
+      page
+        .locator('app-personal-accounts')
+        .getByRole('link')
+        .filter({ has: page.getByText('Main account', { exact: true }) }),
+    ).toHaveCount(1);
   },
 );
 
@@ -325,11 +333,14 @@ test(
 
     await personalTopic(page, 'goals');
 
-    await page.getByRole('link', { name: /^My savings goal\b/ }).click();
+    await page
+      .getByRole('link')
+      .filter({ has: page.getByText('My savings goal', { exact: true }) })
+      .click();
 
     const goal = page.getByRole('region', { name: 'My savings goal', exact: true });
 
-    await expect(goal.locator('p.tabular-nums')).toHaveText('$0');
+    await expect(goal.locator('.workspace-summary-amount')).toHaveText('$0');
 
     await expect(goal).toContainText('Target $6,000 by');
 

@@ -102,7 +102,7 @@ test(
 
     await expect(amounts).toHaveText(['$25', '$0']);
 
-    await expect(budgets.locator('p.tabular-nums')).toHaveText('$25');
+    await expect(budgets.locator('.workspace-summary-amount')).toHaveText('$25');
 
     await expect(pending).toHaveCount(0);
 
@@ -118,7 +118,7 @@ test(
 
     await expect(amounts).toHaveText(['$100', '$0']);
 
-    await expect(budgets.locator('p.tabular-nums')).toHaveText('$100');
+    await expect(budgets.locator('.workspace-summary-amount')).toHaveText('$100');
 
     await personalTopic(page, 'movements');
 
@@ -154,7 +154,7 @@ test(
 
     await expect(amounts).toHaveText(['$100', '$40']);
 
-    await expect(budgets.locator('p.tabular-nums')).toHaveText('$60');
+    await expect(budgets.locator('.workspace-summary-amount')).toHaveText('$60');
 
     const calculation = 'planned $100 plus incoming carryover $0 minus spent $40 equals $60 carried to';
 
@@ -174,7 +174,7 @@ test(
 
     await expect(amounts).toHaveText(['$25', '$0']);
 
-    await expect(budgets.locator('p.tabular-nums')).toHaveText('$25');
+    await expect(budgets.locator('.workspace-summary-amount')).toHaveText('$25');
 
     await openCarryover();
 
@@ -200,7 +200,7 @@ test(
 
     await expect(amounts).toHaveText(['$25', '$0']);
 
-    await expect(budgets.locator('p.tabular-nums')).toHaveText('$25');
+    await expect(budgets.locator('.workspace-summary-amount')).toHaveText('$25');
 
     await openCarryover();
 
@@ -220,7 +220,7 @@ test(
 
     await expect(amounts).toHaveText(['$25', '$0', '$60']);
 
-    await expect(budgets.locator('p.tabular-nums')).toHaveText('$85');
+    await expect(budgets.locator('.workspace-summary-amount')).toHaveText('$85');
 
     await expect(budgets.getByText(calculation)).toBeVisible();
 
@@ -268,7 +268,7 @@ test(
 
     await expect(amounts).toHaveText(['$30', '$0', '$60']);
 
-    await expect(budgets.locator('p.tabular-nums')).toHaveText('$90');
+    await expect(budgets.locator('.workspace-summary-amount')).toHaveText('$90');
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
@@ -297,7 +297,7 @@ test(
 
       await expect(amounts).toHaveText(['$30', '$0', '$60']);
 
-      await expect(budgets.locator('p.tabular-nums')).toHaveText('$90');
+      await expect(budgets.locator('.workspace-summary-amount')).toHaveText('$90');
 
       await expect(budgetLine.getByText(calculation)).toBeVisible();
 
@@ -327,7 +327,7 @@ test(
 
       await expect(amounts).toHaveText(['$100', '$40']);
 
-      await expect(budgets.locator('p.tabular-nums')).toHaveText('$60');
+      await expect(budgets.locator('.workspace-summary-amount')).toHaveText('$60');
 
       await expect(budgetLine.getByText('Approved for the next period', { exact: true })).toBeVisible();
 

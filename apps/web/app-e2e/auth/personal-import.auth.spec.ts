@@ -444,7 +444,7 @@ test(
 
     await expect(open).toBeVisible();
 
-    await expect(page.getByRole('link', { name: /Movements/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Add movement', exact: true })).toBeVisible();
 
     await trackPasskeyReturnAssertions(page, method);
 

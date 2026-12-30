@@ -292,6 +292,10 @@ test(
 
     await expect(page).toHaveURL(movementList);
 
+    await expect(page.getByRole('heading', { name: 'Welcome back', exact: true })).toBeVisible();
+
+    await page.getByLabel('Your PIN', { exact: true }).fill(personalPin);
+
     await row.getByRole('link').click();
 
     await expect(page).toHaveURL(/\/en\/personal\/movements\/detail#/);

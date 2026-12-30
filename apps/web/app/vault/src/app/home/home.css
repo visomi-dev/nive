@@ -228,13 +228,35 @@
     display: block;
   }
 
-  .home-with-spending :is(.home-field, .home-actions, .home-attention) {
-    max-inline-size: calc((100% - 1.5rem) * 0.6);
+  .home-page.workspace-split {
+    grid-template-rows: auto auto auto 1fr;
+  }
+
+  /* Keep the reading order while placing the expense lists beside the field. */
+  .workspace-split :is(.home-view, .home-body) {
+    display: contents;
+  }
+
+  .workspace-split .home-field {
+    grid-area: 1 / 1;
+  }
+
+  .workspace-split .home-actions {
+    grid-area: 2 / 1;
+  }
+
+  .workspace-split .home-attention {
+    grid-area: 4 / 1;
+    margin-block-start: 0;
   }
 
   @media (prefers-reduced-motion: no-preference) {
     .home-field-arriving :is(.home-setup-copy, .home-setup-art) {
       animation: home-balance-enter 480ms ease-out 520ms both;
+    }
+
+    .workspace-split .home-body-arriving > * {
+      animation: inherit;
     }
   }
 }

@@ -192,6 +192,37 @@ it.each([
   }
 });
 
+it.each([
+  { data: 'only an RFC', accounts: false, hasHousehold: false, home: false },
+  { data: 'an account', accounts: true, hasHousehold: false, home: true },
+  { data: 'an RFC and a Household', accounts: false, hasHousehold: true, home: true },
+])('returns to an unfinished import only before there is data: $data', async ({ accounts, hasHousehold, home }) => {
+  const ledger = accounts
+    ? addAccount(emptyLedger(), crypto.randomUUID(), {
+        name: 'Synthetic checking',
+        currency: 'MXN',
+        openingMinor: '0',
+      })
+    : { ...emptyLedger(), ownerRfc: 'ZZZ010101Z90' };
+
+  writeCheckpoint(window, account, {
+    ...defaultCheckpoint(crypto.randomUUID()),
+    step: 'import',
+    method: 'import',
+    vaultCreated: true,
+  });
+
+  const navigate = vi.spyOn(Router.prototype, 'navigateByUrl').mockResolvedValue(true);
+
+  try {
+    await welcome('existing', ledger, 'passkey', hasHousehold);
+
+    expect(navigate.mock.calls.map(([url]) => url.toString())).toEqual(home ? ['/home'] : []);
+  } finally {
+    navigate.mockRestore();
+  }
+});
+
 it('keeps the connection error and recognizes a different budget cadence on a later check', async () => {
   const id = crypto.randomUUID();
   const ledger = addAccount(emptyLedger(), id, { name: 'Synthetic checking', currency: 'MXN', openingMinor: '0' });

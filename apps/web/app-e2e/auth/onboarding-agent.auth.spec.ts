@@ -379,7 +379,7 @@ test(
     const category = page
       .getByRole('list', { name: 'Budget lines' })
       .getByRole('listitem')
-      .filter({ has: page.getByRole('link', { name: /^Groceries\b/ }) });
+      .filter({ has: page.getByText('Groceries', { exact: true }) });
 
     await expect(category).toHaveCount(1);
 
@@ -389,7 +389,7 @@ test(
 
     await expect(budget.locator('dd')).toHaveText(['$7,432.50', '$0']);
 
-    await expect(budget.locator('p.tabular-nums')).toHaveText('$7,432.50');
+    await expect(budget.locator('.workspace-summary-amount')).toHaveText('$7,432.50');
 
     const mcp = await local.connectMcp();
 
@@ -426,7 +426,7 @@ test(
 
       await expect(budget.locator('dd')).toHaveText(['$7,432.50', '$85'], { timeout: 35_000 });
 
-      await expect(budget.locator('p.tabular-nums')).toHaveText('$7,347.50');
+      await expect(budget.locator('.workspace-summary-amount')).toHaveText('$7,347.50');
 
       await page.evaluate(({ key, value }) => localStorage.setItem(key, value), oldCheckpoint);
 

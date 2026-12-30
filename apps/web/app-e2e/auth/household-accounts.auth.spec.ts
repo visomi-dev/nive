@@ -281,6 +281,17 @@ test.describe('Household accounts on', () => {
 
       await link(page, 'Household').click();
 
+      const field = main(page).locator('[data-household-field]');
+      const paid = main(page).getByRole('region', exact('Who paid'));
+
+      await expect(paid).toBeVisible();
+
+      const fieldBounds = await field.boundingBox();
+      const paidBounds = await paid.boundingBox();
+
+      expect(paidBounds!.x).toBeGreaterThan(fieldBounds!.x + fieldBounds!.width);
+      expect(paidBounds!.y).toBeCloseTo(fieldBounds!.y, 0);
+
       const context = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
 
       try {

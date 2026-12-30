@@ -372,13 +372,17 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await movements.getByLabel('Month', { exact: true }).selectOption('2025-06');
 
-  await expect(rows.getByText('No movements match these filters.')).toBeVisible();
+  const movementList = movements.getByRole('list', { name: 'Movement list' });
+
+  await expect(movementList.getByText('No movements match these filters.', { exact: true })).toBeVisible();
+
+  await expect(rows).toHaveCount(0);
 
   const month = movements.getByLabel('Month', { exact: true });
 
   await expect(month).toHaveAccessibleDescription('This also changes the closing balances shown for your accounts.');
 
-  await movements.getByRole('button', { name: 'Clear filters' }).click();
+  await movementList.getByRole('button', { name: 'Clear filters', exact: true }).click();
 
   await expect(month).toHaveValue('');
 

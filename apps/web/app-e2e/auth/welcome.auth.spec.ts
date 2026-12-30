@@ -468,7 +468,7 @@ test(
 
     await personalTopic(page, 'goals');
 
-    const goalRow = page.locator('app-personal-goals').getByRole('link', { name: /^My savings goal/ });
+    const goalRow = page.locator('app-personal-goals').getByRole('link', { name: 'My savings goal' });
 
     await expect(goalRow).toHaveCount(1);
 
@@ -493,7 +493,7 @@ test(
 
     await personalTopic(page, 'accounts');
 
-    const savingsAccounts = page.locator('app-personal-accounts').getByRole('link', { name: /^Savings\b/ });
+    const savingsAccounts = page.locator('app-personal-accounts').getByRole('link', { name: /\bSavings\b/ });
 
     await expect(savingsAccounts).toHaveCount(1);
   },
@@ -569,7 +569,7 @@ test(
 
     await personalTopic(page, 'debts');
 
-    const card = page.locator('app-personal-accounts').getByRole('link', { name: /^Credit card/ });
+    const card = page.locator('app-personal-accounts').getByRole('link', { name: 'Credit card' });
 
     await expect(card).toHaveCount(1);
 

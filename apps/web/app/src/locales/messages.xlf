@@ -4637,7 +4637,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
-          <context context-type="linenumber">580,585</context>
+          <context context-type="linenumber">581,586</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalAccounts" datatype="html">
@@ -4802,11 +4802,11 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
-          <context context-type="linenumber">455,456</context>
+          <context context-type="linenumber">456,457</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
-          <context context-type="linenumber">608,611</context>
+          <context context-type="linenumber">609,612</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalValueHistory" datatype="html">
@@ -6077,7 +6077,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
-          <context context-type="linenumber">421</context>
+          <context context-type="linenumber">422</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalMovementAmount" datatype="html">
@@ -7142,7 +7142,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
-          <context context-type="linenumber">596,600</context>
+          <context context-type="linenumber">597,601</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalSaveMovement" datatype="html">
@@ -7358,7 +7358,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
-          <context context-type="linenumber">562,563</context>
+          <context context-type="linenumber">563,564</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalMovementsEmptyBenefit" datatype="html">
@@ -7952,7 +7952,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
-          <context context-type="linenumber">364</context>
+          <context context-type="linenumber">365</context>
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingAccount" datatype="html">
@@ -8068,7 +8068,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
-          <context context-type="linenumber">443,444</context>
+          <context context-type="linenumber">444,445</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/purchases/household-purchases.html</context>
@@ -8083,77 +8083,77 @@
         <source> Add item </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
-          <context context-type="linenumber">348,349</context>
+          <context context-type="linenumber">349,350</context>
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingPurchaseItems" datatype="html">
         <source>Items in this purchase</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
-          <context context-type="linenumber">382,384</context>
+          <context context-type="linenumber">383,385</context>
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingActualTotal" datatype="html">
         <source>Actual total</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
-          <context context-type="linenumber">402,403</context>
+          <context context-type="linenumber">403,404</context>
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingOptionalNote" datatype="html">
         <source>Note (optional)</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
-          <context context-type="linenumber">427,428</context>
+          <context context-type="linenumber">428,429</context>
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingItemName" datatype="html">
         <source>Item name</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
-          <context context-type="linenumber">466</context>
+          <context context-type="linenumber">467</context>
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingItemEstimate" datatype="html">
         <source>Estimated amount (optional)</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
-          <context context-type="linenumber">482,483</context>
+          <context context-type="linenumber">483,484</context>
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingRemove" datatype="html">
         <source>Remove item</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
-          <context context-type="linenumber">527,529</context>
+          <context context-type="linenumber">528,530</context>
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingPurchases" datatype="html">
         <source>Purchases</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
-          <context context-type="linenumber">537,539</context>
+          <context context-type="linenumber">538,540</context>
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingEmpty" datatype="html">
         <source>No shopping lists yet.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
-          <context context-type="linenumber">578,579</context>
+          <context context-type="linenumber">579,580</context>
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingRenameList" datatype="html">
         <source> Rename list </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
-          <context context-type="linenumber">625,629</context>
+          <context context-type="linenumber">626,630</context>
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingArchiveList" datatype="html">
         <source> Archive list </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
-          <context context-type="linenumber">643,646</context>
+          <context context-type="linenumber">644,647</context>
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingListInvalid" datatype="html">

@@ -50,7 +50,7 @@ import { RecoveryReminder } from '../../vault/ceremony/recovery-reminder';
 import { VaultCeremony } from '../../vault/ceremony/vault-ceremony';
 import { parsePositiveAmount } from '../../finance/personal/positive-amount';
 import { AgentSetup } from '../agent/agent-setup';
-import { WelcomeEntry, welcomeEntryIssue } from '../welcome-entry';
+import { isEmptyOnboardingLedger, WelcomeEntry, welcomeEntryIssue } from '../welcome-entry';
 
 import {
   hasWelcomeAgentPlan,
@@ -685,10 +685,24 @@ export class Welcome {
       !draft.entry &&
       !householdSetupStep(draft.step) &&
       !this.route.snapshot.queryParamMap.has('returnTo') &&
+      !this.resumesImport(draft) &&
       draft.step !== 'household-question' &&
       draft.step !== 'done' &&
       !this.savedPlan() &&
       this.importCount() === null
+    );
+  }
+
+  /** Saving an RFC while importing is not yet data to show on Home. */
+  private resumesImport(draft: WelcomeCheckpoint): boolean {
+    const ledger = this.store.ledger();
+
+    return (
+      draft.step === 'import' &&
+      draft.vaultCreated &&
+      !this.entry.hasHousehold() &&
+      ledger !== null &&
+      isEmptyOnboardingLedger({ ...ledger, ownerRfc: undefined, history: [] })
     );
   }
 
