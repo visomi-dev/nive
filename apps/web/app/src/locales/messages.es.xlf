@@ -2,6 +2,26 @@
 <xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
   <file source-language="en-US" target-language="es" datatype="plaintext" original="ng2.template">
     <body>
+      <trans-unit id="appUpdateAvailable" datatype="html">
+        <source>A new version is available</source>
+        <target state="translated">Hay una versión nueva</target>
+      </trans-unit>
+      <trans-unit id="appUpdateAction" datatype="html">
+        <source>Update</source>
+        <target state="translated">Actualizar</target>
+      </trans-unit>
+      <trans-unit id="appUpdateConfirmHeading" datatype="html">
+        <source>Update now?</source>
+        <target state="translated">¿Actualizar ahora?</target>
+      </trans-unit>
+      <trans-unit id="appUpdateConfirmDescription" datatype="html">
+        <source>You could lose changes you haven’t saved.</source>
+        <target state="translated">Podrías perder los cambios que aún no guardas.</target>
+      </trans-unit>
+      <trans-unit id="appUpdateCancel" datatype="html">
+        <source>Cancel</source>
+        <target state="translated">Cancelar</target>
+      </trans-unit>
       <trans-unit id="authReviewDeviceTitle" datatype="html">
         <source>Review a device request</source>
       <target>Revisar solicitud de un dispositivo</target>

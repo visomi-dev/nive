@@ -41,6 +41,7 @@ import {
 } from '@visomi-stack/shared-db';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session';
+import { DocumentWork } from '@nive/web-angular/shared/document-work';
 
 import { DatabaseHttp } from '../shared/db/http';
 import { ClientDatabase } from '../shared/db/database';
@@ -148,6 +149,7 @@ export class VaultResource {
   private readonly session = inject(Session);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly documentWork = inject(DocumentWork);
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly use = inject(vaultWorkspaceUse);
 
@@ -502,7 +504,7 @@ export class VaultResource {
 
     this.current(abortSignal);
 
-    this.pendingState.set(true);
+    this.setPending(true);
     this.synchronizedState.set(false);
   }
 
@@ -612,7 +614,7 @@ export class VaultResource {
       this.clearPersonalBlocks();
       this.objectState.set(object);
       this.conflictState.set(null);
-      this.pendingState.set(Boolean(remaining));
+      this.setPending(Boolean(remaining));
       this.synchronizedState.set(!remaining);
 
       return;
@@ -646,7 +648,7 @@ export class VaultResource {
     this.clearPersonalBlocks();
     this.objectState.set(object);
     this.householdReadFailure.set(null);
-    this.pendingState.set(Boolean(remaining));
+    this.setPending(Boolean(remaining));
     this.synchronizedState.set(!remaining);
   }
 
@@ -909,7 +911,7 @@ export class VaultResource {
 
     this.current(abortSignal);
 
-    this.pendingState.set(true);
+    this.setPending(true);
     this.synchronizedState.set(false);
   }
 
@@ -1001,7 +1003,7 @@ export class VaultResource {
           onQueued?.(prepared.operationId);
         }
 
-        this.pendingState.set(true);
+        this.setPending(true);
         this.synchronizedState.set(false);
 
         await this.flushBackedBatch(target, access);
@@ -1085,7 +1087,7 @@ export class VaultResource {
         prepare: (objects, blocks) => this.reprepareObjectWrites(access, objects, blocks),
         replace: (operationId, prepared) => replica.resolve(operationId, prepared, true),
         onConflict: (conflict) => {
-          this.pendingState.set(true);
+          this.setPending(true);
           this.synchronizedState.set(false);
           this.conflictState.set({ ...conflict, recovery: true });
         },
@@ -1136,7 +1138,7 @@ export class VaultResource {
       onConflict: (conflict) => this.conflictState.set(conflict),
     });
 
-    this.pendingState.set(Boolean(this.localDraftId));
+    this.setPending(Boolean(this.localDraftId));
   }
 
   private async retirePersonalBlocks(target: VaultTarget, batches: ReturnType<typeof diffPersonalLedger>['retire']) {
@@ -1266,7 +1268,7 @@ export class VaultResource {
 
     await this.show(result.envelope, target);
 
-    this.pendingState.set(false);
+    this.setPending(false);
     this.synchronizedState.set(true);
     this.conflictState.set(null);
   }
@@ -1346,7 +1348,7 @@ export class VaultResource {
       this.objectState.set(next);
     }
 
-    this.pendingState.set(true);
+    this.setPending(true);
     this.synchronizedState.set(false);
   }
 
@@ -1454,7 +1456,7 @@ export class VaultResource {
     // Keep an incompatible unpublished operation available for explicit discard.
     this.householdReadFailure.set(null);
     this.objectState.set(committed);
-    this.pendingState.set(true);
+    this.setPending(true);
     this.conflictState.set({ operationId: pending.operationId });
 
     return true;
@@ -1777,7 +1779,7 @@ export class VaultResource {
   }
 
   private observePending(binding: WrappingContext, flush: boolean, envelope?: DataEnvelope): void {
-    this.pendingState.set(Boolean(envelope));
+    this.setPending(Boolean(envelope));
 
     if (envelope) {
       this.synchronizedState.set(false);
@@ -1792,6 +1794,22 @@ export class VaultResource {
     if (envelope && envelope.context.key.generation < binding.key.generation) {
       this.vault.requirePrimary(binding);
     }
+  }
+
+  private setPending(pending: boolean): void {
+    this.pendingState.set(pending);
+    const owner = this.binding?.ownerId ?? this.vaultOwner();
+
+    if (!owner || !this.target) {
+      return;
+    }
+
+    const { tenantId, scopeId, objectId } = this.target;
+
+    this.documentWork.setPending(
+      JSON.stringify([owner, tenantId, scopeId, objectId]),
+      pending || Boolean(this.localDraftId),
+    );
   }
 
   private rejectAlternate(error: unknown, abortSignal: AbortSignal): void {
@@ -2001,7 +2019,7 @@ export class VaultResource {
     const { envelope, pending, draft } = await readLocalObject(storage, id, target.objectId);
 
     this.current(abortSignal);
-    this.pendingState.set(pending);
+    this.setPending(pending);
 
     try {
       await this.show(envelope, target, undefined, draft?.operationId);

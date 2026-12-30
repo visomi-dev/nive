@@ -305,7 +305,7 @@ export const sourceTags = {
   'libs/web/frontend/angular/src/shared/welcome-art/**': ['@sign-up', '@welcome', '@recovery', '@onboarding-agent'],
   'libs/web/frontend/angular/src/{ui,layouts,not-found,observability,shared}/**': ['@shell', '@i18n'],
   'libs/web/frontend/angular/tsconfig.json': ['@shell'],
-  'apps/web/app/src/app/{foundations,home,not-found}/**': ['@shell'],
+  'apps/web/app/src/app/{app-update-notice,foundations,home,not-found}/**': ['@shell'],
   'apps/web/app/src/app/i18n/**': ['@i18n'],
   'apps/web/app/src/{server,ssr-*}.ts': ['@gateway'],
   'apps/web/api/src/openapi*.ts': ['@api'],

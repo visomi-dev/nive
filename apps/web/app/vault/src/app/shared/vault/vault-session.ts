@@ -30,6 +30,7 @@ import {
   type KeyDomain,
 } from '@visomi-stack/shared-db';
 import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session';
+import { DocumentWork } from '@nive/web-angular/shared/document-work';
 
 import {
   clearCombinedPrf,
@@ -65,6 +66,7 @@ export class VaultSession {
   private readonly database = inject(ClientDatabase);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly documentWork = inject(DocumentWork);
   private readonly owner: VaultSession = inject(vaultSelectionOwner, { optional: true }) ?? this;
 
   private readonly selected = signal<{ id: string; version: number; ownerId: string } | null>(null);
@@ -97,6 +99,7 @@ export class VaultSession {
   private readonly bindings: Map<string, WrappingContext> = this.owner === this ? new Map() : this.owner.bindings;
   private readonly cleanup = this.destroyRef.onDestroy(() => (this.owner === this ? this.dispose() : this.release()));
   private readonly enrollment = new AlternateEnrollment();
+  private readonly protectOpenVaults = this.documentWork.protect(this.openVault, this.destroyRef, 'vault');
 
   private observedVersion = this.session.operationVersion();
   private epoch = 0;

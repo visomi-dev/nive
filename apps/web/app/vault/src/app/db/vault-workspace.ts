@@ -21,6 +21,7 @@ import { VaultError } from '@visomi-stack/shared-db';
 import type { SyncObjectWrite } from '@visomi-stack/web-frontend-db';
 import type { WrappingContext } from '@visomi-stack/shared-db';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { DocumentWork } from '@nive/web-angular/shared/document-work';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session';
 
@@ -78,6 +79,7 @@ export class VaultWorkspace {
   private readonly route = inject(ActivatedRoute);
   private readonly navigation = inject(Navigation);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly documentWork = inject(DocumentWork);
   private readonly realtime = inject(BrowserRealtimeSession, { optional: true });
   private readonly syncStatus = inject(VaultSyncStatus);
   private readonly vaultView = inject(VaultNavigation);
@@ -213,6 +215,10 @@ export class VaultWorkspace {
     this.startPeerPin();
     this.reset();
   });
+  private readonly protectOperation = this.documentWork.protect(
+    () => this.busy() || this.checklistPending() || this.pinSetupSelected() || Boolean(this.peerPinAfterRender()),
+    this.destroyRef,
+  );
 
   private checklistOperation = false;
   private navigationSignal: AbortSignal | undefined;
