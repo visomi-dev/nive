@@ -1,6 +1,8 @@
+@let showIndexCanvas = indexRoute() && !webSetup() && !setup() && !showGuidedImport();
+@let showChartsCanvas = chartsRoute() && checkedVault() && !!store.ledger();
 <div
   class="grid w-full max-w-[38rem] min-w-0 gap-4"
-  [class.workspace-canvas]="indexRoute() && !webSetup() && !setup() && !showGuidedImport()"
+  [class.workspace-canvas]="showIndexCanvas || showChartsCanvas"
   [class.workspace-column]="!indexRoute()"
 >
   @if (webSetup() || !checkedVault() || !store.ledger()) {

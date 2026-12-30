@@ -1,5 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 
+export const chartIconPath = 'M3 20h18M6 16v-4m6 4V8m6 8V4';
+
 const icons = {
   password: 'M7 11h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2ZM8 11V8a4 4 0 0 1 8 0v3m-4 4v1',
   recovery: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM9.5 9a2.5 2.5 0 1 1 4.2 1.8c-1 .9-1.7 1.2-1.7 2.7m0 3h.01',
@@ -17,6 +19,7 @@ const icons = {
   invite: 'M14 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM3 20a7 7 0 0 1 14 0m2-12v6m-3-3h6',
   close: 'm6 6 12 12M18 6 6 18',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  chart: chartIconPath,
   details: 'M5 5h14v14H5zM8 9h8m-8 3h8m-8 3h5',
   statement: 'M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10Zm0 0v7h7M8 14h8m-8 3h8',
 } as const;

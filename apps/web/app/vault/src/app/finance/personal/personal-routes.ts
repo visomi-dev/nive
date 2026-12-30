@@ -25,6 +25,12 @@ export const personalRoutes: Routes = [
     loadComponent: () => import('./movements/movements').then((m) => m.Movements),
   },
   {
+    path: 'charts',
+    pathMatch: 'full',
+    data: { ...offlinePersonal, charts: true },
+    loadComponent: () => import('./personal-charts/personal-charts').then((m) => m.PersonalCharts),
+  },
+  {
     matcher: topicMatcher('accounts', ['add', 'add/savings', 'detail']),
     data: offlinePersonal,
     loadComponent: () => import('./accounts/accounts').then((m) => m.Accounts),

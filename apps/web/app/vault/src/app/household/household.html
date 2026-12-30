@@ -12,11 +12,13 @@
 @let online = sync.networkOnline();
 @let showNotice = !workspace.enrolled() || !workspace.hasBinding() || workspace.vaultReady() || recovery;
 @let hiddenWorkspace = !ledger || step || !online || !workspace.vaultReady() || store.unreadable();
+@let showOverview = !step && !screen && !showProfile() && !workspace.canInitialize() && !recovery;
+@let showCharts = screen === 'expenses/charts' && !hiddenWorkspace;
 @let notice = !unknownBatch && showNotice && workspace.notice();
 
 <div
   class="mx-auto grid w-full max-w-2xl min-w-0 gap-4 wrap-anywhere"
-  [class.workspace-canvas]="!step && !screen && !showProfile() && !workspace.canInitialize() && !recovery"
+  [class.workspace-canvas]="showOverview || showCharts"
 >
   @if (!step && screen === 'expenses/copy') {
     <a
@@ -94,6 +96,9 @@
         }
         @case ('expenses') {
           <ng-container i18n="@@householdActivity">Expenses and contributions</ng-container>
+        }
+        @case ('expenses/charts') {
+          <ng-container i18n="@@spendingCharts">Charts</ng-container>
         }
         @case ('purchases') {
           <ng-container i18n="@@householdPurchases">Shopping</ng-container>
@@ -236,6 +241,10 @@
             @if (!sharedMovementId()) {
               <p role="status" i18n="@@householdEntryMissing">We couldn't find this transaction.</p>
             }
+          } @else if (screen === 'expenses/charts') {
+            <app-spending-charts area="household" [series]="spending()" [can-add]="store.canSave()">
+              <ng-container [ngTemplateOutlet]="workspaceFeedback" />
+            </app-spending-charts>
           } @else {
             <app-household-ledger-view
               class="grid min-w-0 gap-4"

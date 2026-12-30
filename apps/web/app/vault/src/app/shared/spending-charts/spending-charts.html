@@ -1,0 +1,251 @@
+@let personal = area() === 'personal';
+@if (personal) {
+  <a
+    appUI
+    app-workspace-back-link
+    underline="none"
+    routerLink="/personal"
+    queryParamsHandling="preserve"
+    aria-label="Back to Personal"
+    i18n-aria-label="@@personalBackIndex"
+    i18n="@@personalPageTitle"
+  >
+    Personal
+  </a>
+} @else {
+  <a
+    appUI
+    app-workspace-back-link
+    underline="none"
+    routerLink="/household"
+    queryParamsHandling="preserve"
+    i18n="@@householdTitle"
+  >
+    Household
+  </a>
+}
+
+<h1 appUI appNavigationHeading [appHeadingFocus]="true" class="workspace-title" i18n="@@spendingCharts">Charts</h1>
+
+<ng-content />
+
+@if (currencies().length > 1) {
+  <label class="grid w-fit gap-1 text-sm">
+    <span i18n="@@chartsCurrency">Currency</span>
+
+    <select appUI #picker (change)="chooseCurrency(picker.value)">
+      @for (option of currencies(); track option.code) {
+        <option [value]="option.code" [selected]="option.code === currency()?.code">{{ option.code }}</option>
+      }
+    </select>
+  </label>
+}
+
+@let code = currency()?.code;
+@let totals = comparison();
+@if (code && currency()?.months?.length) {
+  <section class="workspace-summary grid gap-1" aria-live="polite" aria-atomic="true">
+    <h2 appUI uiSize="sm" class="selected-month">
+      <time [attr.datetime]="selectedMonth()">{{ selectedMonth() | ledgerDate: true }}</time>
+    </h2>
+
+    <p data-chart-total class="workspace-summary-amount">
+      {{ totals.total.toString() | ledgerMoney: code : 'own' : true }}
+    </p>
+
+    @let amount = difference() | ledgerMoney: code : 'own' : true;
+    @let period = comparisonPeriod();
+    @if (totals.previousTotal === zero) {
+      <p data-chart-comparison i18n="@@chartsNoPreviousSpending">No spending {{ period }}</p>
+    } @else if (totals.difference > zero) {
+      <p data-chart-comparison i18n="@@chartsMore">{{ amount }} more than you spent {{ period }}</p>
+    } @else if (totals.difference < zero) {
+      <p data-chart-comparison i18n="@@chartsLess">{{ amount }} less than you spent {{ period }}</p>
+    } @else {
+      <p data-chart-comparison i18n="@@chartsEqual">Same as you spent {{ period }}</p>
+    }
+  </section>
+
+  <div class="charts-layout">
+    <section class="chart-panel" aria-labelledby="charts-months-heading">
+      <div class="flex flex-wrap items-center justify-between gap-x-2">
+        <h2 appUI uiSize="sm" id="charts-months-heading" i18n="@@chartsByMonth">By month</h2>
+
+        <div class="flex gap-1">
+          <button
+            appUI
+            type="button"
+            variant="ghost"
+            class="chart-step"
+            aria-label="Earlier months"
+            i18n-aria-label="@@chartsEarlierMonths"
+            [disabled]="!canPageEarlier()"
+            (click)="page(-1)"
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="m15 6-6 6 6 6" />
+            </svg>
+          </button>
+
+          <button
+            appUI
+            type="button"
+            variant="ghost"
+            class="chart-step"
+            aria-label="Later months"
+            i18n-aria-label="@@chartsLaterMonths"
+            [disabled]="!canPageLater()"
+            (click)="page(1)"
+          >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="m9 6 6 6-6 6" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div aria-hidden="true" class="chart-scale">{{ plotMax().toString() | ledgerMoney: code : 'own' : true }}</div>
+
+      <div class="month-columns">
+        @for (column of columns(); track column.month) {
+          <div class="month-choice">
+            <button
+              type="button"
+              class="month-column ui-focus-ring"
+              [attr.aria-label]="
+                (column.month | ledgerDate: true) + ', ' + (column.total.toString() | ledgerMoney: code : 'own' : true)
+              "
+              [attr.aria-pressed]="column.month === selectedMonth()"
+              (click)="selectedMonth.set(column.month)"
+            >
+              <span class="bar-column" aria-hidden="true">
+                <!-- eslint-disable-next-line @angular-eslint/template/no-inline-styles -- Angular sets the measured proportion through the CSSOM. -->
+                <span
+                  class="bar bar-month"
+                  [class.nonzero]="column.total !== zero"
+                  [style.block-size.%]="extent(column.total, plotMax())"
+                ></span>
+              </span>
+            </button>
+
+            <span class="month-label" aria-hidden="true">{{ column.label }}</span>
+
+            <span class="month-year" aria-hidden="true">{{ column.year }}</span>
+          </div>
+        }
+      </div>
+    </section>
+
+    <section class="chart-panel" aria-labelledby="charts-groups-heading">
+      <h2 appUI uiSize="sm" id="charts-groups-heading">
+        @if (personal) {
+          <ng-container i18n="@@chartsByCategory">By category</ng-container>
+        } @else {
+          <ng-container i18n="@@chartsByGroup">By group</ng-container>
+        }
+      </h2>
+
+      @if (groups().length) {
+        <p appUI tone="muted" id="charts-group-comparison" class="text-sm">{{ groupComparison() }}</p>
+
+        <ul id="chart-groups" class="group-list" aria-describedby="charts-group-comparison">
+          @for (group of visibleGroups(); track group.name) {
+            <li>
+              <div class="group-values">
+                <span class="font-medium">
+                  @if (group.name !== undefined) {
+                    {{ group.name }}
+                  } @else if (personal) {
+                    <ng-container i18n="@@chartsUncategorized">Uncategorized</ng-container>
+                  } @else {
+                    <ng-container i18n="@@chartsNoGroup">No group</ng-container>
+                  }
+                </span>
+
+                <strong>{{ group.amount.toString() | ledgerMoney: code : 'own' : true }}</strong>
+              </div>
+
+              <div class="group-bar-track" aria-hidden="true">
+                <!-- eslint-disable-next-line @angular-eslint/template/no-inline-styles -- Angular sets the measured proportion through the CSSOM. -->
+                <span
+                  class="bar bar-group"
+                  [class.nonzero]="group.amount !== zero"
+                  [style.inline-size.%]="extent(group.amount, groupMax())"
+                ></span>
+              </div>
+
+              <p appUI tone="muted" class="group-difference">
+                @if (group.difference === zero) {
+                  <ng-container i18n="@@chartsGroupNoChange">No change</ng-container>
+                } @else {
+                  {{ group.difference > zero ? '+' : ''
+                  }}{{ group.difference.toString() | ledgerMoney: code : 'own' : true }}
+                }
+              </p>
+            </li>
+          }
+        </ul>
+
+        @if (moreGroups()) {
+          <button
+            appUI
+            type="button"
+            variant="ghost"
+            class="min-h-11 justify-self-start"
+            aria-controls="chart-groups"
+            [attr.aria-expanded]="showAll()"
+            (click)="showAll.set(!showAll())"
+          >
+            @if (showAll()) {
+              <ng-container i18n="@@chartsViewFewer">Show fewer</ng-container>
+            } @else {
+              <ng-container i18n="@@chartsViewAll">See all</ng-container>
+            }
+          </button>
+        }
+      } @else {
+        <p appUI tone="muted" i18n="@@chartsNoMonthSpending">No spending this month.</p>
+      }
+    </section>
+  </div>
+} @else {
+  <p appUI tone="muted" i18n="@@chartsEmpty">No expenses yet.</p>
+
+  @if (canAdd()) {
+    <a
+      appUI="button"
+      class="min-h-11 w-fit"
+      queryParamsHandling="preserve"
+      [routerLink]="personal ? '/personal/movements/add/expense' : '/household/expenses/add'"
+      i18n="@@personalAddExpense"
+    >
+      Add expense
+    </a>
+  }
+}
+
+@if (personal && code && totals.shared !== zero) {
+  <p appUI tone="muted" class="text-sm wrap-anywhere" i18n="@@chartsShared">
+    For Household: {{ totals.shared.toString() | ledgerMoney: code : 'own' : true }}, separate
+  </p>
+}

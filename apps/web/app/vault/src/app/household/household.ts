@@ -17,7 +17,7 @@ import type { ElementRef } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { currency, localCalendarDate } from '@nive/finance';
-import { createHouseholdLedger } from '@nive/household';
+import { createHouseholdLedger, householdSpending } from '@nive/household';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import {
   LoadingSkeleton,
@@ -44,6 +44,7 @@ import { VaultCeremony } from '../vault/ceremony/vault-ceremony';
 import { VaultUnlock } from '../vault/unlock/vault-unlock';
 import { PinRetirement } from '../vault/pin-reset/pin-retirement/pin-retirement';
 import { PinRecoveryReview } from '../vault/pin-reset/pin-recovery-review/pin-recovery-review';
+import { SpendingCharts } from '../shared/spending-charts/spending-charts';
 import { WorkspaceBackLink } from '../shared/workspace-back-link';
 
 import { HouseholdApi } from './household-api';
@@ -79,6 +80,7 @@ import { HouseholdRecovery } from './members/household-recovery';
     Select,
     Text,
     HouseholdLedgerView,
+    SpendingCharts,
     HouseholdPurchases,
     HouseholdCopyForm,
     HouseholdMembers,
@@ -133,6 +135,11 @@ export class Household {
   });
   protected readonly deleteFailed = linkedSignal({ source: () => this.screen(), computation: () => false });
 
+  protected readonly spending = computed(() => {
+    const ledger = this.store.ledger();
+
+    return ledger ? householdSpending(ledger) : new Map();
+  });
   protected readonly retainedChecklist = computed(() => this.store.retainedChecklist(this.fragment()));
   protected readonly screen = computed(() => this.params().get('screen') ?? '');
   protected readonly role = computed(() => this.roster.directory()?.role);
