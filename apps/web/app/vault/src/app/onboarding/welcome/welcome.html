@@ -18,12 +18,11 @@
       <ng-container *ngTemplateOutlet="webFallback" />
     </div>
 
-    <div agent-complete class="decision-actions">
-      <a appUI class="inline-flex min-h-11 items-center" routerLink="/home" i18n="@@agentGoHome">Go to Home</a>
-
+    <div agent-complete class="stacked-actions">
       <button
         appUI
         type="button"
+        class="primary-action"
         uiBusyDelay="300"
         [uiBusy]="advanceBusy"
         (click)="advance()"
@@ -31,6 +30,8 @@
       >
         Check for your plan
       </button>
+
+      <a appUI class="inline-flex min-h-11 items-center" routerLink="/home" i18n="@@agentGoHome">Go to Home</a>
     </div>
   </app-agent-setup>
 } @else {

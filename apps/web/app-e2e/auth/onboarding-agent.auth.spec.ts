@@ -252,6 +252,11 @@ test(
 
     await expect(page.getByText(/How much did I spend this month/)).toBeVisible();
 
+    const reviewPlan = await button(page, 'Check for your plan').boundingBox();
+    const goHome = await link(page, 'Go to Home').boundingBox();
+
+    expect(goHome!.y).toBeGreaterThanOrEqual(reviewPlan!.y + reviewPlan!.height);
+
     await button(page, 'Check for your plan').click();
 
     const waiting = heading(page, 'Your assistant is putting your plan together');

@@ -117,6 +117,12 @@
   gap: 0.5rem;
 }
 
+.stacked-actions {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+}
+
 .primary-action {
   width: 100%;
   min-height: 44px;
