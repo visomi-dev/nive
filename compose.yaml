@@ -21,6 +21,7 @@ services:
 
   redis:
     image: docker.io/library/redis:7-alpine
+    command: ['redis-server', '--maxmemory-policy', 'noeviction']
     ports:
       - '127.0.0.1:${REDIS_PORT?Set the Redis host port}:6379'
     volumes:
@@ -119,6 +120,27 @@ services:
         condition: service_completed_successfully
       postgres:
         condition: service_healthy
+
+  jobs-worker:
+    profiles: ['assistant']
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+      args:
+        APP_NAME: jobs-worker
+    environment:
+      NODE_ENV: development
+      ASSISTANT_JOBS: ${ASSISTANT_JOBS:-off}
+      ASSISTANT_JOB_CONCURRENCY: ${ASSISTANT_JOB_CONCURRENCY:-2}
+      QUEUE_REDIS_URL: ${QUEUE_REDIS_URL:-redis://redis:6379/1}
+      DATABASE_URL: ${APP_DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-local-development-only}@postgres:5432/${POSTGRES_DB:-visomi}}
+    depends_on:
+      database-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    stop_grace_period: 17s
 
 volumes:
   postgres-data:

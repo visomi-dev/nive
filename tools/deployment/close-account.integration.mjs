@@ -158,6 +158,15 @@ async function authRows(pg, id, email, sid, guest) {
   );
 
   await pg.query(
+    `WITH added AS (
+       INSERT INTO assistant_jobs (user_id, next_step, expires_at)
+       VALUES ($1, 2, now() + interval '1 hour') RETURNING id
+     )
+     INSERT INTO assistant_job_steps (job_id, number) SELECT id, 1 FROM added`,
+    [id],
+  );
+
+  await pg.query(
     `
     INSERT INTO auth_credentials (id, user_id, credential_id, public_key, backup_eligible, backup_state, rp_id, purpose)
     VALUES ($1, $2, $3, $4, false, false, 'vault.nive.localhost', 'combined')
@@ -349,6 +358,8 @@ test(
     equal(dry.code, 0, dry.stderr);
     match(dry.stdout, /auth_credentials: 1 rows/);
     match(dry.stdout, /notification_push_subscriptions: 1 rows/);
+    match(dry.stdout, /assistant_jobs: 1 rows/);
+    match(dry.stdout, /assistant_job_steps: 1 rows/);
     match(dry.stdout, /vault_sync_publish_proofs: 1 rows/);
     match(dry.stdout, /Account backup objects: 3/);
     match(dry.stdout, new RegExp(id));

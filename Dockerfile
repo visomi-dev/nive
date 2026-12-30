@@ -44,6 +44,7 @@ ARG APP_NAME=web-gateway
 RUN case "$APP_NAME" in \
       web-api) printf '%s\n' 'dist/apps/web/api/main.js' > app-entrypoint ;; \
       web-gateway) printf '%s\n' 'dist/apps/web/gateway/main.js' > app-entrypoint ;; \
+      jobs-worker) printf '%s\n' 'dist/apps/jobs/worker/main.js' > app-entrypoint ;; \
       web-realtime) printf '%s\n' 'dist/apps/web/realtime/main.js' > app-entrypoint ;; \
       *) exit 1 ;; \
     esac \
@@ -90,7 +91,7 @@ ENV APP_NAME=${APP_NAME}
 
 COPY --from=production-deps /app/node_modules ./node_modules
 COPY package.json ./
-COPY --from=build /workspace/dist/apps/web ./dist/apps/web
+COPY --from=build /workspace/dist/apps ./dist/apps
 COPY --from=build /workspace/app-entrypoint ./app-entrypoint
 COPY --from=build /workspace/libs/backend/db/tools/migrate.mjs ./libs/backend/db/tools/migrate.mjs
 COPY --from=build /workspace/libs/backend/db/src/lib/migrations ./libs/backend/db/src/lib/migrations
@@ -103,6 +104,6 @@ USER node
 
 EXPOSE 8080
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["node", "-e", "const app = process.env.APP_NAME; const paths = { 'web-gateway': '/healthz', 'web-realtime': '/health' }; const options = { hostname: '127.0.0.1', port: process.env.PORT ?? '8080', path: paths[app] ?? '/', headers: app === 'web-gateway' ? { host: 'healthcheck.railway.app' } : {} }; require('node:http').get(options, (response) => { response.resume(); response.on('end', () => process.exit(response.statusCode < 400 ? 0 : 1)); }).on('error', () => process.exit(1));"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["node", "-e", "const app = process.env.APP_NAME; if (app === 'jobs-worker') process.exit(0); const paths = { 'web-gateway': '/healthz', 'web-realtime': '/health' }; const options = { hostname: '127.0.0.1', port: process.env.PORT ?? '8080', path: paths[app] ?? '/', headers: app === 'web-gateway' ? { host: 'healthcheck.railway.app' } : {} }; require('node:http').get(options, (response) => { response.resume(); response.on('end', () => process.exit(response.statusCode < 400 ? 0 : 1)); }).on('error', () => process.exit(1));"]
 
 CMD ["sh", "-c", "exec node \"$(cat app-entrypoint)\""]

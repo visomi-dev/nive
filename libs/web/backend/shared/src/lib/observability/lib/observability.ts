@@ -354,7 +354,7 @@ class ObservabilityRuntime implements Observability {
     });
   }
 
-  async runJob<T>(carrier: unknown, work: () => Promise<T>): Promise<T> {
+  async runJob<T>(carrier: unknown, work: () => Promise<T>, options?: { logCorrelation: boolean }): Promise<T> {
     const incoming = jobContext(carrier);
     const parent: Context = incoming
       ? trace.setSpanContext(ROOT_CONTEXT, {
@@ -364,7 +364,7 @@ class ObservabilityRuntime implements Observability {
           isRemote: true,
         })
       : ROOT_CONTEXT;
-    const job = this.begin('job.execute', parent, incoming?.requestId);
+    const job = this.begin('job.execute', parent, incoming?.requestId, options?.logCorrelation);
 
     return job.run(async () => {
       try {
@@ -448,7 +448,7 @@ class ObservabilityRuntime implements Observability {
     span.end();
   }
 
-  private begin(operation: Operation, parent = ROOT_CONTEXT, requestId: string = randomUUID()) {
+  private begin(operation: Operation, parent = ROOT_CONTEXT, requestId: string = randomUUID(), logCorrelation = true) {
     let span: Span | undefined;
 
     isolate(() => {
@@ -484,7 +484,7 @@ class ObservabilityRuntime implements Observability {
         outcome,
         ...(status === undefined || operation !== 'http.request' ? {} : { 'http.response.status_code': status }),
       };
-      const ids = this.correlation(ctx);
+      const ids = logCorrelation ? this.correlation(ctx) : undefined;
 
       isolate(() =>
         this.logger.info(
@@ -546,6 +546,6 @@ export type Observability = {
     finish: (outcome: Outcome, status?: number, label?: string) => void;
   };
   captureJobContext: () => (Correlation & { readonly version: 1 }) | undefined;
-  runJob: <T>(carrier: unknown, work: () => Promise<T>) => Promise<T>;
+  runJob: <T>(carrier: unknown, work: () => Promise<T>, options?: { logCorrelation: boolean }) => Promise<T>;
   shutdown: (timeoutMs?: number) => Promise<boolean>;
 };

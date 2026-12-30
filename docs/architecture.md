@@ -7,6 +7,8 @@ site, authenticated app, API and realtime notifications.
 
 ```text
 apps/
+  jobs/
+    worker/       # jobs-worker: standalone assistant job processor
   web/
     api/          # web-api: application factory and standalone startup
     gateway/      # web-gateway: ESM host for compiled API, Angular and Astro
@@ -21,6 +23,7 @@ apps/
     runtime/      # cli-runtime: CLI, stdio MCP and local vault agent
 libs/
   backend/
+    assistant/    # backend-assistant: assistant jobs, checkpoints and limits
     shared/       # backend-shared: HTTP-independent database and email capabilities
   web/backend/
     shared/       # web-backend-shared: shared infrastructure and observability
@@ -138,8 +141,46 @@ locale-scoped app worker presents a notice with its kind and optional job ID.
 The test action sends only to the requesting browser session.
 
 The container runtime defaults to the gateway. The `APP_NAME` build argument
-also supports `web-api` and `web-realtime`. Compose applies migrations through
+also supports `web-api`, `web-realtime` and `jobs-worker`. Compose applies migrations through
 a one-shot database initializer. The HTTP executables own startup and shutdown.
+
+## Assistant jobs
+
+`jobs-worker` owns its PostgreSQL pool, Redis connections, sweep and telemetry.
+It runs the synthetic handler in development or test. Importing the domain
+library is safe without configuring or starting any service.
+
+PostgreSQL persists job state, attempt, usage and numbered checkpoints. The
+partial unique index permits one running job per person. Among a person's
+queued jobs, the oldest goes first, including when a retry is waiting for its
+backoff. Other people can run concurrently. Each BullMQ entry uses the job's
+random UUID as its ID and has an empty payload. The worker sweeps at startup
+and every two seconds to recover due jobs after an interrupted enqueue or Redis
+data loss, reclaim expired leases and expire old jobs.
+
+A lease lasts 30 seconds and the worker renews it about every 10 seconds.
+The first claim records attempt one. An expired lease consumes an attempt
+and uses the same jittered backoff as an explicit temporary network or provider
+failure. Retries wait 10, 40 and 160 seconds respectively, plus up to 50%
+jitter. Scheduling a retry advances the attempt number. A fourth failed
+attempt ends the job in `failed`. Jobs resumed from `waiting_app` or
+`changes_requested` retain their retry allowance, checkpoints and usage.
+Each checkpoint and the next step number commit together.
+Every running write checks the lease token and expiry while holding the job row
+lock. Crash recovery continues at the next committed step.
+
+Each job has 600,000 milliseconds of active time, 30 model calls and 100,000
+micro-USD of cost. The store charges a crashed attempt through its last lease
+expiry, capped by the job expiry and remaining time. Queueing, backoff and time
+spent waiting for the app do not count. The runner aborts at its active deadline
+and settles the job even when the handler's promise is still pending. Handlers
+must reserve calls and estimated maximum cost before incurring them. Usage
+reservations are durable and are not refunded after a crash.
+
+An upload can create 2 to 1,000 jobs as one batch. Every part has its own budget.
+The owner's batch is finished when every part is ready or terminal. Account
+closure cascades through jobs and checkpoints. The tables hold no uploaded
+material, prompt text, keys or account fields beyond the owner's foreign key.
 
 ## Screaming Architecture and Domain-Driven Design
 
@@ -212,7 +253,8 @@ technical carrier separately from domain payloads in a trusted queue boundary;
 the application's result or error. It accepts no baggage or trace-state fields.
 The carrier is correlation metadata, never authentication or authorization. Do not
 populate it from public request bodies. Cross-process tests cover serialization
-and restoration; no queue or worker application has been integrated yet.
+and restoration. The assistant worker starts its job spans independently and
+omits correlation fields from its completion logs.
 
 Logs default to local JSON output. Trusted startup options allow local test sinks.
 An explicitly opted-in OTLP/HTTP protobuf exporter uses the same private

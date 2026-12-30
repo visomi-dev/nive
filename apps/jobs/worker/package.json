@@ -1,0 +1,22 @@
+{
+  "name": "@visomi-stack/jobs-worker",
+  "version": "0.0.1",
+  "private": true,
+  "dependencies": {
+    "@opentelemetry/api": "1.10.0",
+    "@opentelemetry/context-async-hooks": "3.0.0",
+    "@opentelemetry/exporter-trace-otlp-proto": "0.300.0",
+    "@opentelemetry/resources": "3.0.0",
+    "@opentelemetry/sdk-metrics": "3.0.0",
+    "@opentelemetry/sdk-trace": "3.0.0",
+    "bullmq": "6.7.12",
+    "drizzle-orm": "1.0.0-rc.5",
+    "injection-js": "2.6.1",
+    "ioredis": "6.0.0",
+    "nodemailer": "10.2.1",
+    "pg": "8.23.1",
+    "pino": "10.4.0",
+    "zod": "4.6.6"
+  },
+  "type": "module"
+}

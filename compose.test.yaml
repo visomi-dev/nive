@@ -7,6 +7,8 @@ services:
     labels: *test-owner
     # Disposable fixtures can acknowledge commits before the WAL is flushed to disk.
     command: ['postgres', '-c', 'synchronous_commit=off']
+  redis:
+    labels: *test-owner
   vault-s3:
     image: docker.io/chrislusf/seaweedfs:4.54@sha256:4b42c212543a0acd4c0e675215ecdcaf62a186ef98def76c7e12701871222d15
     labels: *test-owner
