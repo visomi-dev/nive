@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 
 import type { Page, TestInfo } from '@playwright/test';
 
+import { expectCenteredActionRow } from './support/action-layout';
 import { expect, test } from './support/fixtures';
 import { openLocalImporter } from './support/import';
 import { personalTopic, setLedgerDay } from './support/ledger';
@@ -372,7 +373,13 @@ test('asks for the file again on reload and can skip the import', { tag: '@welco
 
   await expect(heading(page, 'Review import and budget')).toHaveCount(0);
 
-  await button(page, 'Skip import for now').click();
+  const skipImport = button(page, 'Skip import for now');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await expectCenteredActionRow(button(page, 'Back'), skipImport);
+
+  await skipImport.click();
 
   await expect(heading(page, 'How much do you want to spend each month?')).toBeFocused();
 

@@ -9,7 +9,7 @@
         Choose how to import your transactions. You can review them before saving.
       </p>
 
-      <div class="flex flex-wrap gap-2">
+      <div class="flex flex-wrap gap-2 max-sm:ui-stacked-actions">
         <a appUI="button" routerLink="/personal" [queryParams]="{ setup: 'local' }" i18n="@@onboardingLocal">
           Import in Nive
         </a>
@@ -30,7 +30,7 @@
     }
   }
 
-  <div class="flex flex-wrap gap-2">
+  <div class="flex flex-wrap gap-2" [class]="step() === 'choose' ? 'max-sm:justify-center' : ''">
     @if (step() !== 'choose') {
       <a
         appUI="button"

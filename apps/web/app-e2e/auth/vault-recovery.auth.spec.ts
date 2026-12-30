@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { Locator, Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
+import { expectStackedActions } from './support/action-layout';
 import {
   personalTopic,
   completeVaultPull,
@@ -366,6 +367,17 @@ for (const reason of ['I no longer use it', 'It was lost or stolen'] as const) {
         await revoke.press('Enter');
 
         await expect(dialog.getByRole('heading', { level: 2, name: 'Why remove this device?' })).toBeVisible();
+
+        const cancel = dialog.getByRole('button', { name: 'Cancel', exact: true });
+
+        const unused = dialog.getByRole('button', { name: 'I no longer use it', exact: true });
+        const lost = dialog.getByRole('button', { name: 'It was lost or stolen', exact: true });
+
+        await expect(cancel).toBeFocused();
+
+        await expect(dialog.getByRole('button')).toHaveText(['I no longer use it', 'It was lost or stolen', 'Cancel']);
+
+        await expectStackedActions({ group: cancel.locator('..'), buttons: [unused, lost] }, cancel);
 
         await page.keyboard.press('Escape');
 

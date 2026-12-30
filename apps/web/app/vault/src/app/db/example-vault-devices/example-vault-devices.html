@@ -108,11 +108,11 @@
   }
 
   @if (pairing.passkeyAction(); as action) {
-    <div class="flex flex-wrap gap-2">
-      <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
-        Your device will ask for your fingerprint, face or PIN.
-      </p>
+    <p appUI tone="muted" uiSize="sm" i18n="@@passkeySystemPrompt">
+      Your device will ask for your fingerprint, face or PIN.
+    </p>
 
+    <div data-passkey-continuation-actions class="flex flex-wrap gap-2 max-sm:ui-stacked-actions">
       <button appUI type="button" #passkeyContinuation (click)="pairing.continueWithPasskey()">
         @switch (action) {
           @case ('approve') {

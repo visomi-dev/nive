@@ -1,3 +1,5 @@
+@let showUnlock = !allowInitialize() || sample() === undefined;
+
 <section class="space-y-5" [attr.aria-busy]="busy()">
   <header class="space-y-2">
     <h2 appUI i18n="@@vaultHeading">Vault</h2>
@@ -39,8 +41,8 @@
     </p>
   }
 
-  <div class="flex flex-wrap gap-3">
-    @if (!allowInitialize() || sample() === undefined) {
+  <div class="flex flex-wrap gap-3" [class]="showUnlock ? 'max-sm:ui-stacked-actions' : ''">
+    @if (showUnlock) {
       <button
         appUI
         #unlockVault="appButton"
@@ -124,7 +126,7 @@
           </p>
         }
 
-        <div class="flex flex-wrap gap-3">
+        <div class="flex flex-wrap gap-3 max-sm:ui-stacked-actions">
           <button
             appUI
             #saveVault="appButton"
