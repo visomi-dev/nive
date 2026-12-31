@@ -1,15 +1,11 @@
-import { importRow, maxPersonalImportRows } from '@nive/finance';
-import { z } from 'zod';
+import type { AssistantProposal } from '@nive/finance';
 
-const reviewNotes = z.array(z.string().trim().min(1).max(240)).max(20);
+export { assistantProposal, type AssistantProposal } from '@nive/finance';
 
-export const assistantProposal = z.strictObject({
-  version: z.literal(1),
-  entries: z.array(importRow).max(maxPersonalImportRows),
-  questions: reviewNotes,
-  warnings: reviewNotes,
-  documents: z.tuple([z.strictObject({ status: z.enum(['read', 'unreadable', 'unsupported']) })]),
-});
-
-export type AssistantProposal = z.infer<typeof assistantProposal>;
-export type ProposalSink = (jobId: string, proposal: AssistantProposal, signal: AbortSignal) => Promise<void>;
+// Stage by the server's job and result IDs. Only a finished lease publishes the reference.
+export type ProposalSink = (
+  jobId: string,
+  proposal: AssistantProposal,
+  signal: AbortSignal,
+  resultId: string,
+) => Promise<void>;

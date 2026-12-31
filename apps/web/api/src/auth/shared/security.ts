@@ -40,20 +40,19 @@ export function csrf(config: AuthConfig): RequestHandler {
   };
 }
 
-type RequestLimitScope =
-  'auth' | 'vault-address' | 'vault-account' | 'vault-activity' | 'documents-address' | 'documents-account';
+type RequestLimitScope = 'auth' | 'vault-activity' | `${'vault' | 'documents' | 'assistant'}-${'address' | 'account'}`;
 
 function limitSubject(scope: RequestLimitScope, config: AuthConfig, request: Request) {
   const hmac = createHmac('sha256', config.secret);
 
-  if (scope === 'vault-account' || scope === 'vault-activity' || scope === 'documents-account') {
+  if (scope.endsWith('-account') || scope === 'vault-activity') {
     // Account budgets run after session, CSRF and browser guards.
     const prefix = `${scope}:`;
 
     return prefix + hmac.update(prefix).update(requireFull(request.user).id).digest('hex');
   }
 
-  const prefix = { auth: '', 'vault-address': 'vault:', 'documents-address': 'documents:' }[scope];
+  const prefix = scope === 'auth' ? '' : `${scope.split('-')[0]}:`;
 
   return hmac
     .update(prefix)
@@ -86,7 +85,8 @@ export function rateLimit(store: RequestLimitStore, config: AuthConfig, scope: R
       keyGenerator: (request: Request) => limitSubject(scope, config, request),
     }),
   );
-  const globalKey = scope.startsWith('documents-') ? 'documents:global' : 'global';
+  const surface = scope.split('-')[0];
+  const globalKey = surface === 'documents' || surface === 'assistant' ? `${surface}:global` : 'global';
 
   router.use(expressRateLimit({ ...options, limit: 1000, keyGenerator: () => globalKey }));
 

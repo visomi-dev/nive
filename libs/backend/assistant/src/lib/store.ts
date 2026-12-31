@@ -16,15 +16,16 @@ import {
 } from './balance/budget';
 import type { AssistantBudget, ModelCallMaximum, ModelUsage } from './balance/prices';
 import {
+  changeOffTopicCode,
   finishedPartStates,
   isJobId,
   leaseMs,
-  personTransitionSources,
+  reviewWindowMs,
   retryDelay,
   terminalStates,
+  type ChangeRoundCode,
   type JobFailureCode,
   type JobState,
-  type PersonTransition,
 } from './policy';
 
 const { assistantJobs: jobs, assistantJobSteps: steps, jobLimits } = assistantSchema;
@@ -33,8 +34,17 @@ type Job = typeof jobs.$inferSelect;
 type JobUpdate = Partial<typeof jobs.$inferInsert>;
 type RunUpdate = JobUpdate & Pick<Job, 'state'>;
 
-export type Lease = { id: string; token: string; nextStep: number; remainingMs: number };
-type RunResult = 'ready' | 'waiting_app' | 'temporary_network' | 'temporary_provider' | 'handler_failed' | 'time_limit';
+type RunResult =
+  | 'ready'
+  | 'waiting_app'
+  | 'change_off_topic'
+  | 'temporary_network'
+  | 'temporary_provider'
+  | 'handler_failed'
+  | 'time_limit';
+
+export type ChangeRound = { round: number; requestId: string; previousResultId: string };
+export type Lease = { id: string; token: string; nextStep: number; remainingMs: number; change?: ChangeRound };
 
 const now = sql`statement_timestamp()`;
 const other = alias(jobs, 'other_job');
@@ -61,11 +71,12 @@ function activeMs(job: Job, at: number) {
   return Math.min(jobLimits.activeMs, job.activeMs + Math.max(0, stop - job.runStartedAt.getTime()));
 }
 
-function endRun(job: Job, at: number, state: JobState, failureCode: JobFailureCode | null = null): RunUpdate {
+function endRun(job: Job, at: number, state: JobState): RunUpdate {
   return {
     state,
-    failureCode,
-    activeMs: failureCode === 'time_limit' ? jobLimits.activeMs : activeMs(job, at),
+    failureCode: null,
+    changeCode: null,
+    activeMs: activeMs(job, at),
     runStartedAt: null,
     leaseToken: null,
     leaseExpiresAt: null,
@@ -73,13 +84,27 @@ function endRun(job: Job, at: number, state: JobState, failureCode: JobFailureCo
   };
 }
 
-function expired(job: Job, at: number): JobUpdate | undefined {
-  if (activeMs(job, at) >= jobLimits.activeMs) {
-    return endRun(job, at, 'failed', 'time_limit');
+function failRound(job: Job, at: number, code: ChangeRoundCode): RunUpdate {
+  const patch = endRun(job, at, 'ready');
+
+  if (code === 'time_limit') {
+    patch.activeMs = jobLimits.activeMs;
   }
 
+  if (job.changeIds.length > 0) {
+    return { ...patch, changeCode: code };
+  }
+
+  return { ...patch, state: 'failed', failureCode: code === changeOffTopicCode ? 'handler_failed' : code };
+}
+
+function deadlineReached(job: Job, at: number): RunUpdate | undefined {
   if (job.expiresAt.getTime() <= at) {
     return endRun(job, at, 'expired');
+  }
+
+  if (activeMs(job, at) >= jobLimits.activeMs) {
+    return failRound(job, at, 'time_limit');
   }
 
   return undefined;
@@ -89,7 +114,7 @@ function retry(job: Job, at: number, code: JobFailureCode): RunUpdate {
   const delay = retryDelay(job.attempt);
 
   return delay === undefined
-    ? endRun(job, at, 'failed', code)
+    ? failRound(job, at, code)
     : { ...endRun(job, at, 'queued'), attempt: job.attempt + 1, nextRunAt: new Date(at + delay) };
 }
 
@@ -151,17 +176,17 @@ export class AssistantJobStore {
     return result.finished === true;
   }
 
-  async transition(userId: string, jobId: string, target: PersonTransition): Promise<boolean> {
-    if (!Object.hasOwn(personTransitionSources, target)) {
-      return false;
-    }
-
-    const sources = personTransitionSources[target];
+  async resume(userId: string, jobId: string): Promise<boolean> {
     const [changed] = await this.db
       .update(jobs)
-      .set({ state: target, updatedAt: now, ...(target === 'queued' ? { nextRunAt: now } : {}) })
+      .set({ state: 'queued', updatedAt: now, nextRunAt: now })
       .where(
-        and(eq(jobs.id, jobId), eq(jobs.userId, userId), inArray(jobs.state, sources), sql`${jobs.expiresAt} > ${now}`),
+        and(
+          eq(jobs.id, jobId),
+          eq(jobs.userId, userId),
+          eq(jobs.state, 'waiting_app'),
+          sql`${jobs.expiresAt} > ${now}`,
+        ),
       )
       .returning({ id: jobs.id });
 
@@ -210,11 +235,17 @@ export class AssistantJobStore {
           updatedAt: startedAt,
         });
 
+        const requestId = job.changeIds.at(-1);
+
         return {
-          id,
+          id: job.id,
           token,
           nextStep: job.nextStep,
-          remainingMs: jobLimits.activeMs - job.activeMs,
+          remainingMs: Math.min(jobLimits.activeMs - job.activeMs, job.expiresAt.getTime() - at),
+          change:
+            requestId && job.resultId
+              ? { round: job.changeIds.length, requestId, previousResultId: job.resultId }
+              : undefined,
         };
       });
 
@@ -274,7 +305,7 @@ export class AssistantJobStore {
         case 'lease_lost':
           return false as const;
         default:
-          await save(tx, job, endRun(job, at, 'failed', result.status));
+          await save(tx, job, failRound(job, at, result.status));
 
           return false as const;
       }
@@ -302,13 +333,27 @@ export class AssistantJobStore {
       let patch: RunUpdate;
 
       switch (result) {
+        case 'ready': {
+          const firstResultAt = job.firstResultAt ?? new Date(at);
+
+          patch = {
+            ...endRun(job, at, 'ready'),
+            firstResultAt,
+            expiresAt: new Date(Math.min(job.expiresAt.getTime(), firstResultAt.getTime() + reviewWindowMs)),
+            resultId: lease.token,
+          };
+          break;
+        }
+        case 'change_off_topic':
+          patch = failRound(job, at, changeOffTopicCode);
+          break;
         case 'temporary_network':
         case 'temporary_provider':
           patch = retry(job, at, result);
           break;
         case 'handler_failed':
         case 'time_limit':
-          patch = endRun(job, at, 'failed', result);
+          patch = failRound(job, at, result);
           break;
         default:
           patch = endRun(job, at, result);
@@ -347,7 +392,7 @@ export class AssistantJobStore {
 
         const at = await databaseTime(tx);
 
-        await save(tx, job, expired(job, at) ?? retry(job, at, 'lease_expired'));
+        await save(tx, job, deadlineReached(job, at) ?? retry(job, at, 'lease_expired'));
       });
     }
 
@@ -380,7 +425,7 @@ export class AssistantJobStore {
         return false as const;
       }
 
-      const patch = expired(job, at);
+      const patch = deadlineReached(job, at);
 
       if (patch) {
         await save(tx, job, patch);

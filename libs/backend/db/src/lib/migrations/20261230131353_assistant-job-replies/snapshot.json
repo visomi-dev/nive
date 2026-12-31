@@ -1,0 +1,194 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "b4fdc594-84ab-4649-8f06-be1ccb11cf67",
+  "prevIds": ["4c1b384b-9ade-4d92-82cb-184a3cd0adf3"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "assistant_jobs", "first_result_at"],
+      "writes": [
+        "s|col|public.assistant_jobs.first_result_at",
+        "n|col|public.assistant_jobs.first_result_at",
+        "e|col|public.assistant_jobs.first_result_at"
+      ],
+      "reads": ["n|tbl|public.assistant_jobs", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "assistant_jobs", "result_id"],
+      "writes": [
+        "s|col|public.assistant_jobs.result_id",
+        "n|col|public.assistant_jobs.result_id",
+        "e|col|public.assistant_jobs.result_id"
+      ],
+      "reads": ["n|tbl|public.assistant_jobs", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "assistant_jobs", "change_ids"],
+      "writes": [
+        "s|col|public.assistant_jobs.change_ids",
+        "n|col|public.assistant_jobs.change_ids",
+        "e|col|public.assistant_jobs.change_ids"
+      ],
+      "reads": ["n|tbl|public.assistant_jobs", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "assistant_jobs", "decision_id"],
+      "writes": [
+        "s|col|public.assistant_jobs.decision_id",
+        "n|col|public.assistant_jobs.decision_id",
+        "e|col|public.assistant_jobs.decision_id"
+      ],
+      "reads": ["n|tbl|public.assistant_jobs", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "assistant_jobs", "change_code"],
+      "writes": [
+        "s|col|public.assistant_jobs.change_code",
+        "n|col|public.assistant_jobs.change_code",
+        "e|col|public.assistant_jobs.change_code"
+      ],
+      "reads": ["n|tbl|public.assistant_jobs", "n|sch|public"]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "assistant_jobs"],
+      "writes": [
+        "s|ck|public.assistant_jobs.assistant_jobs_review",
+        "n|ck|public.assistant_jobs.assistant_jobs_review",
+        "e|ck|public.assistant_jobs.assistant_jobs_review",
+        "n|con|public.assistant_jobs.assistant_jobs_review"
+      ],
+      "reads": [
+        "n|tbl|public.assistant_jobs",
+        "n|sch|public",
+        "n|col|public.assistant_jobs.change_ids",
+        "n|col|public.assistant_jobs.result_id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "assistant_jobs"],
+      "writes": [
+        "s|ck|public.assistant_jobs.assistant_jobs_change_code",
+        "n|ck|public.assistant_jobs.assistant_jobs_change_code",
+        "e|ck|public.assistant_jobs.assistant_jobs_change_code",
+        "n|con|public.assistant_jobs.assistant_jobs_change_code"
+      ],
+      "reads": [
+        "n|tbl|public.assistant_jobs",
+        "n|sch|public",
+        "n|col|public.assistant_jobs.change_code",
+        "n|col|public.assistant_jobs.change_ids",
+        "n|col|public.assistant_jobs.state"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_jobs",
+        "name": "first_result_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_jobs",
+        "name": "result_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_jobs",
+        "name": "change_ids",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "ARRAY[]",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_jobs",
+        "name": "decision_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_jobs",
+        "name": "change_code",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_jobs",
+        "name": "assistant_jobs_review",
+        "value": "cardinality(\"change_ids\") <= 5\n        AND (cardinality(\"change_ids\") = 0 OR \"result_id\" IS NOT NULL)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_jobs",
+        "name": "assistant_jobs_change_code",
+        "value": "\"change_code\" IS NULL OR (cardinality(\"change_ids\") > 0\n        AND \"state\" IN ('ready', 'confirmed', 'discarded')\n        AND \"change_code\" IN ('temporary_network', 'temporary_provider', 'handler_failed', 'lease_expired', 'time_limit', 'call_limit', 'cost_limit', 'assistant_change_off_topic'))",
+        "entityType": "checks"
+      }
+    }
+  ]
+}
