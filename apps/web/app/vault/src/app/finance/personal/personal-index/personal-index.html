@@ -55,6 +55,10 @@
         <ng-container i18n="@@personalAddMovement">Add movement</ng-container>
       </a>
 
+      @if (toPay().length) {
+        <app-to-pay id-prefix="personal-to-pay" [groups]="toPay()" [currency-display]="display()" />
+      }
+
       <ul class="grid list-none grid-cols-3 gap-x-2 gap-y-4" role="list">
         @for (shortcut of shortcuts; track shortcut.path) {
           <li class="min-w-0">

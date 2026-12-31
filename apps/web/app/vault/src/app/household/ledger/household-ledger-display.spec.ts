@@ -3,19 +3,21 @@ import { provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { createHouseholdLedger, type HouseholdLedger } from '@nive/household';
 
+import { LedgerDay } from '../../finance/personal/ledger-day';
 import { HouseholdStore } from '../household-store';
 
 import { HouseholdLedgerView } from './household-ledger-view';
 
 const owner = { id: '11111111-1111-4111-8111-111111111111', name: 'Synthetic owner' };
 
-function setup(ledger = createHouseholdLedger('MXN', owner), locale = 'en') {
+function setup(ledger = createHouseholdLedger('MXN', owner), locale = 'en', today?: string) {
   const readOnly = signal(false);
 
   TestBed.configureTestingModule({
     imports: [HouseholdLedgerView],
     providers: [
       provideRouter([]),
+      ...(today ? [{ provide: LedgerDay, useValue: { today: signal(today).asReadonly() } }] : []),
       { provide: LOCALE_ID, useValue: locale },
       { provide: HouseholdStore, useValue: { canSave: () => !readOnly() } },
     ],
@@ -224,4 +226,84 @@ it('opens the months deep link, restores focus after choice and Escape, and resp
   await render();
 
   expect(host.querySelector<HTMLButtonElement>('[aria-label="Next month"]')?.disabled).toBe(true);
+});
+
+it('groups pending payments, links each kind, and expands four preview rows without moving focus', async () => {
+  const purchases = ['2026-12-24', '2026-12-31', '2027-01-03', '2027-01-07'].map((date) => ({
+    id: crypto.randomUUID(),
+    date,
+    name: 'Synthetic market',
+    archived: false,
+    items: [],
+    manualEstimateMinor: date === '2027-01-03' ? undefined : '12000',
+  }));
+  const ledger = {
+    ...createHouseholdLedger('MXN', owner),
+    plannedPurchases: purchases,
+    recurring: [
+      {
+        id: crypto.randomUUID(),
+        description: 'Synthetic rent',
+        dayOfMonth: 20,
+        active: true,
+        payerId: owner.id,
+        amountMinor: '50000',
+      },
+    ],
+  };
+  const { fixture, host, open, render } = setup(ledger, 'en', '2026-12-30');
+
+  fixture.componentRef.setInput('month', '2026-12');
+
+  await open('');
+
+  const section = host.querySelector('[aria-labelledby="household-to-pay-heading"]')!;
+  const rows = () => [...section.querySelectorAll('a')];
+
+  expect([...section.querySelectorAll('h3')].map((label) => label.textContent)).toEqual([
+    expect.stringContaining('Dec'),
+    expect.stringContaining('Jan'),
+  ]);
+
+  expect(section.textContent).toContain('$740');
+  expect(section.textContent).toContain('$120 known');
+  expect(section.textContent).toContain('1 without an amount');
+  expect(rows()).toHaveLength(4);
+  expect(rows()[0].getAttribute('href')).toBe('/household/expenses/recurring#2026-12');
+  expect(rows()[1].getAttribute('href')).toBe(`/household/purchases/detail#${purchases[0].id}`);
+  expect(rows()[3].textContent).toContain('No amount');
+
+  const toggle = section.querySelector('button')!;
+
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  toggle.focus();
+  toggle.click();
+
+  await render();
+
+  expect(rows()).toHaveLength(5);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(document.activeElement).toBe(toggle);
+
+  toggle.click();
+
+  await render();
+
+  expect(rows()).toHaveLength(4);
+  expect(document.activeElement).toBe(toggle);
+
+  fixture.componentRef.setInput('month', '2027-01');
+
+  await render();
+
+  expect(host.querySelector('#household-to-pay-heading')).toBeNull();
+});
+
+it('omits the section and its controls when no payments are pending', async () => {
+  const { host, open } = setup();
+
+  await open('');
+
+  expect(host.querySelector('#household-to-pay-heading')).toBeNull();
+  expect(host.querySelector('[aria-controls="household-to-pay-periods"]')).toBeNull();
 });

@@ -26,5 +26,8 @@ export async function openMoreOptions(
 
   await expect(panel).toBeVisible();
 
+  // The phone sheet slides in. WebKit can report a new position for each row measured before it stops.
+  await panel.evaluate((sheet) => Promise.all(sheet.getAnimations().map(({ finished }) => finished)));
+
   return panel;
 }

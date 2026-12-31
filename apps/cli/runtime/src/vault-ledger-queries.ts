@@ -5,14 +5,23 @@ import {
   budgetViewForPeriod,
   carryoverExplanation,
   dailySummary,
+  distinctLedgerLabel,
+  importSource,
   isSavingsDestination,
   itemHistoryStart,
   personalItemHistory,
   listGoals,
   listMovements,
+  ledgerAccount,
+  ledgerMovement,
   localCalendarDate,
+  movementKind,
+  personalMonths,
+  personalSpending,
+  personalToPay,
   proposeCarryovers,
   proposeGoalContributions,
+  safeTerminalText,
   shoppingListsView,
   shoppingSuggestions,
   summarize,
@@ -20,9 +29,17 @@ import {
 } from '@nive/finance';
 
 import { financeReply, type FinanceQuery } from './finance-protocol';
+import { spendingReport } from './spending-report';
 import { queryDebt } from './vault-debt-plan';
 
 export async function queryPersonal(ledger: Ledger, query: Exclude<FinanceQuery, { query: 'import-profile' }>) {
+  if (query.query === 'to-pay') {
+    return financeReply.parse({
+      status: 'ok',
+      data: personalToPay(ledger, query.date ?? localCalendarDate()),
+    });
+  }
+
   if (query.query === 'item-history') {
     const today = localCalendarDate();
 
@@ -32,10 +49,55 @@ export async function queryPersonal(ledger: Ledger, query: Exclude<FinanceQuery,
     });
   }
 
-  return queryLedger(ledger, query);
+  switch (query.query) {
+    case 'transaction-source':
+      return queryTransactionSource(ledger, query.movementId);
+    case 'transaction-history': {
+      const { movementId } = query;
+      const entry = ledgerMovement(ledger, movementId);
+      const revisions = [...(entry.revisions ?? [])].reverse().map((record) => transactionFacts(ledger, record));
+
+      return financeReply.parse({
+        status: 'ok',
+        data: {
+          movementId,
+          current: transactionFacts(ledger, entry),
+          revisions,
+          earlierUnavailable: (entry.revision ?? 0) > revisions.length,
+        },
+      });
+    }
+    case 'spending': {
+      const today = localCalendarDate();
+      const month = query.month ?? today.slice(0, 7);
+      const series = personalSpending(ledger);
+      const currencies = [...series.keys()].filter((code) => !query.currency || code === query.currency).sort();
+
+      return financeReply.parse({ status: 'ok', data: spendingReport(series, month, today, currencies) });
+    }
+    case 'months':
+      return financeReply.parse({ status: 'ok', data: { months: personalMonths(ledger) } });
+    default:
+      return queryLedger(ledger, query);
+  }
 }
 
-async function queryLedger(ledger: Ledger, query: Exclude<FinanceQuery, { query: 'import-profile' | 'item-history' }>) {
+async function queryLedger(
+  ledger: Ledger,
+  query: Exclude<
+    FinanceQuery,
+    {
+      query:
+        | 'import-profile'
+        | 'item-history'
+        | 'transaction-source'
+        | 'transaction-history'
+        | 'months'
+        | 'spending'
+        | 'to-pay';
+    }
+  >,
+) {
   switch (query.query) {
     case 'accounts': {
       const balances = accountBalances(ledger, query.asOf);
@@ -103,6 +165,54 @@ async function queryLedger(ledger: Ledger, query: Exclude<FinanceQuery, { query:
         },
       });
   }
+}
+
+function queryTransactionSource(ledger: Ledger, movementId: string) {
+  const { sources = [] } = ledgerMovement(ledger, movementId);
+
+  return financeReply.parse({
+    status: 'ok',
+    data: {
+      movementId,
+      untrusted: true,
+      sources: sources.map(({ format, document, sheet, row, page, reference }) =>
+        importSource.parse({
+          format,
+          ...(document !== undefined && { document }),
+          ...(sheet !== undefined && { sheet: safeTerminalText(sheet) }),
+          ...(row !== undefined && { row }),
+          ...(page !== undefined && { page }),
+          ...(reference !== undefined && { reference: safeTerminalText(reference) }),
+        }),
+      ),
+    },
+  });
+}
+
+function transactionFacts(
+  ledger: Ledger,
+  entry: Pick<Ledger['movements'][number], 'movement' | 'revision' | 'category' | 'householdLink'>,
+) {
+  const { movement, revision = 0, category } = entry;
+  const { name: account, currency } = ledgerAccount(ledger, movement.accountId);
+  const { amountMinor, date, note } = movement;
+  const destination =
+    movement.kind === 'transfer' ? ledger.accounts.find(({ id }) => id === movement.destinationId) : undefined;
+  const goals = ledger.goals ?? [];
+  const goal = movement.kind === 'transfer' ? goals.find(({ id }) => id === movement.goalId) : undefined;
+
+  return {
+    revision,
+    kind: movementKind(entry),
+    accountName: safeTerminalText(account),
+    currency,
+    amountMinor,
+    date,
+    ...(destination && { destination: safeTerminalText(destination.name) }),
+    ...(category && { category: safeTerminalText(category) }),
+    ...(note && { note: safeTerminalText(note) }),
+    ...(goal && { goalName: safeTerminalText(distinctLedgerLabel(goals, goal)) }),
+  };
 }
 
 async function queryGoals(ledger: Ledger, query: Extract<FinanceQuery, { query: 'goals' | 'goal-contributions' }>) {

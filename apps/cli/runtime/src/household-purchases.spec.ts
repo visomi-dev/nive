@@ -58,6 +58,52 @@ it('approves an entire half-month of purchases once and persists the reviewed de
   expect(ledger.plannedPurchases?.[0].items).toMatchObject([{ quantity: '1', done: false }]);
 });
 
+it('reads pending payments with an explicit date or local today', async () => {
+  const snapshot = exampleSnapshot();
+  const purchaseId = crypto.randomUUID();
+
+  snapshot.ledger = changeHouseholdLedger(snapshot.ledger, {
+    kind: 'create-purchase',
+    value: { id: purchaseId, date: '2027-01-06', name: 'Synthetic market' },
+  });
+
+  await expect(parseHouseholdArgs(['to-pay', '--date', '2026-12-30', '--json'])).resolves.toMatchObject({
+    json: true,
+    command: { command: { kind: 'household-read', read: { query: 'to-pay', date: '2026-12-30' } } },
+  });
+
+  await expect(parseHouseholdArgs(['to-pay'])).resolves.toMatchObject({
+    command: { command: { kind: 'household-read', read: { query: 'to-pay' } } },
+  });
+
+  await expect(parseHouseholdArgs(['to-pay', '--date', '2026-02-30'])).rejects.toThrow();
+
+  expect(queryHousehold(snapshot, { query: 'to-pay', date: '2026-12-30' })).toMatchObject({
+    status: 'ok',
+    data: {
+      currency: 'MXN',
+      current: { period: { end: '2026-12-31' }, items: [], totalMinor: '0', withoutAmount: 0 },
+      next: {
+        period: { start: '2027-01-01' },
+        items: [{ kind: 'purchase', id: purchaseId, name: 'Synthetic market' }],
+        totalMinor: '0',
+        withoutAmount: 1,
+      },
+    },
+  });
+  vi.useFakeTimers({ toFake: ['Date'] });
+
+  try {
+    vi.setSystemTime(new Date(2027, 0, 7, 12));
+
+    expect(queryHousehold(snapshot, { query: 'to-pay' })).toMatchObject({
+      data: { current: { period: { start: '2027-01-01' }, items: [{ id: purchaseId }] } },
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('rejects a reviewed record after the purchase is ticked in another revision', async () => {
   const snapshot = exampleSnapshot();
   const id = crypto.randomUUID();

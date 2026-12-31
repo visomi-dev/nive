@@ -14,6 +14,7 @@ import {
   householdShareInput,
   type HouseholdOperation,
 } from './household-protocol';
+import { spendingMonthSelection } from './spending-report';
 import type { Notice } from './vault-protocol';
 import { callVault, type HouseholdCommand } from './vault-socket';
 
@@ -98,6 +99,30 @@ const tools = new Map(
       monthSelection,
       true,
       ({ month }) => ({ kind: 'household-read', read: { query: 'month', month } }),
+    ),
+    nive_household_spending: tool(
+      'Compare Household spending totals and groups with the previous month. Defaults to the current local month, with the previous month counted through the same day or its end. Amounts are exact minor-unit strings. Use scopeId when several Households are linked.',
+      householdScopeSelection.extend(spendingMonthSelection.shape),
+      true,
+      ({ month }) => ({ kind: 'household-read', read: { query: 'spending', month } }),
+    ),
+    nive_household_months: tool(
+      'List Household months with expense or contribution activity, newest first, with both totals in exact minor units. Use scopeId when several Households are linked.',
+      householdScopeSelection,
+      true,
+      () => ({ kind: 'household-read', read: { query: 'months' } }),
+    ),
+    nive_household_members: tool(
+      'List active Household participants and the available roles. The owner and your own role are known. Other roles are null. Use scopeId when several Households are linked.',
+      householdScopeSelection,
+      true,
+      () => ({ kind: 'household-read', read: { query: 'members' } }),
+    ),
+    nive_household_to_pay: tool(
+      'Read pending Household payments for the half-month containing date and the next half-month. Defaults to local today. Totals sum known amounts in minor units and each period reports how many payments have no amount.',
+      householdScopeSelection.extend({ date: z.iso.date().optional() }),
+      true,
+      ({ date }) => ({ kind: 'household-read', read: { query: 'to-pay', date } }),
     ),
     nive_household_purchase_plan: tool(
       'Read the Household shopping plan for the half-month containing date. The default is today.',

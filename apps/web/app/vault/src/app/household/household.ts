@@ -18,7 +18,7 @@ import type { ElementRef } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { currency, localCalendarDate } from '@nive/finance';
-import { createHouseholdLedger, householdSpending } from '@nive/household';
+import { createHouseholdLedger, householdMonthSchema, householdSpending } from '@nive/household';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import {
   LoadingSkeleton,
@@ -139,13 +139,21 @@ export class Household {
   });
   protected readonly deleteFailed = linkedSignal({ source: () => this.screen(), computation: () => false });
 
+  protected readonly screen = computed(() => this.params().get('screen') ?? '');
+  protected readonly recurringMonth = linkedSignal(() => {
+    if (this.screen() === 'expenses/recurring') {
+      return householdMonthSchema.safeParse(this.fragment()).data;
+    }
+
+    return undefined;
+  });
+
   protected readonly spending = computed(() => {
     const ledger = this.store.ledger();
 
     return ledger ? householdSpending(ledger) : new Map();
   });
   protected readonly retainedChecklist = computed(() => this.store.retainedChecklist(this.fragment()));
-  protected readonly screen = computed(() => this.params().get('screen') ?? '');
   protected readonly role = computed(() => this.roster.directory()?.role);
   protected readonly phase = computed(() => this.workspace.privateResource.membership()?.registry.phase);
   protected readonly settingsRows = computed(() => {
@@ -250,6 +258,14 @@ export class Household {
 
   focusAfterVaultReturn(): void {
     this.focusHeading();
+  }
+
+  protected selectLedgerMonth(month: string): void {
+    if (this.recurringMonth() === undefined) {
+      this.month.set(month);
+    } else {
+      this.recurringMonth.set(month);
+    }
   }
 
   protected async deleteHousehold(): Promise<void> {

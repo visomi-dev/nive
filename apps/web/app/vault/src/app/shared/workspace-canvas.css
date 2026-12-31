@@ -107,6 +107,56 @@ app-shell.workspace-frame [data-slot='shell-panel'] {
   background-color: var(--nive-canvas);
 }
 
+app-root {
+  --workspace-toast-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  --workspace-toast-limit: min(9rem, 30dvh);
+}
+
+@media (width < 64rem) {
+  app-root {
+    /* Leave room for the workspace navigation and the phone's safe area. */
+    --workspace-toast-bottom: calc(5.25rem + max(0.75rem, env(safe-area-inset-bottom)));
+  }
+}
+
+/* Keep an existing push notice and its actions in place when a save warning arrives. */
+app-root:has(app-push-notice .push-notice) {
+  --movement-save-notice-clearance: calc(var(--workspace-toast-limit) + 0.5rem);
+}
+
+.workspace-sync-progress > app-shell [data-slot='shell-panel'] {
+  --sync-progress-inset: 0.5rem;
+
+  position: relative;
+}
+
+@media (width >= 64rem) {
+  .workspace-sync-progress > app-shell [data-slot='shell-panel'] {
+    --sync-progress-inset: max(0.5rem, env(safe-area-inset-bottom));
+  }
+}
+
+/* Keep the final controls scrollable above the pill, with the same scroll range in every sync state. */
+.workspace-sync-progress > app-shell [data-slot='page-scroll']::after {
+  display: block;
+  block-size: calc(3.5rem + var(--sync-progress-inset));
+  content: '';
+}
+
+/* Yield the visual pill to dialogs and toasts while keeping its live region mounted. */
+body:has(
+    dialog[open],
+    app-push-notice .push-notice,
+    [data-movement-save-notice],
+    [data-update-banner]:not(.sr-only),
+    [data-home-entry-cover]
+  )
+  .workspace-sync-progress
+  app-vault-sync-indicator
+  .compact-progress {
+  clip-path: inset(50%);
+}
+
 .workspace-summary {
   @apply rounded-2xl bg-emerald-900/8 p-4 dark:bg-emerald-100/10;
 }

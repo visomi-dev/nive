@@ -12,6 +12,7 @@ import { z } from 'zod';
 
 import { runtimeErrorOutcome, runtimeResultOutcome } from './runtime-telemetry';
 import { accountWriteOperation } from './finance-cli-accounts';
+import { reportSelection } from './finance-cli-reports';
 import { parseTransactionArgs, runShareCommand, transactionWriteOperation } from './finance-cli-transactions';
 import { formatFinanceData } from './finance-cli-views';
 import {
@@ -53,6 +54,8 @@ const commands = {
   'goals list': ['currency', 'as-of'],
   'goals propose': ['currency', 'start-month', 'monthly-floor-minor', 'plan-out'],
   'tx history': ['name', 'months'],
+  'tx source': ['id'],
+  'tx revisions': ['id'],
   'tx list': ['account', 'month', 'category', 'kind'],
   'tx add': ['account', 'amount-minor', 'date', 'kind', 'destination', 'goal', 'note', 'category', 'items'],
   'tx edit': [
@@ -88,6 +91,9 @@ const commands = {
   'shopping edit': ['id', 'action', 'item', 'name', 'estimate-minor', 'plan-out'],
   'shopping purchase': ['id', 'item', 'amount-minor', 'date', 'note', 'plan-out'],
   summary: ['month', 'today'],
+  spending: ['month', 'currency'],
+  months: [],
+  'to-pay': ['date'],
   apply: ['plan'],
   import: ['batch', 'plan-out'],
 } as const;
@@ -101,6 +107,9 @@ export const financeCommands = new Set([
   'budget',
   'shopping',
   'summary',
+  'spending',
+  'months',
+  'to-pay',
   'import',
   'apply',
 ]);
@@ -108,8 +117,11 @@ export const financeUsage =
   'Use nive accounts [list|add|rename|archive|set-balance|set-profile|record-valuation|add-goal], debt [list|propose|cancel], goals [list|propose], tx [list|add|edit|void|categorize|history], budget [list|set|carryover], shopping [list|create|edit|purchase], summary [--month YYYY-MM | --today], import --batch <file.json>, or apply --plan <file.json>.\n' +
   'Use nive accounts set-balance --account <id> --balance-minor=<signed minor units> to set today’s balance.\n' +
   'Use nive accounts set-profile --account <id> --profile <JSON> to set the full profile. Use null for an everyday account.\n' +
+  'Use nive spending [--month YYYY-MM] [--currency CODE] to compare spending, or nive months to list months with activity.\n' +
+  'Use nive tx source --id <movement-id> for import sources, or nive tx revisions --id <movement-id> for revision history.\n' +
   'Use nive tx share --id <movement-id> [--id <movement-id>] --kind expense|contribution [--scope <id>] [--account-label <label> | --receiving-account <id>] to share Personal expenses.\n' +
-  'Use nive tx mark-household-withdrawal --id <movement-id> to mark Personal income.';
+  'Use nive tx mark-household-withdrawal --id <movement-id> to mark Personal income.\n' +
+  'Use nive to-pay [--date YYYY-MM-DD] to see pending Personal payments for this half-month and the next.';
 
 function parseOptions(args: string[], allowed: string[], multiple: string[]) {
   const options: Record<string, { type: 'boolean' | 'string'; multiple?: boolean }> = {};
@@ -140,14 +152,6 @@ type ParsedCommand =
   | { json: boolean; share: HouseholdShareInput }
   | { json: boolean; plan: ChangePlan; planOut?: string };
 
-function summarySelection(month: string | undefined, today: boolean) {
-  if (today && month !== undefined) {
-    throw new InvalidFinanceInput('month');
-  }
-
-  return today ? { query: 'daily-summary' } : { query: 'summary', month };
-}
-
 function commandOptions(args: string[]) {
   const [group, next, ...rest] = args;
   const hasAction = ['accounts', 'debt', 'goals', 'tx', 'budget', 'shopping'].includes(group);
@@ -168,11 +172,16 @@ function commandOptions(args: string[]) {
     'goals propose',
     'tx list',
     'tx history',
+    'tx source',
+    'tx revisions',
     'tx share',
     'budget list',
     'budget carryover',
     'shopping list',
     'summary',
+    'spending',
+    'months',
+    'to-pay',
     'apply',
     'import',
   ].includes(command);
@@ -242,8 +251,6 @@ export function parseFinanceArgs(args: string[], newId = () => crypto.randomUUID
       return { ...read({ query: 'carryovers' }), planOut: option('plan-out') };
     case 'shopping list':
       return read({ query: 'shopping', prefix: option('prefix') });
-    case 'summary':
-      return read(summarySelection(month, values['today'] === true));
     case 'apply': {
       const { plan } = financeInput(z.object({ plan: z.string().min(1) }), { plan: option('plan') });
 
@@ -255,9 +262,11 @@ export function parseFinanceArgs(args: string[], newId = () => crypto.randomUUID
       return { json, batchPath: batch, planOut: option('plan-out') };
     }
     default: {
-      const plan = parseWritePlan(command, option, values, newId);
+      const report = reportSelection(command, option, values['today'] === true);
 
-      return { json, planOut: option('plan-out'), plan };
+      return report
+        ? read(report)
+        : { json, planOut: option('plan-out'), plan: parseWritePlan(command, option, values, newId) };
     }
   }
 }

@@ -141,6 +141,7 @@ export class LedgerChanges {
   async save(
     operation: FinanceOperation,
     confirm?: (before: Ledger, after: Ledger, commit: CommitLedgerChange) => Promise<WriteReference | null>,
+    beforeWrite?: () => void,
   ): Promise<WriteReference | null> {
     if (this.busy()) {
       return null;
@@ -156,7 +157,7 @@ export class LedgerChanges {
       today,
     );
 
-    const commit = () => this.commit(ledger, operation, updated, current);
+    const commit = () => this.commit(ledger, operation, updated, current, beforeWrite);
 
     if (classifyFinanceChange(ledger, [operation], today) === 'sensitive') {
       const result = await confirm?.(ledger, updated.ledger, commit);
@@ -186,6 +187,7 @@ export class LedgerChanges {
     operation: FinanceOperation,
     updated: Awaited<ReturnType<typeof applyFinanceOperation>>,
     current: () => boolean,
+    beforeWrite?: () => void,
   ): Promise<WriteReference> {
     if (this.busy()) {
       throw new Error('ledger_busy');
@@ -198,6 +200,8 @@ export class LedgerChanges {
         if (latest !== ledger) {
           throw new VaultError('revision-conflict');
         }
+
+        beforeWrite?.();
 
         return updated.ledger === ledger ? latest : updated.ledger;
       }, current);
