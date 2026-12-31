@@ -7,6 +7,7 @@ import type { Locator, Page } from '@playwright/test';
 import { Pool } from 'pg';
 
 import { expect, openVaultSecurity, register, saveRecoveryWords } from './fixtures';
+import { openOverviewShortcuts } from './more-options';
 import { resumeLegacyWelcome } from './welcome';
 
 export async function signupWithUnavailableBackup(page: Page): Promise<void> {
@@ -70,7 +71,7 @@ export const ledgerAccount = (page: Page, name: string) =>
     .filter({ has: page.getByText(/^(No balance yet|Sin saldo)$/) });
 
 export function personalLedger(page: Page) {
-  const accounts = page.getByRole('region', { name: 'Accounts', exact: true });
+  const accounts = page.locator('app-personal-accounts').getByRole('region', { name: 'Accounts', exact: true });
   const movements = page.locator('app-personal-movements');
   const movementRows = movements.getByRole('list', { name: 'Movement list' }).locator('[data-movement-row]');
   const budgetRows = page.getByRole('list', { name: 'Budget lines' }).locator(':scope > li');
@@ -130,25 +131,28 @@ export async function personalTopic(page: Page, topic: string) {
   await expect(page).toHaveURL(/\/personal(?:[?#]|$)/);
 
   const index = page.locator('app-personal-index');
-  const topicLink = index.locator(`a[app-workspace-shortcut][href*="${target}"]`);
-  const emptyMovementHistory = index.getByRole('link', { name: /^(Add movement|Agregar movimiento)$/ });
 
   if (topic === 'movements') {
-    const history = index.locator('a[href$="/personal/movements"], a[href*="/personal/movements?"]');
+    await index.locator('a[href$="/personal/movements"], a[href*="/personal/movements?"]').click();
+  } else if (topic === 'accounts') {
+    const all = index.getByRole('link', { name: /^(View all accounts|Ver todas las cuentas)$/ });
+    const add = index.getByRole('link', { name: /^(Add account|Agregar cuenta)$/ });
 
-    await expect(history.or(emptyMovementHistory).first()).toBeVisible();
+    await expect(all.or(add).first()).toBeVisible();
 
-    const hasHistory = await history.isVisible();
+    const hasAccountList = await all.isVisible();
 
-    if (hasHistory) {
-      await history.click();
+    if (hasAccountList) {
+      await all.click();
     } else {
-      await emptyMovementHistory.click();
+      await add.click();
 
-      await page.getByRole('link', { name: /^(Back to Movements|Volver a Movimientos)$/ }).click();
+      await page.getByRole('link', { name: /^(Back to Accounts|Volver a Cuentas)$/ }).click();
     }
   } else {
-    await topicLink.click();
+    const shortcuts = await openOverviewShortcuts(index, 'personal');
+
+    await shortcuts.locator(`a[href$="${target}"], a[href*="${target}?"]`).click();
   }
 
   await expect(page).toHaveURL(new RegExp(`${target}(?:[?#]|$)`));
@@ -225,9 +229,15 @@ export async function seedLedgerMovement(
 }
 
 export async function submitLedgerAccount(page: Page, name: string) {
-  await personalTopic(page, 'accounts');
+  const index = page.locator('app-personal-index');
+  const accountsPage = page.locator('app-personal-accounts');
+  const onOverview = /\/personal$/.test(new URL(page.url()).pathname);
 
-  await page.getByRole('link', { name: 'Add account', exact: true }).click();
+  if (!onOverview) {
+    await personalTopic(page, 'accounts');
+  }
+
+  await (onOverview ? index : accountsPage).getByRole('link', { name: 'Add account', exact: true }).click();
 
   const accounts = page.locator('app-personal-accounts');
   const submit = accounts.getByRole('button', { name: 'Add account', exact: true });
@@ -339,7 +349,7 @@ export async function publishLedgerAccount(page: Page, name: string) {
   }
 
   await completeVaultPull(page, async () => {
-    await page.evaluate(() => history.go(-4));
+    await page.evaluate(() => history.go(-3));
 
     await expect(page).toHaveURL(vaultUrl.href);
   });

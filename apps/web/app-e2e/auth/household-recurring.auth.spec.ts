@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { budgetPeriodContaining, nextBudgetPeriod } from '@nive/finance';
 
-import { openMoreOptions } from './support/more-options';
+import { moreOptionsTrigger, openMoreOptions, openOverviewShortcuts } from './support/more-options';
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import { expectStackedActions } from './support/action-layout';
 import { householdSync, openHousehold as unlockHousehold } from './support/household';
@@ -39,11 +39,11 @@ async function openBackupWhileRosterLoads(page: Page, openHousehold: () => Promi
   try {
     await openHousehold();
 
-    const settings = page.getByRole('link', { name: 'Settings', exact: true });
+    const trigger = moreOptionsTrigger(page, 'Household shortcuts');
     const invite = page.getByRole('link', { name: 'Invite someone', exact: true });
-    const settingsTop = () => settings.evaluate((link) => link.getBoundingClientRect().top + window.scrollY);
+    const triggerTop = () => trigger.evaluate((button) => button.getBoundingClientRect().top + window.scrollY);
 
-    await expect(settings).toBeVisible();
+    await expect(trigger).toBeVisible();
 
     await page.evaluate(async () => {
       await document.fonts.ready;
@@ -51,18 +51,20 @@ async function openBackupWhileRosterLoads(page: Page, openHousehold: () => Promi
 
     await expect(invite).toHaveCount(0);
 
-    const beforeRoster = await settingsTop();
+    const beforeRoster = await triggerTop();
 
-    // Hydrating invitation permissions must not move the Settings link.
+    // Hydrating invitation permissions must not move the shortcuts trigger.
     release();
 
     await expect(invite).toBeVisible();
 
-    const afterRoster = await settingsTop();
+    const afterRoster = await triggerTop();
 
     expect(afterRoster).toBe(beforeRoster);
 
-    await settings.click();
+    const overviewMenu = await openOverviewShortcuts(page, 'household');
+
+    await overviewMenu.getByRole('link', { name: 'Settings', exact: true }).click();
 
     await expect(page).toHaveURL('/app/en/household/settings');
 
@@ -161,7 +163,7 @@ test(
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-    await page.getByRole('link', { name: 'Expenses and contributions', exact: true }).click();
+    await page.getByRole('link', { name: 'View all', exact: true }).click();
 
     await page.getByRole('button', { name: 'Previous month', exact: true }).click();
 

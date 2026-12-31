@@ -2,6 +2,7 @@ import { join } from 'node:path';
 
 import type { Page } from '@playwright/test';
 
+import { openOverviewShortcuts } from './support/more-options';
 import { expectStackedActions } from './support/action-layout';
 import { authClientHeaders, expect, test, waitForRequestWindow } from './support/fixtures';
 import { householdSync, openHousehold } from './support/household';
@@ -260,7 +261,9 @@ async function createTestHousehold(page: Page, currency: 'MXN' | 'USD') {
 }
 
 async function addRecurring(page: Page) {
-  await page.getByRole('link', { name: 'Recurring', exact: true }).click();
+  const overviewMenu = await openOverviewShortcuts(page, 'household');
+
+  await overviewMenu.getByRole('link', { name: 'Recurring', exact: true }).click();
 
   await page.getByRole('button', { name: 'Add recurring expense' }).click();
 

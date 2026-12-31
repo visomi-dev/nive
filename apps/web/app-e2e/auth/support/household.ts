@@ -18,7 +18,7 @@ import {
   waitForRequestWindow,
 } from './fixtures';
 import { vaultSync } from './ledger';
-import { openMoreOptions } from './more-options';
+import { openMoreOptions, openOverviewShortcuts } from './more-options';
 import { shortSignup, saveShortPlan, useDeferredRecoveryFixture } from './short-signup';
 
 export const householdPin = '048261';
@@ -120,7 +120,13 @@ export async function openHouseholdPollingWindow(page: Page) {
 }
 
 export async function householdSettings(page: Page, section: 'Household members' | 'Invitations' | 'Household backup') {
-  await page.getByRole('link', { name: /^(Settings|Household settings)$/ }).click();
+  if (new URL(page.url()).pathname.endsWith('/household')) {
+    const overviewMenu = await openOverviewShortcuts(page, 'household');
+
+    await overviewMenu.getByRole('link', { name: 'Settings', exact: true }).click();
+  } else {
+    await page.getByRole('link', { name: 'Household settings', exact: true }).click();
+  }
 
   await page.getByRole('link', { name: section, exact: true }).click();
 }

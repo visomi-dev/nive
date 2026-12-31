@@ -78,51 +78,6 @@
         </section>
 
         <div class="workspace-overview-body">
-          @if (showAccounts()) {
-            <section class="grid gap-2" aria-labelledby="household-accounts-heading">
-              <h2 appUI uiSize="sm" id="household-accounts-heading" i18n="@@householdAccountsHeading">Accounts</h2>
-
-              <ul class="workspace-list-card">
-                @for (account of accountBalances(); track account.id) {
-                  <li>
-                    <a
-                      class="workspace-entry-row no-underline ui-focus-ring"
-                      routerLink="/household/accounts/detail"
-                      [fragment]="account.id"
-                      queryParamsHandling="preserve"
-                    >
-                      <span class="min-w-0">
-                        <strong>{{ account.name }}</strong>
-
-                        @if (account.archived) {
-                          <span class="workspace-entry-context block" i18n="@@householdAccountArchived">
-                            Archived account
-                          </span>
-                        }
-                      </span>
-
-                      <strong class="workspace-entry-value">{{ money(account.balanceMinor) }}</strong>
-                    </a>
-                  </li>
-                }
-
-                @if (hasRoomForAccount()) {
-                  <li [class.invisible]="!canSave">
-                    <a
-                      app-action-row
-                      icon="account"
-                      [routerLink]="canSave ? '/household/accounts/add' : null"
-                      queryParamsHandling="preserve"
-                      i18n="@@householdAccountAdd"
-                    >
-                      Add account
-                    </a>
-                  </li>
-                }
-              </ul>
-            </section>
-          }
-
           <ng-container [ngTemplateOutlet]="addExpense" />
 
           @let contributionNotice = capacityNotice('contribution', overviewNoticeAt);
@@ -147,22 +102,19 @@
             />
           }
 
+          @if (showAccounts()) {
+            <section
+              app-overview-accounts
+              heading-id="household-accounts-heading"
+              [rows]="accountRows()"
+              detail-link="/household/accounts/detail"
+              [add-link]="hasRoomForAccount() ? (canSave ? '/household/accounts/add' : null) : undefined"
+            ></section>
+          }
+
           @if (toPay().length) {
             <app-to-pay id-prefix="household-to-pay" [groups]="toPay()" />
           }
-
-          <div class="household-shortcuts">
-            @for (shortcut of shortcuts; track shortcut.path) {
-              <a
-                app-workspace-shortcut
-                [icon]="shortcut.icon"
-                [routerLink]="shortcut.path"
-                queryParamsHandling="preserve"
-              >
-                {{ shortcut.label }}
-              </a>
-            }
-          </div>
         </div>
       </div>
 
@@ -230,7 +182,7 @@
 
             <p appUI i18n="@@householdEmptyOverview">See what you spend together.</p>
 
-            <ng-container [ngTemplateOutlet]="viewAll" [ngTemplateOutletContext]="{ empty: !monthRows().length }" />
+            <ng-container [ngTemplateOutlet]="viewAll" />
           </div>
         }
 
@@ -561,6 +513,16 @@
       }
     </h1>
 
+    @if (!page) {
+      <app-more-options label="Household shortcuts" i18n-label="@@householdOverviewShortcuts">
+        @for (shortcut of shortcuts; track shortcut.path) {
+          <a app-action-row [icon]="shortcut.icon" [routerLink]="shortcut.path" queryParamsHandling="preserve">
+            {{ shortcut.label }}
+          </a>
+        }
+      </app-more-options>
+    }
+
     @if (page === 'expenses/detail') {
       @if (selected(); as row) {
         @if (!row.entry.voided && !voiding(row) && canSave) {
@@ -624,13 +586,9 @@
   </div>
 </ng-template>
 
-<ng-template #viewAll let-empty="empty">
+<ng-template #viewAll>
   <a appUI class="inline-flex min-h-11 items-center" routerLink="/household/expenses" queryParamsHandling="preserve">
-    @if (empty) {
-      <ng-container i18n="@@householdActivity">Expenses and contributions</ng-container>
-    } @else {
-      <ng-container i18n="@@householdViewAll">View all</ng-container>
-    }
+    <ng-container i18n="@@householdViewAll">View all</ng-container>
   </a>
 </ng-template>
 

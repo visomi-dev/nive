@@ -1,0 +1,68 @@
+@if (headingId(); as id) {
+  @if (viewAllLink(); as link) {
+    <div class="workspace-section-heading">
+      <ng-container [ngTemplateOutlet]="heading" [ngTemplateOutletContext]="{ $implicit: id }" />
+
+      <a
+        appUI
+        class="inline-flex min-h-11 items-center"
+        [routerLink]="link"
+        queryParamsHandling="preserve"
+        aria-label="View all accounts"
+        i18n-aria-label="@@overviewViewAllAccounts"
+        i18n="@@overviewAccountsViewAll"
+      >
+        View all
+      </a>
+    </div>
+  } @else {
+    <ng-container [ngTemplateOutlet]="heading" [ngTemplateOutletContext]="{ $implicit: id }" />
+  }
+}
+
+<ul class="workspace-list-card">
+  @for (account of rows(); track account.id) {
+    <li>
+      <a
+        class="workspace-entry-row no-underline ui-focus-ring"
+        [routerLink]="detailLink()"
+        [fragment]="account.id"
+        queryParamsHandling="preserve"
+      >
+        <span class="min-w-0">
+          <strong>{{ account.name }}</strong>
+
+          @if (account.archived) {
+            <span class="workspace-entry-context block" i18n="@@householdAccountArchived">Archived account</span>
+          }
+        </span>
+
+        @if (account.owed) {
+          <strong class="workspace-entry-value" i18n="@@personalRowOwed">You owe {{ account.balance }}</strong>
+        } @else if (account.withoutBalance) {
+          <strong class="workspace-entry-value" i18n="@@personalWithoutBalance">No balance yet</strong>
+        } @else {
+          <strong class="workspace-entry-value">{{ account.balance }}</strong>
+        }
+      </a>
+    </li>
+  }
+
+  @if (addLink() !== undefined) {
+    <li [class.invisible]="addLink() === null">
+      <a
+        app-action-row
+        icon="account"
+        [routerLink]="addLink() ?? null"
+        queryParamsHandling="preserve"
+        i18n="@@householdAccountAdd"
+      >
+        Add account
+      </a>
+    </li>
+  }
+</ul>
+
+<ng-template #heading let-id>
+  <h2 appUI uiSize="sm" [id]="id" i18n="@@householdAccountsHeading">Accounts</h2>
+</ng-template>
