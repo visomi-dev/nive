@@ -1,13 +1,18 @@
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import type { readPdf } from '../index';
 
 import { pdfLimits } from './pdf-limits';
 import { reconcileStatement } from './reconcile-statement';
 import { runPdfChild } from './run-pdf-child';
+
+vi.mock('node:child_process', { spy: true });
 
 const worker = new URL('../../../../../dist/apps/jobs/worker/', import.meta.url);
 const fixtures = new URL('../../tests/fixtures/', import.meta.url);
@@ -23,6 +28,16 @@ async function read(bytes: Uint8Array) {
 
 function fixture(name: string) {
   return readFile(new URL(name, fixtures));
+}
+
+function spawnedChild() {
+  const spawnResult = vi.mocked(spawn).mock.results.at(-1);
+
+  if (spawnResult?.type !== 'return') {
+    throw new Error('expected_spawned_pdf_child');
+  }
+
+  return spawnResult.value;
 }
 
 it('recovers dates and exact amounts from the bundled parser by row and column', async () => {
@@ -116,11 +131,10 @@ it('selects scanned pages independently and emits parts of at most 15 pages', as
 }, 30_000);
 
 it.each([
-  ['memory', 'damaged'],
   ['output', 'too_large'],
   ['isolation', 'password'],
-  ['invalid-json', 'damaged'],
-  ['invalid-shape', 'damaged'],
+  ['invalid-json', 'unavailable'],
+  ['invalid-shape', 'unavailable'],
 ] as const)(
   'contains child mode %s',
   async (mode, status) => {
@@ -132,6 +146,41 @@ it.each([
   },
   15_000,
 );
+
+it.each([
+  ['memory', 1, null],
+  ['array-buffer', 1, null],
+  ['heap', null, 'SIGABRT'],
+] as const)(
+  'returns too_large for real %s exhaustion through the launcher',
+  async (mode, code, signal) => {
+    const result = runPdfChild(launcher, childFixture, Buffer.from(mode), new AbortController().signal);
+
+    await expect(once(spawnedChild(), 'close')).resolves.toEqual([code, signal]);
+
+    await expect(result).resolves.toEqual({ status: 'too_large' });
+  },
+  15_000,
+);
+
+it.each(['SIGKILL', 'SIGABRT'])('returns unavailable after an external %s', async (signal) => {
+  const result = runPdfChild(launcher, childFixture, Buffer.from('external-signal'), new AbortController().signal);
+  const child = spawnedChild();
+
+  if (!child.stdout || child.pid === undefined) {
+    throw new Error('expected_running_pdf_child');
+  }
+
+  const closed = once(child, 'close');
+
+  await once(child.stdout, 'data');
+
+  await promisify(execFile)('kill', ['-s', signal, String(child.pid)]);
+
+  await expect(closed).resolves.toEqual([null, signal]);
+
+  await expect(result).resolves.toEqual({ status: 'unavailable' });
+});
 
 it('kills a hanging child at the deadline or on abort', async () => {
   const bytes = Buffer.from('time');
@@ -146,14 +195,32 @@ it('kills a hanging child at the deadline or on abort', async () => {
   await expect(runPdfChild(launcher, childFixture, bytes, AbortSignal.abort())).resolves.toEqual({ status: 'timeout' });
 });
 
-it('bounds input and controls failure to launch', async () => {
+it('bounds input', async () => {
   const signal = new AbortController().signal;
 
   await expect(runPdfChild(launcher, childFixture, new Uint8Array(pdfLimits.inputBytes + 1), signal)).resolves.toEqual({
     status: 'too_large',
   });
+});
 
-  await expect(runPdfChild(new URL('missing', worker), childFixture, new Uint8Array(), signal)).resolves.toEqual({
-    status: 'damaged',
+it.each([
+  ['launcher', new URL('missing', worker), childFixture],
+  ['package', launcher, new URL('file:///pdf-child.js')],
+] as const)('returns unavailable if the %s is missing', async (_artifact, executable, entry) => {
+  await expect(runPdfChild(executable, entry, new Uint8Array(), new AbortController().signal)).resolves.toEqual({
+    status: 'unavailable',
   });
+});
+
+it('returns unavailable if Node cannot start the child entry', async () => {
+  const result = runPdfChild(
+    launcher,
+    new URL('missing.js', fixtures),
+    new Uint8Array(pdfLimits.inputBytes),
+    new AbortController().signal,
+  );
+
+  await expect(once(spawnedChild(), 'close')).resolves.toEqual([1, null]);
+
+  await expect(result).resolves.toEqual({ status: 'unavailable' });
 });

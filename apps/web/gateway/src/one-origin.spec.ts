@@ -121,6 +121,20 @@ it('routes the shared app and the exact-origin runtime through the gateway', asy
       status: 404,
     });
 
+    const vault =
+      '/vault/tenants/11111111-1111-4111-8111-111111111111/scopes/22222222-2222-4222-8222-222222222222/domains/private-resources';
+
+    for (const [method, operation, status] of [
+      ['GET', '/devices/household/self', 200],
+      ['GET', '/devices/household', 404],
+      ['POST', '/devices/household/self', 404],
+      ['POST', '/payment-reminders', 200],
+    ] as const) {
+      await expect(
+        call(origins.vault, `/api${vault}${operation}`, { origin: origins.vault }, method),
+      ).resolves.toMatchObject({ status });
+    }
+
     await expect(call(origins.vault, '/api/auth/session', { origin: origins.vault }, 'PUT')).resolves.toMatchObject({
       status: 404,
     });

@@ -27,7 +27,7 @@ export const pdfResult = z.discriminatedUnion('status', [
       )
       .max(Math.ceil(pdfLimits.pages / pdfLimits.partPages)),
   }),
-  z.object({ status: z.enum(['password', 'damaged', 'too_long', 'too_large', 'timeout']) }),
+  z.object({ status: z.enum(['password', 'damaged', 'too_long', 'too_large', 'timeout', 'unavailable']) }),
 ]);
 
 export type PdfReadResult = z.infer<typeof pdfResult>;

@@ -18,11 +18,11 @@ export function runtimeApi(method: string, path: string): boolean {
 
   switch (method) {
     case 'GET':
-      return reads.has(path) || /^\/devices(?:\/pairing\/[a-f0-9-]{36}(?:\/code)?)?$/.test(operation);
+      return reads.has(path) || /^\/devices(?:\/pairing\/[a-f0-9-]{36}(?:\/code)?|\/household\/self)?$/.test(operation);
     case 'POST':
       return (
         writes.has(path) ||
-        /^\/(?:sync\/(?:pull|push|checkpoint)|devices\/(?:request|bootstrap|approve|household\/participants)|devices\/pairing(?:\/[a-f0-9-]{36}\/code)?)$/.test(
+        /^\/(?:payment-reminders|sync\/(?:pull|push|checkpoint)|devices\/(?:request|bootstrap|approve|household\/participants)|devices\/pairing(?:\/[a-f0-9-]{36}\/code)?)$/.test(
           operation,
         )
       );

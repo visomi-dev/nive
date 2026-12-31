@@ -5,6 +5,16 @@ import { pdfLimits } from './lib/pdf-limits';
 
 class OutputLimit extends Error {}
 
+function failure(error: unknown, status: 'damaged' | 'unavailable'): PdfReadResult {
+  // PDF.js can wrap an allocation RangeError while preserving its message.
+  const allocationFailed =
+    error instanceof Error &&
+    (error instanceof RangeError || error.name === 'UnknownErrorException') &&
+    (error.message === 'Failed to allocate memory' || error.message === 'Array buffer allocation failed');
+
+  return { status: error instanceof OutputLimit || allocationFailed ? 'too_large' : status };
+}
+
 async function pageRuns(page: PDFPageProxy, spend: (bytes: number) => void) {
   const viewport = page.getViewport({ scale: 1 });
   const reader = page.streamTextContent({ disableNormalization: true }).getReader();
@@ -117,7 +127,7 @@ async function read(bytes: Uint8Array): Promise<PdfReadResult> {
       return { status: 'password' };
     }
 
-    return { status: error instanceof OutputLimit ? 'too_large' : 'damaged' };
+    return failure(error, 'damaged');
   } finally {
     await task.destroy();
   }
@@ -140,7 +150,7 @@ async function main(): Promise<PdfReadResult> {
   return read(Uint8Array.from(Buffer.concat(chunks, size)));
 }
 
-const result = await main().catch(() => ({ status: 'damaged' }));
+const result = await main().catch((error: unknown) => failure(error, 'unavailable'));
 const json = JSON.stringify(result);
 
 process.stdout.write(Buffer.byteLength(json) <= pdfLimits.outputBytes ? json : '{"status":"too_large"}');

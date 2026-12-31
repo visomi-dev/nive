@@ -8,7 +8,7 @@ import { financeErrors } from './finance-errors';
 import { FileVaultStorage, localHouseholdScope, type PinWrapping } from './vault-storage';
 import { readPlanForApply } from './exported-plan';
 import { startAgent } from './start-agent';
-import { defaultUnlockIdle, maxUnlockDuration, type Notice, type VaultCommand } from './vault-protocol';
+import { defaultUnlockIdle, maxUnlockDuration, type Notice } from './vault-protocol';
 import { excludeRuntimeBackup } from './vault-keychain';
 import type { BatchNotice } from './vault-outbox';
 import { requireTerminal, reviewInTerminal, reviewTerminal, terminalQuestion } from './terminal';
@@ -74,7 +74,7 @@ type VaultTerminal = {
   output: (value: string) => void;
 };
 type Invoke = (
-  value: VaultCommand,
+  value: Parameters<typeof callVault>[1],
   notice?: (value: Notice) => Promise<boolean | string | void>,
 ) => ReturnType<typeof callVault>;
 
@@ -93,8 +93,7 @@ export async function runVaultCommand(
     throw new Error('usage');
   }
 
-  const invoke = (value: VaultCommand, notice?: (value: Notice) => Promise<boolean | string | void>) =>
-    callVault(directory, value, signal, notice, reportCliBatchNotice());
+  const invoke: Invoke = (value, notice) => callVault(directory, value, signal, notice, reportCliBatchNotice());
 
   if (command === 'lock' || command === 'vault-status') {
     return localStatus(command, directory, invoke, output);

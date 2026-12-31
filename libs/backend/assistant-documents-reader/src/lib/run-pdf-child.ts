@@ -7,6 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { pdfResult, type PdfReadResult } from './pdf-contract';
 import { pdfLimits } from './pdf-limits';
 
+const heapExhaustion = /^FATAL ERROR: .* - JavaScript heap out of memory\n/m;
+const allocationFailure = /^RangeError: (?:Failed to allocate memory|Array buffer allocation failed)\n/m;
+
 export async function runPdfChild(
   launcher: URL,
   entry: URL,
@@ -26,7 +29,7 @@ export async function runPdfChild(
     const pdfPackage = findPackageJSON('pdfjs-dist', entry);
 
     if (!pdfPackage) {
-      return { status: 'damaged' };
+      return { status: 'unavailable' };
     }
 
     const packageDir = dirname(pdfPackage);
@@ -45,15 +48,18 @@ export async function runPdfChild(
         '--max-old-space-size=96',
         fileURLToPath(entry),
       ],
-      { env: { NODE_V8_COVERAGE: '' }, stdio: ['pipe', 'pipe', 'ignore'] },
+      { env: { NODE_V8_COVERAGE: '' }, stdio: ['pipe', 'pipe', 'pipe'] },
     );
 
     const result = await new Promise<PdfReadResult>((resolve) => {
       const chunks: Uint8Array[] = [];
       let size = 0;
       let interrupted: PdfReadResult | undefined;
+      let diagnosticTail = '';
+      let heapExhausted = false;
+      let allocationFailed = false;
 
-      function stop(status: 'timeout' | 'too_large' | 'damaged') {
+      function stop(status: 'timeout' | 'too_large' | 'unavailable') {
         if (interrupted) {
           return;
         }
@@ -64,7 +70,9 @@ export async function runPdfChild(
       }
 
       function abort() {
-        stop('timeout');
+        if (child.exitCode === null && child.signalCode === null) {
+          stop('timeout');
+        }
       }
 
       const timer = setTimeout(abort, timeoutMs);
@@ -85,18 +93,37 @@ export async function runPdfChild(
         }
       });
 
-      // A fast failure in the child can close its end before the input write drains.
-      child.stdin.on('error', () => stop('damaged'));
-      child.stdout.on('error', () => stop('damaged'));
-      child.on('error', () => {
-        interrupted ??= { status: 'damaged' };
+      child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+        const diagnostic = diagnosticTail + chunk;
+
+        // Match runtime diagnostics across chunks without retaining or logging stderr.
+        heapExhausted ||= heapExhaustion.test(diagnostic);
+        allocationFailed ||= allocationFailure.test(diagnostic);
+        diagnosticTail = diagnostic.slice(Math.max(diagnostic.lastIndexOf('\n') + 1, diagnostic.length - 256));
       });
-      child.once('close', (code) => {
+
+      // The exit status explains why a child closed stdin before the input drained.
+      child.stdin.on('error', () => undefined);
+      child.stdout.on('error', () => stop('unavailable'));
+      child.stderr.on('error', () => stop('unavailable'));
+      child.on('error', () => {
+        interrupted ??= { status: 'unavailable' };
+      });
+      child.once('close', (code, exitSignal) => {
         clearTimeout(timer);
         signal.removeEventListener('abort', abort);
 
-        if (interrupted || code !== 0) {
-          resolve(interrupted ?? { status: 'damaged' });
+        if (interrupted) {
+          resolve(interrupted);
+
+          return;
+        }
+
+        // The launcher execs Node, so V8's abort arrives as a signal, not an exit code.
+        if (code !== 0 || exitSignal) {
+          const memoryLimit = (exitSignal === 'SIGABRT' && heapExhausted) || (code === 1 && allocationFailed);
+
+          resolve({ status: memoryLimit ? 'too_large' : 'unavailable' });
 
           return;
         }
@@ -104,9 +131,9 @@ export async function runPdfChild(
         try {
           const parsed = pdfResult.safeParse(JSON.parse(Buffer.concat(chunks, size).toString('utf8')));
 
-          resolve(parsed.success ? parsed.data : { status: 'damaged' });
+          resolve(parsed.success ? parsed.data : { status: 'unavailable' });
         } catch {
-          resolve({ status: 'damaged' });
+          resolve({ status: 'unavailable' });
         }
       });
       child.stdin.end(bytes);
@@ -114,6 +141,6 @@ export async function runPdfChild(
 
     return result;
   } catch {
-    return { status: 'damaged' };
+    return { status: 'unavailable' };
   }
 }

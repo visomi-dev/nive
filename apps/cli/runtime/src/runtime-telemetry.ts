@@ -12,7 +12,7 @@ import {
 
 const commands = new Set<string>(runtimeCommands);
 const tools = new Set<string>(runtimeTools);
-const financeGroups = new Set(['accounts', 'debt', 'goals', 'tx', 'budget', 'shopping']);
+const financeGroups = new Set(['accounts', 'debt', 'goals', 'tx', 'budget', 'shopping', 'reminders']);
 const householdGroups = new Set(['expense', 'contribution', 'recurring']);
 
 export function runtimeCommandName([group, action, subcommand]: readonly string[]): string | undefined {

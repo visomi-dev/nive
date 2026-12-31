@@ -19,6 +19,7 @@ import {
   connectPostgres,
   readTargets,
   refuse,
+  schema,
   StorageError,
   verifyUnversioned,
 } from './data-operation-storage.mjs';
@@ -190,15 +191,13 @@ async function checkAddress(db, email, id) {
   }
 }
 
-export async function backupKeys(objects, scopes) {
+async function keysUnder(objects, prefixes) {
   const keys = [];
 
-  for (const id of scopes) {
-    const prefix = `vault-backups/${id}/`;
-
+  for (const prefix of prefixes) {
     for await (const entry of objects.listObjects({ prefix })) {
       if (typeof entry.key !== 'string' || !entry.key.startsWith(prefix)) {
-        refuse('Object storage returned a key outside an account backup prefix.');
+        refuse('Object storage returned a key outside an account storage prefix.');
       }
 
       keys.push(entry.key);
@@ -208,11 +207,22 @@ export async function backupKeys(objects, scopes) {
   return keys;
 }
 
-async function deleteBackups(objects, scopes) {
+export function backupKeys(objects, scopes) {
+  return keysUnder(
+    objects,
+    scopes.map((id) => `vault-backups/${id}/`),
+  );
+}
+
+export function documentKeys(objects, accountId) {
+  return keysUnder(objects, [`${schema.documentPrefix}${accountId}/`]);
+}
+
+async function deleteKeys(objects, findKeys) {
   let deleted = 0;
 
   for (let pass = 0; pass < 3; pass++) {
-    const keys = await backupKeys(objects, scopes);
+    const keys = await findKeys();
 
     if (!keys.length) {
       return deleted;
@@ -225,10 +235,10 @@ async function deleteBackups(objects, scopes) {
     }
   }
 
-  const remaining = await backupKeys(objects, scopes);
+  const remaining = await findKeys();
 
   if (remaining.length) {
-    refuse('Backup objects are still arriving. Keep writers stopped and repeat the closure.');
+    refuse('Account objects are still arriving. Keep writers stopped and repeat the closure.');
   }
 
   return deleted;
@@ -243,6 +253,7 @@ async function dryRun(db, objects, email, targets, emit) {
     return { account, workspaces, counts };
   });
   const objectsFound = await backupKeys(objects, plan.workspaces.scopes);
+  const documentsFound = await documentKeys(objects, plan.account.id);
 
   emit('Dry-run. Storage is read-only.');
   emit(`Account: ${plan.account.id}`);
@@ -252,6 +263,7 @@ async function dryRun(db, objects, email, targets, emit) {
   }
 
   emit(`Account backup objects: ${objectsFound.length}`);
+  emit(`Account document objects: ${documentsFound.length}`);
   emit(`Confirmation token: ${closeToken(targets, plan.account.id)}`);
 }
 
@@ -293,6 +305,8 @@ async function applyClosure(db, objects, { id, email, targets, directory, emit, 
       // Validate all listed prefixes before committing a change in Postgres.
       await backupKeys(objects, plan.scopes);
 
+      await documentKeys(objects, id);
+
       const nonce = randomUUID();
 
       state = { account: id, ...plan, nonce, binding: addressBinding(email, nonce), ready: false };
@@ -314,9 +328,11 @@ async function applyClosure(db, objects, { id, email, targets, directory, emit, 
 
     await afterStage('access');
 
-    const deleted = await deleteBackups(objects, state.scopes);
+    const deleted = await deleteKeys(objects, () => backupKeys(objects, state.scopes));
+    const deletedDocuments = await deleteKeys(objects, () => documentKeys(objects, id));
 
     emit(`Account backup objects deleted: ${deleted}`);
+    emit(`Account document objects deleted: ${deletedDocuments}`);
 
     await afterStage('backups');
 
@@ -358,9 +374,11 @@ async function applyClosure(db, objects, { id, email, targets, directory, emit, 
     await afterStage('database');
   }
 
-  const late = await deleteBackups(objects, state.scopes);
+  const late = await deleteKeys(objects, () => backupKeys(objects, state.scopes));
+  const lateDocuments = await deleteKeys(objects, () => documentKeys(objects, id));
 
   emit(`Late account backup objects deleted: ${late}`);
+  emit(`Late account document objects deleted: ${lateDocuments}`);
 
   await afterStage('late-backups');
 
