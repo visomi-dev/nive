@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, LOCALE_ID, computed, inject, linkedSignal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { ActionRow, actionRowIcons } from '@nive/web-angular/shared/action-row/action-row';
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
 import { MoreOptions } from '@nive/web-angular/shared/more-options/more-options';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
@@ -18,11 +18,9 @@ import {
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { OverviewAccounts } from '../../../shared/overview-accounts/overview-accounts';
-import { OVERVIEW_SHORTCUTS_VARIANT } from '../../../shared/overview-shortcuts-variant';
 import { PeriodControl } from '../../../shared/period-control/period-control';
 import { spendingComparisonText } from '../../../shared/spending-charts/spending-presentation';
 import { ToPay, type ToPayGroup } from '../../../shared/to-pay/to-pay';
-import { WorkspaceShortcut } from '../../../shared/workspace-shortcut/workspace-shortcut';
 import { LedgerDay } from '../ledger-day';
 import { LedgerStore } from '../ledger-store';
 import { formatLedgerDate, formatLedgerMoney, ledgerCurrencyDisplay, LedgerMoney } from '../ledger-view';
@@ -48,7 +46,6 @@ import { personalAccountBalances, personalSummary, recordedOwed } from '../perso
     Text,
     ToPay,
     WelcomeArt,
-    WorkspaceShortcut,
   ],
   templateUrl: './personal-index.html',
 })
@@ -66,8 +63,6 @@ export class PersonalIndex {
   });
 
   private readonly longMonth = new Intl.DateTimeFormat(this.locale, { month: 'long', timeZone: 'UTC' });
-
-  protected readonly shortcutsInMenu = inject(OVERVIEW_SHORTCUTS_VARIANT) === 'B';
 
   protected readonly month = linkedSignal(this.currentMonth);
 
@@ -190,7 +185,6 @@ export class PersonalIndex {
     return groups;
   });
 
-  protected readonly icons = actionRowIcons;
   protected readonly shortcuts = [
     {
       path: 'budget',

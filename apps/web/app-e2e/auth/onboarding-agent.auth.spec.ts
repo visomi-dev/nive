@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { z } from 'zod';
 
+import { openOverviewShortcuts } from './support/more-options';
 import { expectStackedActions } from './support/action-layout';
 import { beginApproval } from './support/change-confirmation';
 import {
@@ -372,9 +373,9 @@ test(
 
     await page.getByRole('navigation').getByRole('link', { name: 'Personal', exact: true }).click();
 
-    await expect(page.locator('app-personal-index').getByRole('link', { name: 'Budget', exact: true })).toBeVisible();
+    const overviewMenu = await openOverviewShortcuts(page, 'personal');
 
-    await personalTopic(page, 'budget');
+    await overviewMenu.getByRole('link', { name: 'Budget', exact: true }).click();
 
     const category = page
       .getByRole('list', { name: 'Budget lines' })

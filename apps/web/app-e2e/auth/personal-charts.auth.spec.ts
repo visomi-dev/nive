@@ -1,3 +1,4 @@
+import { openOverviewShortcuts } from './support/more-options';
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import { createLedgerAccount, seedLedgerMovement, setupPersonalVault, vaultSync } from './support/ledger';
 import {
@@ -51,7 +52,6 @@ test('opens Personal charts, selects a month and reopens the chart', { tag: '@pe
   const month = index.locator('#personal-overview-months-toggle');
   const menu = index.locator('#personal-overview-months');
   const amount = index.locator('[data-personal-spent]');
-  const shortcuts = index.locator('a[app-workspace-shortcut]');
 
   await expect(amount).toHaveText('$50');
 
@@ -79,6 +79,10 @@ test('opens Personal charts, selects a month and reopens the chart', { tag: '@pe
 
   await expect(page.locator('html')).toHaveCSS('font-size', '32px');
 
+  const overviewMenu = await openOverviewShortcuts(index, 'personal');
+
+  const shortcuts = overviewMenu.getByRole('link');
+
   await expect(shortcuts).toHaveText(['Budget', 'Goals', 'Debts', 'Charts', 'Shopping']);
 
   await expect
@@ -98,6 +102,8 @@ test('opens Personal charts, selects a month and reopens the chart', { tag: '@pe
       ),
     )
     .toEqual([true, true, true, true, true]);
+
+  await page.keyboard.press('Escape');
 
   await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
 
@@ -126,13 +132,17 @@ test('opens Personal charts, selects a month and reopens the chart', { tag: '@pe
 
   await page.getByRole('link', { name: 'Back to Personal', exact: true }).click();
 
-  const link = index.getByRole('link', { name: 'Charts', exact: true });
+  const returnedMenu = await openOverviewShortcuts(index, 'personal');
+
+  const link = returnedMenu.getByRole('link', { name: 'Charts', exact: true });
 
   await link.click();
 
   await expect(page).toHaveURL(/\/personal\/charts$/);
 
   await page.goBack();
+
+  await openOverviewShortcuts(index, 'personal');
 
   await expect(link).toBeVisible();
 

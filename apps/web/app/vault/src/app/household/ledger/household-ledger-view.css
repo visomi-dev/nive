@@ -9,22 +9,6 @@
   overflow-wrap: anywhere;
 }
 
-.household-shortcuts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.5rem;
-}
-
-.workspace-overview-main > .workspace-overview-body {
-  container: household-shortcuts / inline-size;
-}
-
-@container household-shortcuts (width >= 19rem) {
-  .household-shortcuts {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
 .household-icon {
   inline-size: 1.25rem;
   block-size: 1.25rem;

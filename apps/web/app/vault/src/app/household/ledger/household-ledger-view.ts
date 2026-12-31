@@ -45,10 +45,8 @@ import { injectFinanceSaveFeedback } from '../../finance/finance-save-notice';
 import { LedgerDay } from '../../finance/personal/ledger-day';
 import { LedgerDate, formatLedgerMoney, ledgerDayFormatter } from '../../finance/personal/ledger-view';
 import { OverviewAccounts } from '../../shared/overview-accounts/overview-accounts';
-import { OVERVIEW_SHORTCUTS_VARIANT } from '../../shared/overview-shortcuts-variant';
 import { PeriodControl } from '../../shared/period-control/period-control';
 import { ToPay, type ToPayGroup } from '../../shared/to-pay/to-pay';
-import { WorkspaceShortcut } from '../../shared/workspace-shortcut/workspace-shortcut';
 import { WorkspaceBackLink } from '../../shared/workspace-back-link';
 import { HouseholdAccountPicker } from '../account-picker/account-picker';
 import { HouseholdExpenseAccount } from '../expense-account/expense-account';
@@ -114,7 +112,6 @@ type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: 
     NgTemplateOutlet,
     NavigationHeading,
     WorkspaceBackLink,
-    WorkspaceShortcut,
     ToPay,
   ],
   templateUrl: './household-ledger-view.html',
@@ -155,8 +152,6 @@ export class HouseholdLedgerView {
 
   protected readonly store = inject(HouseholdStore);
   private readonly saveFeedback = injectFinanceSaveFeedback('household', () => Boolean(this.store.ledger()));
-
-  protected readonly shortcutsInMenu = inject(OVERVIEW_SHORTCUTS_VARIANT) === 'B';
 
   protected readonly recurringEdit = linkedSignal({
     source: this.viewKey,
@@ -264,8 +259,8 @@ export class HouseholdLedgerView {
       }));
   });
 
-  protected readonly icons = actionRowIcons;
   protected readonly shortcuts = householdShortcuts;
+  protected readonly icons = actionRowIcons;
   protected readonly expenseItems = householdExpenseItemsFor;
   protected readonly actionNoticeAt = householdCapacityActionNoticeAt;
   protected readonly overviewNoticeAt = householdCapacityNoticeAt;

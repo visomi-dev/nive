@@ -112,21 +112,6 @@
             ></section>
           }
 
-          @if (!shortcutsInMenu) {
-            <div class="household-shortcuts">
-              @for (shortcut of shortcuts; track shortcut.path) {
-                <a
-                  app-workspace-shortcut
-                  [icon]="icons[shortcut.icon]"
-                  [routerLink]="shortcut.path"
-                  queryParamsHandling="preserve"
-                >
-                  {{ shortcut.label }}
-                </a>
-              }
-            </div>
-          }
-
           @if (toPay().length) {
             <app-to-pay id-prefix="household-to-pay" [groups]="toPay()" />
           }
@@ -197,10 +182,7 @@
 
             <p appUI i18n="@@householdEmptyOverview">See what you spend together.</p>
 
-            <ng-container
-              [ngTemplateOutlet]="viewAll"
-              [ngTemplateOutletContext]="{ empty: !monthRows().length && !shortcutsInMenu }"
-            />
+            <ng-container [ngTemplateOutlet]="viewAll" />
           </div>
         }
 
@@ -531,7 +513,7 @@
       }
     </h1>
 
-    @if (!page && shortcutsInMenu) {
+    @if (!page) {
       <app-more-options label="Household shortcuts" i18n-label="@@householdOverviewShortcuts">
         @for (shortcut of shortcuts; track shortcut.path) {
           <a app-action-row [icon]="shortcut.icon" [routerLink]="shortcut.path" queryParamsHandling="preserve">
@@ -604,13 +586,9 @@
   </div>
 </ng-template>
 
-<ng-template #viewAll let-empty="empty">
+<ng-template #viewAll>
   <a appUI class="inline-flex min-h-11 items-center" routerLink="/household/expenses" queryParamsHandling="preserve">
-    @if (empty) {
-      <ng-container i18n="@@householdActivity">Expenses and contributions</ng-container>
-    } @else {
-      <ng-container i18n="@@householdViewAll">View all</ng-container>
-    }
+    <ng-container i18n="@@householdViewAll">View all</ng-container>
   </a>
 </ng-template>
 

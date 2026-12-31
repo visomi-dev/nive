@@ -2,6 +2,9 @@ import type { Page } from '@playwright/test';
 
 import { expect, signup, test } from './support/fixtures';
 import { setupPersonalVault } from './support/ledger';
+import { moreOptionsTrigger, openOverviewShortcuts } from './support/more-options';
+
+test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
 async function addAccount(page: Page, name: string, amount: string) {
   const overview = page.locator('app-personal-index');
@@ -58,6 +61,39 @@ test('opens and adds accounts from the Personal overview', { tag: '@personal' },
   }
 
   await addAccount(page, 'Synthetic savings', '250');
+
+  const trigger = moreOptionsTrigger(overview, 'Personal shortcuts');
+  const menu = await openOverviewShortcuts(overview, 'personal', 'Enter');
+
+  await expect(menu.getByRole('link', { name: 'Budget', exact: true })).toBeFocused();
+
+  await page.keyboard.press('Tab');
+
+  await expect(menu.getByRole('link', { name: 'Goals', exact: true })).toBeFocused();
+
+  await page.keyboard.press('Escape');
+
+  await expect(menu).toBeHidden();
+
+  await expect(trigger).toBeFocused();
+
+  await trigger.tap();
+
+  await expect(menu).toBeVisible();
+
+  await menu.getByRole('button', { name: 'Close options', exact: true }).tap();
+
+  await expect(menu).toBeHidden();
+
+  await expect(trigger).toBeFocused();
+
+  await trigger.tap();
+
+  await menu.getByRole('link', { name: 'Charts', exact: true }).tap();
+
+  await expect(page).toHaveURL(/\/personal\/charts$/);
+
+  await page.getByRole('link', { name: 'Back to Personal', exact: true }).click();
 
   await overview.getByRole('link', { name: 'View all accounts', exact: true }).click();
 

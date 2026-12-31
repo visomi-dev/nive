@@ -122,7 +122,10 @@ it('keeps the empty state and period browsing available with read-only access', 
   await open('');
 
   expect(host.querySelector('.workspace-empty')?.textContent).toContain('See what you spend together.');
-  expect(host.querySelector('.workspace-empty a')?.textContent).toContain('Expenses and contributions');
+  const history = host.querySelector('.workspace-empty a');
+
+  expect(history?.textContent?.trim()).toBe('View all');
+  expect(history?.getAttribute('href')).toBe('/household/expenses');
   expect(host.querySelector('a[href="/household/expenses/add"]')?.classList.contains('invisible')).toBe(true);
   expect(host.querySelector('.household-comparison')).toBeNull();
 

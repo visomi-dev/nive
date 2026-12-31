@@ -119,9 +119,9 @@ it('explains why adding a transaction failed at capacity', () => {
   );
 });
 
-it('opens the index with the month control and five shortcuts', async () => {
+it('opens the index with the month control and five menu links', async () => {
   const { fixture, host, ready } = await personal(emptyLedger(), '/personal', false);
-  const shortcuts = () => [...host.querySelectorAll('app-personal-index a[app-workspace-shortcut]')];
+  const shortcuts = () => [...host.querySelectorAll('app-personal-index app-more-options a')];
 
   expect(shortcuts()).toHaveLength(0);
   expect(host.querySelector('#personal-pin, button')).toBeNull();

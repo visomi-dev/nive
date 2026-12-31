@@ -7,6 +7,7 @@ import type { Locator, Page } from '@playwright/test';
 import { Pool } from 'pg';
 
 import { expect, openVaultSecurity, register, saveRecoveryWords } from './fixtures';
+import { openOverviewShortcuts } from './more-options';
 import { resumeLegacyWelcome } from './welcome';
 
 export async function signupWithUnavailableBackup(page: Page): Promise<void> {
@@ -130,23 +131,9 @@ export async function personalTopic(page: Page, topic: string) {
   await expect(page).toHaveURL(/\/personal(?:[?#]|$)/);
 
   const index = page.locator('app-personal-index');
-  const topicLink = index.locator(`a[app-workspace-shortcut][href*="${target}"]`);
-  const emptyMovementHistory = index.getByRole('link', { name: /^(Add movement|Agregar movimiento)$/ });
 
   if (topic === 'movements') {
-    const history = index.locator('a[href$="/personal/movements"], a[href*="/personal/movements?"]');
-
-    await expect(history.or(emptyMovementHistory).first()).toBeVisible();
-
-    const hasHistory = await history.isVisible();
-
-    if (hasHistory) {
-      await history.click();
-    } else {
-      await emptyMovementHistory.click();
-
-      await page.getByRole('link', { name: /^(Back to Movements|Volver a Movimientos)$/ }).click();
-    }
+    await index.locator('a[href$="/personal/movements"], a[href*="/personal/movements?"]').click();
   } else if (topic === 'accounts') {
     const all = index.getByRole('link', { name: /^(View all accounts|Ver todas las cuentas)$/ });
     const add = index.getByRole('link', { name: /^(Add account|Agregar cuenta)$/ });
@@ -163,7 +150,9 @@ export async function personalTopic(page: Page, topic: string) {
       await page.getByRole('link', { name: /^(Back to Accounts|Volver a Cuentas)$/ }).click();
     }
   } else {
-    await topicLink.click();
+    const shortcuts = await openOverviewShortcuts(index, 'personal');
+
+    await shortcuts.locator(`a[href$="${target}"], a[href*="${target}?"]`).click();
   }
 
   await expect(page).toHaveURL(new RegExp(`${target}(?:[?#]|$)`));

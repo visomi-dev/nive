@@ -6,20 +6,18 @@
           Personal
         </h1>
 
-        @if (shortcutsInMenu) {
-          <app-more-options label="Personal shortcuts" i18n-label="@@personalOverviewShortcuts">
-            @for (shortcut of shortcuts; track shortcut.path) {
-              <a
-                app-action-row
-                [icon]="shortcut.icon"
-                [routerLink]="['/personal', shortcut.path]"
-                queryParamsHandling="preserve"
-              >
-                {{ shortcut.label }}
-              </a>
-            }
-          </app-more-options>
-        }
+        <app-more-options label="Personal shortcuts" i18n-label="@@personalOverviewShortcuts">
+          @for (shortcut of shortcuts; track shortcut.path) {
+            <a
+              app-action-row
+              [icon]="shortcut.icon"
+              [routerLink]="['/personal', shortcut.path]"
+              queryParamsHandling="preserve"
+            >
+              {{ shortcut.label }}
+            </a>
+          }
+        </app-more-options>
       </div>
 
       <app-period-control
@@ -50,7 +48,7 @@
     </section>
 
     <div class="workspace-overview-body">
-      <!-- Keep the shortcuts in place while writing becomes available. -->
+      <!-- Keep space for the primary action while writing becomes available. -->
       <a
         appUI="button"
         class="workspace-primary"
@@ -81,23 +79,6 @@
         [add-link]="canAdd() ? '/personal/accounts/add' : null"
       ></section>
 
-      @if (!shortcutsInMenu) {
-        <ul class="grid list-none grid-cols-6 gap-x-2 gap-y-4 lg:grid-cols-5" role="list">
-          @for (shortcut of shortcuts; track shortcut.path) {
-            <li class="col-span-2 min-w-0 nth-4:col-start-2 lg:col-auto lg:nth-4:col-start-auto">
-              <a
-                app-workspace-shortcut
-                [icon]="icons[shortcut.icon]"
-                [routerLink]="['/personal', shortcut.path]"
-                queryParamsHandling="preserve"
-              >
-                {{ shortcut.label }}
-              </a>
-            </li>
-          }
-        </ul>
-      }
-
       @if (toPay().length) {
         <app-to-pay id-prefix="personal-to-pay" [groups]="toPay()" [currency-display]="display()" />
       }
@@ -105,53 +86,43 @@
   </div>
 
   <div class="workspace-overview-body">
-    @if (recent().length || hasMovements() || shortcutsInMenu) {
-      <section class="grid gap-2" aria-labelledby="personal-recent-heading">
-        <div class="workspace-section-heading">
-          <h2 appUI uiSize="sm" id="personal-recent-heading" i18n="@@personalOverviewRecent">Latest movements</h2>
+    <section class="grid gap-2" aria-labelledby="personal-recent-heading">
+      <div class="workspace-section-heading">
+        <h2 appUI uiSize="sm" id="personal-recent-heading" i18n="@@personalOverviewRecent">Latest movements</h2>
 
-          <a appUI routerLink="/personal/movements" queryParamsHandling="preserve" i18n="@@householdViewAll">
-            View all
-          </a>
-        </div>
-
-        @if (recent().length) {
-          <ul class="workspace-list-card">
-            @for (entry of recent(); track entry.id) {
-              <li>
-                <!-- eslint-disable-next-line @angular-eslint/template/elements-content -- The anchor component owns its accessible text. -->
-                <a
-                  app-movement-row
-                  [entry]="entry"
-                  [account]="accounts().get(entry.movement.accountId)"
-                  [currency-display]="display()"
-                  [show-date]="true"
-                  routerLink="/personal/movements/detail"
-                  [fragment]="entry.id"
-                  queryParamsHandling="preserve"
-                ></a>
-              </li>
-            }
-          </ul>
-        } @else {
-          <div class="workspace-empty">
-            <app-welcome-art kind="account" prefix="personal-overview-empty" class="w-full max-w-40" />
-
-            @if (hasMovements()) {
-              <p appUI i18n="@@personalOverviewMonthEmpty">No personal movements to show.</p>
-            } @else {
-              <p appUI i18n="@@personalMovementsEmptyBenefit">See where your money goes as you add movements.</p>
-            }
-          </div>
-        }
-      </section>
-    } @else {
-      <div class="workspace-empty">
-        <app-welcome-art kind="account" prefix="personal-overview-empty" class="w-full max-w-40" />
-
-        <p appUI i18n="@@personalMovementsEmptyBenefit">See where your money goes as you add movements.</p>
+        <a appUI routerLink="/personal/movements" queryParamsHandling="preserve" i18n="@@householdViewAll">View all</a>
       </div>
-    }
+
+      @if (recent().length) {
+        <ul class="workspace-list-card">
+          @for (entry of recent(); track entry.id) {
+            <li>
+              <!-- eslint-disable-next-line @angular-eslint/template/elements-content -- The anchor component owns its accessible text. -->
+              <a
+                app-movement-row
+                [entry]="entry"
+                [account]="accounts().get(entry.movement.accountId)"
+                [currency-display]="display()"
+                [show-date]="true"
+                routerLink="/personal/movements/detail"
+                [fragment]="entry.id"
+                queryParamsHandling="preserve"
+              ></a>
+            </li>
+          }
+        </ul>
+      } @else {
+        <div class="workspace-empty">
+          <app-welcome-art kind="account" prefix="personal-overview-empty" class="w-full max-w-40" />
+
+          @if (hasMovements()) {
+            <p appUI i18n="@@personalOverviewMonthEmpty">No personal movements to show.</p>
+          } @else {
+            <p appUI i18n="@@personalMovementsEmptyBenefit">See where your money goes as you add movements.</p>
+          }
+        </div>
+      }
+    </section>
 
     @let totals = summary();
     @if (totals && (totals.accounts.length || totals.shopping)) {

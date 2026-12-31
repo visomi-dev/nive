@@ -34,7 +34,7 @@ import {
   finalScreenshots,
 } from './support/household-screenshots';
 import { setupPersonalVault, vaultSync } from './support/ledger';
-import { moreOptionsTrigger, openMoreOptions } from './support/more-options';
+import { moreOptionsTrigger, openMoreOptions, openOverviewShortcuts } from './support/more-options';
 import { expectMemberActions, expectReflow } from './support/household-topic-steps';
 
 test.use({
@@ -114,7 +114,12 @@ test(
 
       await joinHousehold(page, mateo, email, 'Mateo', captureSpanishInvite);
 
-      const memberSettings = mateo.getByRole('link', { name: 'Settings', exact: true });
+      const memberMenu = await openOverviewShortcuts(mateo, 'household');
+
+      const memberSettings = memberMenu.getByRole('link', {
+        name: 'Settings',
+        exact: true,
+      });
 
       await memberSettings.click();
 
@@ -176,9 +181,15 @@ test(
 
       await expect(page.getByRole('button', { name: 'Lock household vault', exact: true })).toHaveCount(0);
 
-      const shortcuts = await page.locator('.household-shortcuts').getByRole('link').all();
+      await expectReflow(page, moreOptionsTrigger(page, 'Household shortcuts'));
 
-      await expectReflow(page, ...shortcuts);
+      const shortcuts = await openOverviewShortcuts(page, 'household');
+
+      const shortcutLinks = await shortcuts.getByRole('link').all();
+
+      await expectReflow(page, ...shortcutLinks);
+
+      await page.keyboard.press('Escape');
 
       await captureHousehold(page, 'summary');
 
@@ -252,7 +263,9 @@ test(
 
       await householdHome(page);
 
-      await page.getByRole('link', { name: 'Settings', exact: true }).click();
+      const overviewMenu = await openOverviewShortcuts(page, 'household');
+
+      await overviewMenu.getByRole('link', { name: 'Settings', exact: true }).click();
 
       await expect(page.getByRole('heading', { name: 'Household settings', exact: true })).toBeVisible();
 
@@ -374,11 +387,13 @@ test(
 
       await captureHousehold(page, 'list', 'es');
 
-      const settings = page.getByRole('link', { name: /^(Ajustes|Ajustes del hogar)$/ });
+      const settings = page.getByRole('link', { name: 'Ajustes del hogar', exact: true });
 
       await page.getByRole('main').getByRole('link', { name: 'Hogar', exact: true }).click();
 
-      await settings.click();
+      const spanishMenu = await openOverviewShortcuts(page, 'household');
+
+      await spanishMenu.getByRole('link', { name: 'Ajustes', exact: true }).click();
 
       await expect(page.getByRole('heading', { name: 'Ajustes del hogar', level: 1 })).toBeVisible();
 
@@ -489,7 +504,7 @@ test('keeps the reconciled Household writer while moving between topics', { tag:
 
   const home = page.getByRole('heading', { name: 'Casa del Fresno', exact: true });
   const list = page.getByRole('heading', { name: 'Expenses and contributions', exact: true });
-  const settings = page.getByRole('link', { name: /^(Settings|Household settings)$/ });
+  const settings = page.getByRole('link', { name: 'Household settings', exact: true });
   const settingsHeading = page.getByRole('heading', { name: 'Household settings', exact: true });
 
   await measure('open', async () => {
@@ -584,7 +599,9 @@ test('keeps the reconciled Household writer while moving between topics', { tag:
   });
 
   await measure('settings', async () => {
-    await settings.click();
+    const overviewMenu = await openOverviewShortcuts(page, 'household');
+
+    await overviewMenu.getByRole('link', { name: 'Settings', exact: true }).click();
 
     await expect(settingsHeading).toBeVisible();
   });
@@ -650,7 +667,9 @@ test(
 
     await expect(expense).toHaveCount(0);
 
-    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    const overviewMenu = await openOverviewShortcuts(page, 'household');
+
+    await overviewMenu.getByRole('link', { name: 'Settings', exact: true }).click();
 
     await openHouseholdDeletion(page);
 

@@ -4,7 +4,6 @@ import { provideRouter } from '@angular/router';
 import { addAccount, emptyLedger, parseLedger, postMovement, type Ledger } from '@nive/finance';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
-import { OVERVIEW_SHORTCUTS_VARIANT } from '../../../shared/overview-shortcuts-variant';
 import { LedgerDay } from '../ledger-day';
 import { LedgerStore } from '../ledger-store';
 
@@ -13,13 +12,12 @@ import { PersonalIndex } from './personal-index';
 const id = (index: number) => `10000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
 const today = '2026-12-15';
 
-async function render(ledger: Ledger, writable = true, variant: 'A' | 'B' = 'A') {
+async function render(ledger: Ledger, writable = true) {
   const canWrite = signal(writable);
 
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
-      { provide: OVERVIEW_SHORTCUTS_VARIANT, useValue: variant },
       { provide: LedgerDay, useValue: { today: signal(today) } },
       { provide: LedgerStore, useValue: { ledger: signal(ledger) } },
       { provide: VaultWorkspace, useValue: { canWriteObject: canWrite } },
@@ -100,14 +98,11 @@ it('reserves the add slots below the total until writing is available', async ()
   const section = page.querySelector('section[app-overview-accounts]')!;
   const add = section.querySelector('li')!;
   const addLink = add.querySelector('a')!;
-  const shortcuts = page.querySelector('ul:has([app-workspace-shortcut])');
 
   expect(action.nextElementSibling).toBe(section);
-  expect(section.nextElementSibling).toBe(shortcuts);
   expect(page.querySelector('#personal-to-pay-heading')).toBeNull();
   expect(action.classList.contains('invisible')).toBe(true);
   expect(action.hasAttribute('href')).toBe(false);
-  expect(page.querySelectorAll('a[app-workspace-shortcut]')).toHaveLength(5);
   expect(section.querySelector('h2')).toBeNull();
   expect(section.querySelectorAll('li')).toHaveLength(1);
   expect(add.classList.contains('invisible')).toBe(true);
@@ -121,7 +116,6 @@ it('reserves the add slots below the total until writing is available', async ()
 
   expect(page.querySelector('.workspace-primary')).toBe(action);
   expect(action.nextElementSibling).toBe(section);
-  expect(section.nextElementSibling).toBe(shortcuts);
   expect(action.classList.contains('invisible')).toBe(false);
   expect(action.getAttribute('href')).toBe('/personal/movements/add');
   expect(section.querySelector('li')).toBe(add);
@@ -178,7 +172,7 @@ it('shows separate currency totals and expands undated shopping lists after debt
   const section = page.querySelector('[aria-labelledby="personal-to-pay-heading"]')!;
   const rows = () => [...section.querySelectorAll('a')];
 
-  expect(page.querySelector('ul:has([app-workspace-shortcut])')?.nextElementSibling).toBe(section.parentElement);
+  expect(page.querySelector('section[app-overview-accounts]')?.nextElementSibling).toBe(section.parentElement);
 
   expect(section.textContent).toContain('MXN\u00a020');
   expect(section.textContent).toContain('USD\u00a010');
@@ -287,12 +281,11 @@ it('uses today’s balances with currency codes, missing balances and debt wordi
   expect(balances()).toEqual(['MXN 320', 'No balance yet', 'You owe MXN 80']);
 });
 
-it('puts the same shortcuts in the title menu in B and keeps empty movement history reachable', async () => {
-  const { page } = await render(emptyLedger(), true, 'B');
+it('puts shortcuts in the title menu and keeps empty movement history reachable', async () => {
+  const { page } = await render(emptyLedger());
   const field = page.querySelector('[data-personal-field]')!;
   const menu = field.querySelector('app-more-options')!;
 
-  expect(page.querySelectorAll('a[app-workspace-shortcut]')).toHaveLength(0);
   expect(menu.querySelector('button')?.getAttribute('aria-label')).toBe('Personal shortcuts');
   expect([...menu.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual(
     ['budget', 'goals', 'debts', 'charts', 'shopping'].map((topic) => `/personal/${topic}`),
