@@ -40,3 +40,6 @@ export * from './lib/expense-items';
 export * from './lib/spending-series';
 export * from './lib/personal-to-pay';
 export { suggestedPaymentDate } from './lib/payment-reminder-date';
+
+export * from './lib/merchants';
+export * from './lib/personal-merchants';

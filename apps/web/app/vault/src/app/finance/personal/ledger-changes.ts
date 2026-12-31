@@ -41,6 +41,10 @@ export function importAccountRetryMessage(error: unknown): string {
 }
 
 export function personalConnectionError(error: unknown): string {
+  if (vaultErrorCode(error) === 'unsupported-version') {
+    return ledgerUpgradeMessage();
+  }
+
   if (error instanceof HttpErrorResponse && error.status === 0) {
     return $localize`:@@personalActionOffline:Couldn't connect. Try again when the connection is back.`;
   }

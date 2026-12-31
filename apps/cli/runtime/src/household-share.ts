@@ -1,4 +1,11 @@
-import { canonicalFinanceInput, ledgerAccount, safeTerminalText, sha256, type Ledger } from '@nive/finance';
+import {
+  canonicalFinanceInput,
+  ledgerAccount,
+  requireMerchantWrites,
+  safeTerminalText,
+  sha256,
+  type Ledger,
+} from '@nive/finance';
 import {
   checkHouseholdCopyCapacity,
   copyHouseholdEntries,
@@ -134,7 +141,13 @@ function prepareShare(
     throw new Error('household_copy_already_shared');
   }
 
-  const { account, accountId } = input;
+  const { account, accountId, merchant } = input;
+
+  if (merchant) {
+    requireMerchantWrites();
+  }
+
+  const merchantChoices = merchant ? new Map(input.movementIds.map((id) => [id, merchant])) : undefined;
   const labels = account ? new Map(input.movementIds.map((id) => [id, account])) : undefined;
   const accounts = accountId ? new Map(input.movementIds.map((id) => [id, accountId])) : undefined;
   const { ledger: household, memberId, blocksEnabled } = destination;
@@ -144,7 +157,10 @@ function prepareShare(
 
   checkHouseholdCopyCapacity(householdCopyDestination(household, blocksEnabled), copies);
 
-  const updated = copyHouseholdEntries(household, memberId, copies, 'Shared expense', blocksEnabled);
+  const updated = copyHouseholdEntries(household, memberId, copies, 'Shared expense', {
+    blocksEnabled,
+    merchantChoices,
+  });
   const entries = new Map([...updated.expenses, ...updated.contributions].map((entry) => [entry.id, entry]));
   const movements = new Map(ledger.movements.map((entry) => [entry.id, entry]));
   const newReservations = new Map<string, string>();
@@ -172,6 +188,10 @@ function prepareShare(
         entry,
         accountName: updated.accounts?.find(({ id: sharedAccountId }) => sharedAccountId === entry.accountId)?.name,
         alreadySaved: existing.has(copy.entryId),
+        ...('merchantId' in entry &&
+          entry.merchantId && {
+            merchantName: updated.merchants?.find((candidate) => candidate.id === entry.merchantId)?.name,
+          }),
       },
     };
   });

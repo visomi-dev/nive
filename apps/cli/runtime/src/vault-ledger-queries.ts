@@ -124,7 +124,9 @@ async function queryLedger(
       return financeReply.parse({
         status: 'ok',
         data: {
-          transactions: listMovements(ledger, query.filters).map(({ sources: _sources, ...record }) => record),
+          transactions: listMovements(ledger, query.filters).map(
+            ({ sources: _sources, merchantIssuer: _issuer, ...record }) => record,
+          ),
         },
       });
     case 'budgets':
@@ -212,6 +214,7 @@ function transactionFacts(
     ...(category && { category: safeTerminalText(category) }),
     ...(note && { note: safeTerminalText(note) }),
     ...(goal && { goalName: safeTerminalText(distinctLedgerLabel(goals, goal)) }),
+    ...(movement.kind === 'expense' && movement.merchantId && { merchantId: movement.merchantId }),
   };
 }
 

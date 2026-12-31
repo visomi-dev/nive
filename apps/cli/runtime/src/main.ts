@@ -28,6 +28,7 @@ import {
 import { financeErrors } from './finance-errors';
 import { householdToolDefinitions, isHouseholdTool, runHouseholdTool } from './household-mcp';
 import { mcpAppToolMetadata, registerMcpApps } from './mcp-apps';
+import { isMerchantTool, merchantToolDefinitions, runMerchantTool } from './merchant-mcp';
 import { importedTextGuidance, McpSession } from './mcp-session';
 import { NoticeTransport } from './notice-transport';
 import { isPaymentReminderTool, paymentReminderTools, runPaymentReminderTool } from './payment-reminder-mcp';
@@ -40,6 +41,7 @@ const tools = [
   ...financeToolDefinitions,
   ...fileImportToolDefinitions,
   ...householdToolDefinitions,
+  ...merchantToolDefinitions,
   {
     name: 'nive_bootstrap',
     description:
@@ -202,7 +204,8 @@ async function main(): Promise<void> {
       await transport.waitForAcknowledgments();
 
       const result = await session.run(request.signal, async (requiresApproval, markImportedText) => {
-        const value = await runTool(params, server, directory, {
+        const handle = isMerchantTool(params.name) ? runMerchantTool : runTool;
+        const value = await handle(params, server, directory, {
           ...request,
           requiresApproval,
           markImportedText,

@@ -2,6 +2,7 @@ import { VaultError, syncBatchPushTimeoutMs, syncWatchBody } from '@visomi-stack
 import { signSyncRequest } from '@visomi-stack/web-frontend-db';
 import { type z } from 'zod';
 
+import { runMerchantLedger } from './merchant-ledger';
 import type { AccountCredentials } from './account-credential';
 import { financeInput } from './finance-errors';
 import { readHouseholdSession, runHouseholdLedger } from './household-ledger';
@@ -109,6 +110,26 @@ export class VaultAgent {
       const result = await this.withOperation(signal, async (lifetime) => {
         if (value.kind === 'vault-status' && !this.custody) {
           return { status: localVaultLockState(this.storage), ...this.pinWrapping() };
+        }
+
+        if (this.household && (value.kind === 'merchant-read' || value.kind === 'merchant-write')) {
+          const api = await VaultHttp.open(this.credentials, this.origin, lifetime);
+          const snapshot = await readHouseholdSession(this.ledgerSession(api, lifetime));
+
+          return runMerchantLedger(
+            value,
+            {
+              ledger: snapshot.ledger,
+              revision: snapshot.revision,
+              save: async (updated) => {
+                if ('expenses' in updated) {
+                  await snapshot.save(updated);
+                }
+              },
+            },
+            lifetime,
+            options.approve,
+          );
         }
 
         if (isHouseholdLedgerCommand(value)) {
@@ -267,6 +288,20 @@ export class VaultAgent {
       await approvePairing(api, session.custody, { roster, head, id: value.requestId, code: value.code }, signal);
 
       return { status: 'paired' };
+    }
+
+    if (value.kind === 'merchant-read' || value.kind === 'merchant-write') {
+      const snapshot = await ledger.readPersonalSnapshot();
+
+      return runMerchantLedger(
+        value,
+        {
+          ...snapshot,
+          save: (updated) => ledger.writeObject(head, updated, snapshot.revision),
+        },
+        signal,
+        approve,
+      );
     }
 
     if (value.kind === 'finance-read' || value.kind === 'finance-write' || value.kind === 'prepare-import') {
