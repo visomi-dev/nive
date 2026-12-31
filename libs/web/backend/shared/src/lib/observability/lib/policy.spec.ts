@@ -46,7 +46,7 @@ describe('operational capture policy', () => {
   });
 
   it('retains the allowed events, codes and outcomes', () => {
-    for (const value of ['runtime.started', 'runtime.stopped', 'runtime.failed']) {
+    for (const value of ['runtime.started', 'runtime.stopped', 'runtime.failed', 'assistant.monthly_model_cap']) {
       expect(runtimeEvent(value)).toBe(value);
     }
     for (const value of ['none', 'startup_failed', 'shutdown_failed', 'shutdown_timeout']) {

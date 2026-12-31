@@ -62,7 +62,9 @@ with an error and Railway can restart it up to three times.
 
 For synthetic local development on a free port block, use the checkout's
 rootless Podman Compose launcher. The local profile uses Redis database 1 for
-wake-ups and publishes no worker port.
+wake-ups and publishes no worker port. Supply invented prices in
+`ASSISTANT_MODEL_PRICES` and a positive whole-minute
+`ASSISTANT_MONTHLY_SERVER_MINUTES` value in the local environment before starting.
 
 ```sh
 ASSISTANT_JOBS=on pnpm dev:compose --profile assistant up -d --build jobs-worker

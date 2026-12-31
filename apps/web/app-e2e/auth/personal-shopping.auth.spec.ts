@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
 import { expect, signup, test } from './support/fixtures';
 import { createLedgerAccount, personalTopic, setupPersonalVault, vaultSync } from './support/ledger';
 
@@ -168,4 +170,33 @@ test('records a partial shopping purchase as one budget expense', { tag: '@perso
   await expect(amounts).toHaveText(['$100', '$18']);
 
   await expect(budgets.locator('.workspace-summary-amount')).toHaveText('$82');
+});
+
+test('adds an account when the backup takes over five seconds', { tag: '@personal' }, async ({ page }) => {
+  await signup(page);
+
+  await page.goto('/app/en/personal');
+
+  await setupPersonalVault(page, 'pin');
+
+  await page.route(
+    '**/sync/push',
+    async (route) => {
+      const response = await route.fetch();
+
+      await delay(6_000);
+
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+
+  const submit = page.locator('app-personal-accounts').getByRole('button', { name: 'Add account', exact: true });
+  const expectProgress = async () => {
+    await page.waitForRequest('**/sync/push');
+
+    await expect(submit).toHaveAttribute('aria-busy', 'true');
+  };
+
+  await Promise.all([expectProgress(), createLedgerAccount(page, 'Synthetic slow backup account')]);
 });

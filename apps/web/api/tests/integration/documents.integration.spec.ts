@@ -2,8 +2,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { buffer } from 'node:stream/consumers';
 import { gzipSync } from 'node:zlib';
 
-import { AssistantJobStore, cleanDocumentStorage, documentPartKey, documentsForJob } from '@nive/backend-assistant';
-import { authSchema, documentSchema } from '@visomi-stack/backend-db';
+import { cleanDocumentStorage, documentPartKey, documentsForJob } from '@nive/backend-assistant';
+import { assistantSchema, authSchema, documentSchema } from '@visomi-stack/backend-db';
 import { eq, sql } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 
@@ -228,11 +228,18 @@ it('limits worker handles to a job, enforces shared ownership in SQL and deletes
   const document = await ready(owner, data);
   const another = await ready(owner, otherData);
   const pending = await reserve(owner, 32);
-  const store = new AssistantJobStore(fixture.db);
+  const { assistantJobs } = assistantSchema;
   const expiresAt = new Date(Date.now() + 600_000);
-  const job = await store.create(owner.userId, expiresAt);
-  const sibling = await store.create(owner.userId, expiresAt);
-  const otherJob = await store.create(other.userId, expiresAt);
+  const job = randomUUID();
+  const sibling = randomUUID();
+  const otherJob = randomUUID();
+
+  await fixture.db.insert(assistantJobs).values([
+    { id: job, userId: owner.userId, expiresAt },
+    { id: sibling, userId: owner.userId, expiresAt },
+    { id: otherJob, userId: other.userId, expiresAt },
+  ]);
+
   const link = (userId: string, jobId: string, documentId: string) =>
     fixture.db.insert(assistantJobDocuments).values({ userId, jobId, documentId });
 

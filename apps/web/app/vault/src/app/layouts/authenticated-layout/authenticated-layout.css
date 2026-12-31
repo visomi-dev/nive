@@ -6,7 +6,7 @@
   max-inline-size: 38rem;
 }
 
-.movement-save-notice:not(.sr-only) {
+.movement-save-notice {
   position: fixed;
   z-index: 40;
   inset-block-end: calc(var(--workspace-toast-bottom) + var(--movement-save-notice-clearance, 0px));

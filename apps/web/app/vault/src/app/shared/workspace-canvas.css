@@ -147,7 +147,7 @@ app-root:has(app-push-notice .push-notice) {
 body:has(
     dialog[open],
     app-push-notice .push-notice,
-    [data-movement-save-notice]:not(.sr-only),
+    [data-movement-save-notice],
     [data-update-banner]:not(.sr-only),
     [data-home-entry-cover]
   )

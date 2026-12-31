@@ -9,3 +9,4 @@ export * as vaultSchema from './lib/schema-vault';
 export { DATABASE, DATABASE_POOL } from './lib/tokens';
 export type { BackupObjects } from './lib/backup-objects';
 export { productPolicyHash } from './lib/policy-hash';
+export * as assistantBalanceSchema from './lib/schema-assistant-balance';
