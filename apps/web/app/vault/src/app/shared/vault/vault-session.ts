@@ -10,6 +10,7 @@ import {
   signal,
   type WritableSignal,
 } from '@angular/core';
+import { NavigationEnd, NavigationStart, PRIMARY_OUTLET, Router, type UrlTree } from '@angular/router';
 import {
   type BrowserVaultUnlock,
   type BrowserVault,
@@ -21,6 +22,7 @@ import {
   VaultError,
   keyDomainId,
   wrappingAad,
+  vaultLocalKey,
   type DataContext,
   type DataEnvelope,
   type DeliveryBinding,
@@ -41,12 +43,14 @@ import {
   restoreCombinedPrfExpiry,
 } from '../passkey/combined-prf';
 import { ClientDatabase } from '../db/database';
+import { householdMatcher } from '../../household/household-route';
 
 import { custodyId, latestBindings } from './vault-bindings';
 import {
   devicePrfUnlock,
   openBrowserScope,
   openDeviceCustody,
+  openLocalVault,
   requireVaultView,
   type BrowserVaultScope,
 } from './local-unlock';
@@ -59,10 +63,38 @@ import { claimedPinUnlock, deriveWaitingPin } from './waiting-pin';
 /** An independent selection over custody owned by the account session. */
 export const vaultSelectionOwner = new InjectionToken<VaultSession>('Vault selection owner');
 
+type HouseholdOpening = {
+  primary: WrappingContext;
+  method: WrappingContext;
+  source?: WrappingContext;
+  selection: VaultSession;
+  done: Promise<boolean>;
+  cancel: () => void;
+};
+
+function staysWithHousehold(url: UrlTree, scope: Extract<KeyDomain['scope'], { kind: 'resource' }>): boolean {
+  const segments = url.root.children[PRIMARY_OUTLET]?.segments;
+
+  if (segments?.length === 1 && segments[0].path === 'home') {
+    return true;
+  }
+
+  if (!segments || !householdMatcher(segments)) {
+    return false;
+  }
+
+  const params = url.queryParamMap;
+  const defaultScope = !params.has('tenantId') && !params.has('scopeId');
+  const sameScope = params.get('tenantId') === scope.tenantId && params.get('scopeId') === scope.resourceId;
+
+  return !params.has('objectId') && (defaultScope || sameScope);
+}
+
 /** Browser-only key custody bound to the current cloud account, never an automatic login side effect. */
 @Service()
 export class VaultSession {
   private readonly session = inject(Session);
+  private readonly router = inject(Router, { optional: true });
   private readonly database = inject(ClientDatabase);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
@@ -108,6 +140,7 @@ export class VaultSession {
   private closed = new AbortController();
   private pinPreparation: { source: WrappingContext; cancel: () => void } | undefined;
   private removeCancellation: (() => void) | undefined;
+  private householdOpening: HouseholdOpening | undefined;
 
   readonly state = computed<VaultState>(() => {
     const selection = this.selected();
@@ -223,6 +256,12 @@ export class VaultSession {
 
   /** Cancel obsolete view work synchronously, keeping only fully unlocked custody in this account session. */
   release(): void {
+    const opening = this.owner.householdOpening;
+
+    if (opening?.selection === this) {
+      return;
+    }
+
     const selected = this.selected();
 
     this.invalidate();
@@ -242,16 +281,7 @@ export class VaultSession {
       return;
     }
 
-    for (const [id, { vault }] of this.scopes) {
-      if (vault.state !== 'ready' || this.alternateScopes.get(id) === 'opening') {
-        vault.lock(false);
-      }
-    }
-    for (const device of this.devices.values()) {
-      if (!device.ready) {
-        device.lock();
-      }
-    }
+    this.releaseUnselectedScopes(opening);
   }
 
   deviceUnlock(binding: WrappingContext, rpId: string, abortSignal: AbortSignal, credentials?: CredentialsContainer) {
@@ -265,6 +295,122 @@ export class VaultSession {
     const session = this.identity(ownerId);
 
     return AbortSignal.any([session.signal, this.owner.closed.signal]);
+  }
+
+  /** Open local custody on Home's selection. A route can leave while the account owns the attempt. */
+  openHousehold(primary: WrappingContext, method: WrappingContext, rpId: string): Promise<boolean> {
+    const { scope } = primary.key;
+    const owner = this.owner;
+
+    if (scope.kind !== 'resource' || this === owner || !this.session.full()) {
+      return Promise.resolve(false);
+    }
+
+    const existing = owner.householdOpening;
+
+    if (
+      existing &&
+      wrappingAad(existing.primary) === wrappingAad(primary) &&
+      wrappingAad(existing.method) === wrappingAad(method)
+    ) {
+      return existing.done;
+    }
+
+    existing?.cancel();
+
+    const ownerId = primary.ownerId;
+    const session = this.identity(ownerId);
+    const lifetime = AbortSignal.any([session.signal, owner.closed.signal]);
+    const controller = new AbortController();
+    const operationSignal = controller.signal;
+    const waitingPin = method.method === 'pin-argon2id';
+    let settle!: (opened: boolean) => void;
+    const done = new Promise<boolean>((resolve) => {
+      settle = resolve;
+    });
+    const finish = (opened: boolean) => {
+      if (owner.householdOpening !== opening) {
+        return;
+      }
+
+      owner.householdOpening = undefined;
+      lifetime.removeEventListener('abort', cancel);
+      navigation?.unsubscribe();
+
+      if (!opened) {
+        controller.abort();
+        this.lockContext(primary);
+      }
+
+      this.release();
+      settle(opened);
+    };
+    const cancel = () => finish(false);
+    const opening = {
+      primary,
+      method,
+      source: waitingPin ? owner.waitingPin()?.source : undefined,
+      selection: this,
+      done,
+      cancel,
+    };
+    const router = this.router;
+    const navigation = router?.events.subscribe((event) => {
+      if (!(event instanceof NavigationStart || event instanceof NavigationEnd)) {
+        return;
+      }
+
+      const url = event instanceof NavigationStart ? event.url : event.urlAfterRedirects;
+      const tree = router.parseUrl(url);
+
+      if (!staysWithHousehold(tree, scope)) {
+        cancel();
+      }
+    });
+
+    owner.householdOpening = opening;
+    lifetime.addEventListener('abort', cancel, { once: true });
+
+    const current = () => {
+      operationSignal.throwIfAborted();
+      assertVaultCurrent(session.isCurrent);
+    };
+
+    void openLocalVault({
+      vault: this,
+      database: this.database,
+      key: vaultLocalKey({ tenantId: scope.tenantId, scopeId: scope.resourceId }),
+      rpId,
+      ownerId,
+      view: this.document.defaultView,
+      method: method.method,
+      heldPasskeyOnly: !waitingPin,
+      waitingPin,
+      signal: operationSignal,
+      current,
+      opening,
+    })
+      .then(({ storage }) => storage.close())
+      .then(() => finish(true), cancel);
+
+    return done;
+  }
+
+  pendingHousehold(target: { tenantId: string; scopeId: string } | null): Promise<boolean> | undefined {
+    const opening = this.owner.householdOpening;
+    const scope = opening?.primary.key.scope;
+
+    if (!opening || scope?.kind !== 'resource') {
+      return;
+    }
+
+    if (scope.tenantId !== target?.tenantId || scope.resourceId !== target.scopeId) {
+      opening.cancel();
+
+      return;
+    }
+
+    return opening.done;
   }
 
   followWaitingPrf(source: WrappingContext): void {
@@ -346,6 +492,17 @@ export class VaultSession {
     }
 
     recheckCombinedPrf(this.document.defaultView, primary, alternate);
+    const opening = this.householdOpening;
+
+    if (
+      opening &&
+      this.sameResource(opening.primary, primary) &&
+      (wrappingAad(opening.primary) !== wrappingAad(primary) ||
+        [primary, alternate].every((binding) => !(binding && wrappingAad(binding) === wrappingAad(opening.method))))
+    ) {
+      opening.cancel();
+    }
+
     const waiting = this.waitingPin();
 
     if (
@@ -700,6 +857,14 @@ export class VaultSession {
 
     clearCombinedPrfForBinding(this.document.defaultView, binding);
 
+    const opening = this.householdOpening;
+    const source = opening?.source;
+    const droppedSource = source && this.sameResource(source, binding);
+
+    if (opening && (this.sameResource(opening.primary, binding) || droppedSource)) {
+      opening.cancel();
+    }
+
     const preparation = this.pinPreparation;
 
     if (preparation && this.sameResource(preparation.source, binding)) {
@@ -710,6 +875,22 @@ export class VaultSession {
 
     if (waiting && (this.sameResource(waiting.binding, binding) || this.sameResource(waiting.source, binding))) {
       this.waitingPin.set(null);
+    }
+  }
+
+  private releaseUnselectedScopes(opening: HouseholdOpening | undefined): void {
+    const openingScope = opening && keyDomainId(opening.primary.ownerId, opening.primary.key);
+    const openingDevice = opening && custodyId(opening.primary);
+
+    for (const [id, { vault }] of this.scopes) {
+      if (id !== openingScope && (vault.state !== 'ready' || this.alternateScopes.get(id) === 'opening')) {
+        vault.lock(false);
+      }
+    }
+    for (const [id, device] of this.devices) {
+      if (id !== openingDevice && !device.ready) {
+        device.lock();
+      }
     }
   }
 
@@ -883,7 +1064,7 @@ export class VaultSession {
     this.revision.update((value) => value + 1);
 
     if (state !== 'ready') {
-      const sources = [this.pinPreparation?.source, this.waitingPin()?.source];
+      const sources = [this.pinPreparation?.source, this.waitingPin()?.source, this.householdOpening?.source];
       const source = sources.find(
         (entry) => entry && this.scopes.get(keyDomainId(entry.ownerId, entry.key))?.vault === vault,
       );

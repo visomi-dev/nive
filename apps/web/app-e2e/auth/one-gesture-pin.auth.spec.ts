@@ -9,6 +9,7 @@ import {
   householdSync,
   localPin,
 } from './support/household';
+import { holdHouseholdWrapperRead } from './support/household-opening';
 import { lockPersonalVault, navigateWithinVault, vaultSync } from './support/ledger';
 import { confirmShortBackup, saveShortPlan, shortSignup } from './support/short-signup';
 
@@ -31,78 +32,169 @@ async function createAndLockHousehold(page: Page) {
   await expect(pinField(page)).toBeVisible(householdSync);
 }
 
-const immediateNavigation = [
-  {
-    direction: 'Home to Household',
-    originPath: '/app/en/home',
-    destination: 'Household',
-    originReady: personalReady,
-    destinationReady: householdReady,
-  },
-  {
-    direction: 'Household to Home',
-    originPath: '/app/en/household',
-    destination: 'Home',
-    originReady: householdReady,
-    destinationReady: personalReady,
-  },
-];
+async function prepareLockedVaults(page: Page) {
+  const journey = await shortSignup(page, 'pin', 'en', false);
 
-for (const { direction, originPath, destination, originReady, destinationReady } of immediateNavigation) {
-  test(`opens with one PIN when navigating immediately from ${direction}`, tags, async ({ page }) => {
+  await saveShortPlan(page, journey);
+
+  await createAndLockHousehold(page);
+}
+
+async function startHeldHousehold(page: Page) {
+  await prepareLockedVaults(page);
+
+  await navigateWithinVault(page, '/app/en/home');
+
+  const pin = pinField(page);
+
+  await expect(pin).toBeEnabled(householdSync);
+
+  const opening = await holdHouseholdWrapperRead(page);
+
+  try {
+    await pin.fill(householdPin);
+
+    await expect(personalReady(page)).toBeVisible(householdSync);
+
+    await opening.requested();
+
+    await householdHome(page);
+
+    await expect(page.locator('app-household')).toBeAttached();
+  } catch (error) {
+    await opening.release();
+
+    throw error;
+  }
+
+  return opening;
+}
+
+test('opens with one PIN when navigating immediately from Home to Household', tags, async ({ page }) => {
+  test.setTimeout(150_000);
+
+  const opening = await startHeldHousehold(page);
+
+  await opening.release();
+
+  await expect(householdReady(page)).toBeVisible(householdSync);
+
+  await expect(pinField(page)).toHaveCount(0);
+});
+
+test('returns to one PIN prompt when the shared Household wrapper read fails', tags, async ({ page }) => {
+  test.setTimeout(150_000);
+
+  const opening = await startHeldHousehold(page);
+
+  await opening.release(true);
+
+  const pin = pinField(page);
+
+  await expect(pin).toHaveCount(1);
+
+  await expect(pin).toBeEnabled(householdSync);
+
+  await expect(pin).not.toHaveAttribute('aria-invalid', 'true');
+
+  await pin.fill(householdPin);
+
+  await expect(householdReady(page)).toBeVisible(householdSync);
+});
+
+test(
+  'keeps Household data hidden and closes custody when membership verification denies access',
+  tags,
+  async ({ page }) => {
     test.setTimeout(150_000);
 
-    const journey = await shortSignup(page, 'pin', 'en', false);
+    const opening = await startHeldHousehold(page);
+    const rendered = await page.evaluateHandle(() => {
+      const state = { ledger: false };
+      const observer = new MutationObserver(() => {
+        state.ledger ||= document.querySelector('#household-view') !== null;
+      });
 
-    await saveShortPlan(page, journey);
+      observer.observe(document.body, { subtree: true, childList: true });
 
-    await createAndLockHousehold(page);
-
-    const pin = pinField(page);
-
-    await navigateWithinVault(page, originPath);
-
-    await expect(pin).toBeEnabled(householdSync);
-
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
+      return state;
     });
-    let held = false;
 
-    await page.route(
-      /\/api\/vault\/workspaces\?/,
-      async (route) => {
-        held = true;
-        const response = await route.fetch();
+    await page.route(opening.devices, (route) => route.fulfill({ status: 403, json: { code: 'scope_access_denied' } }));
 
-        await gate;
-
-        await route.fulfill({ response });
-      },
-      { times: 1 },
+    const denied = page.waitForResponse(
+      (response) => response.url().endsWith(opening.devices.slice(2)) && response.status() === 403,
     );
 
-    try {
-      await pin.fill(householdPin);
+    await opening.release();
 
-      await expect(originReady(page)).toBeVisible(householdSync);
+    await denied;
 
-      await primaryLink(page, destination).click();
+    await expect(pinField(page)).toBeEnabled(householdSync);
 
-      // The origin can finish opening the other vault before this click, so its PIN screen may never appear.
-      await expect(pin.or(destinationReady(page)).first()).toBeVisible(householdSync);
+    const showedLedger = await rendered.evaluate(({ ledger }) => ledger);
 
-      expect(held).toBe(true);
-    } finally {
-      release();
-    }
+    expect(showedLedger).toBe(false);
 
-    await expect(destinationReady(page)).toBeVisible(householdSync);
+    await page.unroute(opening.devices);
 
-    await expect(pin).toHaveCount(0);
+    await navigateWithinVault(page, '/app/en/household/expenses');
+
+    await expect(pinField(page)).toBeEnabled(householdSync);
+
+    await expect(householdReady(page)).toHaveCount(0);
+  },
+);
+
+test('opens with one PIN when navigating immediately from Household to Home', tags, async ({ page }) => {
+  test.setTimeout(150_000);
+
+  await prepareLockedVaults(page);
+
+  const pin = pinField(page);
+
+  await navigateWithinVault(page, '/app/en/household');
+
+  await expect(pin).toBeEnabled(householdSync);
+
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
   });
-}
+  let held = false;
+
+  await page.route(
+    /\/api\/vault\/workspaces\?/,
+    async (route) => {
+      held = true;
+      const response = await route.fetch();
+
+      await gate;
+
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+
+  try {
+    await pin.fill(householdPin);
+
+    await expect(householdReady(page)).toBeVisible(householdSync);
+
+    await primaryLink(page, 'Home').click();
+
+    // The origin can finish opening the other vault before this click, so its PIN screen may never appear.
+    await expect(pin.or(personalReady(page)).first()).toBeVisible(householdSync);
+
+    expect(held).toBe(true);
+  } finally {
+    release();
+  }
+
+  await expect(personalReady(page)).toBeVisible(householdSync);
+
+  await expect(pin).toHaveCount(0);
+});
 
 async function unlockPersonalAndVisitHousehold(page: Page, personalPin: string) {
   const journey = await shortSignup(page, 'pin', 'en', false, async (signupPage, locale) => {
