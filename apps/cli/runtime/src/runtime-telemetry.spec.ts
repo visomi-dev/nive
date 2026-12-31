@@ -106,6 +106,11 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
             name !== 'nive_household_accounts' &&
             name !== 'nive_household_to_pay' &&
             name !== 'nive_to_pay' &&
+            name !== 'nive_share_household_expenses' &&
+            name !== 'nive_mark_household_withdrawal' &&
+            !/^nive_(set_account_balance|set_account_profile|rename_account|archive_account|void_transaction)$/.test(
+              name,
+            ) &&
             name !== 'nive_item_history' &&
             name !== 'nive_household_item_history',
         )

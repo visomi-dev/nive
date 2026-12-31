@@ -49,6 +49,36 @@ function posted(date = expense.date) {
   return postMovement(accounts(), movementId, { ...expense, date });
 }
 
+it('marks only active, unlinked income as a reviewed Household withdrawal', async () => {
+  const before = postMovement(accounts(), movementId, { ...expense, kind: 'income' });
+  const operation = { kind: 'mark_household_withdrawal', movementId } satisfies FinanceOperation;
+  const plan = { requestId, operations: [operation] };
+  const digest = await changePlanDigest(plan);
+  const apply = (ledger: ReturnType<typeof accounts>) =>
+    applyChangePlan(ledger, plan, digest, () => crypto.randomUUID());
+
+  expect(classifyFinanceChange(before, [operation], expense.date)).toBe('sensitive');
+  expect(changePlanListing(plan).join(' ')).toContain(movementId);
+  const { ledger, results } = await apply(before);
+
+  expect(results).toEqual([{ movementId }]);
+  expect(ledger.movements[0]).toMatchObject({
+    movement: before.movements[0].movement,
+    householdLink: { kind: 'withdrawal' },
+    revision: 1,
+  });
+  expect(accountBalances(ledger)).toEqual(accountBalances(before));
+  expect(listMovements(ledger, { kind: 'transfer' })).toEqual(ledger.movements);
+
+  await expect(apply(posted())).rejects.toThrow('household_withdrawal_invalid');
+
+  await expect(apply(voidMovement(before, movementId))).rejects.toThrow('movement_voided');
+
+  await expect(applyFinanceOperation(ledger, operation, () => crypto.randomUUID())).rejects.toThrow(
+    'household_withdrawal_invalid',
+  );
+});
+
 it('reviews debt registration and profile changes without posting movements or counting card installments twice', async () => {
   const card = {
     kind: 'debt',

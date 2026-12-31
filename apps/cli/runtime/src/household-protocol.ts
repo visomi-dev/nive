@@ -6,6 +6,7 @@ import {
   itemHistorySelection,
 } from '@nive/finance';
 import {
+  householdAccountSchema,
   householdContributionSchema,
   householdSharedAccountSchema,
   householdTransferFields,
@@ -309,12 +310,34 @@ export const householdReply = z.union([
 export const householdReview = z.strictObject({
   scopeId: z.uuid(),
   revision: z.number().int().positive(),
+  personal: z.strictObject({ scopeId: z.uuid(), revision: z.int().nonnegative() }).optional(),
   summaryLines: z.array(z.string()).optional(),
   requireDetails: z.literal(true).optional(),
   lines: z.array(z.string()),
 });
 export const householdScopeSelection = z.strictObject({
   scopeId: householdScopeId.optional(),
+});
+
+export const householdShareInput = householdScopeSelection
+  .extend({
+    movementIds: z
+      .array(z.uuid())
+      .min(1)
+      .max(householdBlockEntryLimit)
+      .refine((ids) => new Set(ids).size === ids.length),
+    kind: z.enum(['expense', 'contribution']),
+    account: householdAccountSchema.optional(),
+    accountId: z.uuid().optional(),
+  })
+  .refine(({ kind, accountId }) => kind === 'contribution' || accountId === undefined, { path: ['accountId'] })
+  .refine(({ kind, account: label }) => kind === 'expense' || label === undefined, { path: ['account'] });
+
+export type HouseholdShareInput = z.infer<typeof householdShareInput>;
+
+export const shareHouseholdCommand = z.strictObject({
+  kind: z.literal('share-household'),
+  share: householdShareInput,
 });
 
 export type HouseholdQuery = z.infer<typeof householdQuery>;

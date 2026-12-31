@@ -1,6 +1,11 @@
-import { historyMonths, InvalidFinanceInput, itemJson } from './finance-errors';
+import { financeInput, historyMonths, InvalidFinanceInput, itemJson } from './finance-errors';
+import { financeQuery } from './finance-protocol';
+import { householdShareInput, type HouseholdShareInput } from './household-protocol';
+import { requireTerminal, reviewHouseholdInTerminal, reviewTerminal } from './terminal';
+import { reportCliBatchNotice } from './vault-cli';
+import { callVault } from './vault-socket';
 
-export function transactionReadQuery(command: string, option: (key: string) => string | undefined) {
+function transactionReadQuery(command: string, option: (key: string) => string | undefined) {
   switch (command) {
     case 'tx history':
       return { query: 'item-history', name: option('name'), months: historyMonths(option('months')) };
@@ -14,9 +19,33 @@ export function transactionReadQuery(command: string, option: (key: string) => s
           kind: option('kind'),
         },
       };
+    case 'to-pay':
+      return { query: 'to-pay', date: option('date') };
     default:
       return undefined;
   }
+}
+
+export function parseTransactionArgs(
+  command: string,
+  option: (key: string) => string | undefined,
+  values: Record<string, unknown>,
+) {
+  if (command === 'tx share') {
+    return {
+      share: financeInput(householdShareInput, {
+        movementIds: values['id'],
+        scopeId: option('scope'),
+        kind: option('kind'),
+        account: option('account-label'),
+        accountId: option('receiving-account'),
+      }),
+    };
+  }
+
+  const read = transactionReadQuery(command, option);
+
+  return read && { read: financeInput(financeQuery, read) };
 }
 
 export function transactionWriteOperation(
@@ -79,4 +108,24 @@ export function transactionWriteOperation(
     default:
       throw new InvalidFinanceInput('command');
   }
+}
+
+export function runShareCommand(directory: string, share: HouseholdShareInput, json: boolean, signal: AbortSignal) {
+  const output = json ? process.stderr : process.stdout;
+
+  return callVault(
+    directory,
+    { kind: 'share-household', share },
+    signal,
+    (notice, lifetime) => {
+      if (!('approvalDigest' in notice) || !notice.householdReview?.personal) {
+        throw new Error('plan_changed');
+      }
+
+      requireTerminal(output);
+
+      return reviewHouseholdInTerminal(notice.householdReview, notice.approvalDigest, reviewTerminal(lifetime, output));
+    },
+    reportCliBatchNotice(json),
+  );
 }

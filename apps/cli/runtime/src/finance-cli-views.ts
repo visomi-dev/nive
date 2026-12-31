@@ -190,6 +190,10 @@ function formatTransactions(data: Extract<FinanceData, { transactions: unknown }
           movement.kind === 'transfer' && movement.goalId && `Goal ${movement.goalId}`,
           category && safeTerminalText(category),
           safeTerminalText(movement.note),
+          entry.pendingHouseholdCopy && `Sharing pending (${entry.pendingHouseholdCopy.kind})`,
+          entry.householdLink?.kind === 'expense' && 'Shared with Household',
+          entry.householdLink?.kind === 'contribution' && 'Household contribution',
+          entry.householdLink?.kind === 'withdrawal' && 'Household withdrawal',
           voided && 'void',
         ]
           .filter(Boolean)

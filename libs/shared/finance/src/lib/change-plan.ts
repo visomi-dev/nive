@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { setAccountProfile } from './account-profile';
+import { signedTotalMinor } from './accounts';
 import { bootstrapDigest, bootstrapListing, bootstrapSummary, type BootstrapPlan } from './bootstrap';
 import { inCurrentOrPreviousMonth, localCalendarDate } from './budget-period';
 import { applyCarryover, carryoverExplanation } from './budgets';
@@ -12,6 +13,7 @@ import { expenseItemReview, notItemizedMinor } from './expense-items';
 import { canonicalFinanceInput, reviewLine, sha256 } from './digest';
 import {
   accountInput,
+  accountAmounts,
   ledgerSchema,
   accountProfile,
   addAccount,
@@ -20,12 +22,15 @@ import {
   categorizeMovement,
   editMovement,
   ledgerLabel,
+  ledgerAccount,
   ledgerMovement,
+  markHouseholdWithdrawal,
   movementChanges,
   movementInput,
   periodBudget,
   postMovement,
   renameAccount,
+  setAccountBalance,
   setBudget,
   voidMovement,
   type Ledger,
@@ -44,6 +49,11 @@ export const financeOperations = {
   set_owner_rfc: z.strictObject({ kind: z.literal('set_owner_rfc'), rfc: ownerRfc.nullable() }),
   rename_account: z.strictObject({ kind: z.literal('rename_account'), accountId: z.uuid(), name: ledgerLabel }),
   archive_account: z.strictObject({ kind: z.literal('archive_account'), accountId: z.uuid() }),
+  set_account_balance: z.strictObject({
+    kind: z.literal('set_account_balance'),
+    accountId: z.uuid(),
+    balanceMinor: signedTotalMinor,
+  }),
   set_account_profile: z.strictObject({
     kind: z.literal('set_account_profile'),
     accountId: z.uuid(),
@@ -72,6 +82,7 @@ export const financeOperations = {
     category: ledgerLabel.nullable(),
   }),
   void_transaction: z.strictObject({ kind: z.literal('void_transaction'), movementId: z.uuid() }),
+  mark_household_withdrawal: z.strictObject({ kind: z.literal('mark_household_withdrawal'), movementId: z.uuid() }),
   set_budget: z.strictObject({ kind: z.literal('set_budget'), budget: periodBudget }),
   apply_carryover: z.strictObject({ kind: z.literal('apply_carryover'), proposal: carryoverProposal }),
   approve_debt_plan: z.strictObject({ kind: z.literal('approve_debt_plan'), proposal: debtPlanProposal }),
@@ -88,6 +99,7 @@ export const financeOperation = z.discriminatedUnion('kind', [
   financeOperations.rename_account,
   financeOperations.set_owner_rfc,
   financeOperations.archive_account,
+  financeOperations.set_account_balance,
   financeOperations.set_account_profile,
   financeOperations.record_valuation,
   financeOperations.add_goal,
@@ -95,6 +107,7 @@ export const financeOperation = z.discriminatedUnion('kind', [
   financeOperations.edit_transaction,
   financeOperations.categorize_transaction,
   financeOperations.void_transaction,
+  financeOperations.mark_household_withdrawal,
   financeOperations.set_budget,
   financeOperations.apply_carryover,
   financeOperations.approve_debt_plan,
@@ -126,6 +139,7 @@ const labels: Record<FinanceOperation['kind'], string> = {
   rename_account: 'Rename account',
   set_owner_rfc: 'Save your RFC',
   archive_account: 'Archive account',
+  set_account_balance: 'Set current balance',
   set_account_profile: 'Set account profile',
   record_valuation: 'Record account valuation',
   add_goal: 'Add savings goal',
@@ -133,6 +147,7 @@ const labels: Record<FinanceOperation['kind'], string> = {
   edit_transaction: 'Edit transaction',
   categorize_transaction: 'Categorize transaction',
   void_transaction: 'Void transaction',
+  mark_household_withdrawal: 'Mark as Household withdrawal',
   set_budget: 'Set budget',
   apply_carryover: 'Apply carryover',
   approve_debt_plan: 'Approve debt payoff',
@@ -155,65 +170,67 @@ export function changePlanSummary({ operations }: ChangePlan): string {
   return [...counts].map(([label, count]) => `${label} × ${count}`).join(', ');
 }
 
-export function changePlanListing(plan: ChangePlan): string[] {
-  return plan.operations.flatMap((operation) => {
-    if (operation.kind === 'apply_carryover') {
-      const { accountName, category } = operation.proposal;
+export function changePlanListing(plan: ChangePlan, balanceReviews?: ReadonlyMap<number, string>): string[] {
+  return plan.operations.flatMap((operation, index) => balanceReviews?.get(index) ?? operationReview(operation));
+}
 
-      return carryoverExplanation({
-        ...operation.proposal,
-        accountName: reviewLine(accountName),
-        category: reviewLine(category),
-      });
-    }
+function operationReview(operation: FinanceOperation): string | string[] {
+  if (operation.kind === 'apply_carryover') {
+    const { accountName, category } = operation.proposal;
 
-    if (operation.kind === 'approve_debt_plan') {
-      const { snapshot } = operation.proposal;
+    return carryoverExplanation({
+      ...operation.proposal,
+      accountName: reviewLine(accountName),
+      category: reviewLine(category),
+    });
+  }
 
-      return debtPlanReview(snapshot, forecastDebtPlan(snapshot).forecast);
-    }
+  if (operation.kind === 'approve_debt_plan') {
+    const { snapshot } = operation.proposal;
 
-    if (operation.kind === 'cancel_debt_plan') {
-      const { currency, startMonth } = operation.cancellation;
+    return debtPlanReview(snapshot, forecastDebtPlan(snapshot).forecast);
+  }
 
-      return `Cancel ${currency} debt payoff from ${startMonth} onward. Earlier months stay as approved.`;
-    }
+  if (operation.kind === 'cancel_debt_plan') {
+    const { currency, startMonth } = operation.cancellation;
 
-    if (operation.kind === 'approve_goal_contributions') {
-      const { terms, estimate } = operation.proposal;
+    return `Cancel ${currency} debt payoff from ${startMonth} onward. Earlier months stay as approved.`;
+  }
 
-      return goalContributionReview(terms, estimate);
-    }
+  if (operation.kind === 'approve_goal_contributions') {
+    const { terms, estimate } = operation.proposal;
 
-    if (operation.kind === 'record_valuation') {
-      const { valuation, expectedPreviousMinor } = operation;
-      const previous = expectedPreviousMinor === null ? 'none for this date' : expectedPreviousMinor;
+    return goalContributionReview(terms, estimate);
+  }
 
-      return [
-        `${labels[operation.kind]} ${reviewLine(valuation)}`,
-        `Expected previous value (minor units): ${previous ?? 'review required'}`,
-      ];
-    }
+  if (operation.kind === 'record_valuation') {
+    const { valuation, expectedPreviousMinor } = operation;
+    const previous = expectedPreviousMinor === null ? 'none for this date' : expectedPreviousMinor;
 
-    if (operation.kind === 'add_transaction' && operation.movement.kind === 'expense' && operation.movement.items) {
-      return [`${labels[operation.kind]} ${reviewLine(operation.movement)}`, ...expenseItemReview(operation.movement)];
-    }
+    return [
+      `${labels[operation.kind]} ${reviewLine(valuation)}`,
+      `Expected previous value (minor units): ${previous ?? 'review required'}`,
+    ];
+  }
 
-    if (operation.kind === 'edit_transaction' && operation.changes.items !== undefined) {
-      const { changes, movementId } = operation;
-      const items = changes.items ?? [];
-      const itemizedMinor = -notItemizedMinor({ amountMinor: '0', items });
-      const breakdown = changes.amountMinor
-        ? expenseItemReview({ items, amountMinor: changes.amountMinor })
-        : [`Items: ${items.length} · Not itemized: saved expense total less ${itemizedMinor} minor units`];
+  if (operation.kind === 'add_transaction' && operation.movement.kind === 'expense' && operation.movement.items) {
+    return [`${labels[operation.kind]} ${reviewLine(operation.movement)}`, ...expenseItemReview(operation.movement)];
+  }
 
-      return [`${labels[operation.kind]} ${reviewLine({ movementId, changes })}`, ...breakdown];
-    }
+  if (operation.kind === 'edit_transaction' && operation.changes.items !== undefined) {
+    const { changes, movementId } = operation;
+    const items = changes.items ?? [];
+    const itemizedMinor = -notItemizedMinor({ amountMinor: '0', items });
+    const breakdown = changes.amountMinor
+      ? expenseItemReview({ items, amountMinor: changes.amountMinor })
+      : [`Items: ${items.length} · Not itemized: saved expense total less ${itemizedMinor} minor units`];
 
-    const { kind, ...details } = operation;
+    return [`${labels[operation.kind]} ${reviewLine({ movementId, changes })}`, ...breakdown];
+  }
 
-    return `${labels[kind]} ${reviewLine(details)}`;
-  });
+  const { kind, ...details } = operation;
+
+  return `${labels[kind]} ${reviewLine(details)}`;
 }
 
 export async function reviewDetails(review: ReviewPlan) {
@@ -254,24 +271,29 @@ export function classifyFinanceChange(
   return classifySingleChange(ledger, operation, today);
 }
 
+const sensitiveChanges = new Set<FinanceOperation['kind']>([
+  'archive_account',
+  'set_account_balance',
+  'set_account_profile',
+  'record_valuation',
+  'add_goal',
+  'void_transaction',
+  'mark_household_withdrawal',
+  'apply_carryover',
+  'approve_debt_plan',
+  'cancel_debt_plan',
+  'approve_goal_contributions',
+  'set_owner_rfc',
+]);
+
 function classifySingleChange(ledger: Ledger, operation: FinanceOperation, today: string) {
   switch (operation.kind) {
     case 'add_account':
       return operation.account.profile ? 'sensitive' : 'daily';
-    case 'archive_account':
-    case 'set_account_profile':
-    case 'record_valuation':
-    case 'add_goal':
-    case 'void_transaction':
-    case 'apply_carryover':
-    case 'approve_debt_plan':
-    case 'cancel_debt_plan':
-    case 'approve_goal_contributions':
-      return 'sensitive';
     case 'edit_transaction':
       return classifyMovementEdit(ledger, operation, today);
     default:
-      return operation.kind === 'set_owner_rfc' ? 'sensitive' : 'daily';
+      return sensitiveChanges.has(operation.kind) ? 'sensitive' : 'daily';
   }
 }
 
@@ -359,12 +381,18 @@ export async function applyFinanceOperation(
       };
     case 'void_transaction':
       return { ledger: voidMovement(ledger, operation.movementId), reference: { movementId: operation.movementId } };
+    case 'mark_household_withdrawal':
+      return {
+        ledger: markHouseholdWithdrawal(ledger, operation.movementId),
+        reference: { movementId: operation.movementId },
+      };
     default:
       return applyPlanningOperation(ledger, operation, newId, today);
   }
 }
 
 type PlanningKind =
+  | 'set_account_balance'
   | 'record_valuation'
   | 'add_goal'
   | 'set_budget'
@@ -381,6 +409,11 @@ async function applyPlanningOperation(
   today: string,
 ) {
   switch (operation.kind) {
+    case 'set_account_balance':
+      return {
+        ledger: setAccountBalance(ledger, operation.accountId, operation.balanceMinor, today),
+        reference: { accountId: operation.accountId },
+      };
     case 'record_valuation':
       if (operation.expectedPreviousMinor !== previousValuationMinor(ledger, operation.valuation)) {
         throw new Error('valuation_stale');
@@ -434,13 +467,19 @@ async function applyPlanningOperation(
   }
 }
 
+type AppliedChangePlan = {
+  ledger: Ledger;
+  results: z.infer<typeof writeReference>[];
+  balanceReviews?: ReadonlyMap<number, string>;
+};
+
 export async function applyChangePlan(
   ledger: Ledger,
   input: ChangePlan,
   approvedDigest: string,
   newId: () => string,
   today = localCalendarDate(new Date()),
-) {
+): Promise<AppliedChangePlan> {
   const plan = changePlanSchema.parse(input);
   const digest = await changePlanDigest(plan);
 
@@ -456,9 +495,20 @@ export async function applyChangePlan(
 
   let updated = ledger;
   const results: z.infer<typeof writeReference>[] = [];
+  const balanceReviews = new Map<number, string>();
 
-  for (const operation of plan.operations) {
+  for (const [index, operation] of plan.operations.entries()) {
     const applied = await applyFinanceOperation(updated, operation, newId, today);
+
+    if (operation.kind === 'set_account_balance') {
+      const { id, name, currency } = ledgerAccount(updated, operation.accountId);
+      const before = accountAmounts(updated, today).get(id)!;
+
+      balanceReviews.set(
+        index,
+        `Set current balance for ${reviewLine(name)} (${id}) on ${today}: ${before} → ${operation.balanceMinor} ${currency} minor units`,
+      );
+    }
 
     updated = applied.ledger;
 
@@ -487,5 +537,6 @@ export async function applyChangePlan(
   return {
     ledger: { ...updated, history: [...(updated.history ?? []), receipt] },
     results,
+    ...(balanceReviews.size && { balanceReviews }),
   };
 }

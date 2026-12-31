@@ -8,35 +8,40 @@ import {
   period,
   type FinanceOperation,
 } from '@nive/finance';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-import { applyPlanInput } from './bootstrap-mcp';
+import { applyPlanInput, reviewMcpChanges, type McpRequest } from './bootstrap-mcp';
 import { financeFailure, financeInput } from './finance-errors';
 import { budgetSelection, currencyDateSelection, shoppingSelection } from './finance-protocol';
 import type { VaultCommand } from './vault-protocol';
 import { callVault, type CallPersonalVault } from './vault-socket';
 
-function financeTool<T>(
+function financeTool<T, Command extends VaultCommand>(
   description: string,
   schema: z.ZodType<T>,
   readOnlyHint: boolean,
-  toCommand: (input: T) => VaultCommand,
+  toCommand: (input: T) => Command,
+  destructiveHint = false,
 ) {
   return {
     definition: {
       description,
       inputSchema: z.toJSONSchema(schema),
-      annotations: { readOnlyHint, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      annotations: { readOnlyHint, destructiveHint, idempotentHint: true, openWorldHint: false },
     },
     command: (input: unknown) => toCommand(financeInput(schema, input)),
   };
 }
 
-const write = (requestId: string, operation: FinanceOperation): VaultCommand => ({
+const write = (requestId: string, operation: FinanceOperation): Extract<VaultCommand, { kind: 'finance-write' }> => ({
   kind: 'finance-write',
   requestId,
   operation,
 });
+
+const confirmAccount = 'Confirm the account with the person using nive_list_accounts. Never guess an account.';
+const retryWrite = 'Use a UUID requestId and reuse it with identical input on retry.';
 
 const tools = new Map(
   Object.entries({
@@ -51,6 +56,12 @@ const tools = new Map(
       financeOperations.add_account.omit({ kind: true, accountId: true }).extend({ requestId: z.uuid() }),
       false,
       ({ requestId, account }) => write(requestId, { kind: 'add_account', account }),
+    ),
+    nive_rename_account: financeTool(
+      `Rename a Personal account. Confirm the new name with the person. ${confirmAccount} ${retryWrite}`,
+      financeOperations.rename_account.omit({ kind: true }).extend({ requestId: z.uuid() }),
+      false,
+      ({ requestId, accountId, name }) => write(requestId, { kind: 'rename_account', accountId, name }),
     ),
     nive_record_valuation: financeTool(
       'Prepare a dated savings or investment account valuation. Submit the returned plan to nive_apply_plan for approval. Use a UUID requestId and reuse it on retry. valueMinor is an exact minor-unit string.',
@@ -190,12 +201,88 @@ const tools = new Map(
   }),
 );
 
+const reviewedTools = new Map(
+  Object.entries({
+    nive_set_account_balance: financeTool(
+      `Set today's balance of an active Personal account without a debt profile after human approval. Confirm the target balance in the account currency and pass it as a signed exact minor-unit string. ${confirmAccount} ${retryWrite}`,
+      financeOperations.set_account_balance.omit({ kind: true }).extend({ requestId: z.uuid() }),
+      false,
+      ({ requestId, ...input }) => write(requestId, { kind: 'set_account_balance', ...input }),
+    ),
+    nive_set_account_profile: financeTool(
+      `Change the account type and debt details after human approval. Supply the complete profile or null for an everyday account. Confirm debt terms and payment amounts in the account currency. ${confirmAccount} ${retryWrite}`,
+      financeOperations.set_account_profile.omit({ kind: true }).extend({ requestId: z.uuid() }),
+      false,
+      ({ requestId, ...input }) => write(requestId, { kind: 'set_account_profile', ...input }),
+    ),
+    nive_archive_account: financeTool(
+      `Archive a Personal account after human approval and keep its history. ${confirmAccount} ${retryWrite}`,
+      financeOperations.archive_account.omit({ kind: true }).extend({ requestId: z.uuid() }),
+      false,
+      ({ requestId, ...input }) => write(requestId, { kind: 'archive_account', ...input }),
+      true,
+    ),
+    nive_void_transaction: financeTool(
+      `Void a Personal transaction after human approval and keep its history. Confirm the transaction, account and amount with the person using nive_list_transactions. ${confirmAccount} ${retryWrite}`,
+      financeOperations.void_transaction.omit({ kind: true }).extend({ requestId: z.uuid() }),
+      false,
+      ({ requestId, ...input }) => write(requestId, { kind: 'void_transaction', ...input }),
+      true,
+    ),
+    nive_mark_household_withdrawal: financeTool(
+      'Mark one Personal income transaction as a Household withdrawal after human approval. Use a stable UUID requestId and reuse it with the same movementId on retry.',
+      financeOperations.mark_household_withdrawal.omit({ kind: true }).extend({ requestId: z.uuid() }),
+      false,
+      ({ requestId, ...input }) => write(requestId, { kind: 'mark_household_withdrawal', ...input }),
+    ),
+  }),
+);
+
+export function isReviewedFinanceTool(name: string): boolean {
+  return name === 'nive_apply_plan' || reviewedTools.has(name);
+}
+
+export function reviewFinanceTool(
+  name: string,
+  input: unknown,
+  {
+    client,
+    directory,
+    request,
+    invoke,
+  }: {
+    client: Pick<McpServer['server'], 'getClientCapabilities' | 'elicitInput'>;
+    directory: string;
+    request: McpRequest;
+    invoke: CallPersonalVault;
+  },
+) {
+  if (name === 'nive_apply_plan') {
+    return reviewMcpChanges(input, client, directory, request, invoke);
+  }
+
+  try {
+    const tool = reviewedTools.get(name);
+
+    if (!tool) {
+      return { error: 'unknown_tool' };
+    }
+
+    const { requestId, operation } = tool.command(input);
+    const plan = { requestId, operations: [operation] };
+
+    return reviewMcpChanges({ plan }, client, directory, request, invoke);
+  } catch (error) {
+    return financeFailure(error);
+  }
+}
+
 export const financeToolDefinitions = [
   ...[...tools].map(([name, tool]) => ({ name, ...tool.definition })),
+  ...[...reviewedTools].map(([name, tool]) => ({ name, ...tool.definition })),
   {
     name: 'nive_apply_plan',
-    description:
-      'Review and apply an ordered finance plan, including carryover proposals, after human approval in the MCP client. If the client cannot display the form, exports an owner-only plan for terminal approval.',
+    description: `Review and apply an ordered finance plan, including account changes and carryover proposals, after human approval. Confirm the account and amount with the person before planning a balance change. ${confirmAccount} If the client cannot display the form, exports an owner-only plan for terminal approval.`,
     inputSchema: z.toJSONSchema(applyPlanInput),
     annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
   },
