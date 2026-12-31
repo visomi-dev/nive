@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { AssistantJobStore, runAssistantJob, type JobHandler } from '@nive/backend-assistant';
+import { AssistantJobStore, replyToJob, runAssistantJob, type JobHandler } from '@nive/backend-assistant';
 import { assistantSchema, createDatabase } from '@visomi-stack/backend-db';
 import { testPostgres } from '@visomi-stack/dev-testing/postgres';
 import { eq } from 'drizzle-orm';
@@ -203,29 +203,27 @@ it('scopes review, resume, and batch status to the person and leaves terminal st
     first.id,
   );
 
-  await expect(store.transition(stranger, first.id, 'queued')).resolves.toBe(false);
+  await expect(store.resume(stranger, first.id)).resolves.toBe(false);
 
-  await expect(store.transition(owner, first.id, 'queued')).resolves.toBe(true);
-
-  await runAssistantJob(store, ready, first.id);
-
-  await expect(store.transition(owner, first.id, 'changes_requested')).resolves.toBe(true);
-
-  await expect(store.transition(owner, first.id, 'queued')).resolves.toBe(true);
+  await expect(store.resume(owner, first.id)).resolves.toBe(true);
 
   await runAssistantJob(store, ready, first.id);
 
   await expect(readJob(first.id)).resolves.toMatchObject({ state: 'ready', modelCalls: 1, nextStep: 2, attempt: 2 });
 
-  await expect(store.transition(owner, first.id, 'confirmed')).resolves.toBe(true);
+  await expect(
+    replyToJob(database.db, owner, first.id, { action: 'confirm', round: 0, operationId: randomUUID() }),
+  ).resolves.toBe('applied');
 
-  await expect(store.transition(owner, first.id, 'queued')).resolves.toBe(false);
+  await expect(store.resume(owner, first.id)).resolves.toBe(false);
 
   await expect(store.batchFinished(owner, batchId)).resolves.toBe(false);
 
   await runAssistantJob(store, ready, second.id);
 
-  await expect(store.transition(owner, second.id, 'discarded')).resolves.toBe(true);
+  await expect(
+    replyToJob(database.db, owner, second.id, { action: 'discard', round: 0, operationId: randomUUID() }),
+  ).resolves.toBe('applied');
 
   await expect(store.batchFinished(owner, batchId)).resolves.toBe(true);
 

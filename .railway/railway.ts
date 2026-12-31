@@ -56,6 +56,7 @@ const gatewayWatchPatterns = [
 const workerWatchPatterns = [
   '/apps/jobs/worker/**',
   '/libs/backend/assistant/**',
+  '/libs/backend/assistant-documents-reader/**',
   '/libs/shared/finance/**',
   ...sharedAppWatchPatterns,
 ];

@@ -74,6 +74,25 @@ beforeEach(() => {
 });
 
 describe('API composition', () => {
+  it('hides assistant replies and their API contract when the assistant is disabled', async () => {
+    vi.stubEnv('ASSISTANT_JOBS', undefined);
+
+    try {
+      const app = createApp();
+
+      await expect(dispatch(app, '/assistant/jobs/synthetic/reply', undefined, 'POST')).resolves.toMatchObject({
+        status: 404,
+        body: { error: 'not_found' },
+      });
+
+      const { body } = await dispatch(app, '/openapi.json');
+
+      expect(JSON.stringify(body)).not.toContain('assistant_replyToJob');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('returns 404 for document routes before authentication when storage is off', async () => {
     vi.stubEnv('DOCUMENT_STORAGE', undefined);
 

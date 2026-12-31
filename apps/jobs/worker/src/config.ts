@@ -1,9 +1,9 @@
-import { assistantBudgetConfig } from '@nive/backend-assistant';
+import { assistantBudgetConfig, assistantJobsEnabled } from '@nive/backend-assistant';
 import { documentStorageEnabled } from '@nive/backend-assistant/documents';
 import { webPushConfig } from '@nive/backend-notifications';
 
 export function workerConfig(environment: NodeJS.ProcessEnv) {
-  const assistantEnabled = environment['ASSISTANT_JOBS'] === 'on';
+  const assistantEnabled = assistantJobsEnabled(environment);
   const paymentsEnabled = environment['PAYMENT_REMINDERS'] === 'on';
   const documents = documentStorageEnabled(environment);
 

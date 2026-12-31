@@ -69,6 +69,7 @@
     "nodemailer": "10.2.1",
     "otplib": "13.5.0",
     "passport": "0.7.0",
+    "pdfjs-dist": "6.5.438",
     "pg": "8.23.1",
     "pino": "10.4.0",
     "qrcode": "1.5.4",
