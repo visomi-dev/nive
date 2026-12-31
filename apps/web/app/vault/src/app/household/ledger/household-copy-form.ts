@@ -34,6 +34,7 @@ import {
 import { Button, Heading, Select, Text } from '@nive/web-angular/ui';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 
+import { injectFinanceSaveFeedback } from '../../finance/finance-save-notice';
 import type { VaultTarget } from '../../db/vault-contracts';
 import { householdVaultScope } from '../../db/vault-resource';
 import { VaultWorkspace } from '../../db/vault-workspace';
@@ -105,7 +106,6 @@ export class HouseholdCopyForm {
       return [{ entry, currency: account?.currency, reservedElsewhere, suggestedAccount }];
     });
   });
-
   private readonly selection = signal<ReadonlyMap<string, HouseholdCopyKind>>(new Map());
 
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
@@ -140,6 +140,7 @@ export class HouseholdCopyForm {
     }),
   );
 
+  private readonly saveFeedback = injectFinanceSaveFeedback('household');
   private readonly accountDrafts = signal<ReadonlyMap<string, string>>(new Map());
   private readonly reserved = new Map<string, string>();
 
@@ -223,6 +224,7 @@ export class HouseholdCopyForm {
     this.busy.set(true);
     this.error.set(false);
     this.requested.set(true);
+    const feedback = this.saveFeedback(undefined, this.phase() === 'link');
 
     try {
       if (this.phase() === 'personal') {
@@ -267,10 +269,12 @@ export class HouseholdCopyForm {
 
       if (this.phase() === 'household') {
         if (!this.ready()) {
+          feedback.reportFailure();
+
           return;
         }
 
-        await this.saveHousehold();
+        await this.saveHousehold(feedback.beforeWrite);
 
         // Commit the personal link only after the household vault has acknowledged the copy.
         this.requireSynced();
@@ -286,8 +290,12 @@ export class HouseholdCopyForm {
         this.requireSynced();
         this.requested.set(false);
         this.completed.emit();
+      } else {
+        feedback.reportFailure();
       }
     } catch (error) {
+      feedback.reportFailure();
+
       await this.handleSaveError(error);
     } finally {
       this.busy.set(false);
@@ -372,7 +380,7 @@ export class HouseholdCopyForm {
     }
   }
 
-  private async saveHousehold(): Promise<void> {
+  private async saveHousehold(beforeWrite?: () => void): Promise<void> {
     if (!this.directory.directory()) {
       await this.directory.refresh();
     }
@@ -394,6 +402,8 @@ export class HouseholdCopyForm {
     const next = copyHouseholdEntries(ledger, member, this.copies, description, blocksEnabled);
 
     if (next === ledger) {
+      beforeWrite?.();
+
       return;
     }
 
@@ -401,13 +411,17 @@ export class HouseholdCopyForm {
       throw new Error('household_copy_unavailable');
     }
 
-    await this.householdStore.save((current) => {
-      if (current !== ledger) {
-        throw new Error('household_copy_stale');
-      }
+    await this.householdStore.save(
+      (current) => {
+        if (current !== ledger) {
+          throw new Error('household_copy_stale');
+        }
 
-      return next;
-    });
+        return next;
+      },
+      undefined,
+      beforeWrite,
+    );
   }
 
   private readonly continueAfterOpen = effect(() => {

@@ -4835,15 +4835,23 @@
           <context context-type="linenumber">181,182</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="personalMovementSaveInterrupted" datatype="html">
-        <source>Your movement wasn’t saved. Add it again in Personal.</source>
-        <target state="translated">Tu movimiento no se guardó. Vuelve a agregarlo en Personal.</target>
+      <trans-unit id="personalSaveInterrupted" datatype="html">
+        <source>Your change wasn’t saved. Try again in Personal.</source>
+        <target state="translated">Tu cambio no se guardó. Vuelve a intentarlo en Personal.</target>
       </trans-unit>
-      <trans-unit id="personalMovementSaveUnconfirmed" datatype="html">
-        <source>We couldn’t confirm that your movement was saved. Check your movements before adding it again.</source>
-        <target state="translated">No pudimos confirmar si tu movimiento se guardó. Revisa tus movimientos antes de volver a agregarlo.</target>
+      <trans-unit id="personalSaveUnconfirmed" datatype="html">
+        <source>We couldn’t confirm your change was saved. Check Personal before trying again.</source>
+        <target state="translated">No pudimos confirmar si tu cambio se guardó. Revisa Personal antes de volver a intentarlo.</target>
       </trans-unit>
-      <trans-unit id="personalMovementSaveDismiss" datatype="html">
+      <trans-unit id="householdSaveInterrupted" datatype="html">
+        <source>Your change wasn’t saved. Try again in Household.</source>
+        <target state="translated">Tu cambio no se guardó. Vuelve a intentarlo en Hogar.</target>
+      </trans-unit>
+      <trans-unit id="householdSaveUnconfirmed" datatype="html">
+        <source>We couldn’t confirm your change was saved. Check Household before trying again.</source>
+        <target state="translated">No pudimos confirmar si tu cambio se guardó. Revisa Hogar antes de volver a intentarlo.</target>
+      </trans-unit>
+      <trans-unit id="financeSaveDismiss" datatype="html">
         <source> Dismiss </source>
         <target state="translated">Cerrar</target>
       </trans-unit>

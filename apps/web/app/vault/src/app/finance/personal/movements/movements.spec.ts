@@ -13,8 +13,8 @@ import { LedgerStore } from '../ledger-store';
 import { localDate } from '../ledger-view';
 import { accountId, setup as setupManualLedger } from '../manual-ledger.fixture';
 import { topicMatcher } from '../personal-route';
+import { FinanceSaveNotice } from '../../finance-save-notice';
 
-import { MovementSaveNotice } from './movement-save-notice';
 import { Movements } from './movements';
 
 const listPath = '/personal/movements';
@@ -214,25 +214,25 @@ it('focuses a newly added older movement when returning to the list URL', async 
 });
 
 it.each([
-  [false, 'Your movement wasn’t saved. Add it again in Personal.'],
-  [true, 'We couldn’t confirm that your movement was saved. Check your movements before adding it again.'],
+  [false, 'Your change wasn’t saved. Try again in Personal.'],
+  [true, 'We couldn’t confirm your change was saved. Check Personal before trying again.'],
 ])(
   'reports an interrupted movement save after leaving its editor (write started: %s)',
   async (writeStarted, message) => {
     const operationVersion = signal(0);
-    const { fixture, fill, submit, update, ledger } = setupManualLedger(Movements, localDate(), [
-      MovementSaveNotice,
+    const { fixture, fill, submit, update } = setupManualLedger(Movements, localDate(), [
+      FinanceSaveNotice,
       { provide: Session, useValue: { operationVersion } },
     ]);
-    const notice = TestBed.inject(MovementSaveNotice);
+    const notice = TestBed.inject(FinanceSaveNotice);
     let rejectWrite!: (error: VaultError) => void;
     const write = new Promise<void>((_, reject) => {
       rejectWrite = reject;
     });
 
-    update.mockImplementationOnce((transform) => {
+    update.mockImplementationOnce((_transform, _authorized, _revision, beforeWrite) => {
       if (writeStarted) {
-        transform(ledger());
+        beforeWrite?.();
       }
 
       return write;
@@ -254,3 +254,51 @@ it.each([
     expect(notice.message()).toBe('');
   },
 );
+
+it.each(['edit', 'withdrawal'])('reports a confirmed %s that fails after its dialog is destroyed', async (action) => {
+  const { fixture, button, dialog, fill, ledger, submit, update } = setupManualLedger(Movements, '2024-01-20', [
+    FinanceSaveNotice,
+    { provide: Session, useValue: { operationVersion: signal(0) } },
+  ]);
+  const notice = TestBed.inject(FinanceSaveNotice);
+  let reject!: (error: VaultError) => void;
+  const save = new Promise<void>((_, fail) => {
+    reject = fail;
+  });
+
+  update.mockReturnValueOnce(save);
+
+  if (action === 'edit') {
+    button('Edit').click();
+
+    await fixture.whenStable();
+
+    fill('personal-edit-amount', '15');
+    submit('personal-edit-amount');
+  } else {
+    ledger.update((value) =>
+      postMovement(value, crypto.randomUUID(), {
+        kind: 'income',
+        date: localDate(),
+        accountId,
+        amountMinor: '100',
+        note: 'Synthetic withdrawal',
+      }),
+    );
+
+    await fixture.whenStable();
+
+    button('Mark household withdrawal').click();
+  }
+
+  await fixture.whenStable();
+
+  button(action === 'edit' ? 'Save changes' : 'Mark household withdrawal', dialog()!).click();
+
+  await vi.waitFor(() => expect(update).toHaveBeenCalledOnce());
+
+  fixture.destroy();
+  reject(new VaultError('stale-operation'));
+
+  await vi.waitFor(() => expect(notice.message()).toBe('Your change wasn’t saved. Try again in Personal.'));
+});

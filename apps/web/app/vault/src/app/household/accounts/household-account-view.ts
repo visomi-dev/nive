@@ -27,6 +27,7 @@ import { MoreOptions } from '@nive/web-angular/shared/more-options/more-options'
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Button, Card, Field, Heading, Input, Link, LinkButton, Text } from '@nive/web-angular/ui';
 
+import { injectFinanceSaveFeedback } from '../../finance/finance-save-notice';
 import { HouseholdSaveDeferred } from '../../db/vault-contracts';
 import { isSyncConflict } from '../../db/vault-sync-conflict';
 import { LedgerDay } from '../../finance/personal/ledger-day';
@@ -73,8 +74,10 @@ export class HouseholdAccountView {
   private readonly detailTitle = viewChild<ElementRef<HTMLElement>>('detailTitle');
   private readonly editorTitle = viewChild<ElementRef<HTMLElement>>('editorTitle');
 
-  protected readonly today = inject(LedgerDay).today;
   protected readonly store = inject(HouseholdStore);
+  private readonly saveFeedback = injectFinanceSaveFeedback('household', () => Boolean(this.store.ledger()));
+
+  protected readonly today = inject(LedgerDay).today;
 
   protected readonly initialAccount = linkedSignal({
     source: this.routeKey,
@@ -322,26 +325,31 @@ export class HouseholdAccountView {
     }
 
     this.error.set('');
+    const feedback = this.saveFeedback();
 
     try {
       const change = build();
 
-      await this.store.save((ledger) => {
-        if (
-          !ledger ||
-          !this.accountMatches(ledger.accounts, account) ||
-          (transfer &&
-            JSON.stringify(ledger.transfers?.find(({ id }) => id === transfer.id)) !== JSON.stringify(transfer))
-        ) {
-          throw new Error('household_ledger_changed');
-        }
+      await this.store.save(
+        (ledger) => {
+          if (
+            !ledger ||
+            !this.accountMatches(ledger.accounts, account) ||
+            (transfer &&
+              JSON.stringify(ledger.transfers?.find(({ id }) => id === transfer.id)) !== JSON.stringify(transfer))
+          ) {
+            throw new Error('household_ledger_changed');
+          }
 
-        return changeHouseholdLedger(ledger, change);
-      });
+          return changeHouseholdLedger(ledger, change);
+        },
+        undefined,
+        feedback.beforeWrite,
+      );
 
       return true;
     } catch (error) {
-      this.error.set(this.saveError(error));
+      feedback.reportFailure(() => this.error.set(this.saveError(error)));
 
       return false;
     }

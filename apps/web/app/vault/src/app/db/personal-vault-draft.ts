@@ -79,7 +79,13 @@ export class PersonalVaultDraft {
     return { id, baseRevision, text: parts.map(({ text }) => text).join(''), envelope };
   }
 
-  async save(text: string, revision: number, previous?: Draft, authorize = this.lifetime.current): Promise<Draft> {
+  async save(
+    text: string,
+    revision: number,
+    previous?: Draft,
+    authorize = this.lifetime.current,
+    beforeWrite?: () => void,
+  ): Promise<Draft> {
     const draft = { id: this.lifetime.crypto.randomUUID(), baseRevision: previous?.baseRevision ?? revision, text };
     const count = Math.ceil(text.length / maxPartCharacters);
     let envelope: Draft['envelope'];
@@ -108,7 +114,16 @@ export class PersonalVaultDraft {
       envelope = parts;
     }
 
-    await this.storage.saveLocalDraft(this.key, previous?.envelope, envelope, authorize, this.replicaId);
+    await this.storage.saveLocalDraft(
+      this.key,
+      previous?.envelope,
+      envelope,
+      () => {
+        authorize();
+        beforeWrite?.();
+      },
+      this.replicaId,
+    );
 
     return { ...draft, envelope };
   }

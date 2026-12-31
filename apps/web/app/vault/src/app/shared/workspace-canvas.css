@@ -121,7 +121,7 @@ app-root {
 
 /* Keep an existing push notice and its actions in place when a save warning arrives. */
 app-root:has(app-push-notice .push-notice) {
-  --movement-save-notice-clearance: calc(var(--workspace-toast-limit) + 0.5rem);
+  --finance-save-notice-clearance: calc(var(--workspace-toast-limit) + 0.5rem);
 }
 
 .workspace-sync-progress > app-shell [data-slot='shell-panel'] {
@@ -147,7 +147,7 @@ app-root:has(app-push-notice .push-notice) {
 body:has(
     dialog[open],
     app-push-notice .push-notice,
-    [data-movement-save-notice]:not(.sr-only),
+    [data-finance-save-notice],
     [data-update-banner]:not(.sr-only),
     [data-home-entry-cover]
   )

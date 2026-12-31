@@ -50,6 +50,7 @@ import { MoreOptions } from '@nive/web-angular/shared/more-options/more-options'
 import { Button, Field, Heading, Input, Link, Select, Text } from '@nive/web-angular/ui';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 
+import { injectFinanceSaveFeedback } from '../../finance/finance-save-notice';
 import { HouseholdSaveDeferred } from '../../db/vault-contracts';
 import { isSyncConflict } from '../../db/vault-sync-conflict';
 import { LedgerDate, LedgerMoney } from '../../finance/personal/ledger-view';
@@ -135,6 +136,7 @@ export class HouseholdPurchases {
   private readonly recordButton = viewChild<ElementRef<HTMLButtonElement>>('recordButton');
 
   protected readonly store = inject(HouseholdStore);
+  private readonly saveFeedback = injectFinanceSaveFeedback('household', () => Boolean(this.store.ledger()));
 
   protected readonly editor = linkedSignal({
     source: this.page,
@@ -448,10 +450,11 @@ export class HouseholdPurchases {
   }
 
   private async save(build: () => HouseholdPurchaseChange, editor?: Editor): Promise<boolean> {
+    const feedback = this.saveFeedback();
     const ready = await this.checklist.flushBeforeChange();
 
     if (!ready || !this.canSave()) {
-      return false;
+      return feedback.reportFailure(() => this.error.set(this.saveError(undefined)));
     }
 
     this.saving.set(true);
@@ -461,19 +464,19 @@ export class HouseholdPurchases {
     try {
       const operation = build();
 
-      await this.store.save((ledger) => {
+      const apply = (ledger: HouseholdLedger | null) => {
         if (!ledger || !this.editorMatches(ledger, editor)) {
           throw new Error('household_ledger_changed');
         }
 
         return changeHouseholdLedger(ledger, operation);
-      });
+      };
+
+      await this.store.save(apply, undefined, feedback.beforeWrite);
 
       return true;
     } catch (error) {
-      this.error.set(this.saveError(error));
-
-      return false;
+      return feedback.reportFailure(() => this.error.set(this.saveError(error)));
     } finally {
       this.saving.set(false);
     }
@@ -489,10 +492,7 @@ export class HouseholdPurchases {
     if (editor.item) {
       const item = current?.items.find(({ id }) => id === editor.item?.id);
 
-      return (
-        item !== undefined &&
-        JSON.stringify({ ...editor.item, done: false }) === JSON.stringify({ ...item, done: false })
-      );
+      return JSON.stringify({ ...editor.item, done: false }) === JSON.stringify(item && { ...item, done: false });
     }
 
     return JSON.stringify(purchaseDetails(editor.purchase)) === JSON.stringify(purchaseDetails(current));

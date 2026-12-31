@@ -29,6 +29,7 @@ import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
 import { MoreOptions } from '@nive/web-angular/shared/more-options/more-options';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 
+import { injectFinanceSaveFeedback } from '../../finance-save-notice';
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerDay } from '../ledger-day';
@@ -84,6 +85,7 @@ export class Shopping {
     return ledger ? shoppingSuggestions(ledger) : [];
   });
 
+  private readonly saveFeedback = injectFinanceSaveFeedback('personal', () => Boolean(this.store.ledger()));
   private readonly editorField = viewChild<ElementRef<HTMLInputElement>>('editorField');
   private readonly listHeadings = viewChildren<ElementRef<HTMLHeadingElement>>('listHeading');
   private readonly heading = viewChild.required<ElementRef<HTMLHeadingElement>>('heading');
@@ -363,9 +365,10 @@ export class Shopping {
     }
 
     this.saving.set(true);
+    const feedback = this.saveFeedback();
 
     try {
-      const saved = await this.changes.save(operation);
+      const saved = await this.changes.save(operation, undefined, feedback.beforeWrite);
 
       if (saved) {
         this.status.set(message);
@@ -373,7 +376,7 @@ export class Shopping {
 
       return saved;
     } catch (error) {
-      this.error.set(ledgerChangeError(error));
+      feedback.reportFailure(() => this.error.set(ledgerChangeError(error)));
 
       return null;
     } finally {
