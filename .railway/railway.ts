@@ -44,6 +44,7 @@ const gatewayWatchPatterns = [
   '/libs/web/frontend/db/**',
   '/libs/web/frontend/ui/**',
   '/libs/web/frontend/angular/**',
+  '/libs/shared/assistant-job-format/**',
   '/libs/shared/finance/**',
   '/libs/shared/household/**',
   '/libs/web/shared/navigation/**',
