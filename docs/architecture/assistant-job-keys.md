@@ -1,6 +1,6 @@
 # Assistant job keys
 
-**VIS-672 · Proposed · Owner approval required before implementation or merge**
+**VIS-672 · Owner approved on 2026-12-31 for assistant jobs with invented data only. Real data, enclave use and enabling the assistant each require separate approval.**
 
 Each assistant job has one random root key. The phone encrypts the inputs before upload and saves the root in the person's Personal vault. The job service receives that root in an encrypted handoff and holds it only for the active run. It can open the inputs of that job and produce encrypted checkpoints and results. The Railway pilot is restricted to invented data. Real data requires a separate launch decision after VIS-679, VIS-681 and the external review. [VIS-672](https://linear.app/visomi/issue/VIS-672), [VIS-335](https://linear.app/visomi/issue/VIS-335).
 
@@ -25,7 +25,7 @@ Account IDs, opaque job and document IDs, saved-document relationships, lengths,
 
 ## Encrypted format and file limits
 
-Proposed version 1 uses Web Crypto on the phone and in Node, with separate assistant formats from the existing vault formats. Use strict UTF-8 JSON arrays for canonical context, following the vault convention. Validate field order and type, canonical lowercase UUIDs, unpadded base64url for binary context values, bounded integers and exact lengths. For each seal, derive an AES-256-GCM key by HKDF-SHA-256 from the root, a fresh random 16-byte salt and an info tuple containing the assistant derivation label, version, purpose, account, job and the expected artifact coordinates. Use a fresh random 12-byte GCM nonce and a 16-byte tag. The salt and nonce are public. Fresh salts separate encryption calls even across restarts and devices, and a retry sends identical sealed bytes. Re-encrypting an unfinished upload after losing those bytes requires a fresh reservation and document ID. The transport wrap uses a separate RSA-OAEP label. [Vault encoding](contracts/persistence-v1.md#canonical-encoding), [Node 24.15.0 Web Crypto](https://nodejs.org/download/docs/v24.15.0/api/webcrypto.html).
+Version 1 uses Web Crypto on the phone and in Node, with separate assistant formats from the existing vault formats. Use strict UTF-8 JSON arrays for canonical context, following the vault convention. Validate field order and type, canonical lowercase UUIDs, unpadded base64url for binary context values, bounded integers and exact lengths. For each seal, derive an AES-256-GCM key by HKDF-SHA-256 from the root, a fresh random 16-byte salt and an info tuple containing the assistant derivation label, version, purpose, account, job and the expected artifact coordinates. Use a fresh random 12-byte GCM nonce and a 16-byte tag. The salt and nonce are public. Fresh salts separate encryption calls even across restarts and devices, and a retry sends identical sealed bytes. Re-encrypting an unfinished upload after losing those bytes requires a fresh reservation and document ID. The transport wrap uses a separate RSA-OAEP label. [Vault encoding](contracts/persistence-v1.md#canonical-encoding), [Node 24.15.0 Web Crypto](https://nodejs.org/download/docs/v24.15.0/api/webcrypto.html).
 
 Authenticate a distinct assistant format label, version and purpose, the account and job, and the coordinates below as GCM associated data. Authenticate the envelope salt as well. The GCM operation takes the nonce as its IV. Build expected context from the authorized request and committed manifest or job state. Claimed headers cannot choose the account, job, document, revision or parser.
 
@@ -39,6 +39,37 @@ Authenticate a distinct assistant format label, version and purpose, the account
 Reserve storage for the exact ciphertext length before encrypting so the phone has the document ID for associated data. Pack a four-byte file length, two-byte UTF-8 name length, up to 1,024 name bytes and the file bytes, with lengths in big-endian order. Split that stream into plaintext parts of at most 1,048,531 bytes. Each binary part adds 45 bytes for a one-byte version, 16-byte salt, 12-byte nonce and 16-byte tag. At the 10,000,000-byte file cap, ten parts and maximum name give 10,001,480 bytes, leaving 64,056 bytes below the VIS-669 ciphertext limit. The manifest is stored separately and has its own bounded size. No JSON or base64 expansion applies to uploaded parts. Check both size limits before reservation. Count pending, ready and deleting bytes, including saved files and job copies, against the existing account quota. This format exposes lengths to storage.
 
 Verify the live authorized document set against the pinned manifest. Before use, require every part exactly once and in order, verify lengths and all tags, check the complete sealed-file digest, and reconcile the decoded length and name framing. Keep a partial file out of parsers, tools and model calls. A changed tag or byte, wrong key/version, reordered or missing part, swapped document or cross-account or cross-job copy fails closed. A missing last part fails even when every earlier part authenticates. Exact upload retries are harmless. A different ciphertext for an existing slot, an earlier round's result or any stale checkpoint write is rejected by the immutable manifest and the revision and lease checks. For correctness the current job coordinate and revision come from the control plane. This design does not establish rollback resistance against replacement of the whole control-plane history or a malicious app delivery. Keep existing vault replica pins and reject mismatches with known client pins.
+
+### Version 1 wire details
+
+Encode the arrays below as compact `JSON.stringify` UTF-8 without a BOM or trailing bytes. Require canonical base64url and exact field sizes. IDs use the lowercase protocol UUID spelling from the vault. Revisions and steps are positive signed-32-bit integers. Round 1 is the initial round, rounds 2 through 6 are change rounds. File lengths and name lengths may be zero. Reject negative zero and alternate spellings in serialized JSON.
+
+```text
+info = ["visomi.assistant-job-kdf",1,purpose,accountId,jobId,...coordinates]
+aad  = ["visomi.assistant-job-seal",1,purpose,accountId,jobId,...coordinates,salt]
+```
+
+The `salt` in AAD is base64url. Every GCM seal is binary `0x01 || salt || nonce || ciphertext || tag` with no other header. Use these exact purpose strings and ordered coordinates:
+
+| Purpose           | Ordered coordinates                                                          |
+| ----------------- | ---------------------------------------------------------------------------- |
+| `document-part`   | `documentId, partIndex, partCount, partPlaintextBytes, packedPlaintextBytes` |
+| `input-manifest`  | `inputRevision`                                                              |
+| `change-request`  | `round, manifestDigest, priorResultRevision`                                 |
+| `checkpoint`      | `round, manifestDigest, step`                                                |
+| `result`          | `round, manifestDigest, resultRevision`                                      |
+| `handoff-receipt` | `keyFingerprint, runId, offerId, phoneChallenge, manifestDigest`             |
+
+The manifest plaintext is an ordered JSON array of `[documentId,fileBytes,nameBytes,partCount,sealedFileDigest]` entries with unique document IDs. The lengths commit every part size by requiring full-size parts followed by the exact remainder. A stream ending exactly on a part boundary has no extra part. Even an empty named or unnamed file has a six-byte framing header before the name and file bytes. Names must be well-formed UTF-8 and retain their exact Unicode contents without normalization. `sealedFileDigest` is SHA-256 over the concatenation of the complete binary seals in order. `manifestDigest` is SHA-256 over the complete binary manifest seal. Digests are 32 bytes encoded as base64url. The manifest plaintext is limited to 65,536 bytes. The three round artifact plaintexts are opaque bytes of at most 1,048,531 bytes each. A receipt encrypts exactly zero bytes.
+
+```text
+["visomi.assistant-job-handoff",1,environment,release,accountId,jobId,round,
+ runId,offerId,expiresAt,phoneChallenge,keyFingerprint,manifestDigest]
+```
+
+The OAEP label includes the offer's release as well as the other handoff fields. Environment is 1–64 lowercase ASCII letters, digits or hyphens starting with a letter. Release is 1–128 ASCII letters, digits, dots, underscores, plus signs or hyphens starting with a letter or digit. `expiresAt` is a positive integer in Unix milliseconds up to `Number.MAX_SAFE_INTEGER`. The phone challenge is 32 bytes and the receiving-key fingerprint is the 32-byte SHA-256 of the exact 422-byte DER SPKI, both encoded as base64url. Use RSA-OAEP with a 3,072-bit modulus, exponent 65,537, SHA-256 and MGF1-SHA-256. The raw handoff ciphertext is exactly 384 bytes. Reject every decrypted root length other than 32 bytes, including shortened output from a provider. The caller supplies the live expected context and enforces authorization, expiry, one-use admission, and currency of the round and revision.
+
+The shared format returns a single controlled error for malformed or unauthenticated input. The [synthetic vectors](../../libs/shared/assistant-job-format/fixtures) give the exact version 1 bytes.
 
 ## Start, wait and deliver
 

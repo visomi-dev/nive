@@ -1,0 +1,78 @@
+{
+  "rootHex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "context": {
+    "accountId": "aaaaaaaa-0000-4000-8000-000000000001",
+    "jobId": "bbbbbbbb-0000-4000-8000-000000000002",
+    "documentId": "cccccccc-0000-4000-8000-000000000003"
+  },
+  "document": {
+    "name": "Nivé 🧪.txt",
+    "nameBytes": 14,
+    "fileHex": "000102ff",
+    "plaintextHex": "00000004000e4e6976c3a920f09fa7aa2e747874000102ff",
+    "saltHex": "101112131415161718191a1b1c1d1e1f",
+    "nonceHex": "202122232425262728292a2b",
+    "info": "[\"visomi.assistant-job-kdf\",1,\"document-part\",\"aaaaaaaa-0000-4000-8000-000000000001\",\"bbbbbbbb-0000-4000-8000-000000000002\",\"cccccccc-0000-4000-8000-000000000003\",1,1,24,24]",
+    "aad": "[\"visomi.assistant-job-seal\",1,\"document-part\",\"aaaaaaaa-0000-4000-8000-000000000001\",\"bbbbbbbb-0000-4000-8000-000000000002\",\"cccccccc-0000-4000-8000-000000000003\",1,1,24,24,\"EBESExQVFhcYGRobHB0eHw\"]",
+    "derivedKeyHex": "efc14e8625e54024b2b1e3da89579b24b3d2e1a2f79aae5f1e9552c76a8f9cea",
+    "ciphertextAndTagHex": "a2cb93fc02ae893049ee1d005d5c2c92011fda6a48c7dc3ed51cf5abe88462b55447dbf26791b411",
+    "sealedHex": "01101112131415161718191a1b1c1d1e1f202122232425262728292a2ba2cb93fc02ae893049ee1d005d5c2c92011fda6a48c7dc3ed51cf5abe88462b55447dbf26791b411",
+    "digest": "nQqVZlGiY1SC7qzcNn7x2Etwc59b7hXm3wrGC_nsKxA"
+  },
+  "manifest": {
+    "inputRevision": 1,
+    "plaintextHex": "5b5b2263636363636363632d303030302d343030302d383030302d303030303030303030303033222c342c31342c312c226e5171565a6c47695931534337717a634e6e377832457477633539623768586d33777247435f6e734b7841225d5d",
+    "saltHex": "303132333435363738393a3b3c3d3e3f",
+    "nonceHex": "404142434445464748494a4b",
+    "info": "[\"visomi.assistant-job-kdf\",1,\"input-manifest\",\"aaaaaaaa-0000-4000-8000-000000000001\",\"bbbbbbbb-0000-4000-8000-000000000002\",1]",
+    "aad": "[\"visomi.assistant-job-seal\",1,\"input-manifest\",\"aaaaaaaa-0000-4000-8000-000000000001\",\"bbbbbbbb-0000-4000-8000-000000000002\",1,\"MDEyMzQ1Njc4OTo7PD0-Pw\"]",
+    "derivedKeyHex": "96ba438872ed337a1ee2c0a3bc02bbe8ff331b8154ac1ba2d212e0066c80bbe9",
+    "ciphertextAndTagHex": "4978fee26de2645c5e303660b5cab940aa015fbcb7e82fbdd341ef00feb693c525bc86cd00b2092f03ed61549891a96b410275f52368e32b9f9f89b37d07bd459b6de42465264f141ab6839ddf1ef814c6428142bae27542f3f102bd4c9fa67bb599d5c9fa137c335e0a8b8fa58e15",
+    "sealedHex": "01303132333435363738393a3b3c3d3e3f404142434445464748494a4b4978fee26de2645c5e303660b5cab940aa015fbcb7e82fbdd341ef00feb693c525bc86cd00b2092f03ed61549891a96b410275f52368e32b9f9f89b37d07bd459b6de42465264f141ab6839ddf1ef814c6428142bae27542f3f102bd4c9fa67bb599d5c9fa137c335e0a8b8fa58e15",
+    "digest": "y3MkeDESb0ZvyNtYcATqfEElSlDqOUU5QS379X9BhsU"
+  },
+  "layouts": [
+    {
+      "fileBytes": 0,
+      "nameBytes": 0,
+      "packedBytes": 6,
+      "partCount": 1,
+      "sealedBytes": 51
+    },
+    {
+      "fileBytes": 1048524,
+      "nameBytes": 0,
+      "packedBytes": 1048530,
+      "partCount": 1,
+      "sealedBytes": 1048575
+    },
+    {
+      "fileBytes": 1048525,
+      "nameBytes": 0,
+      "packedBytes": 1048531,
+      "partCount": 1,
+      "sealedBytes": 1048576
+    },
+    {
+      "fileBytes": 1048526,
+      "nameBytes": 0,
+      "packedBytes": 1048532,
+      "partCount": 2,
+      "sealedBytes": 1048622
+    },
+    {
+      "fileBytes": 2097056,
+      "nameBytes": 0,
+      "packedBytes": 2097062,
+      "partCount": 2,
+      "sealedBytes": 2097152
+    },
+    {
+      "fileBytes": 10000000,
+      "nameBytes": 1024,
+      "packedBytes": 10001030,
+      "partCount": 10,
+      "sealedBytes": 10001480
+    }
+  ]
+}

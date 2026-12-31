@@ -7,6 +7,8 @@ export const noE2e = [
   'tools/lint-rules/**',
   'apps/jobs/worker/**',
   'libs/backend/assistant/**',
+  // The assistant job format has its own Chromium integration test and no application consumers.
+  'libs/shared/assistant-job-format/**',
   'libs/backend/db/src/lib/schema-{assistant,documents}.ts',
   'apps/web/api/src/documents/**',
   // These scripts are exercised by deployment, operator, and unit checks.
