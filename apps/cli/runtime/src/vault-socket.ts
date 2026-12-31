@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { financeErrors, financeInput, householdOperationErrors, InvalidFinanceInput } from './finance-errors';
 import { isFinanceCommand, type financeReply } from './finance-protocol';
 import { HouseholdImportRowsError, householdScopeSelection, type householdReply } from './household-protocol';
+import type { PaymentReminderCommand, PaymentReminderReply } from './payment-reminder-protocol';
 import { AccountHttpError } from './account-client';
 import { AccountCredentials } from './account-credential';
 import { VaultAgent } from './vault-agent';
@@ -18,6 +19,7 @@ import {
   householdCapacityFailureReply,
   isHouseholdLedgerCommand,
   legacyVaultReply,
+  localVaultLockState,
   reportsPersonalRevocation,
   revokedVaultReply,
   type Notice,
@@ -135,7 +137,7 @@ async function unavailableVault(directory: string, command: SocketCommand): Prom
 
     const scope = await localHouseholdScope(directory, command.scopeId);
     const storage = await (scope ? FileVaultStorage.open(directory, scope) : undefined);
-    const status = householdLockState(storage);
+    const status = localVaultLockState(storage);
 
     if (command.command.kind === 'vault-status') {
       return { status };
@@ -151,7 +153,7 @@ async function unavailableVault(directory: string, command: SocketCommand): Prom
       return revokedVaultReply(command.kind);
     }
 
-    if (isFinanceCommand(command.kind)) {
+    if (isFinanceCommand(command.kind) || command.kind === 'payment-reminders') {
       const credentials = await AccountCredentials.open(directory);
       const signedIn = await credentials.read();
 
@@ -168,27 +170,21 @@ async function unavailableVault(directory: string, command: SocketCommand): Prom
   throw new VaultError('locked');
 }
 
-function householdLockState(storage?: FileVaultStorage) {
-  if (storage?.revoked) {
-    return 'revoked';
-  }
-
-  return storage?.enrollment ? 'locked' : 'not_enrolled';
-}
-
+type VaultCallTail = [signal: AbortSignal, onNotice?: OnNotice, reportBatch?: ReportBatch];
 export function callVault(
   directory: string,
   command: HouseholdCommand,
-  signal: AbortSignal,
-  onNotice?: OnNotice,
-  reportBatch?: ReportBatch,
+  ...options: VaultCallTail
 ): Promise<z.infer<typeof householdReply | typeof vaultStatusReply>>;
 export function callVault(
   directory: string,
-  command: Exclude<SocketCommand, HouseholdCommand>,
-  signal: AbortSignal,
-  onNotice?: OnNotice,
-  reportBatch?: ReportBatch,
+  command: PaymentReminderCommand,
+  ...options: VaultCallTail
+): Promise<PaymentReminderReply | z.infer<typeof vaultStatusReply>>;
+export function callVault(
+  directory: string,
+  command: Exclude<SocketCommand, HouseholdCommand | PaymentReminderCommand>,
+  ...options: VaultCallTail
 ): Promise<z.infer<typeof financeReply | typeof vaultStatusReply>>;
 
 export async function callVault(
@@ -201,7 +197,7 @@ export async function callVault(
   try {
     const capacity = command.kind === 'household' && isHouseholdLedgerCommand(command.command);
 
-    if (capacity) {
+    if (capacity || command.kind === 'share-household') {
       const frame = { acceptBatchNotices: true, acceptHouseholdCapacity: true, command };
       const options = { frame, reportBatch, retryHouseholdFrame: true as const };
       const result = await requestVault(directory, command, signal, onNotice, options);
@@ -361,11 +357,11 @@ async function handle(socket: Socket, invoke: VaultAgent['invoke'], connectionId
               notices = value;
             }
           : undefined,
-        approve: (digest, signal, review) =>
+        approve: (digest, signal, householdReview, financeReview) =>
           waitForApproval(
             socket,
             iterator,
-            { approvalDigest: digest, householdReview: review },
+            { approvalDigest: digest, householdReview, financeReview },
             {
               signal,
               connectionSignal: controller.signal,
@@ -462,7 +458,7 @@ export async function startVaultSocket(
     const lifetime = AbortSignal.any([signal, operations.signal]);
 
     if (!input || typeof input !== 'object' || !('kind' in input) || input.kind !== 'household') {
-      return personal!.invoke(input, notify, confirm, lifetime, options);
+      return personal!.invoke(input, notify, confirm, lifetime, { ...options, householdAgent });
     }
 
     const { command, scopeId: requested } = financeInput(householdCommand, input);

@@ -23,6 +23,7 @@
       "@nive/web-angular/*": ["./libs/web/frontend/angular/src/*"],
       "@nive/backend-assistant": ["./libs/backend/assistant/src/index.ts"],
       "@nive/backend-assistant/documents": ["./libs/backend/assistant/src/lib/documents.ts"],
+      "@nive/backend-assistant-import": ["./libs/backend/assistant-import/src/index.ts"],
       "@nive/finance": ["./libs/shared/finance/src/index.ts"],
       "@nive/household": ["./libs/shared/household/src/index.ts"],
       "@nive/household/access": ["./libs/shared/household/src/lib/household-access.ts"],

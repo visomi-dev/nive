@@ -6,6 +6,7 @@ import {
   householdInviteOriginSchema,
   householdParticipantsSchema,
   householdRemovalSchema,
+  householdSelfSchema,
 } from '@nive/household/access';
 import {
   deviceChallengeSchema,
@@ -90,6 +91,13 @@ export const householdContracts = {
     'List Household members and administrative work',
     z.object({ params: targetSchema }),
     householdDirectorySchema,
+  ),
+  self: get(
+    'household_self',
+    '/self',
+    'Read your Household member identity',
+    z.object({ params: targetSchema }),
+    householdSelfSchema,
   ),
   invite: post(
     'household_invite_create',

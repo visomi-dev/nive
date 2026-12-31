@@ -37,12 +37,39 @@ The default web origin is `https://vault.gonive.com`. Set `NIVE_WEB_ORIGIN` to u
 a different origin. The CLI and MCP share the same local runtime directory
 (`~/.nive-runtime` by default on macOS and Linux, configurable with `NIVE_RUNTIME_DIR`).
 
+List Personal accounts with `nive accounts list` or `nive_list_accounts`. Confirm the
+account with the person before changing it. Set today’s balance with
+`nive accounts set-balance --account <id> --balance-minor=-2500` or
+`nive_set_account_balance`. Confirm the amount in the account’s currency. The review
+shows the account name, both balances and the local date. Balance changes are available
+for active accounts without a debt profile.
+
+Use `nive accounts set-profile --account <id> --profile '{"kind":"savings"}'` or
+`nive_set_account_profile` to replace the account type and terms. Use `null` for an
+everyday account. Use `nive accounts rename|archive` or `nive_rename_account` and
+`nive_archive_account` to rename or archive an account. Void a transaction with
+`nive tx void --id <movement-id>` or `nive_void_transaction`. Balance changes, profile
+changes, archives and voids require approval. Reuse the same UUID request ID and input
+on retry.
+
 List Household accounts with `nive household accounts` or `nive_household_accounts`.
 Use `nive household accounts add|edit|archive` in a terminal or the MCP tools
 `nive_household_account_add`, `nive_household_account_edit`, and
 `nive_household_account_archive`. Each change requires human approval.
 For an add, provide a stable UUID and choose the account name and opening balance with
 the person. Before adding the first account, everyone should update the Nive app and agent.
+
+Use `nive tx share --id <movement-id> --kind expense` or `nive_share_household_expenses`
+to share Personal expenses with a Household. Unlock both vaults and identify the Household
+when you have several. You can select multiple expenses and approve the Household entries
+together. Run the same command to finish an interrupted share. To mark Personal income as
+a Household withdrawal, use `nive tx mark-household-withdrawal --id <movement-id>`,
+`nive_mark_household_withdrawal`, or `nive_apply_plan`.
+
+Unlock your Personal vault to manage debt payment reminders. Use
+`nive reminders list|save|paid|tomorrow|remove` or the MCP tools
+`nive_list_payment_reminders`, `nive_save_payment_reminder`, `nive_mark_payment_reminder_paid`,
+`nive_postpone_payment_reminder`, and `nive_remove_payment_reminder`.
 
 Use `nive household purchase item-add|item-edit|item-remove|item-tick|item-untick`
 or the `nive_household_purchase_item_*` tools to manage purchase items. Use
