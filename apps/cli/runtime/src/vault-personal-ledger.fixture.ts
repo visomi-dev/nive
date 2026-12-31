@@ -4,8 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
+  assistantJobKeyReaderOffer,
   syncCheckpointMessage,
   syncPendingWriteSchema,
+  syncReadBody,
   syncReadSchema,
   syncWriteMembers,
   vaultLocalKey,
@@ -57,7 +59,12 @@ export async function personalLedgerFixture() {
       if (path.endsWith('/sync/pull')) {
         const request = syncReadSchema.parse(body);
 
-        expect(request).toMatchObject({ protocols: [2] });
+        expect(request).toMatchObject({ protocols: [2, assistantJobKeyReaderOffer] });
+        expect(request.authorization?.bodyHash).toBe(
+          createHash('sha256')
+            .update(JSON.stringify(syncReadBody(request, 'synthetic-csrf')))
+            .digest('base64url'),
+        );
 
         if (request.capacity && request.capacity.bytes * 2 > 64 * 1024 * 1024) {
           throw new VaultHttpError(413, 'quota_exceeded');

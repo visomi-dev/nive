@@ -1,6 +1,7 @@
 import { emptyLedger, splitPersonalLedger } from '@nive/finance';
 import {
   assistantJobKeyKind,
+  assistantJobKeyReaderOffer,
   createOperationId,
   dataEnvelopeSchema,
   syncCheckpointMessage,
@@ -133,20 +134,23 @@ async function fixture(objectBackup?: true, signedState = false) {
   return { binding, replica, storage, vault, sign, readEnvelope, pending, page, head };
 }
 
-it('offers v2 on a backed pull and binds the offer to the device proof', async () => {
+it('reports job-key reading on a backed v2 pull and binds it to the device proof', async () => {
   const f = await fixture(true);
 
   f.vault.mockResolvedValue(f.page);
 
   await f.replica.pull();
 
-  const bytes = new TextEncoder().encode(JSON.stringify(['pull', [2], 0, null, 100, 'synthetic-csrf', 'writer-state']));
+  const offer = [2, assistantJobKeyReaderOffer];
+  const bytes = new TextEncoder().encode(
+    JSON.stringify(['pull', offer, 0, null, 100, 'synthetic-csrf', 'writer-state']),
+  );
   const digest = await crypto.subtle.digest('SHA-256', bytes);
 
   expect(f.vault).toHaveBeenCalledExactlyOnceWith(
     '/fixture/sync/pull',
     {
-      protocols: [2],
+      protocols: offer,
       head: f.head,
       limit: 100,
       writerState: true,
@@ -218,7 +222,7 @@ it('retries the stored v2 outbox as signed and checks the receipt before pulling
     [
       '/fixture/sync/pull',
       {
-        protocols: [2],
+        protocols: [2, assistantJobKeyReaderOffer],
         head: f.head,
         limit: 25,
         writerState: true,

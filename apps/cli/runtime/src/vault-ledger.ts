@@ -17,24 +17,8 @@ import {
   type Ledger,
 } from '@nive/finance';
 import { householdLedgerObjectId } from '@nive/household';
-import {
-  syncPageSchema,
-  syncProtocol,
-  syncReadBody,
-  syncStateBody,
-  type MembershipHead,
-  type SyncStateMembership,
-  type WrappingContext,
-} from '@visomi-stack/shared-db';
-import {
-  membershipCrypto,
-  type SyncObjectWrite,
-  replicaId,
-  signSyncRequest,
-  SyncReplica,
-  validateVaultEnvelope,
-  webCryptoDigest,
-} from '@visomi-stack/web-frontend-db';
+import { type MembershipHead, type SyncStateMembership, type WrappingContext } from '@visomi-stack/shared-db';
+import { type SyncObjectWrite, replicaId, type SyncReplica } from '@visomi-stack/web-frontend-db';
 
 import { financePlanDigest, financeReply, type FinanceQuery } from './finance-protocol';
 import {
@@ -55,7 +39,8 @@ import {
 } from './vault-ledger-objects';
 import { writeHousehold, legacyHouseholdWriteRevision, pendingAddsFirstAccount } from './vault-household-writes';
 import { queryPersonal } from './vault-ledger-queries';
-import { pushRuntimeWrite, vaultPath, VaultHttpError, type VaultHttp } from './vault-http';
+import { VaultHttpError, type VaultHttp } from './vault-http';
+import { runtimeVaultReplica } from './vault-replica-transport';
 import { importAccountReview, prepareVaultImport, reconcileVaultImport, type ImportSnapshot } from './vault-import';
 import {
   acknowledgePending,
@@ -89,92 +74,10 @@ export class VaultLedger {
     this.binding = binding;
     this.householdBlocksEnabled = storage.household && membership.roster?.householdBlocks === true;
     this.householdAccountsEnabled = membership.roster?.householdAccounts === true;
-    const path = vaultPath(key);
-    const current = () => signal.throwIfAborted();
-
     this.objectId = storage.household ? householdLedgerObjectId : personalLedgerObjectId;
     this.id = replicaId(binding.ownerId, key, key.scope);
     custody.vault.writer.begin(binding);
-    this.replica = new SyncReplica(this.id, key, key.scope, {
-      store: storage,
-      digest: webCryptoDigest(crypto),
-      minimumEpoch: head.pin.epoch,
-      verifyState: storage.household
-        ? async (unit) => {
-            await readHouseholdObject(custody, binding, signal, unit);
-          }
-        : undefined,
-      reconcileWriter: (accepted) => custody.vault.writer.reconcile(accepted, current),
-      checkpoints: {
-        crypto: membershipCrypto(crypto),
-        membership: () => membership,
-        deviceId: binding.deviceId,
-        publish: async (position, stateDigest, lifetime) => {
-          const requestSignal = AbortSignal.any([signal, lifetime]);
-          const proof = { head: position, stateDigest, membershipCheckpoint: head.pin.checkpoint };
-          const authorization = await signSyncRequest(
-            { crypto, binding, custody: custody.device },
-            head.pin.epoch,
-            syncStateBody(proof),
-            () => requestSignal.throwIfAborted(),
-          );
-
-          await api
-            .request(`${path}/sync/checkpoint`, requestSignal, { ...proof, authorization })
-            .catch((error: unknown) => {
-              if (
-                requestSignal.aborted ||
-                !(error instanceof VaultHttpError) ||
-                (error.status !== 409 && error.status !== 429 && error.status < 500)
-              ) {
-                throw error;
-              }
-            });
-        },
-      },
-      authenticate: async (envelope) => {
-        current();
-        validateVaultEnvelope(binding, envelope, !storage.household);
-
-        await custody.vault.authenticateEnvelope(envelope);
-
-        current();
-      },
-      transport: {
-        pull: async (position, lifetime, capacity) => {
-          const body = {
-            protocols: [syncProtocol],
-            head: position,
-            limit: 100,
-            writerState: true as const,
-            ...(capacity && { capacity }),
-            signedState: true as const,
-          };
-          const authorization = await signSyncRequest(
-            { crypto, binding, custody: custody.device },
-            head.pin.epoch,
-            syncReadBody(body, api.csrf),
-            current,
-          );
-
-          const response = await api.request(`${path}/sync/pull`, AbortSignal.any([signal, lifetime]), {
-            ...body,
-            authorization,
-          });
-
-          if (storage.household && !(response && typeof response === 'object' && 'floor' in response)) {
-            const page = syncPageSchema.parse(response);
-
-            if (page.phase !== 'ready') {
-              throw new Error('rotation_pending');
-            }
-          }
-
-          return response;
-        },
-        push: (value, lifetime) => pushRuntimeWrite(api, path, AbortSignal.any([signal, lifetime]), value),
-      },
-    });
+    this.replica = runtimeVaultReplica({ id: this.id, storage, custody, binding, membership, api, signal });
   }
 
   async sync(allowQuotaRejection = false): Promise<void> {

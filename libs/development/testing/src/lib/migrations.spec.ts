@@ -18,6 +18,21 @@ const execute = promisify(execFile);
 const script = fileURLToPath(new URL('../../../../../libs/backend/db/tools/migrate.mjs', import.meta.url));
 const migrationDirectory = new URL('../../../../../libs/backend/db/src/lib/migrations/', import.meta.url);
 
+async function migrateBefore(pool: Pool, directory: string, nextMigration: string): Promise<void> {
+  const prior = join(directory, 'prior-migrations');
+  const entries = await readdir(migrationDirectory, { withFileTypes: true });
+
+  await mkdir(prior);
+
+  for (const entry of entries.filter((candidate) => candidate.isDirectory() && candidate.name < nextMigration)) {
+    const source = new URL(entry.name, migrationDirectory);
+
+    await cp(source, join(prior, entry.name), { recursive: true });
+  }
+
+  await migrate(drizzle({ client: pool, logger: false }), { migrationsFolder: prior });
+}
+
 it('upgrades only tenants with the previous Nive recovery policy through the production command', async ({
   signal,
 }) => {
@@ -25,19 +40,7 @@ it('upgrades only tenants with the previous Nive recovery policy through the pro
   const pool = new Pool({ connectionString: database.url });
 
   try {
-    const recoveryMigration = '20261215062824_vault-recovery-policy';
-    const prior = join(database.directory, 'prior-migrations');
-    const entries = await readdir(migrationDirectory, { withFileTypes: true });
-
-    await mkdir(prior);
-
-    for (const entry of entries.filter((candidate) => candidate.isDirectory() && candidate.name < recoveryMigration)) {
-      const source = new URL(entry.name, migrationDirectory);
-
-      await cp(source, join(prior, entry.name), { recursive: true });
-    }
-
-    await migrate(drizzle({ client: pool, logger: false }), { migrationsFolder: prior });
+    await migrateBefore(pool, database.directory, '20261215062824_vault-recovery-policy');
 
     const previous = structuredClone(syntheticHybridPolicy);
     const domain = previous.domains.find((entry) => entry.domain === 'private-resources');
@@ -197,3 +200,62 @@ it('fails with a controlled message when configuration is absent or unreachable'
     ).rejects.toMatchObject({ code: 1, stdout: '', stderr: 'database_migration_failed\n' });
   }
 });
+
+it('adds reader reporting to populated device rows without rewriting the table', async ({ signal }) => {
+  const database = await testPostgres(undefined, 'web-api', signal, { applyMigrations: false });
+  const pool = new Pool({ connectionString: database.url });
+
+  try {
+    await migrateBefore(pool, database.directory, '20261231075525_job-key-reader-support');
+
+    const owner = randomUUID();
+    const tenant = randomUUID();
+    const scope = randomUUID();
+    const device = randomUUID();
+
+    await pool.query('INSERT INTO auth_users (id, email) VALUES ($1, $2)', [owner, 'synthetic-reader@example.test']);
+
+    await pool.query("INSERT INTO persistence_tenants (id, product, policy_hash) VALUES ($1, 'synthetic', 'fixture')", [
+      tenant,
+    ]);
+
+    await pool.query('INSERT INTO persistence_memberships (tenant_id, user_id, owner) VALUES ($1, $2, true)', [
+      tenant,
+      owner,
+    ]);
+
+    await pool.query("INSERT INTO persistence_scopes (id, tenant_id, kind) VALUES ($1, $1, 'tenant')", [tenant]);
+
+    await pool.query(
+      "INSERT INTO persistence_scopes (id, tenant_id, parent_id, kind) VALUES ($1, $2, $2, 'resource')",
+      [scope, tenant],
+    );
+
+    await pool.query(
+      "INSERT INTO vault_key_scopes (tenant_id, scope_id, domain) VALUES ($1, $2, 'private-resources')",
+      [tenant, scope],
+    );
+
+    await pool.query(
+      `INSERT INTO vault_key_devices (tenant_id, scope_id, domain, id, owner_id, signing, encryption, accepted_writes)
+       VALUES ($1, $2, 'private-resources', $3, $4, 'synthetic-signing', 'synthetic-encryption', 3)`,
+      [tenant, scope, device, owner],
+    );
+
+    const identity = "pg_relation_filenode('vault_key_devices') AS file, xmin::text AS xmin, accepted_writes";
+    const before = await pool.query(`SELECT ${identity} FROM vault_key_devices`);
+    const result = await execute(process.execPath, [script], {
+      signal,
+      env: { ...process.env, DATABASE_URL: database.url },
+    });
+
+    expect(result.stderr).toBe('');
+    const after = await pool.query(`SELECT ${identity}, job_key_reader_version FROM vault_key_devices`);
+
+    expect(after.rows).toEqual([{ ...before.rows[0], job_key_reader_version: null }]);
+  } finally {
+    await pool.end();
+
+    await database.stop();
+  }
+}, 120_000);

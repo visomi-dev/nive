@@ -7,8 +7,6 @@ import {
   syncNonceBudgetExhausted,
   syncProtocol,
   syncPushRequestSchema,
-  syncReadSchema,
-  syncReadBody,
   syncCheckpointMessage,
   syncBatchBody,
   syncWriteMembers,
@@ -17,16 +15,16 @@ import {
   type DomainPolicy,
 } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
-import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
-import type { AnyPgColumn } from 'drizzle-orm/pg-core';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import { input, type Access, type ScopeAccess, type SessionActor } from '../access/service';
 
 import { publicHash } from './device-proof';
 import { keyDevicePredicate, keyPredicate, VaultAccess } from './vault-access';
 import { BackupPayloads, type BackupReference } from './backup-payload';
-import { authorizeSyncDevice, recognizeRuntimeDevice } from './sync-device';
-import { syncStreamPosition, SyncStateCheckpoints } from './sync-state';
+import { authorizeSyncDevice } from './sync-device';
+import { SyncStateCheckpoints } from './sync-state';
+import { opaqueStreamPredicate, readOpaque } from './read-opaque';
 import { readSyncActivity, storeSyncPublishProof } from './sync-activity';
 
 const { opaqueUnits: units, opaqueEvents: events, opaqueStreams: streams, opaqueCommands: commands } = vaultSchema;
@@ -57,136 +55,23 @@ export class OpaqueSync {
     return readSyncActivity({ access, vault, payloads }, actor, target, domain, { raw, csrf });
   }
 
-  async read(actor: SessionActor, target: unknown, domain: string, raw: unknown, csrf?: string) {
-    const value = input(syncReadSchema, raw);
+  read(actor: SessionActor, target: unknown, domain: string, raw: unknown, csrf?: string) {
+    const { access, vault, payloads, checkpoints, notifyPairing } = this;
 
-    if ('protocols' in value && !value.protocols.includes(syncProtocol)) {
-      throw new HttpError(400, 'sync_protocol_unsupported');
-    }
-
-    const protocol = syncProtocol;
-    const policy = this.vault.policy(domain);
-
-    const authorize = (context: ScopeAccess) =>
-      authorizeSyncDevice(this.vault, context, policy, {
-        authorization: csrf ? value.authorization : undefined,
-        body: syncReadBody(value, csrf ?? ''),
-      });
-
-    const selection = await this.access.withScope(actor, target, 'read', async (context) => {
-      const { registry, writer, key, target: authorizedTarget } = await authorize(context);
-      const personal = context.tenant.vaultKind === 'personal';
-
-      if (context.scope.objectBackup) {
-        this.payloads.requireObjects();
-      }
-
-      const [stream] = await context.tx
-        .select(syncStreamPosition)
-        .from(streams)
-        .where(this.predicate(streams, context, domain));
-      const head = stream ? { cursor: stream.cursor, checkpoint: stream.checkpoint } : { cursor: 0, checkpoint: null };
-
-      if (value.capacity) {
-        if (value.head.cursor !== head.cursor || value.head.checkpoint !== head.checkpoint) {
-          throw new HttpError(409, 'revision_conflict');
-        }
-
-        await this.requireWriteQuota(context, domain, policy, [], value.capacity);
-      }
-
-      if (value.signedState && stream && value.head.cursor < stream.floorCursor) {
-        const recovery = await this.checkpoints.read(context, key, authorizedTarget, stream, writer.id);
-
-        return { recovery, scope: context.scope, personal };
-      }
-
-      await this.anchor(context, domain, value.head, head, stream);
-
-      const candidates = await context.tx
-        .select({
-          cursor: events.cursor,
-          checkpoint: events.checkpoint,
-          previousCheckpoint: events.previousCheckpoint,
-          envelope: events.envelope,
-          bytes: events.bytes,
-        })
-        .from(events)
-        .where(and(this.predicate(events, context, domain), gt(events.cursor, value.head.cursor)))
-        .orderBy(asc(events.cursor))
-        .limit(value.limit);
-      let bytes = 0;
-      const selected = candidates.filter((item) => {
-        bytes += item.bytes;
-
-        return bytes <= 2_097_152;
-      });
-
-      const checkpointRequest =
-        value.signedState &&
-        registry.phase === 'ready' &&
-        this.checkpoints.wanted(context, policy, registry.epoch, stream);
-      const checkpointRequested = await checkpointRequest;
-
-      return { scope: context.scope, registry, head, selected, writer, checkpointRequested, personal };
-    });
-
-    if (selection.recovery) {
-      const { scope, recovery, personal } = selection;
-      const { proof, objectUnits } = recovery;
-
-      if (!objectUnits) {
-        return { protocol, floor: recovery.floor, proof, units: recovery.units };
-      }
-
-      const recoveredUnits = await this.checkpoints.open(scope, objectUnits, personal);
-      const floor = await this.access.withScope(actor, target, 'read', async (context) => {
-        const { key, writer, target: authorizedTarget } = await authorize(context);
-
-        return this.checkpoints.recheck(context, key, authorizedTarget, writer.id, recovery);
-      });
-
-      return { protocol, floor, proof, units: recoveredUnits };
-    }
-
-    const { scope, registry, head, selected, writer, checkpointRequested, personal } = selection;
-
-    const page = await Promise.all(
-      selected.map(async ({ bytes: eventBytes, envelope, ...event }) => {
-        const opened = await this.payloads.read(scope, envelope, eventBytes, personal);
-
-        return { ...event, envelope: opened };
-      }),
+    return readOpaque(
+      {
+        access,
+        vault,
+        payloads,
+        checkpoints,
+        notifyPairing,
+        requireCapacity: (context, policy, capacity) => this.requireWriteQuota(context, domain, policy, [], capacity),
+      },
+      actor,
+      target,
+      domain,
+      { raw, csrf },
     );
-
-    if (scope.objectBackup) {
-      // A revocation that commits during the fetch must take effect before ciphertext is returned.
-      const recognized = await this.access.withScope(actor, target, 'read', async (context) => {
-        const { key, writer: signedDevice, localAgent } = await authorize(context);
-
-        return actor.principal.method === 'local-agent' && !localAgent
-          ? recognizeRuntimeDevice(context, key, signedDevice.id)
-          : false;
-      });
-
-      if (recognized) {
-        void this.notifyPairing?.(actor.principal.id).catch(() => undefined);
-      }
-    }
-
-    const cursor = page.at(-1)?.cursor ?? value.head.cursor;
-
-    return {
-      protocol,
-      generation: registry.generation,
-      epoch: registry.epoch,
-      phase: registry.phase,
-      head,
-      events: page,
-      more: cursor < head.cursor,
-      ...(value.writerState && { writerAccepted: writer.accepted }),
-      ...(checkpointRequested && { checkpointRequested: true as const }),
-    };
   }
 
   async write(actor: SessionActor, target: unknown, domain: string, raw: unknown) {
@@ -243,7 +128,7 @@ export class OpaqueSync {
           .from(commands)
           .where(
             and(
-              this.predicate(commands, context, domain),
+              opaqueStreamPredicate(commands, context, domain),
               eq(commands.userId, actor.principal.id),
               eq(commands.operationId, value.operationId),
             ),
@@ -417,7 +302,7 @@ export class OpaqueSync {
       .from(units)
       .where(
         and(
-          this.predicate(units, context, domain),
+          opaqueStreamPredicate(units, context, domain),
           inArray(
             units.id,
             members.map(({ envelope }) => envelope.context.objectId),
@@ -461,11 +346,11 @@ export class OpaqueSync {
         count: sql<number>`count(*)::integer`,
       })
       .from(units)
-      .where(this.predicate(units, context, domain));
+      .where(opaqueStreamPredicate(units, context, domain));
     const [history] = await context.tx
       .select({ bytes: sql<number>`coalesce(sum(${events.bytes}),0)::integer` })
       .from(events)
-      .where(this.predicate(events, context, domain));
+      .where(opaqueStreamPredicate(events, context, domain));
 
     if (
       usage.count + count - current.length > policy.quotas.maxUnits ||
@@ -476,64 +361,13 @@ export class OpaqueSync {
     }
   }
 
-  private predicate(
-    table: { tenantId: AnyPgColumn; scopeId: AnyPgColumn; domain: AnyPgColumn },
-    context: ScopeAccess,
-    domain: string,
-  ) {
-    return and(
-      eq(table.tenantId, context.target.tenantId),
-      eq(table.scopeId, context.scope.id),
-      eq(table.domain, domain),
-    );
-  }
-
   private async head(context: ScopeAccess, domain: string): Promise<SyncHead> {
     const [head] = await context.tx
       .select({ cursor: streams.cursor, checkpoint: streams.checkpoint })
       .from(streams)
-      .where(this.predicate(streams, context, domain));
+      .where(opaqueStreamPredicate(streams, context, domain));
 
     return head ?? { cursor: 0, checkpoint: null };
-  }
-
-  private async anchor(
-    context: ScopeAccess,
-    domain: string,
-    requested: SyncHead,
-    current: SyncHead,
-    stream?: { floorCursor: number; floorCheckpoint: string | null },
-  ) {
-    if (requested.cursor > current.cursor) {
-      throw new HttpError(409, 'sync_rollback_detected');
-    }
-
-    const floor = stream?.floorCursor ?? 0;
-
-    if (requested.cursor < floor) {
-      throw new HttpError(409, 'sync_history_expired');
-    }
-
-    if (floor > 0 && requested.cursor === floor) {
-      if (requested.checkpoint !== stream?.floorCheckpoint) {
-        throw new HttpError(409, 'sync_checkpoint_conflict');
-      }
-
-      return;
-    }
-
-    if (requested.cursor === 0) {
-      return;
-    }
-
-    const [anchor] = await context.tx
-      .select({ checkpoint: events.checkpoint })
-      .from(events)
-      .where(and(this.predicate(events, context, domain), eq(events.cursor, requested.cursor)));
-
-    if (anchor?.checkpoint !== requested.checkpoint) {
-      throw new HttpError(409, 'sync_checkpoint_conflict');
-    }
   }
 }
 

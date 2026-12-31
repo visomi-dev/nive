@@ -1,0 +1,1 @@
+ALTER TABLE "vault_key_devices" ADD COLUMN "job_key_reader_version" integer;

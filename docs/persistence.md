@@ -239,7 +239,10 @@ are rejected; the server cannot bridge them by decrypting.
   ledger content. They encrypt records before syncing them. The server sees
   account and membership data, household invitation emails, public device keys,
   encrypted key deliveries, scope and revision metadata, padded ledger object
-  sizes, and sync timing. Older household display labels can remain on the server
+  sizes, and sync timing. On Personal sync, the server stores a small signed
+  reader capability per enrolled device or local runtime. It indicates whether
+  the client can read the assistant job-key record format. It is excluded from
+  operational telemetry. Older household display labels can remain on the server
   until they sync to the encrypted ledger. The server receives signed ciphertext
   without the vault data key, PIN, PRF output or recovery private key. The client
   authenticates the context and ciphertext before accepting a replica.
