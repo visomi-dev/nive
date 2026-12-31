@@ -39,6 +39,7 @@ const gatewayWatchPatterns = [
   '/apps/web/api/**',
   '/apps/web/site/**',
   '/apps/web/app/**',
+  '/libs/backend/assistant/**',
   '/assets/brand/**',
   '/tools/branding/**',
   '/libs/web/frontend/db/**',

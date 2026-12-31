@@ -48,20 +48,27 @@ export const errors: ErrorRequestHandler = (error, _request, _response, next) =>
 
 export function persistenceGuards(
   auth: Pick<AuthRuntime, 'config' | 'requestLimits' | 'requireInitialized' | 'requireVerifiedSession'>,
+  surface: 'vault' | 'documents' = 'vault',
 ) {
-  const vault = Router();
-  const byAddress = rateLimit(auth.requestLimits, auth.config, 'vault-address');
-  const byAccount = rateLimit(auth.requestLimits, auth.config, 'vault-account');
-  const activity = rateLimit(auth.requestLimits, auth.config, 'vault-activity');
+  const guards = Router();
+  const byAddress = rateLimit(auth.requestLimits, auth.config, `${surface}-address`);
+  const byAccount = rateLimit(auth.requestLimits, auth.config, `${surface}-account`);
 
-  vault.use(auth.requireVerifiedSession, csrf(auth.config), requireSameOriginBrowser);
-  vault.use(((error, request, response, next) => {
+  guards.use(auth.requireVerifiedSession, csrf(auth.config), requireSameOriginBrowser);
+  guards.use(((error, request, response, next) => {
     // An unverified session or a rejected browser request cannot spend an account's budget.
     byAddress(request, response, (limitError) => next(limitError ?? error));
   }) satisfies ErrorRequestHandler);
-  vault.use((request, response, next) =>
-    (isSyncActivityRequest(request) ? activity : byAccount)(request, response, next),
-  );
+
+  if (surface === 'documents') {
+    guards.use(byAccount);
+  } else {
+    const activity = rateLimit(auth.requestLimits, auth.config, 'vault-activity');
+
+    guards.use((request, response, next) =>
+      (isSyncActivityRequest(request) ? activity : byAccount)(request, response, next),
+    );
+  }
 
   return [
     (_request: Request, response: Response, next: NextFunction) => {
@@ -69,7 +76,7 @@ export function persistenceGuards(
       next();
     },
     auth.requireInitialized,
-    vault,
+    guards,
   ];
 }
 

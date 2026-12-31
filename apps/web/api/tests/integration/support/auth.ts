@@ -233,6 +233,9 @@ export function authenticationFixture({
     get runtime() {
       return runtime;
     },
+    get compose() {
+      return postgres.compose;
+    },
     get db() {
       return resource.db;
     },

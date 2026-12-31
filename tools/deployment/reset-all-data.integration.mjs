@@ -12,6 +12,7 @@ import { runTestCompose } from '../../libs/development/testing/src/lib/compose';
 import { testPostgres } from '../../libs/development/testing/src/lib/postgres';
 import { backupS3Client, testBackupS3 } from '../../libs/development/testing/src/lib/s3';
 
+import { connectBackup } from './data-operation-storage.mjs';
 import { readTargets, wipeTables } from './reset-all-data.mjs';
 
 const execute = promisify(execFile);
@@ -123,6 +124,24 @@ test(
       [owner],
     );
 
+    const document = randomUUID();
+    const ciphertext = randomBytes(32);
+    const targets = readTargets(environment);
+    const objects = connectBackup(targets, environment);
+    const bucketKeys = () => Array.fromAsync(objects.listObjects(), ({ key }) => key);
+
+    await pg.query(
+      "INSERT INTO documents (id, user_id, ciphertext_bytes, received_bytes, state) VALUES ($1, $2, $3, $3, 'ready')",
+      [document, owner, ciphertext.length],
+    );
+
+    await pg.query(
+      'INSERT INTO assistant_job_documents (user_id, job_id, document_id) SELECT user_id, id, $2 FROM assistant_jobs WHERE user_id = $1',
+      [owner, document],
+    );
+
+    await objects.putObject(`documents/${owner}/${document}/1`, ciphertext);
+
     await pg.query("INSERT INTO auth_rate_limits VALUES ($1, 1, now() + interval '1 hour')", [name]);
 
     await pg.query("INSERT INTO site_visit_days VALUES ($1, current_date, 'home', 'en', 1)", [name]);
@@ -141,6 +160,7 @@ test(
 
       await saved.body?.cancel();
     }
+    const beforeObjects = await bucketKeys();
     const journal = await pg.query('SELECT * FROM drizzle.__drizzle_migrations ORDER BY id');
     const schema = await pg.query(
       "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1",
@@ -152,16 +172,19 @@ test(
     match(dry.stdout, /"public.notification_payment_reminders": 1 rows/);
     match(dry.stdout, /"public.assistant_jobs": 1 rows/);
     match(dry.stdout, /"public.assistant_job_steps": 1 rows/);
+    match(dry.stdout, /"public.documents": 1 rows/);
+    match(dry.stdout, /"public.assistant_job_documents": 1 rows/);
     match(dry.stdout, /"public.auth_credentials": 2 rows/);
     match(dry.stdout, /"public.vault_sync_publish_proofs": 0 rows/);
     match(dry.stdout, /Redis DB 0: 1 keys/);
-    match(dry.stdout, /Backup prefix vault-backups\/: 101 objects/);
+    match(dry.stdout, /Bucket prefix vault-backups\/: 101 objects/);
+    match(dry.stdout, /Bucket prefix documents\/: 1 objects/);
     equal(dry.stdout.includes(name), false);
     const beforeApply = await redis.get(name);
 
     equal(beforeApply, name);
 
-    const { confirmation } = readTargets(environment);
+    const { confirmation } = targets;
 
     await rejects(run('--apply'), { code: 1 });
 
@@ -170,8 +193,10 @@ test(
     await rejects(run('--apply', '--confirm', confirmation), { code: 1 });
 
     const afterRefusal = await redis.get(name);
+    const afterRefusalObjects = await bucketKeys();
 
     equal(afterRefusal, name);
+    deepEqual(afterRefusalObjects.toSorted(), beforeObjects.toSorted());
 
     await pg.query('DROP TABLE future_account_data');
 
@@ -202,11 +227,16 @@ test(
     deepEqual(retainedJournal.rows, journal.rows);
     deepEqual(retainedSchema.rows, schema.rows);
 
+    const remainingObjects = await bucketKeys();
+
+    deepEqual(remainingObjects, ['fixture-readiness']);
+
     const readiness = await s3Request('GET', 'fixture-readiness');
     const preservedObject = await readiness.text();
     const empty = await run();
 
     equal(preservedObject, 'ready');
-    match(empty.stdout, /Backup prefix vault-backups\/: 0 objects/);
+    match(empty.stdout, /Bucket prefix vault-backups\/: 0 objects/);
+    match(empty.stdout, /Bucket prefix documents\/: 0 objects/);
   },
 );

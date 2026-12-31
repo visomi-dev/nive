@@ -12,7 +12,9 @@ import {
   type RouteContract,
 } from '@visomi-stack/web-backend-shared';
 import express, { Router, type NextFunction, type Request, type Response } from 'express';
+import { documentStorageEnabled } from '@nive/backend-assistant/documents';
 import type { BackupObjects } from '@visomi-stack/backend-db';
+import { createPrivateObjects, type PrivateObjects } from '@visomi-stack/backend-shared';
 import { isSyncActivityRequest } from '@visomi-stack/shared-db';
 
 import {
@@ -33,6 +35,8 @@ import {
   passkeyRecoveryApiContracts,
 } from './openapi';
 import { createVaultRouter, vaultApiContracts, vaultPath } from './db/router';
+import { documentApiContracts, documentsPath } from './documents/contract';
+import { createDocumentRouter } from './documents/router';
 import { createObservabilityRouter, observabilityPath, privateObservability } from './observability/router';
 import { householdAccountsEnabled } from './household/accounts-switch';
 import { householdBlocksEnabled } from './household/blocks-switch';
@@ -60,6 +64,7 @@ export type AppOptions = {
   trustProxy?: string[] | 1;
   basePath?: string;
   backupObjects?: BackupObjects;
+  documentObjects?: PrivateObjects;
   webPush?: WebPushConfig;
   pushSender?: PushSender;
   paymentReminders?: boolean;
@@ -68,7 +73,8 @@ export type AppOptions = {
 export function createApp(options: AppOptions = {}) {
   const householdFeatures = { blocks: householdBlocksEnabled(), accounts: householdAccountsEnabled() };
   const app = express();
-  const vaultContracts = apiContracts(options);
+  const documentStorage = documentStorageEnabled(process.env);
+  const vaultContracts = apiContracts(options, documentStorage);
   const document = createOpenApiDocument(options.basePath, vaultContracts);
   const observability = options.observability ?? currentObservability();
 
@@ -90,7 +96,14 @@ export function createApp(options: AppOptions = {}) {
   }
 
   app.use(passkeyRoutes());
-  registerSurface(app, options, householdFeatures, observability);
+
+  if (!documentStorage) {
+    app.use(documentsPath, (_request, response) =>
+      response.status(404).set('cache-control', 'no-store').json({ error: 'not_found' }),
+    );
+  }
+
+  registerSurface(app, options, householdFeatures, documentStorage, observability);
 
   routes.register(app, [
     { contract: documentationContract, handler: (_request, response) => response.json(document) },
@@ -136,6 +149,7 @@ function registerSurface(
   app: ReturnType<typeof express>,
   options: AppOptions,
   householdFeatures: { blocks: boolean; accounts: boolean },
+  documentStorage: boolean,
   observability?: Observability,
 ): void {
   app.use(createRuntimeIntake(observability));
@@ -156,6 +170,14 @@ function registerSurface(
     const paymentsEnabled = Boolean(options.paymentReminders && options.webPush);
 
     app.use(createPushRouter(options.auth, push, paymentsEnabled));
+
+    if (documentStorage) {
+      app.use(
+        documentsPath,
+        createDocumentRouter(options.auth, options.documentObjects ?? createPrivateObjects(process.env)),
+      );
+    }
+
     app.use(vaultPath, createVaultRouter(options.auth, options.backupObjects, householdFeatures, paymentsEnabled));
   } else {
     app.use('/auth', (_request, _response, next) => next(new HttpError(503, 'authentication_unavailable')));
@@ -216,7 +238,7 @@ function operationRoutes(contracts: readonly RouteContract[]) {
   return router;
 }
 
-function apiContracts({ auth }: AppOptions) {
+function apiContracts({ auth }: AppOptions, documentStorage: boolean) {
   if (!auth) {
     return [];
   }
@@ -226,5 +248,6 @@ function apiContracts({ auth }: AppOptions) {
     ...passkeyRecoveryApiContracts,
     ...Object.values(pushContracts),
     ...Object.values(paymentContracts),
+    ...(documentStorage ? documentApiContracts : []),
   ];
 }
