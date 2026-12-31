@@ -41,10 +41,13 @@ its own compiled module by default.
    `pnpm nx run backend-shared:emails-build`.
 4. Review the rendered email and run the branding, mail and gateway checks.
 
-The version 3 PNG is the approved white-backed Quincena logotype, including
-padding. Its 412 × 104 pixels render at 206 × 52 pixels. The white background
-keeps the logo legible in light and dark email clients. The sender name, footer
-and plain-text alternative remain useful when remote images are blocked.
+Version 4 uses the Quincena logotype from `assets/brand/logotype.svg` in green
+(`#287f59`) on a transparent canvas. Its 412 × 104 pixels render at 206 × 52 pixels.
+The same image is legible on light and dark backgrounds, including when a
+client changes the background without applying the email's dark-mode CSS.
+Version 3 remains available at its original URL for previously sent emails.
+The sender name, footer and plain-text alternative remain useful when remote
+images are blocked.
 
 Version 3 BIMI places the lime Quincena N on an opaque forest 512 × 512 square.
 The SVG includes a Tiny PS declaration and descriptive text. It is a candidate
