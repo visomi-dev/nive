@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, LOCALE_ID, computed, inject, linkedSignal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { actionRowIcons, chartIconPath } from '@nive/web-angular/shared/action-row/action-row';
+import { ActionRow, actionRowIcons } from '@nive/web-angular/shared/action-row/action-row';
+import { MoreOptions } from '@nive/web-angular/shared/more-options/more-options';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { Heading, Link, LinkButton, Text } from '@nive/web-angular/ui';
@@ -16,27 +17,32 @@ import {
 } from '@nive/finance';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
+import { OverviewAccounts } from '../../../shared/overview-accounts/overview-accounts';
+import { OVERVIEW_SHORTCUTS_VARIANT } from '../../../shared/overview-shortcuts-variant';
 import { PeriodControl } from '../../../shared/period-control/period-control';
 import { spendingComparisonText } from '../../../shared/spending-charts/spending-presentation';
 import { ToPay, type ToPayGroup } from '../../../shared/to-pay/to-pay';
 import { WorkspaceShortcut } from '../../../shared/workspace-shortcut/workspace-shortcut';
 import { LedgerDay } from '../ledger-day';
 import { LedgerStore } from '../ledger-store';
-import { formatLedgerDate, ledgerCurrencyDisplay, LedgerMoney } from '../ledger-view';
+import { formatLedgerDate, formatLedgerMoney, ledgerCurrencyDisplay, LedgerMoney } from '../ledger-view';
 import { MovementRow } from '../movements/movement-row/movement-row';
 import { personalMonthChoices } from '../personal-period';
-import { personalSummary } from '../personal-summary';
+import { personalAccountBalances, personalSummary, recordedOwed } from '../personal-summary';
 
 @Component({
   selector: 'app-personal-index',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ActionRow,
     Heading,
     LedgerMoney,
     Link,
     LinkButton,
+    MoreOptions,
     MovementRow,
     NavigationHeading,
+    OverviewAccounts,
     PeriodControl,
     RouterLink,
     Text,
@@ -61,8 +67,11 @@ export class PersonalIndex {
 
   private readonly longMonth = new Intl.DateTimeFormat(this.locale, { month: 'long', timeZone: 'UTC' });
 
+  protected readonly shortcutsInMenu = inject(OVERVIEW_SHORTCUTS_VARIANT) === 'B';
+
   protected readonly month = linkedSignal(this.currentMonth);
 
+  protected readonly hasAccounts = computed(() => Boolean(this.ledger()?.accounts.length));
   protected readonly canAdd = computed(() => Boolean(this.workspace.canWriteObject()));
   protected readonly accounts = computed(
     () => new Map(this.ledger()?.accounts.map((account) => [account.id, account])),
@@ -71,6 +80,28 @@ export class PersonalIndex {
   protected readonly balanceDisplay = computed(() =>
     ledgerCurrencyDisplay(this.ledger()?.accounts.filter(({ archived }) => !archived) ?? []),
   );
+  protected readonly accountRows = computed(() => {
+    const ledger = this.ledger();
+
+    if (!ledger) {
+      return [];
+    }
+
+    return personalAccountBalances(ledger, this.today())
+      .filter(({ archived }) => !archived)
+      .slice(0, 5)
+      .map((account) => {
+        const owed = recordedOwed(account);
+
+        return {
+          id: account.id,
+          name: account.name,
+          owed: owed !== null,
+          withoutBalance: account.withoutBalance,
+          balance: formatLedgerMoney(owed ?? account.balanceMinor, account.currency, this.locale, this.display(), true),
+        };
+      });
+  });
   protected readonly monthLabel = computed(() => formatLedgerDate(this.month(), this.locale, true));
   protected readonly months = computed(() => {
     const ledger = this.ledger();
@@ -159,22 +190,22 @@ export class PersonalIndex {
     return groups;
   });
 
+  protected readonly icons = actionRowIcons;
   protected readonly shortcuts = [
-    { path: 'accounts', label: $localize`:@@personalTopicAccounts:Accounts`, icon: actionRowIcons.account },
     {
       path: 'budget',
       label: $localize`:@@personalTopicBudget:Budget`,
-      icon: 'M12 3a9 9 0 1 0 9 9A9 9 0 0 0 12 3Zm0 0v9l6 6M3 12h9',
+      icon: 'budget',
     },
     {
       path: 'goals',
       label: $localize`:@@personalTopicGoals:Goals`,
-      icon: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-5 0a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z',
+      icon: 'goal',
     },
-    { path: 'debts', label: $localize`:@@personalTopicDebts:Debts`, icon: 'M3 6h18v13H3zM3 10h18m-15 5h4' },
-    { path: 'charts', label: $localize`:@@spendingCharts:Charts`, icon: chartIconPath },
-    { path: 'shopping', label: $localize`:@@personalTopicShopping:Shopping`, icon: actionRowIcons.basket },
-  ];
+    { path: 'debts', label: $localize`:@@personalTopicDebts:Debts`, icon: 'debt' },
+    { path: 'charts', label: $localize`:@@spendingCharts:Charts`, icon: 'chart' },
+    { path: 'shopping', label: $localize`:@@personalTopicShopping:Shopping`, icon: 'basket' },
+  ] as const;
 
   protected stepMonth(direction: -1 | 1): void {
     this.month.update((month) => shiftSpendingMonth(month, direction));

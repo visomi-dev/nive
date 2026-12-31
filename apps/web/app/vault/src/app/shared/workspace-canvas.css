@@ -7,6 +7,14 @@
   color: var(--color-blue-50);
 }
 
+.workspace-field app-more-options > button:enabled:is(:hover, :active) {
+  background-color: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.workspace-field app-more-options > button:focus-visible {
+  outline-color: currentColor;
+}
+
 .workspace-field-amount {
   display: block;
   font-size: clamp(2.25rem, 14vw, 3.75rem);

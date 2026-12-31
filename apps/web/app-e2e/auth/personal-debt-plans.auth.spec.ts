@@ -206,7 +206,7 @@ test(
 
       await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-      const accounts = page.getByRole('region', { name: 'Accounts', exact: true });
+      const accounts = page.locator('app-personal-accounts').getByRole('region', { name: 'Accounts', exact: true });
 
       await expect(
         accounts.getByRole('link', { name: new RegExp(checking) }).getByText('No balance yet', { exact: true }),

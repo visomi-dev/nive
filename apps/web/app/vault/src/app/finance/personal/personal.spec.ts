@@ -119,7 +119,7 @@ it('explains why adding a transaction failed at capacity', () => {
   );
 });
 
-it('opens the index with the month control and six shortcuts', async () => {
+it('opens the index with the month control and five shortcuts', async () => {
   const { fixture, host, ready } = await personal(emptyLedger(), '/personal', false);
   const shortcuts = () => [...host.querySelectorAll('app-personal-index a[app-workspace-shortcut]')];
 
@@ -131,11 +131,10 @@ it('opens the index with the month control and six shortcuts', async () => {
   await fixture.whenStable();
 
   expect(shortcuts().map((shortcut) => shortcut.getAttribute('href'))).toEqual(
-    ['accounts', 'budget', 'goals', 'debts', 'charts', 'shopping'].map((topic) => `/personal/${topic}`),
+    ['budget', 'goals', 'debts', 'charts', 'shopping'].map((topic) => `/personal/${topic}`),
   );
 
   expect(shortcuts().map((shortcut) => shortcut.textContent?.trim())).toEqual([
-    'Accounts',
     'Budget',
     'Goals',
     'Debts',

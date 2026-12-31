@@ -234,7 +234,7 @@ test(
 
     const index = page.locator('app-personal-index');
 
-    await expect(index.locator('a[app-workspace-shortcut]')).toHaveCount(6);
+    await expect(index.locator('a[app-workspace-shortcut]')).toHaveCount(5);
 
     await expect(index.getByRole('link', { name: 'Add movement', exact: true })).toBeVisible();
 

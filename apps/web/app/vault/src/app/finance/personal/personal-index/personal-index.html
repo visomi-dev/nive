@@ -1,9 +1,26 @@
 <div class="workspace-split workspace-overview">
   <div class="workspace-overview-main">
     <section class="workspace-field" data-personal-field>
-      <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@personalPageTitle">
-        Personal
-      </h1>
+      <div class="flex min-w-0 items-center justify-between gap-2">
+        <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@personalPageTitle">
+          Personal
+        </h1>
+
+        @if (shortcutsInMenu) {
+          <app-more-options label="Personal shortcuts" i18n-label="@@personalOverviewShortcuts">
+            @for (shortcut of shortcuts; track shortcut.path) {
+              <a
+                app-action-row
+                [icon]="shortcut.icon"
+                [routerLink]="['/personal', shortcut.path]"
+                queryParamsHandling="preserve"
+              >
+                {{ shortcut.label }}
+              </a>
+            }
+          </app-more-options>
+        }
+      </div>
 
       <app-period-control
         control-id="personal-overview-months"
@@ -55,29 +72,40 @@
         <ng-container i18n="@@personalAddMovement">Add movement</ng-container>
       </a>
 
+      <section
+        app-overview-accounts
+        [heading-id]="hasAccounts() ? 'personal-overview-accounts' : null"
+        [rows]="accountRows()"
+        detail-link="/personal/accounts/detail"
+        [view-all-link]="hasAccounts() ? '/personal/accounts' : null"
+        [add-link]="canAdd() ? '/personal/accounts/add' : null"
+      ></section>
+
+      @if (!shortcutsInMenu) {
+        <ul class="grid list-none grid-cols-6 gap-x-2 gap-y-4 lg:grid-cols-5" role="list">
+          @for (shortcut of shortcuts; track shortcut.path) {
+            <li class="col-span-2 min-w-0 nth-4:col-start-2 lg:col-auto lg:nth-4:col-start-auto">
+              <a
+                app-workspace-shortcut
+                [icon]="icons[shortcut.icon]"
+                [routerLink]="['/personal', shortcut.path]"
+                queryParamsHandling="preserve"
+              >
+                {{ shortcut.label }}
+              </a>
+            </li>
+          }
+        </ul>
+      }
+
       @if (toPay().length) {
         <app-to-pay id-prefix="personal-to-pay" [groups]="toPay()" [currency-display]="display()" />
       }
-
-      <ul class="grid list-none grid-cols-3 gap-x-2 gap-y-4" role="list">
-        @for (shortcut of shortcuts; track shortcut.path) {
-          <li class="min-w-0">
-            <a
-              app-workspace-shortcut
-              [icon]="shortcut.icon"
-              [routerLink]="['/personal', shortcut.path]"
-              queryParamsHandling="preserve"
-            >
-              {{ shortcut.label }}
-            </a>
-          </li>
-        }
-      </ul>
     </div>
   </div>
 
   <div class="workspace-overview-body">
-    @if (recent().length || hasMovements()) {
+    @if (recent().length || hasMovements() || shortcutsInMenu) {
       <section class="grid gap-2" aria-labelledby="personal-recent-heading">
         <div class="workspace-section-heading">
           <h2 appUI uiSize="sm" id="personal-recent-heading" i18n="@@personalOverviewRecent">Latest movements</h2>
@@ -109,7 +137,11 @@
           <div class="workspace-empty">
             <app-welcome-art kind="account" prefix="personal-overview-empty" class="w-full max-w-40" />
 
-            <p appUI i18n="@@personalOverviewMonthEmpty">No personal movements to show.</p>
+            @if (hasMovements()) {
+              <p appUI i18n="@@personalOverviewMonthEmpty">No personal movements to show.</p>
+            } @else {
+              <p appUI i18n="@@personalMovementsEmptyBenefit">See where your money goes as you add movements.</p>
+            }
           </div>
         }
       </section>

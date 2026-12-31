@@ -70,7 +70,7 @@ export const ledgerAccount = (page: Page, name: string) =>
     .filter({ has: page.getByText(/^(No balance yet|Sin saldo)$/) });
 
 export function personalLedger(page: Page) {
-  const accounts = page.getByRole('region', { name: 'Accounts', exact: true });
+  const accounts = page.locator('app-personal-accounts').getByRole('region', { name: 'Accounts', exact: true });
   const movements = page.locator('app-personal-movements');
   const movementRows = movements.getByRole('list', { name: 'Movement list' }).locator('[data-movement-row]');
   const budgetRows = page.getByRole('list', { name: 'Budget lines' }).locator(':scope > li');
@@ -146,6 +146,21 @@ export async function personalTopic(page: Page, topic: string) {
       await emptyMovementHistory.click();
 
       await page.getByRole('link', { name: /^(Back to Movements|Volver a Movimientos)$/ }).click();
+    }
+  } else if (topic === 'accounts') {
+    const all = index.getByRole('link', { name: /^(View all accounts|Ver todas las cuentas)$/ });
+    const add = index.getByRole('link', { name: /^(Add account|Agregar cuenta)$/ });
+
+    await expect(all.or(add).first()).toBeVisible();
+
+    const hasAccountList = await all.isVisible();
+
+    if (hasAccountList) {
+      await all.click();
+    } else {
+      await add.click();
+
+      await page.getByRole('link', { name: /^(Back to Accounts|Volver a Cuentas)$/ }).click();
     }
   } else {
     await topicLink.click();
@@ -225,9 +240,15 @@ export async function seedLedgerMovement(
 }
 
 export async function submitLedgerAccount(page: Page, name: string) {
-  await personalTopic(page, 'accounts');
+  const index = page.locator('app-personal-index');
+  const accountsPage = page.locator('app-personal-accounts');
+  const onOverview = /\/personal$/.test(new URL(page.url()).pathname);
 
-  await page.getByRole('link', { name: 'Add account', exact: true }).click();
+  if (!onOverview) {
+    await personalTopic(page, 'accounts');
+  }
+
+  await (onOverview ? index : accountsPage).getByRole('link', { name: 'Add account', exact: true }).click();
 
   const accounts = page.locator('app-personal-accounts');
   const submit = accounts.getByRole('button', { name: 'Add account', exact: true });
@@ -339,7 +360,7 @@ export async function publishLedgerAccount(page: Page, name: string) {
   }
 
   await completeVaultPull(page, async () => {
-    await page.evaluate(() => history.go(-4));
+    await page.evaluate(() => history.go(-3));
 
     await expect(page).toHaveURL(vaultUrl.href);
   });

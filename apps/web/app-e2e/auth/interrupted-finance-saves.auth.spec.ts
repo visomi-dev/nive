@@ -183,7 +183,9 @@ async function captureHouseholdNotice(page: Page) {
 }
 
 async function reopenPersonal(page: Page) {
-  const accountTopic = page.getByRole('link', { name: 'Accounts', exact: true });
+  const accountTopic = page
+    .locator('app-personal-index')
+    .getByRole('heading', { name: 'Personal', exact: true, level: 1 });
   const pin = page.getByLabel('Your PIN', { exact: true });
 
   await expect(accountTopic.or(pin).first()).toBeVisible();

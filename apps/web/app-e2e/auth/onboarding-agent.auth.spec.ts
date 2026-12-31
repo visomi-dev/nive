@@ -560,7 +560,7 @@ test(
 
     await personalTopic(page, 'accounts');
 
-    const accounts = page.getByRole('region', { name: 'Accounts', exact: true });
+    const accounts = page.locator('app-personal-accounts').getByRole('region', { name: 'Accounts', exact: true });
 
     await expect(accounts.getByRole('link', { name: /Main account/ })).toContainText('$25');
 

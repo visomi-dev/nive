@@ -44,6 +44,8 @@ import { Alert, Button, Field, Heading, Input, Link, LinkButton, Select, Text } 
 import { injectFinanceSaveFeedback } from '../../finance/finance-save-notice';
 import { LedgerDay } from '../../finance/personal/ledger-day';
 import { LedgerDate, formatLedgerMoney, ledgerDayFormatter } from '../../finance/personal/ledger-view';
+import { OverviewAccounts } from '../../shared/overview-accounts/overview-accounts';
+import { OVERVIEW_SHORTCUTS_VARIANT } from '../../shared/overview-shortcuts-variant';
 import { PeriodControl } from '../../shared/period-control/period-control';
 import { ToPay, type ToPayGroup } from '../../shared/to-pay/to-pay';
 import { WorkspaceShortcut } from '../../shared/workspace-shortcut/workspace-shortcut';
@@ -107,6 +109,7 @@ type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: 
     ExpenseItemsEditor,
     HouseholdExpenseAccount,
     HouseholdAccountPicker,
+    OverviewAccounts,
     PeriodControl,
     NgTemplateOutlet,
     NavigationHeading,
@@ -153,6 +156,8 @@ export class HouseholdLedgerView {
   protected readonly store = inject(HouseholdStore);
   private readonly saveFeedback = injectFinanceSaveFeedback('household', () => Boolean(this.store.ledger()));
 
+  protected readonly shortcutsInMenu = inject(OVERVIEW_SHORTCUTS_VARIANT) === 'B';
+
   protected readonly recurringEdit = linkedSignal({
     source: this.viewKey,
     computation: (): RecurringEdit | null => null,
@@ -181,7 +186,12 @@ export class HouseholdLedgerView {
   });
 
   protected readonly accounts = computed(() => this.ledger().accounts ?? []);
-  protected readonly accountBalances = computed(() => householdAccountBalances(this.ledger()));
+  protected readonly accountRows = computed(() =>
+    householdAccountBalances(this.ledger()).map((account) => ({
+      ...account,
+      balance: this.money(account.balanceMinor),
+    })),
+  );
   protected readonly accountNames = computed(() => new Map(this.accounts().map(({ id, name }) => [id, name])));
   protected readonly showAccounts = computed(
     () => this.accounts().length > 0 || this.store.accountsAvailable?.() === true,

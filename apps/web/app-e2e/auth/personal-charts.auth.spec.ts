@@ -79,7 +79,7 @@ test('opens Personal charts, selects a month and reopens the chart', { tag: '@pe
 
   await expect(page.locator('html')).toHaveCSS('font-size', '32px');
 
-  await expect(shortcuts).toHaveText(['Accounts', 'Budget', 'Goals', 'Debts', 'Charts', 'Shopping']);
+  await expect(shortcuts).toHaveText(['Budget', 'Goals', 'Debts', 'Charts', 'Shopping']);
 
   await expect
     .poll(() =>
@@ -97,7 +97,7 @@ test('opens Personal charts, selects a month and reopens the chart', { tag: '@pe
         }),
       ),
     )
-    .toEqual([true, true, true, true, true, true]);
+    .toEqual([true, true, true, true, true]);
 
   await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
 

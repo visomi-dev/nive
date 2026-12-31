@@ -652,9 +652,11 @@ test('adds today’s balance after the first expense and keeps it on reload', { 
   await page.getByRole('navigation').getByRole('link', { name: 'Personal', exact: true }).click();
 
   const personal = page.locator('app-personal-index');
-  const indexAccount = personal.getByRole('link', { name: 'Cuentas', exact: true });
+  const indexAccount = personal.getByRole('link', { name: 'Ver todas las cuentas', exact: true });
 
   await expect(indexAccount).toBeVisible();
+
+  await expect(personal.getByRole('link', { name: 'Cuenta principal Sin saldo', exact: true })).toBeVisible();
 
   await expect(personal.getByText('Tienes', { exact: true })).toHaveCount(0);
 

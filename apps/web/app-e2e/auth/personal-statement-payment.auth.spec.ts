@@ -400,7 +400,7 @@ test(
       // Every imported expense has the same amount, so the balance counts all 3,001 expenses and the one transfer.
       await personalTopic(page, 'accounts');
 
-      const accountsPage = page.getByRole('region', { name: 'Accounts', exact: true });
+      const accountsPage = page.locator('app-personal-accounts').getByRole('region', { name: 'Accounts', exact: true });
       const funding = accountsPage.getByRole('link', { name: /Synthetic funding/ });
 
       await expect(funding).toContainText('No balance yet');
