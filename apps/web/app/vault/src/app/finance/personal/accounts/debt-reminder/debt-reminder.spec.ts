@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { DocumentWork } from '@nive/web-angular/shared/document-work';
 
 import { PaymentReminders, type PaymentReminder } from '../../../../notifications/payment-reminders';
 import { PushPreferences } from '../../../../notifications/push-preferences';
@@ -65,6 +66,25 @@ it('loads a schedule for a canonical v4 debt and offers to create a reminder', a
 
   expect(list).toHaveBeenCalledOnce();
   expect(element.querySelector('button')?.textContent).toContain('Remind me about this payment');
+});
+
+it('defers app updates while a draft is open and releases it on cancel or departure', async () => {
+  const { element, fixture } = await setup(reference, true);
+  const work = TestBed.inject(DocumentWork);
+
+  expect(work.inProgress()).toBe(false);
+
+  element.querySelector('button')?.click();
+  fixture.detectChanges();
+  expect(work.inProgress()).toBe(true);
+
+  element.querySelector<HTMLButtonElement>('form button[type="button"]')?.click();
+  fixture.detectChanges();
+  expect(work.inProgress()).toBe(false);
+
+  element.querySelector('button')?.click();
+  fixture.destroy();
+  expect(work.inProgress()).toBe(false);
 });
 
 it.each([

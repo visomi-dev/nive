@@ -32,6 +32,7 @@ export type PinRecoveryCompletion = {
 };
 
 export const chainedVaultUnlock = 'chained-vault-unlock';
+export const pairedHouseholdReturn = Symbol();
 const setupDiscovery = Symbol();
 
 function pinResetReturnKey(target: VaultTarget): string {
@@ -151,6 +152,10 @@ export class VaultNavigation {
 
   private destination: { tree: UrlTree; target: VaultTarget } | undefined;
   private viewNavigationId: number | undefined;
+
+  afterHouseholdPairing(): boolean {
+    return this.router.lastSuccessfulNavigation()?.extras.info === pairedHouseholdReturn;
+  }
 
   async redirectToSetup(pendingSetup?: boolean): Promise<void> {
     const returnTo = vaultSetupReturn(this.router.url);

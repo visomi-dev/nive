@@ -38,6 +38,7 @@ import { createVaultRouter, vaultApiContracts, vaultPath } from './db/router';
 import { documentApiContracts, documentsPath } from './documents/contract';
 import { createDocumentRouter } from './documents/router';
 import { createObservabilityRouter, observabilityPath, privateObservability } from './observability/router';
+import { householdAccountsEnabled } from './household/accounts-switch';
 import { householdBlocksEnabled } from './household/blocks-switch';
 import { createRuntimeIntake } from './observability/runtime-intake';
 import { pushContracts } from './notifications/contract';
@@ -70,7 +71,7 @@ export type AppOptions = {
 };
 
 export function createApp(options: AppOptions = {}) {
-  const householdBlocks = householdBlocksEnabled();
+  const householdFeatures = { blocks: householdBlocksEnabled(), accounts: householdAccountsEnabled() };
   const app = express();
   const documentStorage = documentStorageEnabled(process.env);
   const vaultContracts = apiContracts(options, documentStorage);
@@ -102,7 +103,7 @@ export function createApp(options: AppOptions = {}) {
     );
   }
 
-  registerSurface(app, options, householdBlocks, documentStorage, observability);
+  registerSurface(app, options, householdFeatures, documentStorage, observability);
 
   routes.register(app, [
     { contract: documentationContract, handler: (_request, response) => response.json(document) },
@@ -147,7 +148,7 @@ function passkeyRoutes() {
 function registerSurface(
   app: ReturnType<typeof express>,
   options: AppOptions,
-  householdBlocks: boolean,
+  householdFeatures: { blocks: boolean; accounts: boolean },
   documentStorage: boolean,
   observability?: Observability,
 ): void {
@@ -175,7 +176,7 @@ function registerSurface(
       );
     }
 
-    app.use(vaultPath, createVaultRouter(options.auth, options.backupObjects, householdBlocks));
+    app.use(vaultPath, createVaultRouter(options.auth, options.backupObjects, householdFeatures));
   } else {
     app.use('/auth', (_request, _response, next) => next(new HttpError(503, 'authentication_unavailable')));
   }

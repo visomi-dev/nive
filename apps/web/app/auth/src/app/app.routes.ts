@@ -48,12 +48,13 @@ export const authRoutes: Routes = [
       {
         path: 'sign-in/verify',
         canActivate: [anonymousGuard],
+        data: { protectDocument: true },
         loadComponent: () => import('./auth/password/verify/verify').then((m) => m.PasswordVerify),
       },
       {
         path: 'verify-email',
         canActivate: [unverifiedGuard],
-        data: { sessionBound: true },
+        data: { sessionBound: true, protectDocument: true },
         loadComponent: () => import('./auth/email/verify/verify').then((m) => m.EmailVerify),
       },
       {
@@ -65,15 +66,17 @@ export const authRoutes: Routes = [
       {
         path: 'reset-password',
         canActivate: [anonymousGuard],
-        data: { allowFull: true },
+        data: { allowFull: true, protectDocument: true },
         loadComponent: () => import('./auth/password/reset/reset').then((m) => m.PasswordReset),
       },
       {
         path: 'google/confirm',
+        data: { protectDocument: true },
         loadComponent: () => import('./auth/google/confirm/confirm').then((m) => m.GoogleConfirm),
       },
       {
         path: 'google/verify-email',
+        data: { protectDocument: true },
         loadComponent: () => import('./auth/google/verify/verify').then((m) => m.GoogleVerify),
       },
       {
@@ -84,7 +87,7 @@ export const authRoutes: Routes = [
       {
         path: 'reauthenticate',
         canActivate: [fullGuard],
-        data: { sessionBound: true },
+        data: { sessionBound: true, protectDocument: true },
         loadComponent: () => import('./auth/session/reauthenticate/reauthenticate').then((m) => m.Reauthenticate),
       },
       {
@@ -97,18 +100,19 @@ export const authRoutes: Routes = [
       {
         path: 'recovery/verify',
         canActivate: [anonymousGuard],
-        data: { allowFull: true },
+        data: { allowFull: true, protectDocument: true },
         loadComponent: () => import('./auth/recovery/verify/verify').then((m) => m.RecoveryVerify),
       },
       {
         path: 'recovery/enroll',
         canActivate: [enrollmentGuard],
-        data: { sessionBound: true },
+        data: { sessionBound: true, protectDocument: true },
         loadComponent: () => import('./auth/recovery/enroll/enroll').then((m) => m.Enroll),
       },
       {
         path: 'device-approval',
         canActivate: [anonymousGuard],
+        data: { protectDocument: true },
         loadComponent: () => import('./auth/devices/request/request').then((m) => m.DeviceApproval),
       },
     ],

@@ -108,9 +108,42 @@ function setup(initial = createHouseholdLedger('MXN', owner), currentMember?: st
     open,
     sync,
     backgroundSync,
+    saving,
     getLedger: () => ledger,
   };
 }
+
+it('reserves the Add account row in the overview until writing is available', async () => {
+  const initial = changeHouseholdLedger(createHouseholdLedger('MXN', owner), {
+    kind: 'add-account',
+    value: {
+      id: '22222222-2222-4222-8222-222222222222',
+      name: 'Synthetic account',
+      openingMinor: '0',
+      openingDate: '2026-02-01',
+    },
+  });
+  const { host, render, saving } = setup(initial);
+
+  saving.set(true);
+
+  await render();
+
+  const row = host.querySelector('#household-accounts-heading + ul > li:last-child');
+  const action = row?.querySelector('a');
+
+  expect(row?.classList.contains('invisible')).toBe(true);
+  expect(action?.hasAttribute('href')).toBe(false);
+
+  saving.set(false);
+
+  await render();
+
+  expect(host.querySelector('#household-accounts-heading + ul > li:last-child')).toBe(row);
+  expect(row?.querySelector('a')).toBe(action);
+  expect(row?.classList.contains('invisible')).toBe(false);
+  expect(action?.getAttribute('href')).toBe('/household/accounts/add');
+});
 
 it.each(['add', 'edit'])('preserves a typed %s expense when sync replaces the ledger', async (screen) => {
   const id = '22222222-2222-4222-8222-222222222222';

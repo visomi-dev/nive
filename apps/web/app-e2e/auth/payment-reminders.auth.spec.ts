@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 
 import { ensureAppWorkerControlsPage } from '../support/app-worker';
 
-import { expect, isolatedPool, signup, surfacePath, test } from './support/fixtures';
+import { expect, isolatedPool, signup, surfacePath, test as authTest } from './support/fixtures';
 import { personalTopic, setupPersonalVault, vaultSync } from './support/ledger';
 import {
   clickSystemNotification,
@@ -16,7 +16,13 @@ import {
 } from './support/push';
 
 // Chromium headless shell denies native notifications even after Playwright grants permission.
-test.use({ channel: 'chromium', serviceWorkers: 'allow' });
+const test = authTest.extend({
+  channel: async ({ browserName, channel }, use) => {
+    await use(browserName === 'chromium' ? 'chromium' : channel);
+  },
+});
+
+test.use({ serviceWorkers: 'allow' });
 
 const reminderApi = '/api/notifications/payment-reminders';
 const debtName = 'Synthetic credit card';
@@ -96,7 +102,9 @@ async function makeReminderReviewable(owner: string, reference: string) {
 test(
   'saves, changes, opens, postpones, marks paid and removes a payment reminder',
   { tag: ['@shell', '@personal'] },
-  async ({ page, context }) => {
+  async ({ page, context, browserName }) => {
+    // eslint-disable-next-line playwright/no-skipped-test -- The remaining reminder coverage runs in WebKit.
+    test.skip(browserName !== 'chromium', 'Uses Chromium DevTools and system notifications');
     test.slow();
 
     await fakePush(context, 'default');
@@ -148,6 +156,14 @@ test(
     await expect(intro).toBeVisible();
 
     await expect(reminder.getByRole('button', { name: 'Turn on notifications' })).toHaveCount(0);
+
+    const plan = page.getByRole('link', { name: 'Build your payment plan' });
+
+    await expect(plan).toBeVisible();
+
+    const [planBounds, reminderBounds] = await Promise.all([plan.boundingBox(), reminder.boundingBox()]);
+
+    expect(planBounds!.y).toBeLessThan(reminderBounds!.y);
 
     await add.click();
 

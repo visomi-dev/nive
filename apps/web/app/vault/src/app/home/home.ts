@@ -15,6 +15,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import type { BudgetPeriodKind } from '@nive/finance';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
@@ -27,18 +28,20 @@ import { vaultWorkspaceProviders } from '../db/vault-workspace-providers';
 import { ledgerChangeError } from '../finance/personal/ledger-changes';
 import { LedgerDay } from '../finance/personal/ledger-day';
 import { LedgerStore } from '../finance/personal/ledger-store';
-import { LedgerDate, LedgerMoney, movementName } from '../finance/personal/ledger-view';
+import { LedgerDate, LedgerMoney } from '../finance/personal/ledger-view';
+import { hasDebtPlan, hasSavingsGoal } from '../finance/personal/personal-summary';
 import { parsePositiveAmount } from '../finance/personal/positive-amount';
 import { WelcomeEntry } from '../onboarding/welcome-entry';
-import { readCheckpoint, type WelcomeCheckpoint } from '../onboarding/welcome/welcome-checkpoint';
-import { welcomeExpenseDefaults } from '../onboarding/welcome/welcome-budget';
+import { welcomeExpenseDefaults, welcomeSignupAccount } from '../onboarding/welcome/welcome-budget';
+import { readCheckpoint, type WelcomeCheckpoint, writeCheckpoint } from '../onboarding/welcome/welcome-checkpoint';
 import { saveWelcomePlan, welcomeSaveReceipt } from '../onboarding/welcome/welcome-save';
 import { RecoveryReminder } from '../vault/ceremony/recovery-reminder';
 import { needsVaultReturn } from '../vault/unlock/vault-return-screen';
 import { pendingCombinedCredential } from '../shared/passkey/combined-prf';
 import { vaultStorageKey } from '../shared/storage/local-data';
 
-import { homeBalance, recentExpenses } from './home-summary';
+import { HomeSpending } from './home-spending/home-spending';
+import { homeBudget, recentExpenses } from './home-summary';
 import { HomeOpening, type HomeHeader } from './opening/home-opening';
 
 @Component({
@@ -49,6 +52,7 @@ import { HomeOpening, type HomeHeader } from './opening/home-opening';
     Card,
     Field,
     Heading,
+    HomeSpending,
     Input,
     LedgerDate,
     LedgerMoney,
@@ -81,27 +85,28 @@ export class Home {
   private readonly expenseId = signal<string | null>(null);
   private readonly rendered = signal(false);
   private readonly checkedVault = signal(false);
+  private readonly detectionOwner = signal<string | undefined>(undefined);
   private readonly focusHomeHeading = signal(false);
   private readonly setupCheckpoint = signal<WelcomeCheckpoint | null>(null);
 
+  private readonly signupAccount = computed(() => {
+    const ledger = this.store.ledger();
+
+    return ledger ? welcomeSignupAccount(ledger) : undefined;
+  });
+
   protected readonly today = inject(LedgerDay).today;
 
-  protected readonly expenseDefaults = computed(() => {
+  protected readonly budget = computed(() => {
     const ledger = this.store.ledger();
 
-    return ledger ? welcomeExpenseDefaults(ledger) : undefined;
-  });
-  protected readonly balance = computed(() => {
-    const ledger = this.store.ledger();
-    const defaults = this.expenseDefaults();
-
-    return ledger && defaults ? homeBalance(ledger, defaults, this.today()) : null;
+    return ledger ? homeBudget(ledger, this.today(), this.signupAccount()?.currency) : null;
   });
   private readonly pendingPlan = computed(() => {
     const checkpoint = this.setupCheckpoint();
     const planning = ['plan', 'budget', 'debt-type', 'debt-details', 'savings-amount', 'savings-date'];
 
-    if (!checkpoint || this.balance() || !planning.includes(checkpoint.step)) {
+    if (!checkpoint || this.budget() || !planning.includes(checkpoint.step)) {
       return null;
     }
 
@@ -143,7 +148,30 @@ export class Home {
     computation: ({ eligible, notice }, previous) => eligible && (!notice || previous?.value === true),
   });
 
+  protected readonly mainAccountCurrency = computed(() => this.signupAccount()?.currency);
+  protected readonly expenseDefaults = computed(() => {
+    const ledger = this.store.ledger();
+    const signup = this.signupAccount();
+
+    return ledger && signup ? welcomeExpenseDefaults(ledger, signup) : undefined;
+  });
+  protected readonly hasActiveAccount = computed(
+    () => this.store.ledger()?.accounts.some(({ archived }) => !archived) === true,
+  );
+  protected readonly hasMovements = computed(
+    () => this.store.ledger()?.movements.some(({ voided }) => !voided) === true,
+  );
+  protected readonly otherPlans = computed(() => {
+    const ledger = this.store.ledger();
+
+    return {
+      debt: ledger !== null && hasDebtPlan(ledger, this.today()),
+      savings: ledger !== null && hasSavingsGoal(ledger),
+    };
+  });
+
   protected readonly state = this.entry.state;
+  protected readonly householdWithEmptyPersonal = computed(() => this.state() === 'empty' && this.entry.hasHousehold());
   protected readonly dataUnavailable = computed(() => this.state() === 'unavailable' && !this.store.ledger());
   protected readonly eligibleForSetup = computed(() => this.state() === 'new' || this.state() === 'empty');
   protected readonly expenses = computed(() => {
@@ -151,13 +179,13 @@ export class Home {
 
     return ledger ? recentExpenses(ledger, this.today()) : [];
   });
-  protected readonly usualCurrency = computed(() => this.expenseDefaults()?.currency ?? 'MXN');
   protected readonly resumeSetup = computed(() => this.setupCheckpoint() !== null);
   protected readonly startingWelcome = computed(() => this.canStartWelcome() && !this.resumeSetup());
   protected readonly canSetUpSpending = computed(() => this.eligibleForSetup() || this.state() === 'existing');
 
   protected readonly vaultIssue = this.entry.homeIssue;
   protected readonly workspaceNotice = this.workspace.notice;
+
   protected readonly vaultNotice = computed(() => {
     const notice = this.workspaceNotice();
 
@@ -223,8 +251,9 @@ export class Home {
   );
   protected readonly focusTitle = computed(() => this.focusHomeHeading() && !this.opening.pending());
 
+  protected readonly ledger = this.store.ledger;
+  protected readonly hasHousehold = this.entry.hasHousehold;
   protected readonly canSaveExpense = this.workspace.canWriteObject;
-  protected readonly expenseName = movementName('expense');
 
   readonly returnVault = computed(() => this.workspace);
   readonly returnPending = computed(() => !this.checkedVault());
@@ -236,6 +265,19 @@ export class Home {
 
   focusAfterVaultReturn(): void {
     this.focusHomeHeading.set(true);
+  }
+
+  protected budgetTerm(schedule: BudgetPeriodKind | null): string {
+    switch (schedule) {
+      case 'weekly':
+        return $localize`:@@homeUpcomingWeek:for the week`;
+      case 'biweekly':
+        return $localize`:@@homeUpcomingHalfMonth:for the half-month`;
+      case 'monthly':
+        return $localize`:@@homeUpcomingMonth:for the month`;
+      default:
+        return $localize`:@@homeUpcomingPlanned:planned`;
+    }
   }
 
   protected async retryVault(): Promise<void> {
@@ -364,6 +406,7 @@ export class Home {
   }
 
   private detectVault(): Promise<void> {
+    this.detectionOwner.set(this.session.user()?.id);
     this.checkedVault.set(false);
 
     return this.entry.detect().finally(() => this.checkedVault.set(true));
@@ -393,6 +436,7 @@ export class Home {
   private canStartWelcome(): boolean {
     return (
       this.state() === 'empty' &&
+      !this.householdWithEmptyPersonal() &&
       this.router.lastSuccessfulNavigation()?.extras.state?.['returningFromVaultSetup'] !== true
     );
   }
@@ -463,6 +507,35 @@ export class Home {
     }
   }
 
+  private reconcileSetup(view: Window, owner: string): void {
+    const state = this.state();
+
+    if (state === 'checking') {
+      return;
+    }
+
+    const checkpoint = readCheckpoint(view, owner);
+    const household = this.householdWithEmptyPersonal();
+
+    if (state === 'existing' || household) {
+      this.setupCheckpoint.set(null);
+
+      if (checkpoint && (!household || checkpoint.entry !== 'household' || checkpoint.step === 'done')) {
+        writeCheckpoint(view, owner, null);
+      }
+
+      return;
+    }
+
+    const eligibleCheckpoint = this.eligibleForSetup() || state === 'pending-setup' || state === 'locked';
+
+    this.setupCheckpoint.set(eligibleCheckpoint ? checkpoint : null);
+
+    if (!checkpoint && this.canStartWelcome()) {
+      untracked(() => void this.router.navigateByUrl('/welcome', { replaceUrl: true }));
+    }
+  }
+
   private readonly focusAmount = afterRenderEffect({
     write: () => this.amountInput()?.nativeElement.focus(),
   });
@@ -529,22 +602,10 @@ export class Home {
   });
 
   private readonly routeSetup = effect(() => {
-    const state = this.state();
-    const eligible = this.eligibleForSetup();
     const owner = this.session.user()?.id;
 
-    if (state === 'checking' || !this.view || !owner || this.router.currentNavigation()) {
-      return;
-    }
-
-    const checkpoint = readCheckpoint(this.view, owner);
-    const eligibleCheckpoint = eligible || state === 'pending-setup' || state === 'locked';
-    const canResumeExisting = state === 'existing' && checkpoint?.vaultCreated === true;
-
-    this.setupCheckpoint.set(eligibleCheckpoint || canResumeExisting ? checkpoint : null);
-
-    if (!checkpoint && this.canStartWelcome()) {
-      untracked(() => void this.router.navigateByUrl('/welcome', { replaceUrl: true }));
+    if (this.view && owner && owner === this.detectionOwner() && !this.router.currentNavigation()) {
+      this.reconcileSetup(this.view, owner);
     }
   });
 }
