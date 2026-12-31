@@ -1,11 +1,19 @@
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
+
 import { defineConfig } from 'rolldown';
 
 import metadata from './package.json' with { type: 'json' };
 
 const dependencies = Object.keys(metadata.dependencies);
+const outputDir = '../../../dist/apps/jobs/worker';
 
 export default defineConfig({
-  input: { main: 'src/main.ts' },
+  input: {
+    main: 'src/main.ts',
+    'pdf-reader': 'src/pdf-reader.ts',
+    'pdf-child': '../../../libs/backend/assistant-documents-reader/src/child.ts',
+  },
   platform: 'node',
   tsconfig: 'tsconfig.app.json',
   external: (id) => dependencies.some((dependency) => id === dependency || id.startsWith(`${dependency}/`)),
@@ -20,6 +28,20 @@ export default defineConfig({
         });
       },
     },
+    {
+      name: 'pdf-process-isolation',
+      writeBundle() {
+        execFileSync('cc', [
+          '-O2',
+          '-Wall',
+          '-Wextra',
+          '-Werror',
+          'tools/pdf-isolate.c',
+          '-o',
+          resolve(outputDir, 'pdf-isolate'),
+        ]);
+      },
+    },
   ],
-  output: { dir: '../../../dist/apps/jobs/worker', cleanDir: true, format: 'es', sourcemap: true },
+  output: { dir: outputDir, cleanDir: true, format: 'es', sourcemap: true },
 });
