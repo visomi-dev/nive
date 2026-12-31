@@ -476,7 +476,7 @@ describe('compiled ESM gateway and embedded API', () => {
 
         const mail = sent.replaceAll(/=\r?\n/g, '').replaceAll('=3D', '=');
 
-        expect(mail).toContain(`${gateway.mainOrigin}/static/brand/email/v3/nive.png`);
+        expect(mail).toContain(`${gateway.mainOrigin}/static/brand/email/v4/nive.png`);
         const verified = await request('POST', '/email/verify', { flowId: registered.body.flowId, code });
 
         expect(verified.status).toBe(200);

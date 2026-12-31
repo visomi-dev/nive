@@ -37,6 +37,7 @@ export type ApiModule = {
     trustProxy?: string[] | 1;
     backupObjects?: BackupObjects;
     webPush?: WebPushConfig;
+    paymentReminders?: boolean;
   }) => RequestHandler;
   authConfig: (input: {
     origin: string;

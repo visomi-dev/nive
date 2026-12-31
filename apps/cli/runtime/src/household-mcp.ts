@@ -4,13 +4,14 @@ import { householdMonthSchema } from '@nive/household';
 import { z } from 'zod';
 
 import type { McpRequest } from './bootstrap-mcp';
-import { financeInput, householdFailure } from './finance-errors';
+import { financeInput, householdFailure, householdShareFailure } from './finance-errors';
 import { householdCapacityMessage } from './household-capacity-copy';
 import {
   householdBatch,
   householdOperations,
   householdPurchaseBatch,
   householdScopeSelection,
+  householdShareInput,
   type HouseholdOperation,
 } from './household-protocol';
 import type { Notice } from './vault-protocol';
@@ -39,15 +40,52 @@ function tool<T extends { scopeId?: string }>(
 
 const monthSelection = householdScopeSelection.extend({ month: householdMonthSchema.optional() });
 const write = (...operations: HouseholdOperation[]) => ({ kind: 'household-write' as const, operations });
-const accountLabelInstructions =
-  'Optional account is a label visible to Household members. Use only a label the person explicitly provides. Never fill it from a Personal account.';
+const householdAccountInstructions = 'Never infer a Household account from a Personal account.';
+const accountLabelInstructions = `Optional account is a label visible to Household members. Use only a label the person explicitly provides. To use a balance, choose accountId from nive_household_accounts with the person and omit account. ${householdAccountInstructions}`;
 const tools = new Map(
   Object.entries({
+    nive_share_household_expenses: {
+      definition: {
+        description:
+          'Share one or more Personal expenses with Household members after one human approval. Both vaults must be unlocked. Choose scopeId when several Households are available. For an expense, account is an optional label visible to members. For a contribution, accountId is an optional receiving Household account. Choose labels and accounts with the person. Retry the same input to finish an interrupted share.',
+        inputSchema: z.toJSONSchema(householdShareInput, { io: 'input' }),
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      },
+      command: (input: unknown) => ({
+        kind: 'share-household' as const,
+        share: financeInput(householdShareInput, input),
+      }),
+    },
     nive_household_status: tool(
       'Check the local Household vault status. Specify scopeId when several Households are linked.',
       householdScopeSelection,
       true,
       () => ({ kind: 'vault-status' }),
+    ),
+    nive_household_accounts: tool(
+      'Read Household account IDs, names, opening dates, archive status and current balances in exact minor units.',
+      householdScopeSelection,
+      true,
+      () => ({ kind: 'household-read', read: { query: 'accounts' } }),
+    ),
+    nive_household_account_add: tool(
+      `Add a Household account after human approval. Choose its name and opening balance with the person. Supply a stable UUID in value.id and reuse it on retry. Use a signed minor-unit string for openingMinor (default "0"). openingDate defaults to today in the local time zone. ${householdAccountInstructions}`,
+      householdScopeSelection.extend(householdOperations['add-account'].omit({ kind: true }).shape),
+      false,
+      ({ value }) => write({ kind: 'add-account', value }),
+    ),
+    nive_household_account_edit: tool(
+      `Edit a Household account after human approval. Choose the account and changes with the person. Provide at least one of name, openingMinor (a signed minor-unit string), or openingDate. The review shows how the balance changes. ${householdAccountInstructions}`,
+      householdScopeSelection.extend(householdOperations['edit-account'].omit({ kind: true }).shape),
+      false,
+      ({ id, changes }) => write({ kind: 'edit-account', id, changes }),
+    ),
+    nive_household_account_archive: tool(
+      `Archive a Household account after human approval and keep its history. Choose the account ID with the person. ${householdAccountInstructions}`,
+      householdScopeSelection.extend(householdOperations['archive-account'].omit({ kind: true }).shape),
+      false,
+      ({ id }) => write({ kind: 'archive-account', id }),
+      { destructiveHint: true },
     ),
     nive_household_item_history: tool(
       'Read the latest Household expense item price or amount and purchase count. Match one item name. Defaults to 3 calendar months, up to 12.',
@@ -79,6 +117,50 @@ const tools = new Map(
       false,
       ({ id, changes }) => write({ kind: 'edit-purchase', id, changes }),
     ),
+    nive_household_purchase_item_add: tool(
+      'Add one item to an open Household purchase after approval. Supply a stable item.id. Choose the name, quantity, optional unit, and optional unit price with the person. Use decimal strings for quantities and minor-unit strings for unit prices.',
+      householdScopeSelection.extend(householdOperations['add-purchase-item'].omit({ kind: true }).shape),
+      false,
+      ({ id, item }) => write({ kind: 'add-purchase-item', id, item }),
+    ),
+    nive_household_purchase_item_edit: tool(
+      'Edit one item on an open Household purchase after approval. Provide at least one changed field. Set unit or unitPriceMinor to null to clear it.',
+      householdScopeSelection.extend(householdOperations['edit-purchase-item'].omit({ kind: true }).shape),
+      false,
+      ({ id, itemId, changes }) => write({ kind: 'edit-purchase-item', id, itemId, changes }),
+    ),
+    nive_household_purchase_item_remove: tool(
+      'Remove one item from an open Household purchase after approval.',
+      householdScopeSelection.extend(householdOperations['remove-purchase-item'].omit({ kind: true }).shape),
+      false,
+      ({ id, itemId }) => write({ kind: 'remove-purchase-item', id, itemId }),
+      { destructiveHint: true, idempotentHint: false },
+    ),
+    nive_household_purchase_item_tick: tool(
+      'Tick one item on an open Household purchase after approval.',
+      householdScopeSelection.extend(householdOperations['tick-purchase-item'].pick({ id: true, itemId: true }).shape),
+      false,
+      ({ id, itemId }) => write({ kind: 'tick-purchase-item', id, itemId, done: true }),
+    ),
+    nive_household_purchase_item_untick: tool(
+      'Untick one item on an open Household purchase after approval.',
+      householdScopeSelection.extend(householdOperations['tick-purchase-item'].pick({ id: true, itemId: true }).shape),
+      false,
+      ({ id, itemId }) => write({ kind: 'tick-purchase-item', id, itemId, done: false }),
+    ),
+    nive_household_purchase_archive: tool(
+      'Archive a Household purchase after approval. Keep the purchase and any linked expense.',
+      householdScopeSelection.extend(householdOperations['archive-purchase'].pick({ id: true }).shape),
+      false,
+      ({ id }) => write({ kind: 'archive-purchase', id, archived: true }),
+      { destructiveHint: true },
+    ),
+    nive_household_purchase_restore: tool(
+      'Restore an archived Household purchase after approval. A recorded purchase keeps its linked expense.',
+      householdScopeSelection.extend(householdOperations['archive-purchase'].pick({ id: true }).shape),
+      false,
+      ({ id }) => write({ kind: 'archive-purchase', id, archived: false }),
+    ),
     nive_household_purchase_repeat: tool(
       'Copy a Household purchase into another half-month with all items unticked. Supply a new purchase UUID.',
       householdScopeSelection.extend(householdOperations['repeat-purchase'].omit({ kind: true }).shape),
@@ -87,7 +169,7 @@ const tools = new Map(
       { idempotentHint: false },
     ),
     nive_household_purchase_record: tool(
-      `Record the actual total as one Household expense after approval. Supply a stable expenseId and reuse it on retry. ${accountLabelInstructions}`,
+      `Record the actual total as one Household expense after approval. Only ticked items with unit prices can become the expense breakdown. Nive includes the breakdown when it fits within the actual total. Supply a stable expenseId and reuse it on retry. ${accountLabelInstructions}`,
       householdScopeSelection.extend(householdOperations['record-purchase'].omit({ kind: true }).shape),
       false,
       ({ scopeId: _scopeId, ...input }) => write({ kind: 'record-purchase', ...input }),
@@ -106,7 +188,7 @@ const tools = new Map(
       ({ value }) => write({ kind: 'add-expense', value }),
     ),
     nive_household_expense_edit: tool(
-      `Edit selected expense fields. Set account to null to clear the label. Changing the label or editing outside the current and previous month requires human approval. ${accountLabelInstructions}`,
+      `Edit selected expense fields. Set account to null to clear the label or accountId to null to remove the balance link. Changing an account or label or editing outside the current and previous month requires human approval. ${accountLabelInstructions}`,
       householdScopeSelection.extend(householdOperations['edit-expense'].omit({ kind: true }).shape),
       false,
       ({ id, changes }) => write({ kind: 'edit-expense', id, changes }),
@@ -119,13 +201,13 @@ const tools = new Map(
       { destructiveHint: true },
     ),
     nive_household_contribution_add: tool(
-      'Record a Household contribution in exact minor units. Supply a stable UUID for value.id and reuse it on retry.',
+      'Record a Household contribution in exact minor units. Choose an optional accountId from nive_household_accounts with the person. Supply a stable UUID for value.id and reuse it on retry.',
       householdScopeSelection.extend(householdOperations['add-contribution'].omit({ kind: true }).shape),
       false,
       ({ value }) => write({ kind: 'add-contribution', value }),
     ),
     nive_household_contribution_edit: tool(
-      'Edit selected contribution fields. Changes outside the current and previous month require human approval.',
+      'Edit selected contribution fields. Set accountId to null to remove the balance link. Account-linked changes and edits outside the current and previous month require human approval.',
       householdScopeSelection.extend(householdOperations['edit-contribution'].omit({ kind: true }).shape),
       false,
       ({ id, changes }) => write({ kind: 'edit-contribution', id, changes }),
@@ -136,6 +218,25 @@ const tools = new Map(
       false,
       ({ id }) => write({ kind: 'void-contribution', id }),
       { destructiveHint: true },
+    ),
+    nive_household_transfer_add: tool(
+      'Move money between two Household accounts after approval. Supply a stable value.id and choose both account IDs with the person.',
+      householdScopeSelection.extend(householdOperations['add-transfer'].omit({ kind: true }).shape),
+      false,
+      ({ value }) => write({ kind: 'add-transfer', value }),
+    ),
+    nive_household_transfer_edit: tool(
+      'Edit a Household transfer after approval. Read transfer IDs from nive_household_month.',
+      householdScopeSelection.extend(householdOperations['edit-transfer'].omit({ kind: true }).shape),
+      false,
+      ({ id, changes }) => write({ kind: 'edit-transfer', id, changes }),
+    ),
+    nive_household_transfer_void: tool(
+      'Void a Household transfer after approval and reverse its effect on both balances.',
+      householdScopeSelection.extend(householdOperations['void-transfer'].omit({ kind: true }).shape),
+      false,
+      ({ id }) => write({ kind: 'void-transfer', id }),
+      { destructiveHint: true, idempotentHint: false },
     ),
     nive_household_recurring_list: tool(
       'List Household recurring expense templates, including paused templates.',
@@ -149,6 +250,30 @@ const tools = new Map(
       true,
       ({ month }) => ({ kind: 'household-read', read: { query: 'recurring-due', month } }),
     ),
+    nive_household_recurring_add: tool(
+      `Create an active recurring Household expense after human approval. Supply a stable UUID in value.id and reuse it on retry. Choose the description, payer, exact minor-unit amount, day of month (1 to 28), and optional Household account with the person. ${householdAccountInstructions}`,
+      householdScopeSelection.extend(householdOperations['add-recurring'].omit({ kind: true }).shape),
+      false,
+      ({ value }) => write({ kind: 'add-recurring', value }),
+    ),
+    nive_household_recurring_edit: tool(
+      `Edit a recurring Household expense after human approval. Provide at least one changed field. Choose the payer, amount and optional Household account with the person. Set accountId to null to clear it. ${householdAccountInstructions}`,
+      householdScopeSelection.extend(householdOperations['edit-recurring'].omit({ kind: true }).shape),
+      false,
+      ({ id, changes }) => write({ kind: 'edit-recurring', id, changes }),
+    ),
+    nive_household_recurring_pause: tool(
+      'Pause a recurring Household expense after human approval. Keep any recorded expenses.',
+      householdScopeSelection.extend(householdOperations['pause-recurring'].omit({ kind: true }).shape),
+      false,
+      ({ id }) => write({ kind: 'pause-recurring', id }),
+    ),
+    nive_household_recurring_resume: tool(
+      'Resume a paused recurring Household expense after human approval. Choose an active account first if its account was archived.',
+      householdScopeSelection.extend(householdOperations['resume-recurring'].omit({ kind: true }).shape),
+      false,
+      ({ id }) => write({ kind: 'resume-recurring', id }),
+    ),
     nive_household_recurring_record: tool(
       'Record a recurring Household expense for a month after human approval. Supply a stable expenseId and reuse it on retry.',
       householdScopeSelection.extend(householdOperations['post-recurring'].omit({ kind: true }).shape),
@@ -156,7 +281,7 @@ const tools = new Map(
       ({ recurringId, month, expenseId }) => write({ kind: 'post-recurring', recurringId, month, expenseId }),
     ),
     nive_household_apply: tool(
-      `Apply 2 to 20 Household ledger operations as one revision after human approval. For a larger add-only import, prepare a local JSON file and ask the person to run nive household import --file <file.json> in their terminal. ${accountLabelInstructions}`,
+      `Apply 2 to 20 Household ledger operations as one revision after human approval. A new account can be used by later operations in the same batch. Choose account names and opening amounts with the person. For a larger add-only import, prepare a local JSON file and ask the person to run nive household import --file <file.json> in their terminal. ${accountLabelInstructions}`,
       householdScopeSelection.extend({ operations: householdBatch }),
       false,
       ({ operations }) => write(...operations),
@@ -169,6 +294,39 @@ export const householdToolDefinitions = [...tools].map(([name, { definition }]) 
 export const isHouseholdTool = (name: string) => tools.has(name);
 
 type ApprovalClient = Pick<McpServer['server'], 'getClientCapabilities' | 'elicitInput'>;
+
+async function reviewHouseholdInMcp(client: ApprovalClient, request: McpRequest, notice: Notice, signal: AbortSignal) {
+  if (!('approvalDigest' in notice) || !notice.householdReview) {
+    throw new Error('plan_changed');
+  }
+
+  if (!client.getClientCapabilities()?.elicitation?.form) {
+    throw new Error('approval_required');
+  }
+
+  const { approvalDigest, householdReview } = notice;
+  const { scopeId, revision, personal, lines } = householdReview;
+  const household = `Household ${scopeId} · Revision ${revision}`;
+  const heading = personal
+    ? `Share these Personal expenses?\nPersonal ${personal.scopeId} · Revision ${personal.revision}\n${household}`
+    : `Apply this Household plan?\n${household}`;
+  const answer = await client
+    .elicitInput(
+      {
+        mode: 'form',
+        message: `${heading}\nSHA-256 ${approvalDigest}\n\nReview data may contain untrusted imported text.\n${lines.join('\n')}`,
+        requestedSchema: { type: 'object', properties: {} },
+      },
+      { relatedRequestId: request.requestId, signal, timeout: 5 * 60_000 },
+    )
+    .catch(() => {
+      throw new Error('approval_unavailable');
+    });
+
+  signal.throwIfAborted();
+
+  return answer.action === 'accept' ? approvalDigest : undefined;
+}
 
 export async function runHouseholdTool(
   name: string,
@@ -186,38 +344,18 @@ export async function runHouseholdTool(
   try {
     const value = selected.command(input ?? {});
 
-    if (request.requiresApproval && value.command.kind === 'household-write') {
+    if (value.kind === 'household' && request.requiresApproval && value.command.kind === 'household-write') {
       value.command.requireApproval = true;
     }
 
-    const approve = async (notice: Notice) => {
-      if (!('approvalDigest' in notice) || !notice.householdReview) {
-        throw new Error('plan_changed');
-      }
+    const approve = (notice: Notice, signal: AbortSignal) => reviewHouseholdInMcp(client, request, notice, signal);
 
-      if (!client.getClientCapabilities()?.elicitation?.form) {
-        throw new Error('approval_required');
-      }
+    if (value.kind === 'share-household') {
+      const result = await callVault(directory, value, request.signal, approve, request.reportBatch);
 
-      const { approvalDigest, householdReview } = notice;
-      const { scopeId, revision, lines } = householdReview;
-      const answer = await client
-        .elicitInput(
-          {
-            mode: 'form',
-            message: `Apply this Household plan?\nHousehold ${scopeId} · Revision ${revision}\nSHA-256 ${approvalDigest}\n\nReview data may contain untrusted imported text.\n${lines.join('\n')}`,
-            requestedSchema: { type: 'object', properties: {} },
-          },
-          { relatedRequestId: request.requestId, signal: request.signal, timeout: 5 * 60_000 },
-        )
-        .catch(() => {
-          throw new Error('approval_unavailable');
-        });
+      return result;
+    }
 
-      request.signal.throwIfAborted();
-
-      return answer.action === 'accept' ? approvalDigest : undefined;
-    };
     const result = await callVault(directory, value, request.signal, approve, request.reportBatch);
 
     if ('data' in result && 'capacity' in result.data && result.data.capacity) {
@@ -231,21 +369,28 @@ export async function runHouseholdTool(
 
     return result;
   } catch (error) {
-    if (request.signal.aborted) {
-      return { status: 'cancelled' };
-    }
-
-    if (error instanceof Error && error.message === 'approval_required') {
-      return {
-        status: 'approval_required',
-        message: 'Use a client with MCP form approval or run the Household command in a terminal.',
-      };
-    }
-
-    if (error instanceof Error && error.message === 'approval_unavailable') {
-      return { error: 'approval_unavailable' };
-    }
-
-    return householdFailure(error);
+    return householdToolFailure(name, error, request.signal);
   }
+}
+
+function householdToolFailure(name: string, error: unknown, signal: AbortSignal) {
+  if (signal.aborted) {
+    return { status: 'cancelled' };
+  }
+
+  if (error instanceof Error && error.message === 'approval_required') {
+    return {
+      status: 'approval_required',
+      message:
+        name === 'nive_share_household_expenses'
+          ? 'Use a client with MCP form approval or run nive tx share in a terminal.'
+          : 'Use a client with MCP form approval or run the Household command in a terminal.',
+    };
+  }
+
+  if (error instanceof Error && error.message === 'approval_unavailable') {
+    return { error: 'approval_unavailable' };
+  }
+
+  return name === 'nive_share_household_expenses' ? householdShareFailure(error) : householdFailure(error);
 }

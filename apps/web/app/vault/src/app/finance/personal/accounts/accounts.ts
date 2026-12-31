@@ -34,6 +34,7 @@ import {
 import { VaultError } from '@visomi-stack/shared-db';
 import { Button, Field, Heading, Input, Link, LinkButton, Select, Text } from '@nive/web-angular/ui';
 import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { MoreOptions } from '@nive/web-angular/shared/more-options/more-options';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Navigation } from '@nive/web-angular/shared/navigation';
@@ -59,6 +60,7 @@ import {
 import { AccountDebtPlan } from './account-debt-plan';
 import { AccountProfileFields, accountType, accountTypeLabel, ratePercent } from './account-profile-fields';
 import { AccountSavings } from './account-savings/account-savings';
+import { DebtReminder } from './debt-reminder/debt-reminder';
 
 type AccountBalance = ReturnType<typeof accountBalances>[number];
 const savingsProfile = { kind: 'savings' } as const;
@@ -84,12 +86,14 @@ const accountForm: SchemaFn<AccountDraft> = (path) => {
   imports: [
     NgTemplateOutlet,
     ActionRow,
+    MoreOptions,
     WelcomeArt,
     WorkspaceBackLink,
     NavigationHeading,
     AccountDebtPlan,
     AccountProfileFields,
     AccountSavings,
+    DebtReminder,
     Button,
     Link,
     LedgerDate,

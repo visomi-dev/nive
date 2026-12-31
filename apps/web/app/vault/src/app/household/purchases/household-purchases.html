@@ -28,20 +28,71 @@
 }
 
 @for (page of [screen() + (fragment() ?? '')]; track page) {
-  <h1
-    #heading
-    appUI
-    appNavigationHeading
-    [appHeadingFocus]="true"
-    class="workspace-title"
-    id="household-shopping-title"
-  >
-    @if (purchase) {
-      {{ purchase.name }}
-    } @else {
-      <ng-container i18n="@@householdPurchases">Shopping</ng-container>
+  <div class="flex min-w-0 items-center justify-between gap-2">
+    <h1
+      #heading
+      appUI
+      appNavigationHeading
+      [appHeadingFocus]="true"
+      class="workspace-title"
+      id="household-shopping-title"
+    >
+      @if (purchase) {
+        {{ purchase.name }}
+      } @else {
+        <ng-container i18n="@@householdPurchases">Shopping</ng-container>
+      }
+    </h1>
+
+    @if (purchase && !form && !store.readOnly()) {
+      @let editable = !purchase.archived && !purchase.expenseId;
+      <app-more-options>
+        @if (editable) {
+          <button
+            app-action-row
+            icon="edit"
+            type="button"
+            [disabled]="!canSave()"
+            (click)="edit('purchase', purchase)"
+            i18n="@@householdPurchaseEdit"
+          >
+            Edit purchase
+          </button>
+        }
+
+        <button
+          app-action-row
+          icon="repeat"
+          type="button"
+          [disabled]="!canSave()"
+          (click)="edit('repeat', purchase)"
+          i18n="@@householdPurchaseRepeat"
+        >
+          Repeat purchase
+        </button>
+
+        <button app-action-row icon="archive" type="button" [disabled]="!canSave()" (click)="archive(purchase)">
+          @if (purchase.archived) {
+            <ng-container i18n="@@householdPurchaseRestore">Restore purchase</ng-container>
+          } @else {
+            <ng-container i18n="@@householdPurchaseArchive">Archive purchase</ng-container>
+          }
+        </button>
+
+        <button
+          app-action-row
+          icon="close"
+          type="button"
+          class="shopping-danger"
+          [disabled]="!canSave()"
+          (click)="edit('delete', purchase)"
+          i18n="@@householdDeletePurchase"
+        >
+          Delete purchase
+        </button>
+      </app-more-options>
     }
-  </h1>
+  </div>
 }
 
 <ng-content />
@@ -279,10 +330,6 @@
     </div>
   }
 
-  @if (tickPending()) {
-    <p appUI role="status" tone="muted" i18n="@@householdChecklistWaiting">Your checks are waiting to sync.</p>
-  }
-
   @if (form?.kind === 'delete') {
     <form
       #deleteForm
@@ -370,7 +417,19 @@
           </select>
         </app-field>
 
-        <app-household-expense-account control-id="household-purchase-account" [suggestions]="accountLabels()" />
+        @if (ledger().accounts?.length) {
+          <app-household-account-picker
+            #account
+            control-id="household-purchase-shared-account"
+            [accounts]="ledger().accounts ?? []"
+          />
+
+          @if (!account.value()) {
+            <app-household-expense-account control-id="household-purchase-account" [suggestions]="accountLabels()" />
+          }
+        } @else {
+          <app-household-expense-account control-id="household-purchase-account" [suggestions]="accountLabels()" />
+        }
       }
 
       <app-field control-id="household-purchase-action-date" label="Date" i18n-label="@@householdDate">
@@ -403,6 +462,7 @@
       @if (editable && !store.readOnly()) {
         <li>
           <button
+            #addItemButton
             type="button"
             class="shopping-add ui-focus-ring"
             [disabled]="!canSave() || !!form || purchase.items.length >= itemLimit"
@@ -488,7 +548,7 @@
           class="shopping-item ui-focus-ring"
           [attr.aria-pressed]="item.done"
           [attr.aria-disabled]="saving() || form !== null"
-          (click)="toggle(purchase, item)"
+          (click)="toggle(purchase, item, tickButton)"
         >
           <ng-container [ngTemplateOutlet]="itemText" />
         </button>
@@ -601,6 +661,7 @@
   @if (!form && !store.readOnly()) {
     @if (editable) {
       <button
+        #recordButton
         appUI
         type="button"
         class="workspace-primary"
@@ -611,51 +672,30 @@
         Record purchase
       </button>
     }
+  }
 
-    <div class="workspace-list-card">
-      @if (editable) {
-        <button
-          app-action-row
-          icon="edit"
-          type="button"
-          [disabled]="!canSave()"
-          (click)="edit('purchase', purchase)"
-          i18n="@@householdPurchaseEdit"
-        >
-          Edit purchase
-        </button>
-      }
-
-      <button
-        app-action-row
-        icon="repeat"
-        type="button"
-        [disabled]="!canSave()"
-        (click)="edit('repeat', purchase)"
-        i18n="@@householdPurchaseRepeat"
+  @if (editable || uploadPending()) {
+    <!-- Keep both notices in one reserved row so saving cannot change the scroll range. -->
+    <div role="status" class="grid">
+      <p
+        appUI
+        class="col-start-1 row-start-1"
+        [class.invisible]="!tickPending()"
+        tone="muted"
+        i18n="@@householdChecklistWaiting"
       >
-        Repeat purchase
-      </button>
+        Your checks are waiting to sync.
+      </p>
 
-      <button app-action-row icon="archive" type="button" [disabled]="!canSave()" (click)="archive(purchase)">
-        @if (purchase.archived) {
-          <ng-container i18n="@@householdPurchaseRestore">Restore purchase</ng-container>
-        } @else {
-          <ng-container i18n="@@householdPurchaseArchive">Archive purchase</ng-container>
-        }
-      </button>
-
-      <button
-        app-action-row
-        icon="close"
-        type="button"
-        class="shopping-danger"
-        [disabled]="!canSave()"
-        (click)="edit('delete', purchase)"
-        i18n="@@householdDeletePurchase"
+      <p
+        appUI
+        class="col-start-1 row-start-1"
+        [class.invisible]="tickPending() || !uploadPending()"
+        tone="muted"
+        i18n="@@householdUploadPending"
       >
-        Delete purchase
-      </button>
+        A Household upload is waiting to sync.
+      </p>
     </div>
   }
 } @else {

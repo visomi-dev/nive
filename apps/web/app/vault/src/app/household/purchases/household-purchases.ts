@@ -46,6 +46,7 @@ import {
 } from '@nive/household';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { ActionRow, actionRowIcons } from '@nive/web-angular/shared/action-row/action-row';
+import { MoreOptions } from '@nive/web-angular/shared/more-options/more-options';
 import { Button, Field, Heading, Input, Link, Select, Text } from '@nive/web-angular/ui';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 
@@ -55,6 +56,8 @@ import { LedgerDate, LedgerMoney } from '../../finance/personal/ledger-view';
 import { ItemIdentityFields } from '../../shared/item-identity-fields/item-identity-fields';
 import { PeriodControl } from '../../shared/period-control/period-control';
 import { WorkspaceBackLink } from '../../shared/workspace-back-link';
+import { householdEntryValidationError } from '../ledger/household-entry-form';
+import { HouseholdAccountPicker } from '../account-picker/account-picker';
 import { HouseholdExpenseAccount } from '../expense-account/expense-account';
 import { HouseholdStore } from '../household-store';
 import { householdCapacityFull, householdStorageLimitMessage } from '../ledger/household-capacity-message';
@@ -67,6 +70,8 @@ type Editor = {
   purchase?: PlannedPurchase;
   item?: PurchaseItem;
 };
+
+type ChecklistPosition = { replacementId?: string; top: number; scroll: Element | null };
 
 function field(data: FormData, name: string): string {
   return String(data.get(name) ?? '').trim();
@@ -86,6 +91,7 @@ const purchaseDetails = (purchase: PlannedPurchase | undefined) =>
   selector: 'app-household-purchases',
   imports: [
     ActionRow,
+    MoreOptions,
     NgTemplateOutlet,
     RouterLink,
     NavigationHeading,
@@ -103,6 +109,7 @@ const purchaseDetails = (purchase: PlannedPurchase | undefined) =>
     PeriodControl,
     WelcomeArt,
     HouseholdExpenseAccount,
+    HouseholdAccountPicker,
   ],
   templateUrl: './household-purchases.html',
   styleUrl: './household-purchases.css',
@@ -112,16 +119,20 @@ export class HouseholdPurchases {
   private readonly router = inject(Router);
   private readonly checklist = inject(HouseholdChecklist);
 
-  private readonly focus = signal<string | null>(null);
-
   readonly screen = input.required<string>();
   readonly fragment = input<string | null>(null);
-
   private readonly page = computed(() => this.screen() + (this.fragment() ?? ''));
+
+  private readonly focus = linkedSignal({
+    source: this.page,
+    computation: (): 'heading' | 'editor' | ChecklistPosition | null => null,
+  });
 
   private readonly heading = viewChild<ElementRef<HTMLHeadingElement>>('heading');
   private readonly editorHeading = viewChild<ElementRef<HTMLHeadingElement>>('editorHeading');
   private readonly tickButtons = viewChildren<ElementRef<HTMLButtonElement>>('tickButton');
+  private readonly addItemButton = viewChild<ElementRef<HTMLButtonElement>>('addItemButton');
+  private readonly recordButton = viewChild<ElementRef<HTMLButtonElement>>('recordButton');
 
   protected readonly store = inject(HouseholdStore);
 
@@ -136,6 +147,7 @@ export class HouseholdPurchases {
   protected readonly typedPrice = linkedSignal(() => this.amount(this.editor()?.item?.unitPriceMinor));
 
   readonly ledger = input.required<HouseholdLedger>();
+
   protected readonly selected = computed(() =>
     this.ledger().plannedPurchases?.find(({ id }) => id === this.fragment()),
   );
@@ -149,6 +161,7 @@ export class HouseholdPurchases {
   protected readonly currency = computed(() => this.ledger().currency);
 
   readonly day = model.required<string>();
+
   protected readonly period = computed(() => budgetPeriodContaining('biweekly', this.day()));
   protected readonly previousDisabled = computed(() => this.period().start === '0000-01-01');
   protected readonly nextDisabled = computed(() => this.period().end === '9999-12-31');
@@ -225,6 +238,9 @@ export class HouseholdPurchases {
   protected readonly checkedLabel = $localize`:@@householdItemChecked:Checked`;
   protected readonly icons = actionRowIcons;
 
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly uploadPending = input(false, { alias: 'upload-pending' });
+
   focusHeading(): void {
     this.heading()?.nativeElement.focus();
   }
@@ -288,13 +304,25 @@ export class HouseholdPurchases {
     return nextBudgetPeriod(budgetPeriodContaining('biweekly', purchase.date)).start;
   }
 
-  protected toggle(purchase: PlannedPurchase, item: PurchaseItem): void {
+  protected toggle(purchase: PlannedPurchase, item: PurchaseItem, button: HTMLButtonElement): void {
     if (this.editor() || this.saving()) {
       return;
     }
 
+    const section = item.done ? this.inCart() : this.toBuy();
+    const index = section.findIndex(({ id }) => id === item.id);
+
+    if (index === -1) {
+      return;
+    }
+
+    this.focus.set({
+      replacementId: (section[index + 1] ?? section[index - 1])?.id,
+      top: button.getBoundingClientRect().top,
+      scroll: button.closest('[data-slot="page-scroll"]') ?? button.ownerDocument.scrollingElement,
+    });
+
     this.checklist.tick({ kind: 'tick-purchase-item', id: purchase.id, itemId: item.id, done: !item.done });
-    this.focus.set(item.id);
   }
 
   protected singleUnit(item: PurchaseItem): boolean {
@@ -393,7 +421,9 @@ export class HouseholdPurchases {
             unitPriceMinor: this.readAmount(fields, 'price'),
           },
         };
-      case 'record':
+      case 'record': {
+        const accountId = optionalField(fields, 'accountId');
+
         return {
           kind: 'record-purchase',
           id: purchase.id,
@@ -401,8 +431,9 @@ export class HouseholdPurchases {
           date,
           payerId: field(fields, 'payer'),
           amountMinor: this.readAmount(fields, 'amount') ?? '',
-          account: optionalField(fields, 'account'),
+          ...(accountId ? { accountId } : { account: optionalField(fields, 'account') }),
         };
+      }
       case 'repeat':
         return { kind: 'repeat-purchase', id: purchase.id, newId: id, date };
       case 'delete':
@@ -468,6 +499,12 @@ export class HouseholdPurchases {
   }
 
   private saveError(error: unknown): string {
+    const validation = householdEntryValidationError(error);
+
+    if (validation) {
+      return validation;
+    }
+
     if (error instanceof HouseholdCapacityError) {
       return error.capacity.map((entry) => householdCapacityFull(entry, this.locale)).join(' ');
     }
@@ -496,20 +533,72 @@ export class HouseholdPurchases {
     }
   }
 
-  private readonly focusPurchase = afterRenderEffect({
-    write: () => {
-      const target = this.focus();
+  private nearestVisibleControl({ scroll, top }: ChecklistPosition): HTMLElement | undefined {
+    if (!scroll) {
+      return;
+    }
 
-      if (target === 'heading') {
-        this.focusHeading();
-      } else if (target === 'editor') {
-        this.editorHeading()?.nativeElement.focus();
-      } else if (target) {
-        this.tickButtons()
-          .find(({ nativeElement }) => nativeElement.id === target)
-          ?.nativeElement.focus();
+    const viewport =
+      scroll === scroll.ownerDocument.scrollingElement
+        ? { top: 0, bottom: scroll.clientHeight }
+        : scroll.getBoundingClientRect();
+    const controls = [this.addItemButton(), this.recordButton(), this.heading(), ...this.tickButtons()];
+    let closest: HTMLElement | undefined;
+    let distance = Infinity;
+
+    for (const reference of controls) {
+      const control = reference?.nativeElement;
+
+      if (!control || control.matches(':disabled, [aria-disabled="true"]')) {
+        continue;
       }
 
+      const rect = control.getBoundingClientRect();
+      const offset = Math.abs(rect.top - top);
+
+      if (rect.height > 0 && rect.bottom > viewport.top && rect.top < viewport.bottom && offset < distance) {
+        closest = control;
+        distance = offset;
+      }
+    }
+
+    return closest;
+  }
+
+  private readonly focusPurchase = afterRenderEffect({
+    earlyRead: () => {
+      const position = this.focus();
+
+      if (!position) {
+        return;
+      }
+
+      if (position === 'heading' || position === 'editor') {
+        const heading = position === 'heading' ? this.heading() : this.editorHeading();
+
+        return { target: heading?.nativeElement };
+      }
+
+      const replacement = this.tickButtons().find(
+        ({ nativeElement }) => nativeElement.id === position.replacementId,
+      )?.nativeElement;
+      const target = replacement ?? this.nearestVisibleControl(position);
+      const delta = replacement ? replacement.getBoundingClientRect().top - position.top : 0;
+
+      return { target, delta, scroll: position.scroll, options: { preventScroll: true } };
+    },
+    write: (measurement) => {
+      const restore = measurement();
+
+      if (!restore) {
+        return;
+      }
+
+      if (restore.delta) {
+        restore.scroll?.scrollBy({ top: restore.delta, behavior: 'instant' });
+      }
+
+      restore.target?.focus(restore.options);
       this.focus.set(null);
     },
   });

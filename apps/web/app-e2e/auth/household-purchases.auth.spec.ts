@@ -4,6 +4,7 @@ import type { Locator, Page } from '@playwright/test';
 import { budgetPeriodContaining, localCalendarDate, previousBudgetPeriod } from '@nive/finance';
 import { z } from 'zod';
 
+import { openMoreOptions } from './support/more-options';
 import { expectStackedActions } from './support/action-layout';
 import { authClientHeaders, expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import {
@@ -363,16 +364,16 @@ test(
 
         await expect(todo.getByRole('button', { name: 'Editar Frijol', exact: true })).toBeVisible();
 
-        const actions = owner.getByRole('button', { name: 'Editar compra', exact: true }).locator('..');
+        const actions = await openMoreOptions(owner);
 
-        await expect(actions.getByRole('button')).toHaveText([
+        await expect(actions.locator('button[app-action-row]')).toHaveText([
           'Editar compra',
           'Repetir compra',
           'Archivar compra',
           'Eliminar compra',
         ]);
 
-        const actionRows = await actions.getByRole('button').evaluateAll((rows) =>
+        const actionRows = await actions.locator('button[app-action-row]').evaluateAll((rows) =>
           rows.map((row) => {
             const { x, y, width, height } = row.getBoundingClientRect();
 
@@ -380,12 +381,17 @@ test(
           }),
         );
 
-        for (const [index, row] of actionRows.entries()) {
+        let previousBottom = 0;
+
+        for (const row of actionRows) {
           expect(row.height).toBeGreaterThanOrEqual(44);
           expect(row.x).toBe(actionRows[0].x);
           expect(row.width).toBe(actionRows[0].width);
-          expect(row.y).toBeGreaterThanOrEqual(index ? actionRows[index - 1].y + actionRows[index - 1].height : 0);
+          expect(row.y).toBeGreaterThanOrEqual(previousBottom);
+          previousBottom = row.y + row.height;
         }
+
+        await owner.keyboard.press('Escape');
 
         await owner.setViewportSize({ width: 320, height: 700 });
 
@@ -417,7 +423,9 @@ test(
 
         await expect(todo.getByRole('button', { name: /^Frijol/ })).toHaveCount(0);
 
-        await expect(cart.getByRole('button', { name: /^Frijol/ })).toBeFocused();
+        await expect(cart.getByRole('button', { name: /^Frijol/ })).toHaveAttribute('aria-pressed', 'true');
+
+        await expect(todo.getByRole('button', { name: /^Manzanas/ })).toBeFocused();
 
         await owner.getByRole('button', { name: /^Manzanas/ }).tap();
 
@@ -471,10 +479,10 @@ test(
 
         await owner.getByLabel('Monto pagado').fill('112.50');
 
-        await expectStackedActions(
+        await expectStackedActions([
           owner.getByRole('button', { name: 'Guardar compra', exact: true }),
           owner.getByRole('button', { name: 'Cancelar', exact: true }),
-        );
+        ]);
 
         await capture(owner, '05-recording', owner.getByLabel('Pagó', { exact: true }));
 
@@ -510,16 +518,18 @@ test(
 
         await waitForRequestWindow(20);
 
-        await owner.getByRole('button', { name: 'Eliminar compra', exact: true }).click();
+        const recordedPurchaseOptions = await openMoreOptions(owner);
+
+        await recordedPurchaseOptions.getByRole('button', { name: 'Eliminar compra', exact: true }).click();
 
         await expect(owner.getByRole('heading', { name: '¿Eliminar esta compra?' })).toBeVisible();
 
         await expect(owner.getByText('El gasto se queda en tu Hogar.')).toBeVisible();
 
-        await expectStackedActions(
+        await expectStackedActions([
           owner.getByRole('button', { name: 'Eliminar compra', exact: true }),
           owner.getByRole('button', { name: 'Cancelar', exact: true }),
-        );
+        ]);
 
         await capture(owner, '09-delete-confirmation');
 
@@ -615,9 +625,9 @@ test('lists Personal spending separately for two currencies', { tag: '@personal'
 
   await page.getByLabel('Tu PIN', { exact: true }).fill('048261');
 
-  const panel = page.locator('app-ledger-months');
+  const panel = page.locator('#personal-movement-months');
 
-  await panel.getByText('Meses', { exact: true }).click();
+  await page.locator('#personal-movement-months-toggle').click();
 
   const row = panel.getByRole('button', { name: /MXN.*USD/ });
 

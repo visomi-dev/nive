@@ -28,6 +28,7 @@ it.each([
   [['household', 'expense', 'edit', '--id', marker], 'household expense edit'],
   [['household', 'status', '--scope', marker], 'household status'],
   [['summary', '--month', marker], 'summary'],
+  [['reminders', 'save', '--account', marker], 'reminders save'],
   [['accounts', marker], undefined],
   [['household', 'expense', marker], undefined],
   [['telemetry', 'enable'], undefined],
@@ -100,6 +101,15 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
         .filter(
           (name) =>
             !name.startsWith('nive_household_purchase_') &&
+            !name.startsWith('nive_household_transfer_') &&
+            !name.startsWith('nive_household_account_') &&
+            !/^nive_household_recurring_(add|edit|pause|resume)$/.test(name) &&
+            name !== 'nive_household_accounts' &&
+            name !== 'nive_share_household_expenses' &&
+            name !== 'nive_mark_household_withdrawal' &&
+            !/^nive_(set_account_balance|set_account_profile|rename_account|archive_account|void_transaction)$/.test(
+              name,
+            ) &&
             name !== 'nive_item_history' &&
             name !== 'nive_household_item_history',
         )
@@ -135,6 +145,12 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
     await active.callTool({ name: 'nive_household_purchase_plan', arguments: { date: marker } });
 
     await cli(['household', 'purchase', 'plan', '--date', marker]).catch(() => undefined);
+
+    await active.callTool({ name: 'nive_household_accounts', arguments: { scopeId: marker } });
+
+    await active.callTool({ name: 'nive_household_transfer_add', arguments: { value: { note: marker } } });
+
+    await cli(['household', 'transfer', 'add', '--from', marker]).catch(() => undefined);
 
     if (requests.length < 2) {
       await once(reports, 'received', { signal: AbortSignal.timeout(processTimeoutMs) });

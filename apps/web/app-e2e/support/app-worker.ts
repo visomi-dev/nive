@@ -44,7 +44,7 @@ export async function waitForCachedAppShell(page: Page, locale: 'en' | 'es'): Pr
 
             // A named CacheStorage match is read-only even if a cache disappears after listing it.
             for (const name of ngswCaches) {
-              const response = await caches.match(assetPath, { cacheName: name });
+              const response = await caches.match(assetPath, { cacheName: name, ignoreVary: true });
 
               if (response) {
                 cachesContainingShell.push(name);

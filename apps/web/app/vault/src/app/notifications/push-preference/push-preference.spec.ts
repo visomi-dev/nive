@@ -18,6 +18,7 @@ function setup() {
     busy: signal(false),
     on: signal(false),
     handheld: signal(false),
+    paymentReminders: signal(false),
     error: signal(false),
     confirmed: signal(false),
     toggle: vi.fn(),
@@ -47,6 +48,7 @@ it('renders a labelled native switch, announces updates and offers a test after 
   push.busy.set(true);
   fixture.detectChanges();
   expect(toggle()?.checked).toBe(true);
+  expect(toggle()?.defaultChecked).toBe(true);
   expect(toggle()?.getAttribute('aria-busy')).toBe('true');
   expect(host.querySelector('[role=status]')?.textContent).toContain('Updating notifications');
 
@@ -79,4 +81,22 @@ it('hides unknown status and switches guidance for denied and unsupported browse
   push.visible.set(false);
   fixture.detectChanges();
   expect(host.querySelector('.workspace-row')).toBeNull();
+});
+
+it('describes payment reminders when the API enables them and shows browser guidance when permission is denied', () => {
+  const { push, fixture, host } = setup();
+  const help = host.querySelector('#push-preference-help');
+
+  expect(help?.textContent).toContain('Try Nive notifications on this device.');
+
+  push.paymentReminders.set(true);
+  fixture.detectChanges();
+
+  expect(help?.textContent).toContain('Get payment reminders on this device');
+  expect(help?.textContent).toContain('They don’t show amounts or accounts.');
+
+  push.permission.set('denied');
+  fixture.detectChanges();
+
+  expect(help?.textContent).toContain('Your browser blocked Nive notifications.');
 });

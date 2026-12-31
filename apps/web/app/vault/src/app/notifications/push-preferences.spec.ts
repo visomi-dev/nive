@@ -4,6 +4,7 @@ import { HttpTestingController, type TestRequest, provideHttpClientTesting } fro
 import { Component, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Session } from '@nive/web-angular/auth/session/session';
+import { DocumentWork } from '@nive/web-angular/shared/document-work';
 
 import { PushDevice } from './push-device';
 import { PushPreferences } from './push-preferences';
@@ -113,17 +114,64 @@ function setup(permission: NotificationPermission, local = false) {
 
   fixture.detectChanges();
 
-  return { preferences, http, en, es, enManager, notification, fixture };
+  return { preferences, http, en, es, enManager, esManager, notification, fixture };
 }
 
-it.each(['denied', 'default'] as const)('skips background work when permission is %s', async (permission) => {
-  const { preferences, http, notification, fixture } = setup(permission);
+it.each(['denied', 'default'] as const)(
+  'opens preferences without a lookup when permission is %s',
+  async (permission) => {
+    const { preferences, http, enManager, esManager, notification, fixture } = setup(permission);
+
+    await fixture.whenStable();
+
+    http.expectNone(api);
+    expect(preferences.visible()).toBe(false);
+
+    const close = preferences.open();
+
+    http.expectOne(api).flush({ publicKey, subscription: null });
+
+    await vi.waitFor(() => {
+      expect(preferences.visible()).toBe(true);
+      expect(preferences.ready()).toBe(permission === 'default');
+    });
+
+    expect(enManager.getSubscription).not.toHaveBeenCalled();
+    expect(esManager.getSubscription).not.toHaveBeenCalled();
+    expect(notification.requestPermission).not.toHaveBeenCalled();
+
+    close();
+  },
+);
+
+it.each(['denied', 'default'] as const)('skips push lookup on logout when permission is %s', async (permission) => {
+  const { preferences, en, es, enManager, esManager, fixture } = setup(permission, true);
+
+  preferences.unsubscribeOnLogout();
 
   await fixture.whenStable();
 
-  http.expectNone(api);
-  expect(preferences.visible()).toBe(false);
-  expect(notification.requestPermission).not.toHaveBeenCalled();
+  expect(enManager.getSubscription).not.toHaveBeenCalled();
+  expect(esManager.getSubscription).not.toHaveBeenCalled();
+  expect(en.unsubscribe).not.toHaveBeenCalled();
+  expect(es.unsubscribe).not.toHaveBeenCalled();
+});
+
+it('looks up and removes subscriptions on logout when permission is granted', async () => {
+  const { preferences, en, es, enManager, esManager, notification } = setup('default', true);
+
+  // Permission can change before the next browser event updates the preference state.
+  await notification.requestPermission();
+
+  expect(preferences.unsubscribeOnLogout()).toBeUndefined();
+
+  await vi.waitFor(() => {
+    expect(en.unsubscribe).toHaveBeenCalledOnce();
+    expect(es.unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  expect(enManager.getSubscription).toHaveBeenCalledOnce();
+  expect(esManager.getSubscription).toHaveBeenCalledOnce();
 });
 
 it('clears both leftover locale registrations without enrolling a new session', async () => {
@@ -181,12 +229,13 @@ it('keeps a matching subscription without a replacement or permission prompt', a
 
 it('preloads the key in preferences and requests permission synchronously on enable', async () => {
   const { preferences, http, notification, fixture, en } = setup('default');
+  const documentWork = TestBed.inject(DocumentWork);
 
   await fixture.whenStable();
 
   const close = preferences.open();
 
-  http.expectOne(api).flush({ publicKey, subscription: null });
+  http.expectOne(api).flush({ publicKey, subscription: null, paymentReminders: true });
 
   await vi.waitFor(() => expect(preferences.ready()).toBe(true));
 
@@ -195,6 +244,7 @@ it('preloads the key in preferences and requests permission synchronously on ena
   const enabling = preferences.toggle(true);
 
   expect(notification.requestPermission).toHaveBeenCalledOnce();
+  expect(documentWork.inProgress()).toBe(true);
 
   await vi.waitFor(() =>
     http.expectOne({ method: 'PUT', url: api }).flush(null, { status: 204, statusText: 'No Content' }),
@@ -203,6 +253,8 @@ it('preloads the key in preferences and requests permission synchronously on ena
   await enabling;
 
   expect(preferences.on()).toBe(true);
+  expect(preferences.paymentReminders()).toBe(true);
+  expect(documentWork.inProgress()).toBe(false);
 
   const disabling = preferences.toggle(false);
 
@@ -211,8 +263,46 @@ it('preloads the key in preferences and requests permission synchronously on ena
   await disabling;
 
   expect(preferences.on()).toBe(false);
+  expect(preferences.paymentReminders()).toBe(true);
   expect(en.unsubscribe).toHaveBeenCalledOnce();
   close();
+});
+
+it('keeps the reminder capability offline and refreshes it while another consumer remains open', async () => {
+  const storage = { getItem: vi.fn().mockReturnValue(null), setItem: vi.fn() };
+
+  override(window, 'sessionStorage', storage);
+
+  const { preferences, http, fixture } = setup('default');
+
+  await fixture.whenStable();
+
+  const closePreferences = preferences.open();
+  const closeReminder = preferences.open();
+
+  http.expectOne(api).flush({ publicKey, subscription: null, paymentReminders: true });
+
+  await vi.waitFor(() => expect(preferences.ready()).toBe(true));
+
+  closePreferences();
+  override(window.navigator, 'onLine', false);
+  window.dispatchEvent(new Event('offline'));
+
+  expect(preferences.connected()).toBe(false);
+  expect(preferences.paymentReminders()).toBe(true);
+  expect(storage.setItem).toHaveBeenCalledWith('nive:payment-reminders-available', 'on');
+  http.expectNone(api);
+
+  override(window.navigator, 'onLine', true);
+  window.dispatchEvent(new Event('online'));
+  http.expectOne(api).flush({ publicKey, subscription: null });
+
+  await fixture.whenStable();
+
+  expect(preferences.connected()).toBe(true);
+  expect(preferences.paymentReminders()).toBe(false);
+  expect(storage.setItem).toHaveBeenCalledWith('nive:payment-reminders-available', 'off');
+  closeReminder();
 });
 
 it('hides unavailable configuration and offline status', async () => {

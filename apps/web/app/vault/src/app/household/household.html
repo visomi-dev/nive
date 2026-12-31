@@ -1,7 +1,8 @@
 @let step = this.step();
 @let createHeading = step ? 'welcome-title' : 'household-create-heading';
 @let ledger = store.ledger();
-@let screen = this.screen();
+@let requestedScreen = this.screen();
+@let screen = ledger && requestedScreen.startsWith('accounts/') && !store.accountsAvailable() ? '' : requestedScreen;
 @let shoppingLedger = screen.startsWith('purchases') ? (ledger ?? retainedChecklist()) : null;
 @let isSettingsPage = screen.startsWith('settings') && screen !== 'settings/profile';
 @let recovery = workspace.privateResource.recovery.passphrase();
@@ -166,6 +167,7 @@
       [screen]="screen"
       [fragment]="fragment()"
       [(day)]="purchaseDay"
+      [upload-pending]="workspace.pendingHouseholdUpload()"
     >
       <ng-container [ngTemplateOutlet]="workspaceFeedback" />
     </app-household-purchases>
@@ -243,6 +245,10 @@
             @if (!sharedMovementId()) {
               <p role="status" i18n="@@householdEntryMissing">We couldn't find this transaction.</p>
             }
+          } @else if (screen.startsWith('accounts/')) {
+            <app-household-account-view class="grid min-w-0 gap-4" [screen]="screen" [fragment]="fragment()">
+              <ng-container [ngTemplateOutlet]="workspaceFeedback" />
+            </app-household-account-view>
           } @else if (screen === 'expenses/charts') {
             <app-spending-charts area="household" [series]="spending()" [can-add]="store.canSave()">
               <ng-container [ngTemplateOutlet]="workspaceFeedback" />
@@ -446,7 +452,7 @@
         <p role="status" class="rounded-xl border border-amber-500/45 p-3">{{ notice }}</p>
       }
 
-      @if (workspace.pendingHouseholdUpload()) {
+      @if (workspace.pendingHouseholdUpload() && screen !== 'purchases/detail') {
         <p role="status" class="rounded-xl border border-amber-500/45 p-3" i18n="@@householdUploadPending">
           A Household upload is waiting to sync.
         </p>
@@ -516,9 +522,26 @@
 
 <ng-template #settings>
   @if (screen === 'settings') {
-    <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@householdSettings">
-      Household settings
-    </h1>
+    <div class="flex min-w-0 items-center justify-between gap-2">
+      <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@householdSettings">
+        Household settings
+      </h1>
+
+      @if (role() === 'owner') {
+        <app-more-options>
+          <a
+            app-action-row
+            icon="archive"
+            class="text-red-700! dark:text-red-300!"
+            routerLink="/household/settings/delete"
+            queryParamsHandling="preserve"
+            i18n="@@householdDelete"
+          >
+            Delete Household
+          </a>
+        </app-more-options>
+      }
+    </div>
 
     <ng-container [ngTemplateOutlet]="workspaceFeedback" />
 
@@ -559,21 +582,6 @@
         </li>
       }
     </ul>
-
-    @if (role() === 'owner') {
-      <div class="workspace-list-card">
-        <a
-          app-action-row
-          icon="archive"
-          class="text-red-700! dark:text-red-300!"
-          routerLink="/household/settings/delete"
-          queryParamsHandling="preserve"
-          i18n="@@householdDelete"
-        >
-          Delete Household
-        </a>
-      </div>
-    }
   } @else {
     @if (screen === 'settings/people') {
       <app-household-members
@@ -626,7 +634,7 @@
         <p appUI role="alert" i18n="@@householdDeleteFailed">We couldn’t delete this household. Try again.</p>
       }
 
-      <div class="flex flex-col gap-2 sm:flex-row">
+      <div class="flex flex-col gap-2 max-sm:ui-stacked-actions sm:flex-row">
         <button
           appUI
           #remove="appButton"

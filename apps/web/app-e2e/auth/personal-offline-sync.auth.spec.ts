@@ -1,5 +1,6 @@
 import { dataEnvelopeSchema, syncBatchSchema, syncPushRequestSchema, wrappedKeySchema } from '@visomi-stack/shared-db';
 
+import { openMoreOptions } from './support/more-options';
 import { expect, signup, test } from './support/fixtures';
 import { beginMovement, createLedgerAccount, personalTopic, setupPersonalVault, vaultSync } from './support/ledger';
 import { encryptedLedger, verifyPushRetry } from './support/sync-retry';
@@ -73,7 +74,7 @@ test(
       .getByRole('listitem');
     const expense = movements
       .getByRole('list', { name: 'Movement list' })
-      .getByRole('listitem')
+      .locator('[data-movement-row]')
       .filter({ hasText: note });
     const showBudget = async () => {
       await personalTopic(page, 'budget');
@@ -251,7 +252,9 @@ test(
 
     await accounts.getByRole('link', { name: new RegExp(account) }).click();
 
-    await accounts.getByRole('button', { name: `Rename ${account}`, exact: true }).click();
+    const accountOptions = await openMoreOptions(accounts);
+
+    await accountOptions.getByRole('button', { name: `Rename ${account}`, exact: true }).click();
 
     await accounts.getByRole('list').getByRole('textbox', { name: 'Account name', exact: true }).fill(name);
 

@@ -375,8 +375,8 @@ on reconciliation.
 
 ### Work with the Household ledger
 
-`nive household month [--month YYYY-MM]` lists monthly totals, expenses, contributions, and
-participant and entry IDs. Use an active participant ID for `--payer` or `--member`. Use
+`nive household month [--month YYYY-MM]` lists monthly totals, expenses, contributions, transfers,
+and participant and entry IDs. Use an active participant ID for `--payer` or `--member`. Use
 `--json` for machine-readable output and `--scope <scope-id>` to select a Household.
 
 ```sh
@@ -410,6 +410,107 @@ record operation. Set it to `null` to clear it on an edit. An assistant uses onl
 the person explicitly supplies. A new or changed label requires approval. The review
 shows the shared label before saving.
 
+### Share Personal expenses with a Household
+
+Unlock both vaults with `nive unlock` and `nive household unlock`. Choose a Household with
+`--scope <scope-id>` (`scopeId` in MCP) when you belong to several. The runtime shares entries
+as your own Household member.
+
+```sh
+nive tx share --id <movement-id> --id <movement-id> --kind expense --account-label "Synthetic card"
+nive tx share --id <movement-id> --kind contribution --receiving-account <household-account-id>
+nive tx mark-household-withdrawal --id <income-movement-id>
+```
+
+Use `nive_share_household_expenses` with `movementIds` and `kind` (`expense` or `contribution`).
+Repeat `--id` or pass distinct IDs in `movementIds`. The optional expense `account`
+is a label visible to members. The optional contribution `accountId` must be an active
+receiving Household account opened on or before the transaction date. Choose unshared,
+active Personal expenses in the Household currency. Expenses with items can be shared as
+expenses.
+
+Review the Personal transactions and the entries Household members will see. One approval
+covers the batch and both ledger revisions. If either ledger changed or either vault locked
+during review, run the same command to get a fresh review. In MCP, use a client that can ask
+for form approval. The same command can finish an interrupted share using the pending entry
+IDs, even after an agent restart. Unlock both vaults again after the restart. `nive tx list`
+and `nive_list_transactions` show pending and completed shares. If the link was already saved,
+the runtime reports that the transaction already has a Household link.
+
+To mark Personal income as a Household withdrawal, use `nive_mark_household_withdrawal`
+with `requestId` and `movementId`, or a `mark_household_withdrawal` operation in `nive_apply_plan`.
+Approve the edit in the terminal or MCP client. The Personal income is reported as a
+transfer and keeps its account balance effect. This action uses only the Personal vault.
+
+### Use Household accounts
+
+Run `nive household accounts` or call `nive_household_accounts` for account IDs, opening
+dates, archive status and calculated balances in minor units. Choose an account with the
+person before setting `--account-id` on an expense, contribution or purchase payment
+(`accountId` in MCP). On edit, use an empty CLI value or MCP `null` to remove the balance
+link. Keep the legacy label field `account` empty when using an account ID. Recurring
+expenses use the account already set on their template.
+
+```sh
+nive household accounts add --id <uuid> --name "Joint cash" --opening-minor=-2500 --opening-date 2026-12-08
+nive household accounts edit --id <account-id> --name "Groceries" --opening-minor=3500 --opening-date 2026-12-01
+nive household accounts archive --id <account-id>
+```
+
+Use `nive_household_account_add`, `nive_household_account_edit`, and
+`nive_household_account_archive` for the same operations in MCP. Add takes
+`value: { id, name, openingMinor?, openingDate? }`. Edit takes `id` and a `changes`
+object with at least one of `name`, `openingMinor`, or `openingDate`.
+Archive takes `id`. Choose account names and opening amounts with the person. Never
+infer a Household account from a Personal account. Use a signed minor-unit string in the
+Household currency. The opening balance defaults to zero and the opening date defaults to
+today in the agent's local time zone. An add retry with the same ID and values keeps the
+existing account. If you omit the opening date on a retry, the runtime uses the saved date.
+
+Add, edit, and archive require human approval. The edit review shows the old and new opening
+values and the resulting balance change. The opening date must be on or before every linked
+entry date. Archive keeps the account's history. Move or pause any active recurring expenses
+on the account before archiving it. Use `add-account`, `edit-account`, or `archive-account`
+in an apply batch. Later operations in the batch can use the new account ID. The entire
+batch applies in one revision after approval.
+
+Everyone should update the Nive app and agent before adding the first account. Older
+versions cannot open this Household afterwards. The server must enable Household accounts
+for the first add. See [the activation order](deployment.md#activate-household-accounts).
+
+```sh
+nive household transfer add --from <account-id> --to <account-id> --amount-minor 7500 --date 2026-12-08
+nive household transfer edit --id <transfer-id> --amount-minor 8000
+nive household transfer void --id <transfer-id>
+```
+
+Use `nive_household_transfer_add`, `nive_household_transfer_edit`, and
+`nive_household_transfer_void` for the same operations in MCP. The month read gives transfer
+IDs. Transfers and account-linked writes require approval. The review shows the account
+names.
+
+### Manage recurring Household expenses
+
+```sh
+nive household recurring add --id <uuid> --description "Synthetic rent" --payer <participant-id> --amount-minor 8000 --day-of-month 10 --account-id <account-id>
+nive household recurring edit --id <template-id> --amount-minor 8500 --account-id=
+nive household recurring pause --id <template-id>
+nive household recurring resume --id <template-id>
+```
+
+Use `nive_household_recurring_add`, `nive_household_recurring_edit`,
+`nive_household_recurring_pause`, and `nive_household_recurring_resume` in MCP. Add
+takes `value` with a stable `id`, `description`, `payerId`, `amountMinor`,
+`dayOfMonth` from 1 to 28, and optional `accountId`. Edit takes `id` and at least
+one change. Pass `changes.accountId: null` in MCP or an empty `--account-id=` in the
+CLI to clear the account. Pause and resume take `id`. Choose the payer, amount and
+account with the person. Each change requires human approval.
+
+Pausing keeps prior expenses and prevents posting from the template until it is resumed.
+Clear or change an archived account before resuming a template that uses it. Reuse the
+same UUID and fields to retry an add. Use `add-recurring`, `edit-recurring`,
+`pause-recurring`, and `resume-recurring` in apply batches.
+
 ### Plan Household purchases
 
 ```sh
@@ -418,13 +519,16 @@ nive household purchase create --file purchases.json
 nive household purchase edit --id <purchase-id> --group "Groceries" --manual-estimate-minor 12500
 nive household purchase repeat --id <purchase-id> --date 2026-12-17
 nive household purchase record --id <purchase-id> --expense-id <uuid> --payer <participant-id> --amount-minor 13000 --date 2026-12-08
+nive household purchase archive --id <purchase-id>
+nive household purchase restore --id <purchase-id>
 nive household purchase delete --id <purchase-id>
 ```
 
 The plan read selects the half-month containing the date and defaults to today. The create file
 contains a JSON array of purchases and uses one approval for the whole array. Use stable UUIDs for
-purchases and their items. Recording creates one linked expense. Use the same expense UUID for
-a retry. Here is a synthetic purchase in that array.
+purchases and their items. Recording creates one linked expense. Nive includes the ticked
+items with unit prices as the expense breakdown when their combined cost fits within the
+actual total. Use the same expense UUID for a retry. Here is a synthetic purchase in that array.
 
 ```json
 [
@@ -449,12 +553,36 @@ a retry. Here is a synthetic purchase in that array.
 
 The MCP equivalents are `nive_household_purchase_plan`, `nive_household_purchase_create`,
 `nive_household_purchase_edit`, `nive_household_purchase_repeat`,
-`nive_household_purchase_record`, and `nive_household_purchase_delete`. Use `purchases` for the
+`nive_household_purchase_record`, `nive_household_purchase_archive`,
+`nive_household_purchase_restore`, and `nive_household_purchase_delete`. Use `purchases` for the
 create array and `changes` for
 purchase edits. Use `null` to clear a group or manual estimate via MCP, or an empty CLI flag
 value. Include `scopeId` or `--scope` when several Households are linked. All changes to
 a plan use the existing approval flow. A concurrent change after review calls for a fresh approval.
-Deleting a purchase requires review and keeps its recorded expense.
+Archiving and restoring keep the purchase and any recorded expense. Deleting a purchase
+requires review and keeps its recorded expense.
+
+```sh
+nive household purchase item-add --id <purchase-id> --item-id <uuid> --name Beans --quantity 1.5 --unit kg --unit-price-minor 8800
+nive household purchase item-edit --id <purchase-id> --item-id <item-id> --quantity 2 --unit-price-minor=
+nive household purchase item-tick --id <purchase-id> --item-id <item-id>
+nive household purchase item-untick --id <purchase-id> --item-id <item-id>
+nive household purchase item-remove --id <purchase-id> --item-id <item-id>
+```
+
+Use `nive_household_purchase_item_add`, `nive_household_purchase_item_edit`,
+`nive_household_purchase_item_remove`, `nive_household_purchase_item_tick`, and
+`nive_household_purchase_item_untick` in MCP. Add takes the purchase `id` and `item`
+with a stable `id`, `name`, optional decimal-string `quantity` (default `"1"`),
+optional `unit`, and optional minor-unit `unitPriceMinor`. Edit takes the purchase
+`id`, `itemId`, and at least one change. Pass `null` or an empty CLI flag value to
+clear the unit or price. Removal, tick and untick take the purchase `id` and `itemId`.
+Only open, unrecorded purchases accept item changes. Each change requires approval.
+
+Use `add-purchase-item`, `edit-purchase-item`, `remove-purchase-item`,
+`tick-purchase-item` with `done: true` or `false`, and `archive-purchase` with
+`archived: true` or `false` in apply batches. An item added earlier in a batch can
+be ticked and included when a later operation records the purchase.
 
 Expense add and edit accept `--group` (MCP `group`), and expense imports accept `value.group`.
 Update connected assistants before saving the first purchase or expense group. Runtime 0.4.1
@@ -653,11 +781,26 @@ single-object writes receive `sync_protocol_unsupported`. Update the runtime
 for full write support. If the runtime reports an unsupported local vault,
 link it again.
 
-| Approval                              | Operations                                                                                                                                                                                                                                                    |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Daily, applies immediately            | Read queries, add one standard account or rename one account, add one income, expense or transfer, change a category or note, set one budget line, create or update one shopping list, or record one purchase                                                 |
-| Daily, within the two eligible months | Edit the amount, date, source account or transfer destination when the stored date and any proposed date are both in the current or previous local calendar month                                                                                             |
-| Sensitive, review and approve         | Add an account with a profile, change or clear an account profile, void a transaction, archive an account, edit the amount, date or accounts when either date is outside the two eligible months, apply any multi-write batch or import, or approve carryover |
+| Approval                              | Operations                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Daily, applies immediately            | Read queries, add one standard account or rename one account, add one income, expense or transfer, change a category or note, set one budget line, create or update one shopping list, or record one purchase                                                                                                                              |
+| Daily, within the two eligible months | Edit the amount, date, source account or transfer destination when the stored date and any proposed date are both in the current or previous local calendar month                                                                                                                                                                          |
+| Sensitive, review and approve         | Add an account with a profile, set a current balance, change or clear an account profile, void a transaction, archive an account, edit the amount, date or accounts when either date is outside the two eligible months, share Personal expenses, mark a Household withdrawal, apply any multi-write batch or import, or approve carryover |
+
+### Adjust a Personal account balance
+
+List accounts and confirm the account ID and exact balance with the person.
+Use `nive accounts set-balance --account <id> --balance-minor=-2500` or
+`nive_set_account_balance` with `requestId`, `accountId` and `balanceMinor`. Enter a
+signed exact minor-unit string in the account’s currency. The review shows the
+account name, balance before and after, and the local date used. The change adjusts
+the opening balance to reach the requested current balance. It creates zero
+transactions. Choose an active account without a debt profile.
+
+For a later review, export with `--plan-out <file.json>` and run
+`nive apply --plan <file.json>`. The preview uses the ledger and local date at review
+time. If either changes before the write can be applied, review again. Reuse the
+same request ID and input on retry. Pass `--request-id <UUID>` to set the ID in the CLI.
 
 ### Account profiles and debt registration
 
@@ -683,10 +826,14 @@ can exceed a regular installment by up to one minor unit per preceding installme
 for rounding. The recorded card balance already includes the purchases. Saving or editing MSI
 entries changes their schedules only.
 
-`nive accounts list` and `nive_list_accounts` include profiles when present. From the runtime,
-use `set_account_profile` in a reviewed change plan to replace the full profile on an active
-account. Use `profile: null` to clear it. Provide the full set of terms and MSI entries to keep
-when changing a card profile.
+`nive accounts list` and `nive_list_accounts` include profiles when present. Use
+`nive accounts set-profile --account <id> --profile <JSON>` or `nive_set_account_profile`
+to replace the full profile on an active account after approval. Use `null` to clear
+it. Provide the full set of terms and MSI entries to keep when changing a card profile.
+
+```sh
+nive accounts set-profile --account <id> --profile '{"kind":"debt","subtype":"fixed_loan","annualRateBps":1200,"paymentDay":15,"fixedPaymentMinor":"250000","termMonths":12}'
+```
 
 ### Savings and investment values and goals
 
@@ -711,6 +858,52 @@ Use `--goal <id>` on a transfer or set its `goalId` over MCP. Deposits into the 
 increase progress, and withdrawals decrease it. Progress counts tagged transfers from the start
 date through the viewed date. Use `nive tx edit --id <movement-id> --clear-goal` or set
 `changes.goalId` to `null` to clear attribution.
+
+### Payment reminders
+
+Run these commands with your Personal vault unlocked. Use an active debt's ID from
+`nive debt list`. The ID must be a lowercase version 4 UUID.
+
+```sh
+debt_id=22222222-2222-4222-8222-222222222222
+nive reminders list
+nive reminders save --account "$debt_id" --day 2099-01-28 --time 09:00 --time-zone America/Mexico_City --repeat monthly
+nive reminders paid --account "$debt_id"
+nive reminders tomorrow --account "$debt_id"
+nive reminders remove --account "$debt_id"
+```
+
+| MCP tool                          | Example input                                                                                                                                |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nive_list_payment_reminders`     | `{}`                                                                                                                                         |
+| `nive_save_payment_reminder`      | `{"accountId":"22222222-2222-4222-8222-222222222222","day":"2099-01-28","time":"09:00","timeZone":"America/Mexico_City","repeat":"monthly"}` |
+| `nive_mark_payment_reminder_paid` | `{"accountId":"22222222-2222-4222-8222-222222222222"}`                                                                                       |
+| `nive_postpone_payment_reminder`  | `{"accountId":"22222222-2222-4222-8222-222222222222"}`                                                                                       |
+| `nive_remove_payment_reminder`    | `{"accountId":"22222222-2222-4222-8222-222222222222"}`                                                                                       |
+
+Add `--json` to any command for structured output. The runtime gets debt names from
+your local vault. If a debt is unavailable there, use the saved reference to remove
+its reminder. The server receives the opaque reference and schedule with the usual
+signed vault authorization.
+
+Each debt can have one reminder, with up to 100 per account. For a new reminder,
+omitting the day suggests two days before the next payment day, adjusted to an
+available date. The default time is 09:00 and the default repeat setting is monthly.
+When replacing a reminder, omitted day, time and repeat settings reuse the current
+schedule where available. The time zone defaults to this computer's zone on every
+save. Use `once` for a one-time reminder. Monthly reminders use the last day in a
+shorter month.
+
+Marking paid dismisses the occurrence. No movement is recorded. Tomorrow uses the
+saved time and time zone. Use either action after the reminder has a payment to
+review. Saving or removing a single reminder follows the approval rules for routine
+changes. MCP still asks for approval if the session has shown potentially imported text.
+
+When reminders are turned off on the server, you can still list or remove them.
+If there is no active notification subscription on the account, no device will
+receive reminders. Open Nive in the browser on a device where you want reminders
+and turn on notifications there. If a save or removal loses its connection, list
+reminders to check the current schedule before trying again.
 
 ### Approved debt payoff plans
 
@@ -870,28 +1063,30 @@ movement or shopping list reference per operation. A declined terminal review re
 Errors return `{"status":"error","error":"…","message":"…"}` and a nonzero exit code.
 Schema errors also return `field`. Prompts and review text go to stderr when using JSON mode.
 
-| Command                  | Arguments                                                                                                                                                                                                                                                                         |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `nive accounts [list]`   | `[--as-of YYYY-MM-DD]`. Lists accounts and balances, optionally through the given date inclusive                                                                                                                                                                                  |
-| `nive accounts add`      | `--name <name> --currency <code> [--opening-minor <amount>]`. Opening defaults to zero                                                                                                                                                                                            |
-| `nive accounts rename`   | `--account <id> --name <name>`                                                                                                                                                                                                                                                    |
-| `nive accounts archive`  | `--account <id> [--plan-out <file.json>]`                                                                                                                                                                                                                                         |
-| `nive tx [list]`         | `[--account <id>] [--month YYYY-MM] [--category <name>] [--kind <kind>]`. Kinds are income, expense and transfer. Account filters match both sides of transfers                                                                                                                   |
-| `nive tx add`            | `--account <id> --kind <kind> --amount-minor <amount> --date YYYY-MM-DD [--note <text>] [--category <name>]`. Transfers also require `--destination <id>`                                                                                                                         |
-| `nive tx edit`           | `--id <movement-id>` and any of `--amount-minor`, `--date`, `--account`, `--destination`, or `--note`. Use `--plan-out <file.json>` to export                                                                                                                                     |
-| `nive tx void`           | `--id <movement-id> [--plan-out <file.json>]`                                                                                                                                                                                                                                     |
-| `nive tx categorize`     | `--id <movement-id> --category <name>` or `--id <movement-id> --clear`                                                                                                                                                                                                            |
-| `nive budget [list]`     | `[--period-kind weekly\|biweekly\|monthly] [--date YYYY-MM-DD]` or `[--month YYYY-MM]`. Defaults to the current local month. Returns planned, spent, approved incoming carryover and available amounts.                                                                           |
-| `nive budget set`        | `--account <id> --category <name> --limit-minor <amount>` with `--period-kind <kind> --period-start YYYY-MM-DD` or `--month YYYY-MM`. Repeat `--month` for a reviewed batch. Supports `--basis-month YYYY-MM` and `--plan-out <file.json>`.                                       |
-| `nive budget carryover`  | `[--plan-out <file.json>]`. Returns reviewable calculations and, in JSON mode, a plan when proposals are pending.                                                                                                                                                                 |
-| `nive shopping [list]`   | `[--prefix <name>]`. Lists pending items, current budget availability, purchases and history suggestions. Prefix filters suggestions.                                                                                                                                             |
-| `nive shopping create`   | `--name <name> --account <id> --category <name>`. Creates an empty list.                                                                                                                                                                                                          |
-| `nive shopping edit`     | `--id <list-id> --action <action>`. Use `rename --name <name>`, `add-item --name <name> [--estimate-minor <amount>]`, `edit-item --item <id> --name <name> [--estimate-minor <amount>]`, `remove-item --item <id>`, or `archive`. Omitting the estimate on `edit-item` clears it. |
-| `nive shopping purchase` | `--id <list-id> --item <id> --amount-minor <total> --date YYYY-MM-DD [--note <text>] [--plan-out <file.json>]`. Repeat `--item` once per selected item.                                                                                                                           |
-| `nive summary`           | `[--month YYYY-MM]`. Defaults to the current local month and returns month-end balances and the chosen month's income and expenses by currency                                                                                                                                    |
-| `nive summary --today`   | Active account balances through today and current budget amounts by currency, pending carryover count, and up to five recent movements through today.                                                                                                                             |
-| `nive import`            | `--batch <file.json>` with optional `--plan-out <file.json>`. See [Personal finance imports](personal-import.md).                                                                                                                                                                 |
-| `nive apply`             | `--plan <file.json>`. Displays the ordered changes and digest, then asks `[y/N]` on the TTY. Redirected stdin cannot approve                                                                                                                                                      |
+| Command                     | Arguments                                                                                                                                                                                                                                                                         |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nive accounts [list]`      | `[--as-of YYYY-MM-DD]`. Lists accounts and balances, optionally through the given date inclusive                                                                                                                                                                                  |
+| `nive accounts add`         | `--name <name> --currency <code> [--opening-minor <amount>]`. Opening defaults to zero                                                                                                                                                                                            |
+| `nive accounts rename`      | `--account <id> --name <name>`                                                                                                                                                                                                                                                    |
+| `nive accounts archive`     | `--account <id> [--plan-out <file.json>]`                                                                                                                                                                                                                                         |
+| `nive accounts set-balance` | `--account <id> --balance-minor=<signed minor units> [--plan-out <file.json>]`                                                                                                                                                                                                    |
+| `nive accounts set-profile` | `--account <id> --profile <JSON> [--plan-out <file.json>]`. Use `null` for an everyday account.                                                                                                                                                                                   |
+| `nive tx [list]`            | `[--account <id>] [--month YYYY-MM] [--category <name>] [--kind <kind>]`. Kinds are income, expense and transfer. Account filters match both sides of transfers                                                                                                                   |
+| `nive tx add`               | `--account <id> --kind <kind> --amount-minor <amount> --date YYYY-MM-DD [--note <text>] [--category <name>]`. Transfers also require `--destination <id>`                                                                                                                         |
+| `nive tx edit`              | `--id <movement-id>` and any of `--amount-minor`, `--date`, `--account`, `--destination`, or `--note`. Use `--plan-out <file.json>` to export                                                                                                                                     |
+| `nive tx void`              | `--id <movement-id> [--plan-out <file.json>]`                                                                                                                                                                                                                                     |
+| `nive tx categorize`        | `--id <movement-id> --category <name>` or `--id <movement-id> --clear`                                                                                                                                                                                                            |
+| `nive budget [list]`        | `[--period-kind weekly\|biweekly\|monthly] [--date YYYY-MM-DD]` or `[--month YYYY-MM]`. Defaults to the current local month. Returns planned, spent, approved incoming carryover and available amounts.                                                                           |
+| `nive budget set`           | `--account <id> --category <name> --limit-minor <amount>` with `--period-kind <kind> --period-start YYYY-MM-DD` or `--month YYYY-MM`. Repeat `--month` for a reviewed batch. Supports `--basis-month YYYY-MM` and `--plan-out <file.json>`.                                       |
+| `nive budget carryover`     | `[--plan-out <file.json>]`. Returns reviewable calculations and, in JSON mode, a plan when proposals are pending.                                                                                                                                                                 |
+| `nive shopping [list]`      | `[--prefix <name>]`. Lists pending items, current budget availability, purchases and history suggestions. Prefix filters suggestions.                                                                                                                                             |
+| `nive shopping create`      | `--name <name> --account <id> --category <name>`. Creates an empty list.                                                                                                                                                                                                          |
+| `nive shopping edit`        | `--id <list-id> --action <action>`. Use `rename --name <name>`, `add-item --name <name> [--estimate-minor <amount>]`, `edit-item --item <id> --name <name> [--estimate-minor <amount>]`, `remove-item --item <id>`, or `archive`. Omitting the estimate on `edit-item` clears it. |
+| `nive shopping purchase`    | `--id <list-id> --item <id> --amount-minor <total> --date YYYY-MM-DD [--note <text>] [--plan-out <file.json>]`. Repeat `--item` once per selected item.                                                                                                                           |
+| `nive summary`              | `[--month YYYY-MM]`. Defaults to the current local month and returns month-end balances and the chosen month's income and expenses by currency                                                                                                                                    |
+| `nive summary --today`      | Active account balances through today and current budget amounts by currency, pending carryover count, and up to five recent movements through today.                                                                                                                             |
+| `nive import`               | `--batch <file.json>` with optional `--plan-out <file.json>`. See [Personal finance imports](personal-import.md).                                                                                                                                                                 |
+| `nive apply`                | `--plan <file.json>`. Displays the ordered changes and digest, then asks `[y/N]` on the TTY. Redirected stdin cannot approve                                                                                                                                                      |
 
 Daily write commands accept `--request-id <UUID>`. The CLI generates one when omitted. For reliable automation retries,
 supply and persist a UUID before the first call, then repeat the same command and UUID. The signed
@@ -937,9 +1132,11 @@ synthetic plan and run `nive apply --plan change.json`.
 ```
 
 The operation kinds are `add_account` with `account` (including an optional `profile`), `rename_account` with `accountId` and
-`name`, `archive_account` with `accountId`, `set_account_profile` with `accountId` and nullable `profile`, `add_transaction` with `movement` and optional
+`name`, `archive_account` with `accountId`, `set_account_balance` with `accountId` and `balanceMinor`,
+`set_account_profile` with `accountId` and nullable `profile`, `add_transaction` with `movement` and optional
 `category`, `edit_transaction` with `movementId` and `changes`, `categorize_transaction` with
-`movementId` and nullable `category`, `void_transaction` with `movementId`, `set_budget`
+`movementId` and nullable `category`, `void_transaction` and `mark_household_withdrawal` each
+with `movementId`, `set_budget`
 with `budget`, `apply_carryover` with a returned `proposal`, `create_shopping_list` with a
 `list` of `name`, `accountId` and `category`, `update_shopping_list` with `listId` and a
 `change`, and `record_purchase` with `listId`, `itemIds`, `amountMinor`, `date` and optional
@@ -949,7 +1146,9 @@ with `itemId`, or `archive`. An `item` contains `name` and optional `estimateMin
 `accountId`, `category`, `limitMinor`, `basisMonths` and either `month` or `periodKind` and
 `periodStart`. An add operation can supply its own `accountId`, `movementId` or `listId` UUID so later
 operations in the same plan can reference the new record. The agent commits the full list
-together after approval for its canonical SHA-256 digest. Export with `--plan-out` to write a private plaintext file for later review.
+together after approval for its SHA-256 digest. For balance changes, the approval also
+covers the reviewed revision, local date, and balances. Export with `--plan-out` to
+write a private plaintext file for later review.
 
 ### MCP tool reference
 
@@ -957,10 +1156,15 @@ together after approval for its canonical SHA-256 digest. Export with `--plan-ou
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `nive_list_accounts`          | Optional `asOf` date                                                                                                                              |
 | `nive_add_account`            | `requestId`, and `account` containing `name`, `currency`, `openingMinor`, and an optional `profile`                                               |
+| `nive_rename_account`         | `requestId`, `accountId`, and `name`                                                                                                              |
+| `nive_archive_account`        | `requestId` and `accountId`. Requires approval.                                                                                                   |
+| `nive_set_account_balance`    | `requestId`, `accountId`, and signed `balanceMinor`. Requires approval.                                                                           |
+| `nive_set_account_profile`    | `requestId`, `accountId`, and `profile` (use `null` to clear). Requires approval.                                                                 |
 | `nive_list_transactions`      | Optional `accountId`, `month`, `category`, `kind`                                                                                                 |
 | `nive_add_transaction`        | `requestId`, optional `category`, and `movement` containing `kind`, `accountId`, `amountMinor`, `date`, `note`, and `destinationId` for transfers |
 | `nive_edit_transaction`       | `requestId`, `movementId`, and one or more `changes` fields (`amountMinor`, `date`, `accountId`, `destinationId`, `note`)                         |
 | `nive_categorize_transaction` | `requestId`, `movementId`, and `category` (use `null` to clear)                                                                                   |
+| `nive_void_transaction`       | `requestId` and `movementId`. Requires approval.                                                                                                  |
 | `nive_summary`                | Optional `month`                                                                                                                                  |
 | `nive_daily_summary`          | Empty input. Returns the same view as `nive summary --today`.                                                                                     |
 | `nive_list_budgets`           | Optional `periodKind` and `date`, or legacy monthly selector `month`.                                                                             |

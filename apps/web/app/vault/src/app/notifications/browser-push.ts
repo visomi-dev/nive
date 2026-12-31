@@ -3,6 +3,7 @@ export type PushWindow = Window & typeof globalThis;
 export type PushLocale = 'en' | 'es';
 export type PushStatus = {
   publicKey: string | null;
+  paymentReminders?: true;
   subscription: { endpoint: string; locale: PushLocale } | null;
 };
 
@@ -37,10 +38,10 @@ export async function localeRegistration(workers: ServiceWorkerContainer, scope:
     : undefined;
 }
 
-export async function unsubscribePush(registration?: ServiceWorkerRegistration): Promise<void> {
-  const subscription = await registration?.pushManager.getSubscription();
-
-  await subscription?.unsubscribe();
+export async function getPushSubscription(view: PushWindow, registration?: ServiceWorkerRegistration) {
+  return view.Notification?.permission === 'granted' && registration
+    ? registration.pushManager.getSubscription()
+    : null;
 }
 
 export function applicationKey(publicKey: string): Uint8Array<ArrayBuffer> {

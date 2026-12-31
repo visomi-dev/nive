@@ -91,6 +91,7 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
   'apps/web/app-e2e/auth/vault-discovery.auth.spec.ts': ['@vault-unlock', '@shell', '@onboarding-agent'],
   'apps/web/app-e2e/auth/vault-demo.auth.spec.ts': ['@vault-setup', '@i18n', '@backup', '@sync'],
   'apps/web/app-e2e/auth/personal-statement-payment.auth.spec.ts': ['@personal-import', '@runtime'],
+  'apps/web/app-e2e/auth/payment-reminders.auth.spec.ts': ['@shell', '@personal', '@i18n'],
   'apps/web/app-e2e/auth/personal-offline-sync.auth.spec.ts': ['@personal', '@sync'],
   'apps/web/app-e2e/auth/personal-offline-reload.auth.spec.ts': [
     '@personal',
@@ -128,7 +129,7 @@ export const sourceTags = {
   'apps/web/app-e2e/auth/support/household.ts': ['@household'],
   'apps/web/app-e2e/auth/support/short-signup.ts': ['@welcome', '@passkeys'],
   [personalImportFixtures]: ['@personal-import', '@pairing'],
-  'apps/cli/runtime/**': ['@runtime', '@onboarding-agent', '@personal-import'],
+  '{apps/cli/runtime,libs/backend/assistant-import}/**': ['@runtime', '@onboarding-agent', '@personal-import'],
   'apps/cli/runtime/src/household{-*.ts,.spec.ts}': ['@household', '@runtime'],
   'apps/cli/runtime/src/vault-protocol.ts': ['@household', '@runtime'],
   'apps/cli/runtime/src/vault-keychain.ts': ['@runtime'],
@@ -284,7 +285,7 @@ export const sourceTags = {
   'apps/web/app/vault/src/app/vault/ceremony/recovery-reminder.*': ['@welcome', '@recovery', '@personal'],
   'apps/web/app/vault/src/app/db/**': vaultTags,
   'apps/web/app/vault/src/app/shared/**': vaultTags,
-  'apps/web/app/vault/src/app/shared/workspace-{back-link.ts,canvas.css}': ['@shell', '@personal', '@i18n'],
+  'apps/web/app/vault/src/app/shared/workspace-*': ['@household', '@shell', '@personal', '@i18n'],
   'apps/web/app/vault/src/app/vault/**': vaultTags,
   'apps/web/app/vault/src/app/vault/{devices/**,vault-page.*,vault-routes.ts,vault-selection.ts}': [
     '@shell',
@@ -292,7 +293,11 @@ export const sourceTags = {
     '@i18n',
   ],
   'apps/web/app/vault/src/app/layouts/**': ['@shell', '@i18n', '@pairing'],
-  '{apps/web/api/src/notifications/**,libs/backend/db/src/lib/schema-notifications.ts}': ['@shell'],
+  '{apps/web/api/src/notifications/**,libs/backend/notifications/**,libs/backend/db/src/lib/schema-notifications.ts}': [
+    '@shell',
+    '@personal',
+    '@i18n',
+  ],
   'apps/web/app/vault/src/app/{menu,notifications}/**': ['@shell', '@i18n', '@unlock-methods', '@recovery', '@pairing'],
   'apps/web/app/vault/src/app/shared/vault/vault-sync-indicator/**': ['@shell', '@sync', '@pairing'],
   'apps/web/app/vault/src/app/shared/vault/vault-sign-out.ts': ['@shell', '@session'],
@@ -302,10 +307,11 @@ export const sourceTags = {
   'libs/web/frontend/angular/src/server/**': ['@gateway'],
   'libs/web/frontend/angular/src/i18n/**': ['@i18n'],
   'libs/web/frontend/angular/src/auth/**': [...authTags, ...vaultTags],
-  'libs/web/frontend/angular/{src/app.*,tsconfig.json}': ['@shell'],
+  'libs/web/frontend/angular/src/app.*': ['@shell'],
   'libs/web/frontend/angular/src/shared/welcome-art/**': ['@sign-up', '@welcome', '@recovery', '@onboarding-agent'],
   'libs/web/frontend/angular/src/{ui,layouts,not-found,observability,shared}/**': ['@shell', '@i18n'],
-  'apps/web/app/src/app/{foundations,home,not-found}/**': ['@shell'],
+  'libs/web/frontend/angular/tsconfig.json': ['@shell'],
+  'apps/web/app/src/app/{app-update-notice,foundations,home,not-found}/**': ['@shell'],
   'apps/web/app/src/app/i18n/**': ['@i18n'],
   'apps/web/app/src/{server,ssr-*}.ts': ['@gateway'],
   'apps/web/api/src/openapi*.ts': ['@api'],
@@ -425,6 +431,7 @@ export const sourceTags = {
 
   'libs/shared/db/src/lib/pairing-code-contract.ts': ['@pairing'],
   'libs/shared/db/src/lib/backup-contract.ts': ['@backup'],
+  'libs/shared/db/src/lib/payment-reminders.ts': ['@shell', '@personal', '@runtime'],
   'libs/shared/db/src/lib/sync-activity*.ts': ['@runtime', '@personal', '@sync'],
   'libs/shared/db/src/lib/{crypto-contract,device-contract,membership*,recovery-copy,sync-contract,vault-contract,vault-workspace}.ts':
     vaultTags,
@@ -459,7 +466,7 @@ export const globalEntrypoints = [
 ] as const;
 
 export const viaImportGraph = [
-  'apps/web/app/src/app/{layouts,ui}/**',
+  '{apps/web/app/src/app/{layouts,ui},libs/web/frontend/angular/src/shared/more-options}/**',
   'libs/{backend/shared,development/testing,web/backend/shared,web/frontend/ui,web/shared/observability}/**',
   'apps/web/app-e2e/{auth,src}/{fixtures,support}/**',
   'apps/web/app-e2e/support/**',
@@ -469,18 +476,7 @@ export const viaImportGraph = [
 // Only this test project's Playwright and TypeScript commands consume its tsconfig.
 export const projectConfig = 'apps/web/app-e2e/tsconfig.json';
 
-// The host and fixture commands load .env or their own compose.env, respectively.
-export const noE2e = [
-  'docs/**',
-  '**/*.md',
-  '.env.example',
-  '**/eslint.config.{js,cjs,mjs,ts,cts,mts}',
-  '{tools/lint-rules/**,apps/jobs/worker/**,libs/backend/assistant/**,libs/backend/db/src/lib/schema-assistant.ts}',
-  // These scripts are exercised by deployment, operator, and unit checks.
-  'tools/deployment/{affected.spec,bimi-check,bimi-check.spec,close-account,close-account-db,close-account.integration,close-account.spec,data-operation-storage,jaeger-check,reset-all-data,reset-all-data.integration,reset-all-data.spec,resolve-browser-error,resolve-browser-error.spec,smoke,telemetry-report,telemetry-report.spec}.mjs',
-  'tools/deployment/container.sh',
-  'tools/vault-review/**',
-] as const;
+export { noE2e } from './no-e2e';
 
 export const nxProjectConfig = '{apps,libs}/**/project.json';
 

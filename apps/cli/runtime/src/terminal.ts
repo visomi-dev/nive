@@ -165,11 +165,12 @@ type ReviewTerminal = {
 };
 
 export async function reviewHouseholdInTerminal(
-  { scopeId, revision, summaryLines, requireDetails, lines }: HouseholdReview,
+  { scopeId, revision, personal, summaryLines, requireDetails, lines }: HouseholdReview,
   digest: string,
   terminal: ReviewTerminal,
 ) {
-  const heading = `Household ${scopeId} · Revision ${revision}`;
+  const household = `Household ${scopeId} · Revision ${revision}`;
+  const heading = personal ? `Personal ${personal.scopeId} · Revision ${personal.revision}\n${household}` : household;
 
   if (!summaryLines) {
     return reviewLinesInTerminal(heading, digest, lines, terminal);
