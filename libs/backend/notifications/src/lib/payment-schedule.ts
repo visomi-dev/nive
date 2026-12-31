@@ -1,3 +1,5 @@
+export { validPaymentZone } from '@visomi-stack/shared-db';
+
 const dayMs = 24 * 60 * 60 * 1000;
 
 export function paymentZone(zone: string): Intl.DateTimeFormat {
@@ -13,20 +15,6 @@ export function paymentZone(zone: string): Intl.DateTimeFormat {
     second: '2-digit',
     hourCycle: 'h23',
   });
-}
-
-export function validPaymentZone(zone: string): boolean {
-  if (!/^[a-z][a-z0-9_+.-]*(\/[a-z0-9_+.-]+)*$/i.test(zone)) {
-    return false;
-  }
-
-  try {
-    paymentZone(zone);
-
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function wallTime(zone: Intl.DateTimeFormat, instant: number): string {

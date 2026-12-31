@@ -205,6 +205,16 @@ it('rotates the IPC identity and retires the agent on logout', async () => {
   }
 });
 
+it('reports the sign-in requirement from the reminders command in JSON', async () => {
+  const { stdout } = await run('reminders', 'list', '--json').catch((error: { stdout: string }) => error);
+
+  expect(JSON.parse(stdout)).toEqual({
+    status: 'error',
+    error: 'login_required',
+    message: 'Signed out. Run nive login.',
+  });
+});
+
 it('logs in through the polling fallback, persists only private session data and revokes on logout', async () => {
   const result = await login();
 

@@ -14,6 +14,7 @@ import { RuntimeCustody } from './vault-custody';
 import { VaultHttp, VaultHttpError } from './vault-http';
 import { VaultLedger } from './vault-ledger';
 import * as membership from './vault-membership';
+import * as paymentReminders from './vault-payment-reminders';
 import type { Enrollment, FileVaultStorage } from './vault-storage';
 
 const readAccounts = { kind: 'finance-read', read: { query: 'accounts' } };
@@ -118,6 +119,44 @@ function setup(household = false) {
 
   return { agent, api, cleanup, custody, unlock, invoke, socket, open, installGrants, head, storage };
 }
+
+it('reads the Personal ledger for reminders and cancels the request when locked', async () => {
+  const { agent, api, cleanup, custody, head, invoke, unlock } = setup();
+  const requestStarted = deferred<AbortSignal>();
+  const read = vi.spyOn(VaultLedger.prototype, 'read').mockResolvedValue(undefined);
+  const request = vi
+    .spyOn(paymentReminders, 'requestPaymentReminder')
+    .mockImplementation((_api, _custody, _head, signal) =>
+      vi.fn(async () => {
+        expect(read).toHaveBeenCalledOnce();
+        requestStarted.resolve(signal);
+
+        return new Promise<never>((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        });
+      }),
+    );
+  const command = { kind: 'payment-reminders', command: { action: 'list' } };
+
+  try {
+    await expect(invoke(command)).rejects.toThrow('locked');
+
+    expect(read).not.toHaveBeenCalled();
+
+    await unlock();
+
+    const pending = expect(invoke(command)).rejects.toMatchObject({ name: 'AbortError' });
+    const signal = await requestStarted.promise;
+
+    expect(request).toHaveBeenCalledExactlyOnceWith(api, custody, head, signal);
+
+    agent.lock();
+
+    await pending;
+  } finally {
+    cleanup();
+  }
+});
 
 it.each(['personal', 'household', 'scope'] as const)('shares nothing when %s is unavailable', async (blocked) => {
   const { agent, api, cleanup, storage, unlock } = setup();
