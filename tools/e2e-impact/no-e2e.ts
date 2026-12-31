@@ -6,7 +6,9 @@ export const noE2e = [
   '**/eslint.config.{js,cjs,mjs,ts,cts,mts}',
   'tools/lint-rules/**',
   'apps/jobs/worker/**',
-  'libs/backend/assistant/**',
+  'libs/backend/assistant{,-documents-reader}/**',
+  // The assistant job format has its own Chromium integration test and no application consumers.
+  'libs/shared/assistant-job-format/**',
   'libs/backend/db/src/lib/schema-{assistant,assistant-balance,documents}.ts',
   'apps/web/api/src/documents/**',
   'apps/web/api/src/assistant/**',

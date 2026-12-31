@@ -68,6 +68,8 @@ describe('selection rules for startup specs and lint configuration', () => {
     'tools/deployment/data-operation-storage.mjs',
     'tools/deployment/jaeger-check.mjs',
     'tools/deployment/telemetry-report.mjs',
+    'libs/shared/assistant-job-format/src/index.ts',
+    'libs/shared/assistant-job-format/fixtures/format-v1.json',
   ])('leaves %s to its own checks', (file) => {
     const plan = planSelection([file]);
 
