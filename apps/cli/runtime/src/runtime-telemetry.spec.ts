@@ -28,6 +28,13 @@ it.each([
   [['household', 'expense', 'edit', '--id', marker], 'household expense edit'],
   [['household', 'status', '--scope', marker], 'household status'],
   [['summary', '--month', marker], 'summary'],
+  [['spending', '--month', marker], undefined],
+  [['months'], undefined],
+  [['tx', 'source', '--id', marker], undefined],
+  [['tx', 'revisions', '--id', marker], undefined],
+  [['household', 'spending', '--scope', marker], undefined],
+  [['household', 'months', '--scope', marker], undefined],
+  [['household', 'members', '--scope', marker], undefined],
   [['accounts', marker], undefined],
   [['household', 'expense', marker], undefined],
   [['telemetry', 'enable'], undefined],
@@ -110,7 +117,10 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
               name,
             ) &&
             name !== 'nive_item_history' &&
-            name !== 'nive_household_item_history',
+            name !== 'nive_household_item_history' &&
+            !/^nive_(spending|list_months|transaction_source|transaction_history|household_spending|household_months|household_members)$/.test(
+              name,
+            ),
         )
         .sort(),
     ).toEqual([...runtimeTools].sort());

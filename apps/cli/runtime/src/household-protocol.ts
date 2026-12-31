@@ -18,9 +18,12 @@ import {
   recordPurchaseInput,
   repeatPurchaseInput,
   householdMonthSchema,
+  householdRoleSchema,
   householdRecurringExpenseSchema,
 } from '@nive/household';
 import { z } from 'zod';
+
+import { spendingMonthSelection, spendingReportSchema } from './spending-report';
 
 const expense = householdExpenseFields.omit({ voided: true, recurringId: true });
 const contribution = householdContributionSchema.omit({ voided: true });
@@ -190,6 +193,9 @@ export class HouseholdImportRowsError extends Error {
 export const householdQuery = z.discriminatedUnion('query', [
   itemHistorySelection.extend({ query: z.literal('item-history') }),
   z.strictObject({ query: z.literal('month'), month: householdMonthSchema.optional() }),
+  spendingMonthSelection.extend({ query: z.literal('spending') }),
+  z.strictObject({ query: z.literal('months') }),
+  z.strictObject({ query: z.literal('members') }),
   z.strictObject({ query: z.literal('recurring-list') }),
   z.strictObject({ query: z.literal('accounts') }),
   z.strictObject({ query: z.literal('purchase-plan'), date: z.iso.date().optional() }),
@@ -229,6 +235,18 @@ const planMinor = z.string().regex(/^(0|-?[1-9][0-9]*)$/);
 const estimateSummary = { estimateMinor: planMinor, leftMinor: planMinor };
 
 export const householdReadData = z.union([
+  spendingReportSchema,
+  z.strictObject({
+    currency,
+    months: z.array(
+      z.strictObject({ month: householdMonthSchema, spentMinor: planMinor, contributedMinor: planMinor }),
+    ),
+  }),
+  z.strictObject({
+    members: z.array(
+      z.strictObject({ id: z.uuid(), name: z.string(), role: householdRoleSchema.nullable(), self: z.boolean() }),
+    ),
+  }),
   z.strictObject({ currency, accounts: z.array(householdSharedAccountSchema.extend({ balanceMinor: planMinor })) }),
   z.strictObject({ currency, itemHistory: expenseItemHistoryResult.nullable() }),
   z.strictObject({

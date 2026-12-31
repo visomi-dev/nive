@@ -7,6 +7,7 @@ const fileTextFields = new Set([
   'cells',
   'headers',
   'description',
+  'destination',
   'cfdiReferences',
   'explanation',
   'fileName',

@@ -278,7 +278,9 @@ export class VaultAgent {
     const api = await VaultHttp.open(this.credentials, this.origin, signal);
     const session = this.ledgerSession(api, signal);
 
-    return runHouseholdLedger(value, () => readHouseholdSession(session), signal, approve);
+    const includeIdentity = value.kind === 'household-read' && value.read.query === 'members';
+
+    return runHouseholdLedger(value, () => readHouseholdSession(session, includeIdentity), signal, approve);
   }
 
   private ledgerSession(api: VaultHttp, signal: AbortSignal) {

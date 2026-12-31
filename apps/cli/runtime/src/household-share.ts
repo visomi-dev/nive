@@ -4,7 +4,6 @@ import {
   copyHouseholdEntries,
   householdCopyDestination,
   householdCopyEntries,
-  householdSelfSchema,
   HouseholdCapacityError,
   HouseholdReadOnly,
   HouseholdStorageLimit,
@@ -17,10 +16,10 @@ import {
 import { ZodError } from 'zod';
 
 import { InvalidFinanceInput } from './finance-errors';
-import { loadHousehold as loadHouseholdLedger } from './household-ledger';
+import { loadHousehold as loadHouseholdLedger, readHouseholdIdentity } from './household-ledger';
 import type { HouseholdShareInput } from './household-protocol';
 import type { VaultAgent } from './vault-agent';
-import { vaultPath, workspaceTarget } from './vault-http';
+import { workspaceTarget } from './vault-http';
 import type { VaultLedgerSession } from './vault-ledger-session';
 import { PendingWriteQuotaError } from './vault-outbox';
 import type { Approve } from './vault-protocol';
@@ -73,8 +72,7 @@ export async function runHouseholdShare(
 
           await replica.requireNoPendingWrite();
 
-          const identity = await api.request(`${vaultPath(key)}/devices/household/self`, household.signal);
-          const { role, self } = householdSelfSchema.parse(identity);
+          const { role, self } = await readHouseholdIdentity(api, membership.head, household.signal);
           const memberId = role === 'owner' ? snapshot.ledger.members[0].id : self;
 
           if (!snapshot.active.has(memberId)) {

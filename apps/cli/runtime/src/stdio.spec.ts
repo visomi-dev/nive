@@ -108,7 +108,9 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_household_expense_edit',
       'nive_household_expense_void',
       'nive_household_item_history',
+      'nive_household_members',
       'nive_household_month',
+      'nive_household_months',
       'nive_household_purchase_archive',
       'nive_household_purchase_create',
       'nive_household_purchase_delete',
@@ -129,6 +131,7 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_household_recurring_pause',
       'nive_household_recurring_record',
       'nive_household_recurring_resume',
+      'nive_household_spending',
       'nive_household_status',
       'nive_household_transfer_add',
       'nive_household_transfer_edit',
@@ -139,6 +142,7 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_list_budgets',
       'nive_list_debts',
       'nive_list_goals',
+      'nive_list_months',
       'nive_list_shopping',
       'nive_list_transactions',
       'nive_mark_household_withdrawal',
@@ -156,10 +160,28 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_set_budget',
       'nive_set_owner_rfc',
       'nive_share_household_expenses',
+      'nive_spending',
       'nive_summary',
+      'nive_transaction_history',
+      'nive_transaction_source',
       'nive_update_shopping_list',
       'nive_void_transaction',
     ]);
+
+    for (const name of [
+      'nive_household_members',
+      'nive_household_months',
+      'nive_household_spending',
+      'nive_list_months',
+      'nive_spending',
+      'nive_transaction_history',
+      'nive_transaction_source',
+    ]) {
+      expect(available.tools.find((tool) => tool.name === name)).toMatchObject({
+        annotations: { readOnlyHint: true, destructiveHint: false },
+        inputSchema: { additionalProperties: false },
+      });
+    }
 
     const linkedApps = {
       nive_summary: 'ui://nive/monthly-summary',

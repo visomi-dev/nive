@@ -1,18 +1,22 @@
-import { expenseItemHistory, itemHistoryStart, localCalendarDate } from '@nive/finance';
+import { expenseItemHistory, itemHistoryStart, localCalendarDate, safeTerminalText } from '@nive/finance';
 import {
   dueRecurring,
   householdAccountBalances,
   householdCapacityNotices,
   householdEntriesForMonth,
   householdMonth,
+  householdMonths,
   householdPurchasePlan,
+  householdSpending,
   recurringExpenseDate,
 } from '@nive/household';
 
 import type { HouseholdSnapshot } from './household-ledger';
 import { householdReply, type HouseholdQuery } from './household-protocol';
+import { spendingReport } from './spending-report';
 
-export function queryHousehold({ ledger, active }: HouseholdSnapshot, query: HouseholdQuery) {
+export function queryHousehold(snapshot: HouseholdSnapshot, query: HouseholdQuery) {
+  const { ledger, active } = snapshot;
   const { currency } = ledger;
 
   if (query.query === 'accounts') {
@@ -37,7 +41,23 @@ export function queryHousehold({ ledger, active }: HouseholdSnapshot, query: Hou
     return householdReply.parse({ status: 'ok', data: { currency, recurring: ledger.recurring ?? [] } });
   }
 
-  const month = query.month ?? localCalendarDate(new Date()).slice(0, 7);
+  if (query.query === 'months') {
+    return householdReply.parse({ status: 'ok', data: { currency, months: householdMonths(ledger) } });
+  }
+
+  if (query.query === 'members') {
+    return queryMembers(snapshot);
+  }
+
+  const today = localCalendarDate();
+  const month = query.month ?? today.slice(0, 7);
+
+  if (query.query === 'spending') {
+    return householdReply.parse({
+      status: 'ok',
+      data: spendingReport(householdSpending(ledger), month, today, [currency]),
+    });
+  }
 
   if (query.query === 'recurring-due') {
     const recurring = dueRecurring(ledger, month).map((item) => ({
@@ -62,4 +82,27 @@ export function queryHousehold({ ledger, active }: HouseholdSnapshot, query: Hou
       ...householdCapacityNotices(ledger),
     },
   });
+}
+
+function queryMembers({ ledger, active, identity }: HouseholdSnapshot) {
+  const [owner] = ledger.members;
+  const self = identity?.role === 'owner' ? owner.id : identity?.self;
+
+  if (!identity || !self || !active.has(self)) {
+    throw new Error('household_participant_unavailable');
+  }
+
+  const names = new Map(ledger.members.map(({ id, name }) => [id, name]));
+  const members = Array.from(active, (id) => {
+    const role = id === owner.id ? 'owner' : null;
+
+    return {
+      id,
+      name: safeTerminalText(names.get(id) ?? 'Household member'),
+      role: id === self ? identity.role : role,
+      self: id === self,
+    };
+  });
+
+  return householdReply.parse({ status: 'ok', data: { members } });
 }
