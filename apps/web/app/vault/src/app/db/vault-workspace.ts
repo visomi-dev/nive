@@ -1039,6 +1039,7 @@ export class VaultWorkspace {
     const openingHome = !this.background && this.route.snapshot.routeConfig?.path === 'home';
     const deferServer = !initialize && !this.syncAvailable() && this.canUnlockLocally(pinUnlock && this.retainedPin());
     const target = this.requiredTarget(deferServer);
+    const sharedOpening = this.sharedHouseholdBinding(heldPasskeyOnly, waitingPin);
 
     const open = () =>
       openVaultBinding({
@@ -1052,6 +1053,7 @@ export class VaultWorkspace {
         returnRequest,
         heldPasskeyOnly,
         waitingPin,
+        sharedOpening,
         opened: initialize ? undefined : () => this.preparePeerPin(target, pin),
         localGesture: !this.background && !initialize && !pinUnlock && !this.vaultView.afterHouseholdPairing(),
         accepted: openingHome && !initialize ? () => this.beginHomeUnlock() : undefined,
@@ -1084,6 +1086,19 @@ export class VaultWorkspace {
     if (deferServer) {
       this.checkBackup();
     }
+  }
+
+  private sharedHouseholdBinding(heldPasskeyOnly?: boolean, waitingPin?: boolean) {
+    const primary = this.binding();
+
+    if (!this.background || !primary || !(Boolean(heldPasskeyOnly) || Boolean(waitingPin))) {
+      return;
+    }
+
+    const method = waitingPin ? 'pin-argon2id' : 'passkey-prf';
+    const selected = primary.method === method ? primary : this.alternate();
+
+    return selected?.method === method ? { primary, method: selected } : undefined;
   }
 
   private preparePeerPin(target: VaultTarget, original: Uint8Array | undefined) {
@@ -1469,11 +1484,20 @@ export class VaultWorkspace {
       !this.background && params.has('tenantId')
         ? scopeSchema.parse({ tenantId: params.get('tenantId'), scopeId: params.get('scopeId') })
         : undefined;
-    const { target, hasPersonal, isDefault } = await this.workspaceDirectory.householdTarget(
-      abortSignal,
-      setup,
-      selected,
-    );
+    const { target, hasPersonal, isDefault } = await this.workspaceDirectory
+      .householdTarget(abortSignal, setup, selected)
+      .catch((error: unknown) => {
+        this.current(abortSignal);
+
+        if (
+          vaultErrorCode(error) === 'scope_access_denied' ||
+          (error instanceof HttpErrorResponse && error.status === 403)
+        ) {
+          void this.vault.pendingHousehold(null);
+        }
+
+        throw error;
+      });
 
     this.current(abortSignal);
     this.defaultHousehold = isDefault ? (target ?? undefined) : undefined;
@@ -1516,6 +1540,10 @@ export class VaultWorkspace {
     }
 
     if (!target) {
+      if (this.household) {
+        void this.vault.pendingHousehold(null);
+      }
+
       return;
     }
 
@@ -1524,6 +1552,18 @@ export class VaultWorkspace {
     }
 
     const binding = this.binding();
+
+    if (this.household) {
+      const opening = this.vault.pendingHousehold(binding && this.enrolled() ? target : null);
+
+      if (opening) {
+        await firstValueFrom(from(opening).pipe(takeUntil(fromEvent(abortSignal, 'abort'))), {
+          defaultValue: false,
+        });
+
+        this.current(abortSignal);
+      }
+    }
 
     if (binding && this.enrolled()) {
       await this.resumeTarget(target, binding, abortSignal);
@@ -1539,6 +1579,10 @@ export class VaultWorkspace {
     this.current(abortSignal);
     this.pendingPersonalSetupState.set(pendingSetup);
     this.discoveredHousehold.set(hasHousehold);
+
+    if (!redirected && !hasHousehold) {
+      void this.vault.pendingHousehold(null);
+    }
 
     return target;
   }

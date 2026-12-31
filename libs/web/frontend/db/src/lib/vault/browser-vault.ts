@@ -468,6 +468,8 @@ export class BrowserVault implements VaultPort {
         work: (raw) => this.crypto.importDataKey(raw),
       });
 
+      this.current(epoch);
+
       if (retainUnlock) {
         this.unlocker = unlock;
       }

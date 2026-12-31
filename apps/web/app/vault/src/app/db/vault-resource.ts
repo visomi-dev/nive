@@ -136,6 +136,7 @@ type UnlockOptions = {
   accepted?: () => void;
   localGesture?: boolean;
   waitingPin?: boolean;
+  sharedOpening?: { primary: WrappingContext; method: WrappingContext };
 };
 
 const personalMembershipFreshFor = 10_000;
@@ -1755,6 +1756,7 @@ export class VaultResource {
       localGesture,
       heldPasskeyOnly,
       waitingPin,
+      sharedOpening,
     }: UnlockOptions & { abortSignal: AbortSignal },
   ) {
     const pinUnlock = Boolean(pin ?? waitingPin);
@@ -1764,7 +1766,17 @@ export class VaultResource {
     let discard: (() => void) | undefined;
 
     try {
-      await this.restoreLocal(target, rpId, {
+      if (sharedOpening) {
+        const opened = await this.vault.openHousehold(sharedOpening.primary, sharedOpening.method, rpId);
+
+        this.current(abortSignal);
+
+        if (!opened) {
+          throw new VaultError('unavailable');
+        }
+      }
+
+      const localOptions: RestoreOptions = {
         pin,
         ownerId,
         abortSignal,
@@ -1779,7 +1791,9 @@ export class VaultResource {
           publish = keep;
           discard = clear;
         },
-      });
+      };
+
+      await this.restoreLocal(target, rpId, sharedOpening ? { ownerId, abortSignal, returnRequest } : localOptions);
 
       if (pin) {
         accepted?.();

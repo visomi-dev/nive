@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { button } from './support/combined-passkey';
 import { address, expect, test, virtualPasskey } from './support/fixtures';
 import { householdHome, householdSettings, householdSync } from './support/household';
+import { holdHouseholdWrapperRead } from './support/household-opening';
 import { navigateWithinVault } from './support/ledger';
 import {
   createPasskeyHousehold,
@@ -55,11 +56,29 @@ test('opens both vaults from personal after a lock with one local assertion', ta
 
   requests.length = 0;
 
-  await navigateWithinVault(page, '/app/en/home');
+  const opening = await holdHouseholdWrapperRead(page);
 
-  await expect(personalReady(page)).toBeVisible(householdSync);
+  try {
+    await navigateWithinVault(page, '/app/en/home');
 
-  await householdHome(page);
+    await expect(personalReady(page)).toBeVisible(householdSync);
+
+    await opening.requested();
+
+    await householdHome(page);
+
+    await expect(page.locator('app-household')).toBeAttached();
+
+    await navigateWithinVault(page, '/app/en/home');
+
+    await expect(personalReady(page)).toBeVisible(householdSync);
+
+    await householdHome(page);
+
+    await expect(page.locator('app-household')).toBeAttached();
+  } finally {
+    await opening.release();
+  }
 
   await expect(ledger(page)).toBeVisible(householdSync);
 
