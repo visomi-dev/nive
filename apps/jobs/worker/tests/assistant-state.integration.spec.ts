@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 
 import { AssistantJobStore, replyToJob, runAssistantJob, type JobHandler } from '@nive/backend-assistant';
@@ -6,7 +7,10 @@ import { testPostgres } from '@visomi-stack/dev-testing/postgres';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 
+import { assistantChildLaunch, runChildHandler } from '../src/assistant-process';
+
 import { inventedBudget, maximum, syntheticGrant, verifiedAssistantUser } from './support/assistant-budget';
+import { assertReaped } from './support/assistant-process-check';
 
 const { assistantJobs: jobs, jobLimits } = assistantSchema;
 const future = () => new Date(Date.now() + 3_600_000);
@@ -56,6 +60,54 @@ async function makeDue(id: string) {
     [id],
   );
 }
+
+it('runs a requested change in a fresh built child and preserves the result while content is unavailable', async () => {
+  const owner = await user();
+  const id = await store.create(owner, future());
+  const entry = new URL('../../../../dist/apps/jobs/worker/assistant-child.js', import.meta.url);
+  const pids: number[] = [];
+  const handler: JobHandler = async (job) => {
+    const { executable, args, options } = assistantChildLaunch(entry);
+    const child = spawn(executable, args, options);
+
+    pids.push(child.pid!);
+
+    return runChildHandler(job, child);
+  };
+  const run = () => runAssistantJob(store, handler, id, { waitForHandlerOnAbort: true });
+
+  await expect(run()).resolves.toBe('ready');
+
+  const original = await readJob(id);
+
+  expect(original.resultId).toBeTruthy();
+
+  const reply = { action: 'request_change', round: 0, operationId: randomUUID() } as const;
+
+  await expect(replyToJob(database.db, owner, id, reply)).resolves.toBe('applied');
+
+  await expect(run()).resolves.toBe('waiting_app');
+
+  const waiting = await readJob(id);
+
+  expect(waiting).toMatchObject({
+    state: 'waiting_app',
+    modelCalls: original.modelCalls,
+    nextStep: original.nextStep,
+    resultId: original.resultId,
+    changeIds: [reply.operationId],
+    leaseToken: null,
+  });
+
+  await expect(replyToJob(database.db, owner, id, reply)).resolves.toBe('replayed');
+
+  await expect(run()).resolves.toBe('ignored');
+
+  await expect(readJob(id)).resolves.toEqual(waiting);
+
+  expect(new Set(pids).size).toBe(2);
+  assertReaped(pids);
+});
 
 it('rejects a second running row for the same person at the database boundary', async () => {
   const owner = await user();

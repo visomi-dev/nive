@@ -1,6 +1,5 @@
-import { assistantSchema } from '@visomi-stack/backend-db';
-
-const { jobLimits } = assistantSchema;
+import type { assistantSchema } from '@visomi-stack/backend-db';
+import { jobLimits } from '@visomi-stack/backend-db/assistant-job-policy';
 
 export type JobState = (typeof assistantSchema.jobStates)[number];
 export type JobFailureCode = (typeof assistantSchema.jobFailureCodes)[number];
@@ -17,7 +16,7 @@ export const finishedPartStates: JobState[] = ['ready', ...terminalStates];
 
 export const leaseMs = 30_000;
 export const reviewWindowMs = 7 * 24 * 60 * 60 * 1000;
-export const { changeOffTopicCode, maxChangeRounds } = assistantSchema;
+export { changeOffTopicCode, maxChangeRounds } from '@visomi-stack/backend-db/assistant-job-policy';
 
 export function assistantJobsEnabled(environment: NodeJS.ProcessEnv) {
   return environment['ASSISTANT_JOBS'] === 'on';

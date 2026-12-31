@@ -18,19 +18,20 @@ import { eq } from 'drizzle-orm';
 import { Redis } from 'ioredis';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 
+import { inventedBudget, syntheticGrant, maximum, verifiedAssistantUser } from './support/assistant-budget';
 import {
-  inventedBudget,
-  inventedBudgetEnvironment,
-  syntheticGrant,
-  maximum,
-  verifiedAssistantUser,
-} from './support/assistant-budget';
+  assertReady,
+  assertReaped,
+  checkpointGate,
+  checkWorkerShutdown,
+  measureBuiltWorker,
+  spawnBuiltWorker,
+} from './support/assistant-process-check';
 
 const { assistantJobs: jobs, assistantJobSteps: steps, jobLimits } = assistantSchema;
 const queueKey = (suffix: string) => `bull:${assistantQueueName}:${suffix}`;
 const future = () => new Date(Date.now() + 3_600_000);
 const reportFailure = () => undefined;
-const workerEntry = fileURLToPath(new URL('../../../../dist/apps/jobs/worker/main.js', import.meta.url));
 const workers: { close: () => Promise<void>; running: Promise<void>; connection: Redis }[] = [];
 const children = new Set<ChildProcess>();
 const releases: (() => void)[] = [];
@@ -368,17 +369,8 @@ it('expires old work while preserving a terminal decision', async () => {
   await expect(readJob(confirmed)).resolves.toMatchObject({ state: 'confirmed' });
 });
 
-function spawnWorker() {
-  const worker = spawn(process.execPath, [workerEntry], {
-    env: {
-      NODE_ENV: 'test',
-      ASSISTANT_JOBS: 'on',
-      DATABASE_URL: fixture?.url,
-      QUEUE_REDIS_URL: redisUrl,
-      ...inventedBudgetEnvironment,
-    },
-    stdio: 'ignore',
-  });
+function spawnWorker(extra: NodeJS.ProcessEnv = {}) {
+  const worker = spawnBuiltWorker({ DATABASE_URL: fixture?.url, QUEUE_REDIS_URL: redisUrl, ...extra });
 
   children.add(worker);
 
@@ -415,6 +407,46 @@ it('runs the fake model for startup and periodic sweeps through the compiled wor
   worker.kill('SIGTERM');
 
   await expect(exit).resolves.toEqual([0, null]);
+});
+
+it('reaps a different built child for every consecutive and concurrent job', async () => {
+  const owners = await Promise.all([user(), user(), user(), user()]);
+  const gate = await checkpointGate(database);
+  const parent = spawnWorker({
+    ASSISTANT_JOB_CONCURRENCY: '4',
+    WEB_PUSH_PRIVATE_KEY: 'synthetic-parent-only',
+    PRIVATE_S3_ACCESS_KEY: 'synthetic-parent-only',
+    PRIVATE_S3_SECRET_KEY: 'synthetic-parent-only',
+    NODE_OPTIONS: '--max-old-space-size=512',
+  });
+  const seen = new Set<number>();
+
+  try {
+    for (const count of [1, 2, 4]) {
+      await gate.hold();
+
+      const ids = await Promise.all(owners.slice(0, count).map((owner) => store.create(owner, future())));
+      const pids = await measureBuiltWorker(database, parent.pid!, count);
+
+      pids.forEach((pid) => seen.add(pid));
+
+      await gate.release();
+
+      await assertReady(ids, readJob);
+
+      assertReaped(pids);
+    }
+  } finally {
+    await gate.close();
+  }
+
+  expect(seen.size).toBe(7);
+});
+
+it.each(['short', 'stuck'] as const)('drains the compiled worker on SIGTERM with a %s job', async (mode) => {
+  const owner = await user();
+
+  await checkWorkerShutdown(database, spawnWorker, () => store.create(owner, future()), readJob, mode);
 });
 
 it('stores only random job IDs and BullMQ bookkeeping in every Redis key and value', async () => {

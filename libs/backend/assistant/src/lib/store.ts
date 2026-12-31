@@ -45,6 +45,7 @@ type RunResult =
 
 export type ChangeRound = { round: number; requestId: string; previousResultId: string };
 export type Lease = { id: string; token: string; nextStep: number; remainingMs: number; change?: ChangeRound };
+type BeforeRelease = () => Promise<void>;
 
 const now = sql`statement_timestamp()`;
 const other = alias(jobs, 'other_job');
@@ -259,73 +260,91 @@ export class AssistantJobStore {
     }
   }
 
-  renew(lease: Lease) {
-    return this.withLease(lease, async (tx, job, at) => {
-      await save(tx, job, { leaseExpiresAt: new Date(at + leaseMs), updatedAt: new Date(at) });
+  renew(lease: Lease, beforeRelease?: BeforeRelease) {
+    return this.withLease(
+      lease,
+      async (tx, job, at) => {
+        await save(tx, job, { leaseExpiresAt: new Date(at + leaseMs), updatedAt: new Date(at) });
 
-      return true;
-    });
+        return true;
+      },
+      beforeRelease,
+    );
   }
 
-  recordStep(lease: Lease, number: number) {
-    return this.withLease(lease, async (tx, job, at) => {
-      if (!Number.isInteger(number) || number < 1 || number > job.nextStep) {
-        throw new Error('assistant_step_invalid');
-      }
+  recordStep(lease: Lease, number: number, beforeRelease?: BeforeRelease) {
+    return this.withLease(
+      lease,
+      async (tx, job, at) => {
+        if (!Number.isInteger(number) || number < 1 || number > job.nextStep) {
+          throw new Error('assistant_step_invalid');
+        }
 
-      if (number === job.nextStep) {
-        await tx.insert(steps).values({ jobId: job.id, number });
+        if (number === job.nextStep) {
+          await tx.insert(steps).values({ jobId: job.id, number });
 
-        await save(tx, job, { nextStep: number + 1, updatedAt: new Date(at) });
-      }
+          await save(tx, job, { nextStep: number + 1, updatedAt: new Date(at) });
+        }
 
-      return true;
-    });
+        return true;
+      },
+      beforeRelease,
+    );
   }
 
-  authorizeModelCall(lease: Lease, callId: string, maximum: ModelCallMaximum) {
+  authorizeModelCall(lease: Lease, callId: string, maximum: ModelCallMaximum, beforeRelease?: BeforeRelease) {
     if (!isJobId(callId)) {
       throw new Error('assistant_call_id_invalid');
     }
 
-    return this.withLease(lease, async (tx, job, at) => {
-      const result = await authorizeCall(tx, job, this.budget, callId, maximum);
+    return this.withLease(
+      lease,
+      async (tx, job, at) => {
+        const result = await authorizeCall(tx, job, this.budget, callId, maximum);
 
-      switch (result.status) {
-        case 'authorized':
-          await save(tx, job, {
-            modelCalls: job.modelCalls + 1,
-            costMicroUsd: job.costMicroUsd + result.amount,
-            updatedAt: new Date(at),
-          });
+        switch (result.status) {
+          case 'authorized':
+            await save(tx, job, {
+              modelCalls: job.modelCalls + 1,
+              costMicroUsd: job.costMicroUsd + result.amount,
+              updatedAt: new Date(at),
+            });
 
-          return 'authorized' as const;
-        case 'already_authorized':
-          return result.status;
-        case 'lease_lost':
-          return false as const;
-        default:
-          await save(tx, job, failRound(job, at, result.status));
+            return 'authorized' as const;
+          case 'already_authorized':
+            return result.status;
+          case 'lease_lost':
+            return false as const;
+          default:
+            await beforeRelease?.();
 
-          return false as const;
-      }
-    });
+            await save(tx, job, failRound(job, at, result.status));
+
+            return false as const;
+        }
+      },
+      beforeRelease,
+    );
   }
 
-  settleModelCall(lease: Lease, callId: string, usage: ModelUsage) {
+  settleModelCall(lease: Lease, callId: string, usage: ModelUsage, beforeRelease?: BeforeRelease) {
     if (!isJobId(callId)) {
       throw new Error('assistant_call_id_invalid');
     }
 
-    return this.withLease(lease, async (tx, job, at) => {
-      const savings = await settleCall(tx, job, this.budget, callId, usage);
+    return this.withLease(
+      lease,
+      async (tx, job, at) => {
+        const savings = await settleCall(tx, job, this.budget, callId, usage);
 
-      if (savings > 0) {
-        await save(tx, job, { costMicroUsd: job.costMicroUsd - savings, updatedAt: new Date(at) });
-      }
+        if (savings > 0) {
+          await save(tx, job, { costMicroUsd: job.costMicroUsd - savings, updatedAt: new Date(at) });
+        }
 
-      return true;
-    });
+        return true;
+      },
+      beforeRelease,
+    );
   }
 
   finish(lease: Lease, result: RunResult) {
@@ -412,7 +431,11 @@ export class AssistantJobStore {
       .limit(100);
   }
 
-  private withLease<T>(lease: Lease, work: (tx: Transaction, job: Job, at: number) => Promise<T>) {
+  private withLease<T>(
+    lease: Lease,
+    work: (tx: Transaction, job: Job, at: number) => Promise<T>,
+    beforeRelease?: BeforeRelease,
+  ) {
     return this.db.transaction(async (tx) => {
       const [job] = await tx
         .select()
@@ -428,6 +451,8 @@ export class AssistantJobStore {
       const patch = deadlineReached(job, at);
 
       if (patch) {
+        await beforeRelease?.();
+
         await save(tx, job, patch);
 
         return false as const;
