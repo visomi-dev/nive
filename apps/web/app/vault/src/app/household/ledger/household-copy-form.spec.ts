@@ -3,7 +3,10 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { addAccount, emptyLedger, postMovement, type Ledger } from '@nive/finance';
 import { createHouseholdLedger, householdEntryLimit, householdLedgerObjectId } from '@nive/household';
+import { Session } from '@nive/web-angular/auth/session/session';
+import { VaultError } from '@visomi-stack/shared-db';
 
+import { FinanceSaveNotice } from '../../finance/finance-save-notice';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { LedgerStore } from '../../finance/personal/ledger-store';
 import { HouseholdDirectoryState } from '../household-directory';
@@ -50,7 +53,11 @@ function setup(fullOnOpen: boolean, batch: boolean, readOnly = false) {
   };
   const household = { ...workspace, target: () => target, detectHousehold: vi.fn(async () => undefined) };
 
-  TestBed.configureTestingModule({ imports: [HouseholdCopyForm], providers: [provideRouter([])] });
+  TestBed.configureTestingModule({
+    imports: [HouseholdCopyForm],
+    providers: [provideRouter([]), FinanceSaveNotice, { provide: Session, useValue: { operationVersion: signal(0) } }],
+  });
+
   TestBed.overrideComponent(HouseholdCopyForm, {
     set: {
       providers: [
@@ -154,4 +161,28 @@ it('refuses a v3 copy before reserving any entries in Personal', async () => {
   expect(save).not.toHaveBeenCalled();
   expect(household.detectHousehold).not.toHaveBeenCalled();
   expect(personal()).toEqual(original);
+});
+
+it('reports an interrupted Household copy before the Personal reservation is saved', async () => {
+  const { fixture, button, update, save } = setup(false, false);
+  const notice = TestBed.inject(FinanceSaveNotice);
+  let reject!: (error: VaultError) => void;
+  const pending = new Promise<void>((_, fail) => {
+    reject = fail;
+  });
+
+  update.mockReturnValueOnce(pending);
+
+  await fixture.whenStable();
+
+  button('Share this expense')!.click();
+
+  await vi.waitFor(() => expect(update).toHaveBeenCalledOnce());
+
+  fixture.destroy();
+  reject(new VaultError('stale-operation'));
+
+  await vi.waitFor(() => expect(notice.message()).toBe('Your change wasn’t saved. Try again in Household.'));
+
+  expect(save).not.toHaveBeenCalled();
 });

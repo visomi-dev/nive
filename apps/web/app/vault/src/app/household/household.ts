@@ -34,6 +34,7 @@ import {
 } from '@nive/web-angular/ui';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 
+import { injectFinanceSaveFeedback } from '../finance/finance-save-notice';
 import { PersonalCurrency } from '../finance/personal/personal-currency';
 import { VaultDevices } from '../vault/devices/vault-devices';
 import { HouseholdSaveDeferred, type VaultTarget } from '../db/vault-contracts';
@@ -120,9 +121,16 @@ export class Household {
   private readonly householdName = viewChild<ElementRef<HTMLInputElement>>('householdName');
   private readonly profileName = viewChild<ElementRef<HTMLInputElement>>('profileName');
 
-  protected readonly roster = inject(HouseholdDirectoryState);
   protected readonly workspace = inject(VaultWorkspace);
   protected readonly store = inject(HouseholdStore);
+
+  protected readonly showProfile = computed(
+    () =>
+      this.workspace.vaultReady() && !this.store.ledger() && this.store.needsProfile() && this.store.canRenameOwner(),
+  );
+  private readonly saveFeedback = injectFinanceSaveFeedback('household', () => this.showProfile());
+
+  protected readonly roster = inject(HouseholdDirectoryState);
   protected readonly sync = inject(VaultSyncStatus);
 
   protected readonly ledgerView = viewChild(HouseholdLedgerView);
@@ -140,6 +148,7 @@ export class Household {
   protected readonly deleteFailed = linkedSignal({ source: () => this.screen(), computation: () => false });
 
   protected readonly screen = computed(() => this.params().get('screen') ?? '');
+
   protected readonly recurringMonth = linkedSignal(() => {
     if (this.screen() === 'expenses/recurring') {
       return householdMonthSchema.safeParse(this.fragment()).data;
@@ -208,10 +217,6 @@ export class Household {
   );
   protected readonly defaultCurrency = computed(() =>
     this.workspace.canResumePersonal() ? this.personalCurrency.currency() : '',
-  );
-  protected readonly showProfile = computed(
-    () =>
-      this.workspace.vaultReady() && !this.store.ledger() && this.store.needsProfile() && this.store.canRenameOwner(),
   );
 
   protected readonly currencies = currency.options;
@@ -315,25 +320,30 @@ export class Household {
     const name = fields.get('householdName')?.toString().trim();
 
     this.profileError.set(false);
+    const feedback = this.saveFeedback();
 
     try {
-      await this.store.save((current) => {
-        if (current) {
-          throw new Error('household_already_configured');
-        }
+      await this.store.save(
+        (current) => {
+          if (current) {
+            throw new Error('household_already_configured');
+          }
 
-        return createHouseholdLedger(
-          currency.parse(fields.get('currency')),
-          { id: crypto.randomUUID(), name: String(fields.get('name') ?? '') },
-          name?.length ? name : undefined,
-        );
-      });
+          return createHouseholdLedger(
+            currency.parse(fields.get('currency')),
+            { id: crypto.randomUUID(), name: String(fields.get('name') ?? '') },
+            name?.length ? name : undefined,
+          );
+        },
+        undefined,
+        feedback.beforeWrite,
+      );
 
       if (this.step() === 'household' && this.store.ledger()) {
         this.completed.emit();
       }
     } catch (error) {
-      this.profileError.set(!(error instanceof HouseholdSaveDeferred));
+      feedback.reportFailure(() => this.profileError.set(!(error instanceof HouseholdSaveDeferred)));
     }
   }
 

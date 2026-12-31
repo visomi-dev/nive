@@ -2,7 +2,6 @@ import { Location, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   LOCALE_ID,
   afterRenderEffect,
   input,
@@ -37,6 +36,7 @@ import { Alert, Button, Heading, Link, LinkButton, Text } from '@nive/web-angula
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 
+import { injectFinanceSaveFeedback } from '../../finance-save-notice';
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { PersonalActivityDisclosure } from '../activity/personal-activity-disclosure';
 import { PersonalActivityPanel } from '../activity/personal-activity-panel';
@@ -64,7 +64,6 @@ import { ExpenseItemsDetail } from '../../../shared/expense-items/expense-items-
 
 import { MovementEditor } from './movement-editor';
 import { MovementRow } from './movement-row/movement-row';
-import { MovementSaveNotice } from './movement-save-notice';
 import { movementFacts } from './movement-facts';
 import { MovementFilters, type MovementSelection } from './movement-filters';
 
@@ -105,10 +104,8 @@ const movementStep = 50;
   templateUrl: './movements.html',
 })
 export class Movements {
-  private readonly destroy = inject(DestroyRef);
   private readonly store = inject(LedgerStore);
   private readonly changes = inject(LedgerChanges);
-  private readonly saveNotice = inject(MovementSaveNotice, { optional: true });
   private readonly workspace = inject(VaultWorkspace);
   private readonly locale = inject(LOCALE_ID);
   private readonly today = inject(LedgerDay).today;
@@ -139,9 +136,11 @@ export class Movements {
   });
 
   readonly month = model('');
+
   protected readonly currentMonth = computed(() => this.state?.month() ?? this.month());
 
   protected readonly selection = this.state?.selection ?? signal<MovementSelection>({});
+
   private readonly filters = computed(() => ({ ...this.selection(), month: this.currentMonth() || undefined }));
 
   protected readonly navigationRow = linkedSignal({
@@ -158,6 +157,7 @@ export class Movements {
   });
 
   protected readonly ledger = this.store.ledger;
+
   protected readonly rowsInView = computed(() => {
     const ledger = this.ledger();
 
@@ -198,6 +198,7 @@ export class Movements {
     return Math.max(this.shownCount(), Math.ceil((index + 1) / movementStep) * movementStep);
   });
 
+  private readonly saveFeedback = injectFinanceSaveFeedback('personal', () => Boolean(this.ledger()));
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   private readonly rows = viewChildren<unknown, ElementRef<HTMLElement>>('row', { read: ElementRef });
   private readonly moreButton = viewChild<ElementRef<HTMLButtonElement>>('moreButton');
@@ -329,6 +330,8 @@ export class Movements {
 
     this.error.set('');
 
+    const feedback = this.saveFeedback();
+
     try {
       await this.confirmation().request(
         {
@@ -338,7 +341,12 @@ export class Movements {
           action: $localize`:@@personalHouseholdWithdrawalAction:Mark household withdrawal`,
         },
         async () => {
-          await this.store.update((ledger) => markHouseholdWithdrawal(ledger, entry.id));
+          await this.store.update(
+            (ledger) => markHouseholdWithdrawal(ledger, entry.id),
+            undefined,
+            undefined,
+            feedback.beforeWrite,
+          );
 
           return { ledger: this.store.ledger()!, revision: this.store.revision()! };
         },
@@ -346,7 +354,7 @@ export class Movements {
 
       this.focus.set(entry.id);
     } catch (error) {
-      this.error.set(ledgerChangeError(error));
+      feedback.reportFailure(() => this.error.set(ledgerChangeError(error)));
     }
   }
 
@@ -451,13 +459,13 @@ export class Movements {
     this.error.set('');
     this.saved.set(null);
 
-    const notice = operation.kind === 'add_transaction' ? this.saveNotice?.track() : undefined;
+    const feedback = this.saveFeedback();
 
     try {
       const result = await this.changes.save(
         operation,
         (before, after, commit) => this.confirm(operation, before, after, commit),
-        notice?.beforeWrite,
+        feedback.beforeWrite,
       );
 
       this.saved.set(result ? operation.kind : null);
@@ -472,19 +480,11 @@ export class Movements {
 
       return Boolean(result);
     } catch (error) {
-      if (notice && !this.movementEditorVisible()) {
-        notice.showFailure();
-      } else {
-        this.error.set(ledgerChangeError(error));
-      }
+      feedback.reportFailure(() => this.error.set(ledgerChangeError(error)));
 
       return false;
     }
   };
-
-  private movementEditorVisible(): boolean {
-    return !this.destroy.destroyed && Boolean(this.ledger()) && (!this.route.routed || Boolean(this.addKind()));
-  }
 
   private openDetail(id: string): void {
     void this.router.navigate(['/personal/movements/detail'], { fragment: id, queryParamsHandling: 'preserve' });

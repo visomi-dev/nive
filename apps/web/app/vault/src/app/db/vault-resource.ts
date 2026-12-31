@@ -140,6 +140,8 @@ type UnlockOptions = {
 
 const personalMembershipFreshFor = 10_000;
 
+type WriteFeedback = { onQueued?: (id: string) => void; beforeWrite?: () => void };
+
 /** Vault consumer of the common protocol. The manifest is fixed in code. */
 @Service({ autoProvided: false })
 export class VaultResource {
@@ -460,21 +462,21 @@ export class VaultResource {
     value: string,
     revision?: number,
     authorize?: () => void,
-    { editDraft = false, onQueued }: { editDraft?: boolean; onQueued?: (id: string) => void } = {},
+    { editDraft = false, ...feedback }: WriteFeedback & { editDraft?: boolean } = {},
   ): Promise<'synchronized' | void> {
     if (this.membershipState()?.registry.phase === 'rotating') {
       throw new VaultError('unavailable');
     }
 
     if (target.objectId === householdLedgerObjectId && this.householdBlocksEnabled()) {
-      const saved = await this.trySaveHouseholdBlocks(target, value, revision, authorize, onQueued);
+      const saved = await this.trySaveHouseholdBlocks(target, value, revision, authorize, feedback);
 
       if (saved) {
         return 'synchronized' as const;
       }
     }
 
-    return this.saveSingleObject(target, value, revision, authorize, { editDraft, onQueued });
+    return this.saveSingleObject(target, value, revision, authorize, { editDraft, ...feedback });
   }
 
   async saveObjects(target: VaultTarget, objects: readonly SyncObjectWrite[], authorize: () => void, cursor?: number) {
@@ -513,7 +515,7 @@ export class VaultResource {
     after: Ledger,
     revision: number,
     authorize: () => void,
-    online: boolean,
+    { online, beforeWrite }: { online: boolean; beforeWrite?: () => void },
   ) {
     const access = this.active(target);
     const { storage, id, view, signal: abortSignal } = access;
@@ -543,7 +545,7 @@ export class VaultResource {
 
       splitPersonalLedger(after, () => view.crypto.randomUUID(), original.layout);
 
-      const draft = await local.save(JSON.stringify(after), revision, previous, authorize);
+      const draft = await local.save(JSON.stringify(after), revision, previous, authorize, beforeWrite);
 
       this.current(abortSignal);
       this.showDraft(draft);
@@ -571,7 +573,15 @@ export class VaultResource {
       }
     }
 
-    await this.saveObjects(target, plan.publish, authorize, cursor);
+    await this.saveObjects(
+      target,
+      plan.publish,
+      () => {
+        authorize();
+        beforeWrite?.();
+      },
+      cursor,
+    );
 
     await this.readObject(target);
 
@@ -831,9 +841,9 @@ export class VaultResource {
   private async saveSingleObject(
     target: VaultTarget,
     value: string,
-    revision?: number,
-    authorize?: () => void,
-    { editDraft, onQueued }: { editDraft: boolean; onQueued?: (id: string) => void } = { editDraft: false },
+    revision: number | undefined,
+    authorize: (() => void) | undefined,
+    { editDraft, onQueued, beforeWrite }: WriteFeedback & { editDraft: boolean },
   ) {
     const access = this.active(target);
     const { storage, replica, id, signal: abortSignal } = access;
@@ -893,7 +903,16 @@ export class VaultResource {
     authorize?.();
 
     try {
-      await replica.enqueue(prepared, authorize, replaceDraft, undefined, true);
+      await replica.enqueue(
+        prepared,
+        () => {
+          authorize?.();
+          beforeWrite?.();
+        },
+        replaceDraft,
+        undefined,
+        true,
+      );
 
       onQueued?.(prepared.operationId);
     } catch (error) {
@@ -918,9 +937,9 @@ export class VaultResource {
   private async trySaveHouseholdBlocks(
     target: VaultTarget,
     value: string,
-    expectedRevision?: number,
-    authorize?: () => void,
-    onQueued?: (id: string) => void,
+    expectedRevision: number | undefined,
+    authorize: (() => void) | undefined,
+    feedback: WriteFeedback,
   ): Promise<boolean> {
     const access = this.active(target);
     const { storage, id } = access;
@@ -935,7 +954,7 @@ export class VaultResource {
       return false;
     }
 
-    await this.saveHouseholdBlocks(target, access, value, object, { authorize, onQueued });
+    await this.saveHouseholdBlocks(target, access, value, object, { authorize, ...feedback });
 
     return true;
   }
@@ -945,7 +964,7 @@ export class VaultResource {
     access: ReturnType<VaultResource['active']>,
     value: string,
     { revision, householdLayout: previous }: VaultObject,
-    { authorize, onQueued }: { authorize?: () => void; onQueued?: (id: string) => void },
+    { authorize, beforeWrite, onQueued }: WriteFeedback & { authorize?: () => void },
   ): Promise<void> {
     const { storage, replica, id, view, signal: abortSignal } = access;
     const current = () => {
@@ -1025,7 +1044,10 @@ export class VaultResource {
 
       phase = 'publish';
 
-      await publish(plan.publish, cursor);
+      await publish(plan.publish, cursor, () => {
+        authorize?.();
+        beforeWrite?.();
+      });
 
       // The index is already committed when retiring a separate batch.
       for (const batch of plan.retire) {

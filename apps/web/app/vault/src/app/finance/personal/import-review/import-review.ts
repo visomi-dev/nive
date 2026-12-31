@@ -1,4 +1,15 @@
-import { Component, computed, input, linkedSignal, output, resource, signal, viewChildren } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  output,
+  resource,
+  signal,
+  viewChildren,
+} from '@angular/core';
 import {
   applyImportDecisions,
   classifyImportReconciliation,
@@ -11,6 +22,7 @@ import {
 } from '@nive/finance';
 import { Button, Heading } from '@nive/web-angular/ui';
 
+import { injectFinanceSaveFeedback } from '../../finance-save-notice';
 import { ImportAccount, type ReviewedImportAccount } from '../import-account/import-account';
 import { importAccountRetryMessage, importCapacityMessage } from '../ledger-changes';
 
@@ -77,7 +89,11 @@ export type ApprovedImport = { plan: FinalizedImportReconciliationPlan; accountI
   `,
 })
 export class ImportReview {
+  private readonly destroy = inject(DestroyRef);
+
   private readonly accounts = viewChildren(ImportAccount);
+
+  private readonly saveFeedback = injectFinanceSaveFeedback('personal');
 
   readonly batch = input.required<ImportBatch>();
   protected readonly plans = linkedSignal(() => this.batch().groups.map((): ReviewedImportAccount | null => null));
@@ -151,6 +167,7 @@ export class ImportReview {
 
     const pending = this.plans();
     const plans = pending.filter((plan) => plan !== null);
+    const feedback = this.saveFeedback(() => this.plans() === pending);
 
     this.invalid.set(false);
     this.reviewError.set('');
@@ -173,24 +190,32 @@ export class ImportReview {
         ),
       });
 
-      if (this.plans() === pending) {
-        if (plans.length > 1) {
-          applyImportDecisions(this.before(), plan, accountIds);
-        }
+      if (this.destroy.destroyed || this.plans() !== pending) {
+        feedback.reportFailure();
 
-        this.approved.emit({ plan, accountIds });
+        return;
       }
+
+      if (plans.length > 1) {
+        applyImportDecisions(this.before(), plan, accountIds);
+      }
+
+      this.approved.emit({ plan, accountIds });
     } catch (error) {
-      const message =
-        error instanceof LedgerMovementLimit ? importCapacityMessage(this.before()) : importAccountRetryMessage(error);
+      feedback.reportFailure(() => {
+        const message =
+          error instanceof LedgerMovementLimit
+            ? importCapacityMessage(this.before())
+            : importAccountRetryMessage(error);
 
-      if (message) {
-        this.reviewError.set(message);
-      } else {
-        this.invalid.set(
-          error instanceof Error && error.message === 'cfdi_payment_selection_invalid' ? 'payment' : 'general',
-        );
-      }
+        if (message) {
+          this.reviewError.set(message);
+        } else {
+          this.invalid.set(
+            error instanceof Error && error.message === 'cfdi_payment_selection_invalid' ? 'payment' : 'general',
+          );
+        }
+      });
     } finally {
       this.validating.set(false);
     }

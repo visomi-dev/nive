@@ -41,6 +41,7 @@ import {
 } from '@nive/household';
 import { Alert, Button, Field, Heading, Input, Link, LinkButton, Select, Text } from '@nive/web-angular/ui';
 
+import { injectFinanceSaveFeedback } from '../../finance/finance-save-notice';
 import { LedgerDay } from '../../finance/personal/ledger-day';
 import { LedgerDate, formatLedgerMoney, ledgerDayFormatter } from '../../finance/personal/ledger-view';
 import { PeriodControl } from '../../shared/period-control/period-control';
@@ -150,6 +151,7 @@ export class HouseholdLedgerView {
   private readonly shortDayMonth = ledgerDayFormatter(this.dateLocale, 'short');
 
   protected readonly store = inject(HouseholdStore);
+  private readonly saveFeedback = injectFinanceSaveFeedback('household', () => Boolean(this.store.ledger()));
 
   protected readonly recurringEdit = linkedSignal({
     source: this.viewKey,
@@ -440,6 +442,7 @@ export class HouseholdLedgerView {
 
     this.error.set('');
     this.message.set('');
+    const save = this.saveFeedback();
 
     try {
       const operation = change();
@@ -448,13 +451,17 @@ export class HouseholdLedgerView {
         return;
       }
 
-      await this.store.save((ledger) => {
-        if (!ledger || !householdEntryMatches(ledger, original)) {
-          throw new Error('household_ledger_changed');
-        }
+      await this.store.save(
+        (ledger) => {
+          if (!ledger || !householdEntryMatches(ledger, original)) {
+            throw new Error('household_ledger_changed');
+          }
 
-        return applyHouseholdEntryChange(ledger, operation);
-      });
+          return applyHouseholdEntryChange(ledger, operation);
+        },
+        undefined,
+        save.beforeWrite,
+      );
 
       if ('value' in operation && 'date' in operation.value) {
         this.setMonth(operation.value.date.slice(0, 7));
@@ -478,13 +485,15 @@ export class HouseholdLedgerView {
 
       this.message.set($localize`:@@householdSaved:Your household change was saved.`);
     } catch (error) {
-      const feedback = householdEntrySaveFeedback(error, this.locale);
+      save.reportFailure(() => {
+        const feedback = householdEntrySaveFeedback(error, this.locale);
 
-      if (feedback?.kind === 'message') {
-        this.message.set(feedback.text);
-      } else if (feedback) {
-        this.error.set(feedback.text);
-      }
+        if (feedback?.kind === 'message') {
+          this.message.set(feedback.text);
+        } else if (feedback) {
+          this.error.set(feedback.text);
+        }
+      });
     }
   }
 

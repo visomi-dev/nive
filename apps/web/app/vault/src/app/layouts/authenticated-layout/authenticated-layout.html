@@ -101,8 +101,8 @@
     </div>
   </app-workspace-frame>
 
-  @if (!frameHidden() && movementSaveNotice.message(); as message) {
-    <div appUI="alert" tone="warning" class="movement-save-notice shadow-lg" data-movement-save-notice>
+  @if (!frameHidden() && financeSaveNotice.message(); as message) {
+    <div appUI="alert" tone="warning" class="finance-save-notice shadow-lg" data-finance-save-notice>
       <p role="alert">{{ message }}</p>
 
       <button
@@ -111,8 +111,8 @@
         variant="ghost"
         size="sm"
         class="min-h-11 min-w-11"
-        (click)="movementSaveNotice.dismiss()"
-        i18n="@@personalMovementSaveDismiss"
+        (click)="financeSaveNotice.dismiss()"
+        i18n="@@financeSaveDismiss"
       >
         Dismiss
       </button>

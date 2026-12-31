@@ -39,6 +39,7 @@ import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 
+import { injectFinanceSaveFeedback } from '../../finance-save-notice';
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { type CommitLedgerChange, LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerConfirmation } from '../ledger-confirmation';
@@ -126,6 +127,7 @@ export class Accounts {
   private readonly focus = signal<string | null>(null);
   private readonly draft = signal<AccountDraft>({ name: '', currency: 'MXN', opening: '' });
 
+  private readonly saveFeedback = injectFinanceSaveFeedback('personal', () => Boolean(this.store.ledger()));
   private readonly rows = viewChildren<ElementRef<HTMLElement>>('row');
   private readonly accountName = viewChild.required<ElementRef<HTMLInputElement>>('accountName');
   private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
@@ -326,13 +328,15 @@ export class Accounts {
       return;
     }
 
+    const feedback = this.saveFeedback();
+
     try {
-      await this.changes.setBalance(account.id, minor, this.today());
+      await this.changes.setBalance(account.id, minor, this.today(), feedback.beforeWrite);
 
       this.saved.set('updated');
       this.cancelBalance(account.id);
     } catch (error) {
-      this.saveError.set(ledgerChangeError(error));
+      feedback.reportFailure(() => this.saveError.set(ledgerChangeError(error)));
     }
   }
 
@@ -441,46 +445,52 @@ export class Accounts {
     this.saveError.set('');
     this.saved.set(null);
 
-    try {
-      const result = await this.changes.save(operation, (ledger, updated, commit) => {
-        if (operation.kind === 'set_account_profile') {
-          const current = ledgerAccount(ledger, operation.accountId);
+    const feedback = this.saveFeedback();
 
-          if (JSON.stringify(current.profile) !== JSON.stringify(this.editingProfile()?.profile)) {
-            throw new VaultError('revision-conflict');
+    try {
+      const result = await this.changes.save(
+        operation,
+        (ledger, updated, commit) => {
+          if (operation.kind === 'set_account_profile') {
+            const current = ledgerAccount(ledger, operation.accountId);
+
+            if (JSON.stringify(current.profile) !== JSON.stringify(this.editingProfile()?.profile)) {
+              throw new VaultError('revision-conflict');
+            }
+
+            return this.reviewProfile(updated, operation.accountId, commit, ledger);
           }
 
-          return this.reviewProfile(updated, operation.accountId, commit, ledger);
-        }
+          if (operation.kind === 'add_account' && operation.account.profile) {
+            return this.reviewProfile(updated, updated.accounts.at(-1)!.id, commit);
+          }
 
-        if (operation.kind === 'add_account' && operation.account.profile) {
-          return this.reviewProfile(updated, updated.accounts.at(-1)!.id, commit);
-        }
+          if (operation.kind !== 'archive_account') {
+            return Promise.resolve(null);
+          }
 
-        if (operation.kind !== 'archive_account') {
-          return Promise.resolve(null);
-        }
+          const account = accountBalances(ledger).find(({ id }) => id === operation.accountId)!;
+          const balance = formatLedgerMoney(
+            account.balanceMinor,
+            account.currency,
+            this.locale,
+            ledgerCurrencyDisplay(ledger.accounts),
+            true,
+          );
 
-        const account = accountBalances(ledger).find(({ id }) => id === operation.accountId)!;
-        const balance = formatLedgerMoney(
-          account.balanceMinor,
-          account.currency,
-          this.locale,
-          ledgerCurrencyDisplay(ledger.accounts),
-          true,
-        );
-
-        return this.confirmation().request(
-          {
-            title: $localize`:@@personalArchiveTitle:Archive account?`,
-            description: $localize`:@@personalArchiveDescription:The account and its balance stay visible. You can’t use it for new movements.`,
-            lines: [$localize`:@@personalArchiveSummary:${account.name}:account: · ${balance}:balance:`],
-            destructive: true,
-            action: $localize`:@@personalArchiveAction:Archive account`,
-          },
-          commit,
-        );
-      });
+          return this.confirmation().request(
+            {
+              title: $localize`:@@personalArchiveTitle:Archive account?`,
+              description: $localize`:@@personalArchiveDescription:The account and its balance stay visible. You can’t use it for new movements.`,
+              lines: [$localize`:@@personalArchiveSummary:${account.name}:account: · ${balance}:balance:`],
+              destructive: true,
+              action: $localize`:@@personalArchiveAction:Archive account`,
+            },
+            commit,
+          );
+        },
+        feedback.beforeWrite,
+      );
 
       if (result && operation.kind !== 'add_account') {
         this.saved.set('updated');
@@ -488,7 +498,7 @@ export class Accounts {
 
       return result ?? null;
     } catch (error) {
-      this.saveError.set(ledgerChangeError(error));
+      feedback.reportFailure(() => this.saveError.set(ledgerChangeError(error)));
 
       return null;
     }
