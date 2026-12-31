@@ -1,3 +1,4 @@
+import { groupShoppingItems } from '@nive/finance';
 import { expect, it } from 'vitest';
 
 import { diffHouseholdLedger } from './household-ledger-writes';
@@ -350,4 +351,53 @@ it('copies only ticked priced lines that fit the amount paid', () => {
   ]);
   expect(under.expenses[0].items).toBeUndefined();
   expect(changeHouseholdLedger(start(), record).expenses[0].items).toBeUndefined();
+});
+
+it('keeps the old serialized purchase bytes when category is automatic', () => {
+  const ledger = start();
+  const automatic = changeHouseholdLedger(ledger, {
+    kind: 'edit-purchase-item',
+    id: purchaseId,
+    item: { ...item, category: 'automatic' },
+  });
+  const originalJson = `"items":[{"id":"${item.id}","name":"Beans","quantity":"1.125","unitPriceMinor":"100","unit":"kg","done":false},{"id":"${unpriced.id}","name":"Tortillas","quantity":"1","done":false}]`;
+  const before = householdIndexText(splitHouseholdLedger(ledger, id).index);
+
+  expect(before).toContain(originalJson);
+  expect(householdIndexText(splitHouseholdLedger(automatic, id).index)).toBe(before);
+  expect(automatic.plannedPurchases?.[0].items[0]).not.toHaveProperty('category');
+});
+
+it('preserves an unfamiliar category through an edit, tick, repeat and recorded purchase', () => {
+  const categorized = changeHouseholdLedger(start(), {
+    kind: 'edit-purchase-item',
+    id: purchaseId,
+    item: { ...item, category: 'future-goods' },
+  });
+  const renamed = changeHouseholdLedger(categorized, {
+    kind: 'edit-purchase-item',
+    id: purchaseId,
+    item: { ...item, name: 'Rice' },
+  });
+  const checked = changeHouseholdLedger(renamed, {
+    kind: 'tick-purchase-item',
+    id: purchaseId,
+    itemId: item.id,
+    done: true,
+  });
+  const repeated = changeHouseholdLedger(checked, {
+    kind: 'repeat-purchase',
+    id: purchaseId,
+    newId: id(),
+    date: '2028-03-01',
+  });
+  const recorded = changeHouseholdLedger(repeated, record);
+  const [original, copy] = recorded.plannedPurchases!;
+
+  expect(original.items[0]).toMatchObject({ category: 'future-goods', done: true });
+  expect(copy.items[0]).toMatchObject({ category: 'future-goods', done: false });
+  expect(groupShoppingItems(original.items, purchaseItemEstimate)).toEqual([
+    { category: 'bakery', items: [original.items[1]] },
+    { category: 'uncategorized', items: [original.items[0]], subtotal: 113n },
+  ]);
 });

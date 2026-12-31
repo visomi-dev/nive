@@ -1,0 +1,12 @@
+.compact-progress {
+  inset-block-end: var(--sync-progress-inset);
+  left: max(1rem, env(safe-area-inset-left));
+  right: max(1rem, env(safe-area-inset-right));
+  inline-size: fit-content;
+  max-inline-size: min(24rem, 100% - max(1rem, env(safe-area-inset-left)) - max(1rem, env(safe-area-inset-right)));
+  max-block-size: none;
+  margin: 0 auto;
+  padding: 0.25rem 0.75rem;
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+}

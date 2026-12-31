@@ -139,14 +139,18 @@ it('waits for a controller and silently skips offline and failed checks', async 
   await vi.waitFor(() => expect(updates.available()).toBe(false));
 });
 
-it('keeps checks single-flight during repeated foreground events', async () => {
+it('checks again after foreground return during an in-flight check', async () => {
   const { checked, checkForUpdate, document, now, start, tick } = setup();
   let finish!: (updated: boolean) => void;
   const request = new Promise<boolean>((resolve) => (finish = resolve));
 
   checkForUpdate.mockReturnValueOnce(request);
   start();
-  now.mockReturnValue(305_000);
+  now.mockReturnValue(500);
+  document.visibilityState = 'hidden';
+  document.dispatchEvent(new Event('visibilitychange'));
+  document.visibilityState = 'visible';
+  document.dispatchEvent(new Event('visibilitychange'));
   document.dispatchEvent(new Event('visibilitychange'));
   tick();
 
@@ -155,7 +159,21 @@ it('keeps checks single-flight during repeated foreground events', async () => {
 
   await checked();
 
-  tick();
+  expect(checkForUpdate).toHaveBeenCalledTimes(2);
+});
+
+it('checks on foreground return during the startup check cooldown', async () => {
+  const { checked, checkForUpdate, document, now, start } = setup();
+
+  start();
+
+  await checked();
+
+  now.mockReturnValue(500);
+  document.visibilityState = 'hidden';
+  document.dispatchEvent(new Event('visibilitychange'));
+  document.visibilityState = 'visible';
+  document.dispatchEvent(new Event('visibilitychange'));
 
   expect(checkForUpdate).toHaveBeenCalledTimes(2);
 });

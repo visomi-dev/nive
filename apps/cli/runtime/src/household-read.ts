@@ -1,18 +1,29 @@
-import { expenseItemHistory, itemHistoryStart, localCalendarDate } from '@nive/finance';
+import {
+  describeShoppingCategory,
+  expenseItemHistory,
+  itemHistoryStart,
+  localCalendarDate,
+  safeTerminalText,
+} from '@nive/finance';
 import {
   dueRecurring,
   householdAccountBalances,
   householdCapacityNotices,
   householdEntriesForMonth,
   householdMonth,
+  householdMonths,
   householdPurchasePlan,
+  householdSpending,
+  householdToPay,
   recurringExpenseDate,
 } from '@nive/household';
 
 import type { HouseholdSnapshot } from './household-ledger';
 import { householdReply, type HouseholdQuery } from './household-protocol';
+import { spendingReport } from './spending-report';
 
-export function queryHousehold({ ledger, active }: HouseholdSnapshot, query: HouseholdQuery) {
+export function queryHousehold(snapshot: HouseholdSnapshot, query: HouseholdQuery) {
+  const { ledger } = snapshot;
   const { currency } = ledger;
 
   if (query.query === 'accounts') {
@@ -27,9 +38,22 @@ export function queryHousehold({ ledger, active }: HouseholdSnapshot, query: Hou
   }
 
   if (query.query === 'purchase-plan') {
+    const plan = householdPurchasePlan(ledger, query.date ?? localCalendarDate());
+    const purchases = plan.purchases.map((purchase) => ({
+      ...purchase,
+      items: purchase.items.map((item) => ({ ...item, ...describeShoppingCategory(item) })),
+    }));
+
     return householdReply.parse({
       status: 'ok',
-      data: { currency, ...householdPurchasePlan(ledger, query.date ?? localCalendarDate()) },
+      data: { currency, ...plan, purchases },
+    });
+  }
+
+  if (query.query === 'to-pay') {
+    return householdReply.parse({
+      status: 'ok',
+      data: { currency, ...householdToPay(ledger, query.date ?? localCalendarDate()) },
     });
   }
 
@@ -37,7 +61,31 @@ export function queryHousehold({ ledger, active }: HouseholdSnapshot, query: Hou
     return householdReply.parse({ status: 'ok', data: { currency, recurring: ledger.recurring ?? [] } });
   }
 
-  const month = query.month ?? localCalendarDate(new Date()).slice(0, 7);
+  if (query.query === 'months') {
+    return householdReply.parse({ status: 'ok', data: { currency, months: householdMonths(ledger) } });
+  }
+
+  if (query.query === 'members') {
+    return queryMembers(snapshot);
+  }
+
+  return queryHouseholdMonth(snapshot, query);
+}
+
+function queryHouseholdMonth(
+  { ledger, active }: HouseholdSnapshot,
+  query: Extract<HouseholdQuery, { query: 'month' | 'spending' | 'recurring-due' }>,
+) {
+  const { currency } = ledger;
+  const today = localCalendarDate();
+  const month = query.month ?? today.slice(0, 7);
+
+  if (query.query === 'spending') {
+    return householdReply.parse({
+      status: 'ok',
+      data: spendingReport(householdSpending(ledger), month, today, [currency]),
+    });
+  }
 
   if (query.query === 'recurring-due') {
     const recurring = dueRecurring(ledger, month).map((item) => ({
@@ -62,4 +110,27 @@ export function queryHousehold({ ledger, active }: HouseholdSnapshot, query: Hou
       ...householdCapacityNotices(ledger),
     },
   });
+}
+
+function queryMembers({ ledger, active, identity }: HouseholdSnapshot) {
+  const [owner] = ledger.members;
+  const self = identity?.role === 'owner' ? owner.id : identity?.self;
+
+  if (!identity || !self || !active.has(self)) {
+    throw new Error('household_participant_unavailable');
+  }
+
+  const names = new Map(ledger.members.map(({ id, name }) => [id, name]));
+  const members = Array.from(active, (id) => {
+    const role = id === owner.id ? 'owner' : null;
+
+    return {
+      id,
+      name: safeTerminalText(names.get(id) ?? 'Household member'),
+      role: id === self ? identity.role : role,
+      self: id === self,
+    };
+  });
+
+  return householdReply.parse({ status: 'ok', data: { members } });
 }

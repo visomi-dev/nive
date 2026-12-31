@@ -3,7 +3,9 @@ import type { z } from 'zod';
 
 import { formatItemHistory } from './finance-cli-views';
 import { householdCapacityMessage } from './household-capacity-copy';
-import type { householdReply } from './household-protocol';
+import type { householdReadData, householdReply } from './household-protocol';
+import { formatItemCategory } from './shopping-cli';
+import { formatSpendingReport } from './spending-report';
 
 function formatResult(result: z.infer<typeof householdReply> | { status: string }) {
   if (!('data' in result)) {
@@ -20,10 +22,55 @@ function formatResult(result: z.infer<typeof householdReply> | { status: string 
     return ['Applied.', ...data.entryIds].join('\n');
   }
 
+  return formatRead(data);
+}
+
+function formatRead(data: z.infer<typeof householdReadData>) {
+  if ('spending' in data) {
+    return formatSpendingReport(data);
+  }
+
+  if ('members' in data) {
+    return data.members
+      .map(({ id, name, role, self }) =>
+        [id, name, role ?? 'Role unavailable', self && 'You'].filter(Boolean).join(' · '),
+      )
+      .join('\n');
+  }
+
   const money = (amount: string) => `${data.currency} ${formatMoney(amount, data.currency)}`;
+
+  if ('months' in data) {
+    return (
+      data.months
+        .map(
+          ({ month, spentMinor, contributedMinor }) =>
+            `${month} · Spent ${money(spentMinor)} · Contributed ${money(contributedMinor)}`,
+        )
+        .join('\n') || 'No months with activity.'
+    );
+  }
 
   if ('itemHistory' in data) {
     return formatItemHistory(data.itemHistory, data.currency);
+  }
+
+  if ('current' in data) {
+    return [data.current, data.next]
+      .map(({ period, totalMinor, withoutAmount, items }) => {
+        const total = money(totalMinor);
+        const summary = withoutAmount ? `${total} known · ${withoutAmount} without an amount` : total;
+
+        return [
+          `${period.start} – ${period.end} · ${summary}`,
+          ...items.map(({ id, kind, date, name, amountMinor }) =>
+            [id, date, kind, safeTerminalText(name), amountMinor === undefined ? 'No amount' : money(amountMinor)].join(
+              ' · ',
+            ),
+          ),
+        ].join('\n');
+      })
+      .join('\n\n');
   }
 
   if ('period' in data) {
@@ -52,6 +99,7 @@ function formatResult(result: z.infer<typeof householdReply> | { status: string 
             item.unit && safeTerminalText(item.unit),
             safeTerminalText(item.name),
             item.unitPriceMinor === undefined ? 'No price' : money(item.unitPriceMinor),
+            formatItemCategory(item),
           ]
             .filter(Boolean)
             .join(' '),

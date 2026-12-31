@@ -433,8 +433,8 @@ export class VaultWorkspace {
     );
   }
 
-  saveObject(text: string, expectedRevision: number, authorize: () => void): Promise<void> {
-    return this.saveWrites([{ text, expectedRevision }], authorize);
+  saveObject(text: string, expectedRevision: number, authorize: () => void, beforeWrite?: () => void): Promise<void> {
+    return this.saveWrites([{ text, expectedRevision }], authorize, undefined, beforeWrite);
   }
 
   keepChecklistForNavigation(pending: boolean): void {
@@ -469,8 +469,13 @@ export class VaultWorkspace {
     return this.saveWrites(objects, authorize);
   }
 
-  savePersonalLedger(ledger: Ledger, expectedRevision: number, authorize: () => void): Promise<void> {
-    return this.saveWrites({ ledger, expectedRevision }, authorize);
+  savePersonalLedger(
+    ledger: Ledger,
+    expectedRevision: number,
+    authorize: () => void,
+    beforeWrite?: () => void,
+  ): Promise<void> {
+    return this.saveWrites({ ledger, expectedRevision }, authorize, undefined, beforeWrite);
   }
 
   openWorkspace(workspace: VaultWorkspacePage['items'][number]) {
@@ -889,6 +894,7 @@ export class VaultWorkspace {
       | { ledger: Ledger; expectedRevision: number },
     authorize: () => void,
     checklistQueued?: (id: string) => void,
+    beforeWrite?: () => void,
   ): Promise<void> {
     return this.run(
       async (abortSignal) => {
@@ -916,7 +922,7 @@ export class VaultWorkspace {
         const hadPending = this.privateResource.pending();
 
         try {
-          const saved = await this.enqueueWrites(target, objects, current, checklistQueued);
+          const saved = await this.enqueueWrites(target, objects, current, checklistQueued, beforeWrite);
 
           if (saved === 'synchronized') {
             this.syncStatus.show('synced');
@@ -980,15 +986,13 @@ export class VaultWorkspace {
       | { ledger: Ledger; expectedRevision: number },
     authorize: () => void,
     checklistQueued?: (id: string) => void,
+    beforeWrite?: () => void,
   ) {
     if ('ledger' in objects) {
-      return this.privateResource.savePersonalLedger(
-        target,
-        objects.ledger,
-        objects.expectedRevision,
-        authorize,
-        this.syncAvailable(),
-      );
+      return this.privateResource.savePersonalLedger(target, objects.ledger, objects.expectedRevision, authorize, {
+        online: this.syncAvailable(),
+        beforeWrite,
+      });
     }
 
     const [object] = objects;
@@ -997,6 +1001,7 @@ export class VaultWorkspace {
       return this.privateResource.save(target, object.text, object.expectedRevision, authorize, {
         editDraft: !this.networkAuthorized(),
         onQueued: checklistQueued,
+        beforeWrite,
       });
     }
 

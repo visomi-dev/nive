@@ -43,6 +43,7 @@ import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
 import { MoreOptions } from '@nive/web-angular/shared/more-options/more-options';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 
+import { injectFinanceSaveFeedback } from '../../finance-save-notice';
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerConfirmation } from '../ledger-confirmation';
@@ -102,6 +103,7 @@ export class Budgets {
   });
 
   readonly importedPeriod = input<BudgetPeriod | null>(null, { alias: 'imported-period' });
+
   protected readonly savedPeriod = computed(() => this.importedPeriod() ?? this.state?.importedPeriod());
   private readonly anchor = linkedSignal(
     () =>
@@ -113,6 +115,7 @@ export class Budgets {
 
   private readonly storedKind = computed(() => budgetPeriodKind.safeParse(this.query().get('schedule')));
 
+  private readonly saveFeedback = injectFinanceSaveFeedback('personal', () => Boolean(this.store.ledger()));
   private readonly heading = viewChild.required<ElementRef<HTMLHeadingElement>>('heading');
   private readonly amountInput = viewChild<ElementRef<HTMLInputElement>>('amountInput');
   private readonly dismissed = signal<ReadonlySet<string>>(new Set());
@@ -299,8 +302,10 @@ export class Budgets {
       return;
     }
 
+    const feedback = this.saveFeedback();
+
     try {
-      const saved = await this.changes.save(operation);
+      const saved = await this.changes.save(operation, undefined, feedback.beforeWrite);
 
       if (!saved) {
         return;
@@ -317,7 +322,7 @@ export class Budgets {
 
       this.feedback.set($localize`:@@budgetSaved:Budget saved.`);
     } catch (error) {
-      this.error.set(ledgerChangeError(error));
+      feedback.reportFailure(() => this.error.set(ledgerChangeError(error)));
     }
   }
 
@@ -328,16 +333,21 @@ export class Budgets {
 
     this.clearMessages();
 
+    const feedback = this.saveFeedback();
+
     try {
-      const saved = await this.changes.save({ kind: 'apply_carryover', proposal }, (_before, _after, commit) =>
-        this.confirmation().request(
-          {
-            title: $localize`:@@budgetCarryoverConfirmTitle:Approve carryover?`,
-            lines: [this.explanation(proposal)],
-            action: $localize`:@@budgetCarryoverConfirmAction:Apply carryover`,
-          },
-          commit,
-        ),
+      const saved = await this.changes.save(
+        { kind: 'apply_carryover', proposal },
+        (_before, _after, commit) =>
+          this.confirmation().request(
+            {
+              title: $localize`:@@budgetCarryoverConfirmTitle:Approve carryover?`,
+              lines: [this.explanation(proposal)],
+              action: $localize`:@@budgetCarryoverConfirmAction:Apply carryover`,
+            },
+            commit,
+          ),
+        feedback.beforeWrite,
       );
 
       if (saved) {
@@ -345,7 +355,7 @@ export class Budgets {
         this.focusTarget.set('heading');
       }
     } catch (error) {
-      this.error.set(ledgerChangeError(error));
+      feedback.reportFailure(() => this.error.set(ledgerChangeError(error)));
     }
   }
 

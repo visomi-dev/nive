@@ -2,7 +2,9 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { createHouseholdLedger, type HouseholdLedger, type HouseholdTick, type PlannedPurchase } from '@nive/household';
+import { Session } from '@nive/web-angular/auth/session/session';
 
+import { FinanceSaveNotice } from '../../finance/finance-save-notice';
 import { HouseholdStore } from '../household-store';
 
 import { HouseholdChecklist } from './household-checklist';
@@ -23,16 +25,20 @@ const purchase: PlannedPurchase = {
 
 async function setup(ledger: HouseholdLedger, fragment?: string, readOnly = false) {
   const checked = signal<HouseholdTick | null>(null);
+  const flushBeforeChange = vi.fn(async () => true);
 
   TestBed.configureTestingModule({
     imports: [HouseholdPurchases],
     providers: [
       provideRouter([]),
+      FinanceSaveNotice,
+      { provide: Session, useValue: { operationVersion: signal(0) } },
       {
         provide: HouseholdStore,
         useValue: {
           canCheckItems: () => !readOnly,
           canSave: () => !readOnly,
+          ledger: () => ledger,
           readOnly: () => readOnly,
         },
       },
@@ -40,6 +46,7 @@ async function setup(ledger: HouseholdLedger, fragment?: string, readOnly = fals
         provide: HouseholdChecklist,
         useValue: {
           isPending: () => false,
+          flushBeforeChange,
           items: (row: PlannedPurchase) =>
             row.items.map((item) => {
               const tick = checked();
@@ -69,7 +76,7 @@ async function setup(ledger: HouseholdLedger, fragment?: string, readOnly = fals
 
   await render();
 
-  return { fixture, host, render };
+  return { fixture, host, render, flushBeforeChange };
 }
 
 it('shows the empty illustration and planning action without period totals', async () => {
@@ -223,3 +230,28 @@ it.each(['recorded', 'archived', 'read-only'])(
     expect(host.textContent).not.toContain('Record purchase');
   },
 );
+
+it('reports an accepted purchase save interrupted while waiting for the checklist flush', async () => {
+  const { fixture, host, flushBeforeChange } = await setup(
+    { ...createHouseholdLedger('MXN', owner), plannedPurchases: [purchase] },
+    purchase.id,
+  );
+  const notice = TestBed.inject(FinanceSaveNotice);
+  let release!: (value: boolean) => void;
+  const flush = new Promise<boolean>((resolve) => {
+    release = resolve;
+  });
+
+  flushBeforeChange.mockReturnValueOnce(flush);
+  const archive = [...host.querySelectorAll('button')].find(
+    (button) => button.textContent?.trim() === 'Archive purchase',
+  );
+
+  archive!.click();
+  expect(flushBeforeChange).toHaveBeenCalledOnce();
+
+  fixture.destroy();
+  release(false);
+
+  await vi.waitFor(() => expect(notice.message()).toBe('Your change wasn’t saved. Try again in Household.'));
+});

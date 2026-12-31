@@ -744,6 +744,14 @@ it.each(['stage', 'publish'] as const)('keeps and retries an unanswered Househol
   const text = JSON.stringify({ ...f.ledger, expenses });
   const request = f.api.vault.getMockImplementation()!;
   const push = vi.fn().mockRejectedValue(new HttpErrorResponse({ status: 0 }));
+  const beforeWrite = vi.fn();
+  const enqueue = f.storage.enqueue.getMockImplementation()!;
+
+  f.storage.enqueue.mockImplementation(async (...args) => {
+    args[3]?.current?.();
+
+    await enqueue(...args);
+  });
 
   f.storage.snapshot.mockImplementation(async () =>
     [...f.units.values()].map((envelope) => ({
@@ -759,7 +767,9 @@ it.each(['stage', 'publish'] as const)('keeps and retries an unanswered Househol
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
   try {
-    const failed = expect(f.resource.save(f.target, text, 0)).rejects.toMatchObject({ phase });
+    const failed = expect(f.resource.save(f.target, text, 0, undefined, { beforeWrite })).rejects.toMatchObject({
+      phase,
+    });
     const attempts = vi.waitFor(() => expect(push).toHaveBeenCalledTimes(3), { timeout: 4500 });
 
     await attempts;
@@ -768,6 +778,8 @@ it.each(['stage', 'publish'] as const)('keeps and retries an unanswered Househol
   } finally {
     vi.useRealTimers();
   }
+
+  expect(beforeWrite).toHaveBeenCalledTimes(phase === 'publish' ? 1 : 0);
 
   const original = f.storage.enqueue.mock.lastCall![1];
 
@@ -934,10 +946,23 @@ it.each([
     await f.resource.unlock(f.target, 'synthetic.example.test', false);
 
     const update = { ...f.ledger, name: 'Synthetic renamed Household' };
+    const beforeWrite = vi.fn();
+    const enqueue = f.storage.enqueue.getMockImplementation()!;
+
+    f.storage.enqueue.mockImplementation(async (...args) => {
+      expect(beforeWrite).not.toHaveBeenCalled();
+      args[3]?.current?.();
+
+      await enqueue(...args);
+    });
 
     f.api.vault.mockClear();
 
-    const outcome = await f.resource.save(f.target, JSON.stringify(update), format === 'empty' ? 0 : 1);
+    const outcome = await f.resource.save(f.target, JSON.stringify(update), format === 'empty' ? 0 : 1, undefined, {
+      beforeWrite,
+    });
+
+    expect(beforeWrite).toHaveBeenCalledOnce();
 
     if (version === 2) {
       await f.resource.synchronize(f.target);
@@ -1177,7 +1202,7 @@ it('reconciles the reopened Personal writer before clearing a confirmed outbox e
 
   const after = { ...f.ledger, ownerRfc: 'QQQ010101Q90' };
 
-  await f.resource.savePersonalLedger(f.target, after, 1, vi.fn(), true);
+  await f.resource.savePersonalLedger(f.target, after, 1, vi.fn(), { online: true });
 
   const saved = f.resource.object()!;
 
@@ -1197,9 +1222,21 @@ it('decrypts only the index and changed block on the post-save read', async () =
   const after = postMovement(f.ledger, crypto.randomUUID(), f.expense);
   const [changed, unchanged] = f.layout.blocks.map(({ reference }) => reference.objectId);
 
+  const beforeWrite = vi.fn();
+  const enqueue = f.storage.enqueue.getMockImplementation()!;
+
+  f.storage.enqueue.mockImplementation(async (...args) => {
+    expect(beforeWrite).not.toHaveBeenCalled();
+    args[3]?.current?.();
+
+    await enqueue(...args);
+  });
+
   f.vault.readTextEnvelope.mockClear();
 
-  await f.resource.savePersonalLedger(f.target, after, 1, vi.fn(), true);
+  await f.resource.savePersonalLedger(f.target, after, 1, vi.fn(), { online: true, beforeWrite });
+
+  expect(beforeWrite).toHaveBeenCalledOnce();
 
   expect(f.vault.readTextEnvelope.mock.calls.map(([envelope]) => envelope.context.objectId)).toEqual([
     personalLedgerObjectId,
@@ -1260,7 +1297,7 @@ it('opens the committed block when it differs from a conflicting outbox block at
 
   const after = postMovement(f.ledger, crypto.randomUUID(), f.expense);
 
-  await f.resource.savePersonalLedger(f.target, after, 1, vi.fn(), true);
+  await f.resource.savePersonalLedger(f.target, after, 1, vi.fn(), { online: true });
 
   const pending = await f.storage.pending('synthetic');
   const [block, index] = syncWriteMembers(pending!);

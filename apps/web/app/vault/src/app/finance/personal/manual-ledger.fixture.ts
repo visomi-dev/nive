@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { signal, type Provider } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { addAccount, emptyLedger, postMovement, type Ledger } from '@nive/finance';
@@ -20,7 +20,7 @@ const ready = () => true;
 const guardReady = () => ready;
 const stopWatching = () => undefined;
 
-export function setup(component: typeof Accounts | typeof Movements, date: string) {
+export function setup(component: typeof Accounts | typeof Movements, date: string, providers: Provider[] = []) {
   const initial = addAccount(emptyLedger(), accountId, {
     name: 'Synthetic account',
     currency: 'MXN',
@@ -43,7 +43,13 @@ export function setup(component: typeof Accounts | typeof Movements, date: strin
   const pending = signal(false);
   const canWriteObject = signal(true);
   const conflict = signal(false);
-  const write = async (transform: (before: Ledger) => Ledger) => {
+  const write = async (
+    transform: (before: Ledger) => Ledger,
+    _authorized?: () => boolean,
+    _revision?: number,
+    beforeWrite?: () => void,
+  ) => {
+    beforeWrite?.();
     ledger.set(transform(ledger()));
     revision.update((value) => value + 1);
   };
@@ -67,6 +73,7 @@ export function setup(component: typeof Accounts | typeof Movements, date: strin
       },
       { provide: LedgerStore, useValue: { ledger, revision, update, guardReady } },
       { provide: VaultWorkspace, useValue: { canWriteObject, privateResource: { pending, conflict } } },
+      ...providers,
     ],
   });
 

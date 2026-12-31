@@ -141,6 +141,7 @@ export class LedgerChanges {
   async save(
     operation: FinanceOperation,
     confirm?: (before: Ledger, after: Ledger, commit: CommitLedgerChange) => Promise<WriteReference | null>,
+    beforeWrite?: () => void,
   ): Promise<WriteReference | null> {
     if (this.busy()) {
       return null;
@@ -156,7 +157,7 @@ export class LedgerChanges {
       today,
     );
 
-    const commit = () => this.commit(ledger, operation, updated, current);
+    const commit = () => this.commit(ledger, operation, updated, current, beforeWrite);
 
     if (classifyFinanceChange(ledger, [operation], today) === 'sensitive') {
       const result = await confirm?.(ledger, updated.ledger, commit);
@@ -167,7 +168,7 @@ export class LedgerChanges {
     return commit();
   }
 
-  async setBalance(id: string, minor: string, today: string): Promise<void> {
+  async setBalance(id: string, minor: string, today: string, beforeWrite?: () => void): Promise<void> {
     if (this.busy()) {
       throw new Error('ledger_busy');
     }
@@ -175,7 +176,12 @@ export class LedgerChanges {
     this.writing.set(true);
 
     try {
-      await this.store.update((ledger) => setAccountBalance(ledger, id, minor, today));
+      await this.store.update(
+        (ledger) => setAccountBalance(ledger, id, minor, today),
+        undefined,
+        undefined,
+        beforeWrite,
+      );
     } finally {
       this.writing.set(false);
     }
@@ -186,6 +192,7 @@ export class LedgerChanges {
     operation: FinanceOperation,
     updated: Awaited<ReturnType<typeof applyFinanceOperation>>,
     current: () => boolean,
+    beforeWrite?: () => void,
   ): Promise<WriteReference> {
     if (this.busy()) {
       throw new Error('ledger_busy');
@@ -194,13 +201,18 @@ export class LedgerChanges {
     this.writing.set(true);
 
     try {
-      await this.store.update((latest) => {
-        if (latest !== ledger) {
-          throw new VaultError('revision-conflict');
-        }
+      await this.store.update(
+        (latest) => {
+          if (latest !== ledger) {
+            throw new VaultError('revision-conflict');
+          }
 
-        return updated.ledger === ledger ? latest : updated.ledger;
-      }, current);
+          return updated.ledger === ledger ? latest : updated.ledger;
+        },
+        current,
+        undefined,
+        beforeWrite,
+      );
 
       const adding =
         operation.kind === 'add_account' ||

@@ -18,7 +18,7 @@ import type { ElementRef } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { currency, localCalendarDate } from '@nive/finance';
-import { createHouseholdLedger, householdSpending } from '@nive/household';
+import { createHouseholdLedger, householdMonthSchema, householdSpending } from '@nive/household';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import {
   LoadingSkeleton,
@@ -34,6 +34,7 @@ import {
 } from '@nive/web-angular/ui';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 
+import { injectFinanceSaveFeedback } from '../finance/finance-save-notice';
 import { PersonalCurrency } from '../finance/personal/personal-currency';
 import { VaultDevices } from '../vault/devices/vault-devices';
 import { HouseholdSaveDeferred, type VaultTarget } from '../db/vault-contracts';
@@ -120,9 +121,16 @@ export class Household {
   private readonly householdName = viewChild<ElementRef<HTMLInputElement>>('householdName');
   private readonly profileName = viewChild<ElementRef<HTMLInputElement>>('profileName');
 
-  protected readonly roster = inject(HouseholdDirectoryState);
   protected readonly workspace = inject(VaultWorkspace);
   protected readonly store = inject(HouseholdStore);
+
+  protected readonly showProfile = computed(
+    () =>
+      this.workspace.vaultReady() && !this.store.ledger() && this.store.needsProfile() && this.store.canRenameOwner(),
+  );
+  private readonly saveFeedback = injectFinanceSaveFeedback('household', () => this.showProfile());
+
+  protected readonly roster = inject(HouseholdDirectoryState);
   protected readonly sync = inject(VaultSyncStatus);
 
   protected readonly ledgerView = viewChild(HouseholdLedgerView);
@@ -139,13 +147,22 @@ export class Household {
   });
   protected readonly deleteFailed = linkedSignal({ source: () => this.screen(), computation: () => false });
 
+  protected readonly screen = computed(() => this.params().get('screen') ?? '');
+
+  protected readonly recurringMonth = linkedSignal(() => {
+    if (this.screen() === 'expenses/recurring') {
+      return householdMonthSchema.safeParse(this.fragment()).data;
+    }
+
+    return undefined;
+  });
+
   protected readonly spending = computed(() => {
     const ledger = this.store.ledger();
 
     return ledger ? householdSpending(ledger) : new Map();
   });
   protected readonly retainedChecklist = computed(() => this.store.retainedChecklist(this.fragment()));
-  protected readonly screen = computed(() => this.params().get('screen') ?? '');
   protected readonly role = computed(() => this.roster.directory()?.role);
   protected readonly phase = computed(() => this.workspace.privateResource.membership()?.registry.phase);
   protected readonly settingsRows = computed(() => {
@@ -201,10 +218,6 @@ export class Household {
   protected readonly defaultCurrency = computed(() =>
     this.workspace.canResumePersonal() ? this.personalCurrency.currency() : '',
   );
-  protected readonly showProfile = computed(
-    () =>
-      this.workspace.vaultReady() && !this.store.ledger() && this.store.needsProfile() && this.store.canRenameOwner(),
-  );
 
   protected readonly currencies = currency.options;
   protected readonly defaultOwner = $localize`:@@householdRoleOwner:Owner`;
@@ -250,6 +263,14 @@ export class Household {
 
   focusAfterVaultReturn(): void {
     this.focusHeading();
+  }
+
+  protected selectLedgerMonth(month: string): void {
+    if (this.recurringMonth() === undefined) {
+      this.month.set(month);
+    } else {
+      this.recurringMonth.set(month);
+    }
   }
 
   protected async deleteHousehold(): Promise<void> {
@@ -299,25 +320,30 @@ export class Household {
     const name = fields.get('householdName')?.toString().trim();
 
     this.profileError.set(false);
+    const feedback = this.saveFeedback();
 
     try {
-      await this.store.save((current) => {
-        if (current) {
-          throw new Error('household_already_configured');
-        }
+      await this.store.save(
+        (current) => {
+          if (current) {
+            throw new Error('household_already_configured');
+          }
 
-        return createHouseholdLedger(
-          currency.parse(fields.get('currency')),
-          { id: crypto.randomUUID(), name: String(fields.get('name') ?? '') },
-          name?.length ? name : undefined,
-        );
-      });
+          return createHouseholdLedger(
+            currency.parse(fields.get('currency')),
+            { id: crypto.randomUUID(), name: String(fields.get('name') ?? '') },
+            name?.length ? name : undefined,
+          );
+        },
+        undefined,
+        feedback.beforeWrite,
+      );
 
       if (this.step() === 'household' && this.store.ledger()) {
         this.completed.emit();
       }
     } catch (error) {
-      this.profileError.set(!(error instanceof HouseholdSaveDeferred));
+      feedback.reportFailure(() => this.profileError.set(!(error instanceof HouseholdSaveDeferred)));
     }
   }
 

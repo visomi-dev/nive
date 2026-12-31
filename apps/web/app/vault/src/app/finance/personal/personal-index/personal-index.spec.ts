@@ -92,6 +92,7 @@ it('reserves the Add movement slot above the shortcuts until writing is availabl
   const shortcuts = page.querySelector('ul');
 
   expect(action?.nextElementSibling).toBe(shortcuts);
+  expect(page.querySelector('#personal-to-pay-heading')).toBeNull();
   expect(action?.classList.contains('invisible')).toBe(true);
   expect(action?.hasAttribute('href')).toBe(false);
   expect(page.querySelectorAll('a[app-workspace-shortcut]')).toHaveLength(6);
@@ -106,4 +107,74 @@ it('reserves the Add movement slot above the shortcuts until writing is availabl
   expect(action?.nextElementSibling).toBe(shortcuts);
   expect(action?.classList.contains('invisible')).toBe(false);
   expect(action?.getAttribute('href')).toBe('/personal/movements/add');
+});
+
+it('shows separate currency totals and expands undated shopping lists after debt payments', async () => {
+  let ledger = emptyLedger();
+
+  for (const [index, date, currency] of [
+    [1, 2, 'MXN'],
+    [2, 5, 'USD'],
+    [3, 10, 'MXN'],
+    [4, 21, 'MXN'],
+  ] as const) {
+    ledger = addAccount(ledger, id(index), {
+      name: `Synthetic debt ${index}`,
+      openingMinor: '-20000',
+      currency,
+      profile: {
+        kind: 'debt',
+        subtype: 'fixed_loan',
+        annualRateBps: 0,
+        paymentDay: date,
+        fixedPaymentMinor: '1000',
+      },
+    });
+  }
+
+  ledger = addAccount(ledger, id(5), { name: 'Synthetic cash', currency: 'MXN', openingMinor: '500' });
+
+  const { page, fixture } = await render({
+    ...ledger,
+    shoppingLists: [
+      {
+        id: id(6),
+        name: 'Synthetic groceries',
+        accountId: id(5),
+        archived: false,
+        category: 'Food',
+        items: [{ id: id(8), name: 'Synthetic rice', estimateMinor: '450' }],
+      },
+      {
+        id: id(7),
+        name: 'Synthetic supplies',
+        accountId: id(5),
+        archived: false,
+        category: 'Home',
+        items: [{ id: id(9), name: 'Synthetic soap' }],
+      },
+    ],
+  });
+  const section = page.querySelector('[aria-labelledby="personal-to-pay-heading"]')!;
+  const rows = () => [...section.querySelectorAll('a')];
+
+  expect(section.textContent).toContain('MXN\u00a020');
+  expect(section.textContent).toContain('USD\u00a010');
+  expect(rows()).toHaveLength(4);
+  expect(rows()[0].getAttribute('href')).toBe(`/personal/debts/detail#${id(1)}`);
+
+  const expand = section.querySelector('button')!;
+
+  expand.focus();
+  expand.click();
+
+  await fixture.whenStable();
+
+  expect(expand.getAttribute('aria-expanded')).toBe('true');
+  expect(document.activeElement).toBe(expand);
+  expect(rows()).toHaveLength(6);
+  expect(section.querySelectorAll('time')).toHaveLength(4);
+  expect(rows()[4].getAttribute('href')).toBe(`/personal/shopping/detail#${id(6)}`);
+  expect(rows()[4].textContent).toContain('MXN\u00a04.50');
+  expect(rows()[5].textContent).toContain('No amount');
 });

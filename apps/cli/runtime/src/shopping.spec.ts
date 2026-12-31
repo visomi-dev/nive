@@ -68,7 +68,7 @@ it('routes shopping through CLI and MCP and writes one backdated expense on retr
     throw new Error('unexpected_command');
   });
   const list = { name: 'Synthetic shopping', accountId, category: 'Books' };
-  const change = { action: 'add_item', itemId, item: { name: 'Notebook', estimateMinor: '700' } };
+  const change = { action: 'add_item', itemId, item: { name: 'Notebook', estimateMinor: '700', category: 'pantry' } };
   const purchase = { listId, itemIds: [itemId], amountMinor: '675', date, movementId };
   const query = { query: 'shopping', prefix: 'Note' } as const;
   const call = (name: string, input: unknown) => runFinanceTool(name, input, '/synthetic', signal, invoke);
@@ -93,8 +93,15 @@ it('routes shopping through CLI and MCP and writes one backdated expense on retr
       'Notebook',
       '--estimate-minor',
       '700',
+      '--category',
+      'pantry',
     ),
   ).toMatchObject({ plan: { operations: [{ kind: 'update_shopping_list', listId, change }] } });
+  expect(
+    parse('shopping', 'edit', '--id', listId, '--action', 'edit-item', '--item', itemId, '--category', 'automatic'),
+  ).toMatchObject({
+    plan: { operations: [{ change: { action: 'edit_item', itemId, item: { category: 'automatic' } } }] },
+  });
   expect(
     parse(
       'shopping',
@@ -138,7 +145,12 @@ it('routes shopping through CLI and MCP and writes one backdated expense on retr
     status: 'ok',
     data: {
       shoppingLists: [
-        { id: listId, pendingItems: [{ id: itemId }], estimateMinor: '700', estimateDifferenceMinor: '200' },
+        {
+          id: listId,
+          pendingItems: [{ id: itemId, category: 'pantry', effectiveCategory: 'pantry', categoryExplicit: true }],
+          estimateMinor: '700',
+          estimateDifferenceMinor: '200',
+        },
       ],
       suggestions: [],
     },
@@ -147,6 +159,7 @@ it('routes shopping through CLI and MCP and writes one backdated expense on retr
 
   expect(pending).toEqual(pendingReply);
   expect(formatFinanceResult(pendingReply, false)).toContain('Estimate over by MXN 2.00');
+  expect(formatFinanceResult(pendingReply, false)).toContain('pantry (set)');
   expect(JSON.parse(formatFinanceResult(pendingReply, true))).toEqual(pendingReply);
 
   const receipt = { status: 'applied', data: { results: [{ movementId }] } };
@@ -168,7 +181,9 @@ it('routes shopping through CLI and MCP and writes one backdated expense on retr
           id: listId,
           pendingItems: [],
           estimateDifferenceMinor: '-500',
-          purchases: [{ movement: { id: movementId } }],
+          purchases: [
+            { movement: { id: movementId }, items: [{ effectiveCategory: 'pantry', categoryExplicit: true }] },
+          ],
         },
       ],
       suggestions: [{ name: 'Notebook', currency: 'MXN' }],

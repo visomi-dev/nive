@@ -25,6 +25,7 @@ import {
   householdCapacityNoticeAt,
   dueRecurring,
   householdMonth,
+  householdToPay,
   householdSpending,
   householdGroups,
   householdAccounts,
@@ -40,9 +41,11 @@ import {
 } from '@nive/household';
 import { Alert, Button, Field, Heading, Input, Link, LinkButton, Select, Text } from '@nive/web-angular/ui';
 
+import { injectFinanceSaveFeedback } from '../../finance/finance-save-notice';
 import { LedgerDay } from '../../finance/personal/ledger-day';
 import { LedgerDate, formatLedgerMoney, ledgerDayFormatter } from '../../finance/personal/ledger-view';
 import { PeriodControl } from '../../shared/period-control/period-control';
+import { ToPay, type ToPayGroup } from '../../shared/to-pay/to-pay';
 import { WorkspaceShortcut } from '../../shared/workspace-shortcut/workspace-shortcut';
 import { WorkspaceBackLink } from '../../shared/workspace-back-link';
 import { HouseholdAccountPicker } from '../account-picker/account-picker';
@@ -109,6 +112,7 @@ type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: 
     NavigationHeading,
     WorkspaceBackLink,
     WorkspaceShortcut,
+    ToPay,
   ],
   templateUrl: './household-ledger-view.html',
   styleUrl: './household-ledger-view.css',
@@ -147,6 +151,7 @@ export class HouseholdLedgerView {
   private readonly shortDayMonth = ledgerDayFormatter(this.dateLocale, 'short');
 
   protected readonly store = inject(HouseholdStore);
+  private readonly saveFeedback = injectFinanceSaveFeedback('household', () => Boolean(this.store.ledger()));
 
   protected readonly recurringEdit = linkedSignal({
     source: this.viewKey,
@@ -223,6 +228,31 @@ export class HouseholdLedgerView {
   protected readonly selected = computed(() => findHouseholdEntry(this.ledger(), this.fragment()));
   protected readonly monthName = computed(() => this.longMonth.format(new Date(`${this.month()}-01T00:00:00Z`)));
   protected readonly warnItems = computed(() => this.ledger().expenses.every(({ items }) => !items?.length));
+  protected readonly toPay = computed<ToPayGroup[]>(() => {
+    const today = this.today();
+
+    if (this.month() !== today.slice(0, 7)) {
+      return [];
+    }
+
+    const ledger = this.ledger();
+    const { currency } = ledger;
+    const { current, next } = householdToPay(ledger, today);
+
+    return [current, next]
+      .filter(({ items }) => items.length > 0)
+      .map(({ period, items, totalMinor, withoutAmount }) => ({
+        period,
+        items: items.map((item) => ({
+          ...item,
+          currency,
+          path: item.kind === 'purchase' ? '/household/purchases/detail' : '/household/expenses/recurring',
+          fragment: item.kind === 'purchase' ? item.id : item.month,
+        })),
+        totals: [{ currency, totalMinor }],
+        withoutAmount,
+      }));
+  });
 
   protected readonly icons = actionRowIcons;
   protected readonly shortcuts = householdShortcuts;
@@ -412,6 +442,7 @@ export class HouseholdLedgerView {
 
     this.error.set('');
     this.message.set('');
+    const save = this.saveFeedback();
 
     try {
       const operation = change();
@@ -420,13 +451,17 @@ export class HouseholdLedgerView {
         return;
       }
 
-      await this.store.save((ledger) => {
-        if (!ledger || !householdEntryMatches(ledger, original)) {
-          throw new Error('household_ledger_changed');
-        }
+      await this.store.save(
+        (ledger) => {
+          if (!ledger || !householdEntryMatches(ledger, original)) {
+            throw new Error('household_ledger_changed');
+          }
 
-        return applyHouseholdEntryChange(ledger, operation);
-      });
+          return applyHouseholdEntryChange(ledger, operation);
+        },
+        undefined,
+        save.beforeWrite,
+      );
 
       if ('value' in operation && 'date' in operation.value) {
         this.setMonth(operation.value.date.slice(0, 7));
@@ -450,13 +485,15 @@ export class HouseholdLedgerView {
 
       this.message.set($localize`:@@householdSaved:Your household change was saved.`);
     } catch (error) {
-      const feedback = householdEntrySaveFeedback(error, this.locale);
+      save.reportFailure(() => {
+        const feedback = householdEntrySaveFeedback(error, this.locale);
 
-      if (feedback?.kind === 'message') {
-        this.message.set(feedback.text);
-      } else if (feedback) {
-        this.error.set(feedback.text);
-      }
+        if (feedback?.kind === 'message') {
+          this.message.set(feedback.text);
+        } else if (feedback) {
+          this.error.set(feedback.text);
+        }
+      });
     }
   }
 

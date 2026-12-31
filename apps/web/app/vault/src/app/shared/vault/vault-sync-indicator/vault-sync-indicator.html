@@ -5,6 +5,7 @@
   appUI="alert"
   tone="warning"
   [class.sr-only]="!showStatus && !offline && !requests().length"
+  [class]="compactProgress() ? 'compact-progress pointer-events-none absolute' : ''"
   class="mx-4 mt-2 grid max-h-[33dvh] gap-1 overflow-y-auto sm:mx-8"
 >
   @if (offline) {
@@ -28,7 +29,7 @@
     }
   </div>
 
-  @if (!notice() && (needsSyncAttention() || offline)) {
+  @if (!compactProgress() && !notice() && (needsSyncAttention() || offline)) {
     @if (sync.lastSyncedAt(); as syncedAt) {
       <p class="text-sm" [class.invisible]="!needsSyncAttention()">
         <span i18n="@@vaultSyncLastSuccess">Last synced</span>

@@ -20,8 +20,17 @@ import {
   shoppingList,
   type Ledger,
 } from './ledger';
+import {
+  applyShoppingCategory,
+  describeShoppingCategory,
+  shoppingCategoryChoice,
+  shoppingCategoryReadFields,
+} from './shopping-categories';
 
-const itemDraft = shoppingItem.omit({ id: true, purchaseMovementId: true });
+const itemDraft = shoppingItem
+  .omit({ id: true, purchaseMovementId: true })
+  .extend({ category: shoppingCategoryChoice.optional() });
+const itemEdit = itemDraft.partial().refine((item) => Object.values(item).some((value) => value !== undefined));
 const listDraft = shoppingList.pick({ name: true, accountId: true, category: true });
 const listIdSchema = z.uuid();
 
@@ -37,7 +46,7 @@ export const shoppingOperations = {
     change: z.discriminatedUnion('action', [
       z.strictObject({ action: z.literal('rename'), name: ledgerLabel }),
       z.strictObject({ action: z.literal('add_item'), itemId: z.uuid().optional(), item: itemDraft }),
-      z.strictObject({ action: z.literal('edit_item'), itemId: z.uuid(), item: itemDraft }),
+      z.strictObject({ action: z.literal('edit_item'), itemId: z.uuid(), item: itemEdit }),
       z.strictObject({ action: z.literal('remove_item'), itemId: z.uuid() }),
       z.strictObject({ action: z.literal('archive') }),
     ]),
@@ -56,7 +65,11 @@ export const shoppingOperations = {
   }),
 };
 
-const visibleItem = shoppingItem.omit({ purchaseMovementId: true });
+const visibleItem = shoppingItem.omit({ purchaseMovementId: true }).extend(shoppingCategoryReadFields);
+
+export function shoppingItemEstimate({ estimateMinor }: { estimateMinor?: string }): bigint | undefined {
+  return estimateMinor === undefined ? undefined : BigInt(estimateMinor);
+}
 
 export const shoppingListViewSchema = shoppingList.omit({ items: true }).extend({
   accountName: ledgerLabel,
@@ -171,14 +184,33 @@ function updateShoppingList(
         throw new Error('shopping_item_limit');
       }
 
-      return replaceList(ledger, { ...list, items: [...list.items, shoppingItem.parse({ ...change.item, id })] });
+      return replaceList(ledger, {
+        ...list,
+        items: [...list.items, shoppingItem.parse({ ...applyShoppingCategory(change.item), id })],
+      });
     }
     case 'edit_item':
       requirePending(list, change.itemId, confirmedMovements(ledger));
 
       return replaceList(ledger, {
         ...list,
-        items: list.items.map((item) => (item.id === change.itemId ? { ...change.item, id: item.id } : item)),
+        items: list.items.map((item) => {
+          if (item.id !== change.itemId) {
+            return item;
+          }
+
+          const { name, estimateMinor, category } = change.item;
+
+          return applyShoppingCategory(
+            {
+              name: name ?? item.name,
+              estimateMinor: name === undefined && estimateMinor === undefined ? item.estimateMinor : estimateMinor,
+              id: item.id,
+              category,
+            },
+            item.category,
+          );
+        }),
       });
     case 'remove_item':
       requirePending(list, change.itemId, confirmedMovements(ledger));
@@ -253,14 +285,15 @@ function listItems(list: ShoppingList, confirmed: ReturnType<typeof confirmedMov
 
   for (const { purchaseMovementId, ...item } of list.items) {
     const movement = purchaseMovementId && confirmed.get(purchaseMovementId);
+    const visible = { ...item, ...describeShoppingCategory(item) };
 
     if (movement) {
       const purchase = purchases.get(movement.id) ?? { movement, items: [] };
 
-      purchase.items.push(item);
+      purchase.items.push(visible);
       purchases.set(movement.id, purchase);
     } else {
-      pendingItems.push(item);
+      pendingItems.push(visible);
     }
   }
 
@@ -290,7 +323,7 @@ export function shoppingListsView(ledger: Ledger, today: string): ShoppingListVi
   return lists.map(({ items, ...list }) => {
     const account = ledgerAccount(ledger, list.accountId);
     const { pendingItems, purchases } = listItems({ ...list, items }, confirmed);
-    const estimate = pendingItems.reduce((sum, item) => sum + BigInt(item.estimateMinor ?? '0'), 0n);
+    const estimate = pendingItems.reduce((sum, item) => sum + (shoppingItemEstimate(item) ?? 0n), 0n);
     const budget = budgets.get(budgetChainKey(list.accountId, list.category));
     const available = BigInt(budget?.availableMinor ?? '0');
 

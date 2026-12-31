@@ -738,7 +738,10 @@ it('keeps the ledger read-only while the open workspace verifies its local repli
 
   await page.savePersonalLedger(ledger, 1, authorize);
 
-  expect(resource.savePersonalLedger).toHaveBeenCalledExactlyOnceWith(a, ledger, 1, expect.any(Function), true);
+  expect(resource.savePersonalLedger).toHaveBeenCalledExactlyOnceWith(a, ledger, 1, expect.any(Function), {
+    online: true,
+    beforeWrite: undefined,
+  });
 });
 
 it('coalesces Vault hints, preserves the outbox, and checks for missed updates after joining again', async () => {
@@ -1623,7 +1626,10 @@ it('saves a Personal ledger change between two background pulls', async () => {
 
   await expect(saved).resolves.toBeUndefined();
 
-  expect(resource.savePersonalLedger).toHaveBeenCalledExactlyOnceWith(a, ledger, 1, expect.any(Function), true);
+  expect(resource.savePersonalLedger).toHaveBeenCalledExactlyOnceWith(a, ledger, 1, expect.any(Function), {
+    online: true,
+    beforeWrite: undefined,
+  });
 });
 
 it('saves a quick expense once when a background pull republishes the same ledger', async () => {

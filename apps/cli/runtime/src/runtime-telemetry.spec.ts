@@ -28,6 +28,13 @@ it.each([
   [['household', 'expense', 'edit', '--id', marker], 'household expense edit'],
   [['household', 'status', '--scope', marker], 'household status'],
   [['summary', '--month', marker], 'summary'],
+  [['spending', '--month', marker], undefined],
+  [['months'], undefined],
+  [['tx', 'source', '--id', marker], undefined],
+  [['tx', 'revisions', '--id', marker], undefined],
+  [['household', 'spending', '--scope', marker], undefined],
+  [['household', 'months', '--scope', marker], undefined],
+  [['household', 'members', '--scope', marker], undefined],
   [['reminders', 'save', '--account', marker], 'reminders save'],
   [['accounts', marker], undefined],
   [['household', 'expense', marker], undefined],
@@ -105,13 +112,18 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
             !name.startsWith('nive_household_account_') &&
             !/^nive_household_recurring_(add|edit|pause|resume)$/.test(name) &&
             name !== 'nive_household_accounts' &&
+            name !== 'nive_household_to_pay' &&
+            name !== 'nive_to_pay' &&
             name !== 'nive_share_household_expenses' &&
             name !== 'nive_mark_household_withdrawal' &&
             !/^nive_(set_account_balance|set_account_profile|rename_account|archive_account|void_transaction)$/.test(
               name,
             ) &&
             name !== 'nive_item_history' &&
-            name !== 'nive_household_item_history',
+            name !== 'nive_household_item_history' &&
+            !/^nive_(spending|list_months|transaction_source|transaction_history|household_spending|household_months|household_members)$/.test(
+              name,
+            ),
         )
         .sort(),
     ).toEqual([...runtimeTools].sort());
@@ -145,6 +157,14 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
     await active.callTool({ name: 'nive_household_purchase_plan', arguments: { date: marker } });
 
     await cli(['household', 'purchase', 'plan', '--date', marker]).catch(() => undefined);
+
+    await active.callTool({ name: 'nive_household_to_pay', arguments: { date: marker } });
+
+    await cli(['household', 'to-pay', '--date', marker]).catch(() => undefined);
+
+    await active.callTool({ name: 'nive_to_pay', arguments: { date: marker } });
+
+    await cli(['to-pay', '--date', marker]).catch(() => undefined);
 
     await active.callTool({ name: 'nive_household_accounts', arguments: { scopeId: marker } });
 
