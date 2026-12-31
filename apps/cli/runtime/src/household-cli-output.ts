@@ -4,6 +4,7 @@ import type { z } from 'zod';
 import { formatItemHistory } from './finance-cli-views';
 import { householdCapacityMessage } from './household-capacity-copy';
 import type { householdReadData, householdReply } from './household-protocol';
+import { formatItemCategory } from './shopping-cli';
 import { formatSpendingReport } from './spending-report';
 
 function formatResult(result: z.infer<typeof householdReply> | { status: string }) {
@@ -98,6 +99,7 @@ function formatRead(data: z.infer<typeof householdReadData>) {
             item.unit && safeTerminalText(item.unit),
             safeTerminalText(item.name),
             item.unitPriceMinor === undefined ? 'No price' : money(item.unitPriceMinor),
+            formatItemCategory(item),
           ]
             .filter(Boolean)
             .join(' '),

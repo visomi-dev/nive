@@ -1,4 +1,5 @@
 import {
+  shoppingCategories,
   debtPlanInput,
   debtPlanPeriod,
   financeOperations,
@@ -199,7 +200,7 @@ const tools = new Map(
       ({ requestId, budget }) => write(requestId, { kind: 'set_budget', budget }),
     ),
     nive_list_shopping: financeTool(
-      'Read personal shopping lists, pending items, budgets, purchases and local item suggestions. The estimateDifferenceMinor is the subtotal for priced pending items only, minus signed budget availability. A positive result is the projected shortfall for that subtotal, including any existing deficit even with no pending items. A negative result means the subtotal is below availability, zero means it matches availability, and null means no budget. Optional prefix filters suggestions.',
+      'Read personal shopping lists, pending items, budgets, purchases and local item suggestions. The estimateDifferenceMinor is the subtotal for priced pending items only, minus signed budget availability. A positive result is the projected shortfall for that subtotal, including any existing deficit even with no pending items. A negative result means the subtotal is below availability, zero means it matches availability, and null means no budget. Items include effectiveCategory and categoryExplicit. Optional prefix filters suggestions.',
       shoppingSelection,
       true,
       (selection) => ({ kind: 'finance-read', read: { query: 'shopping', ...selection } }),
@@ -211,7 +212,7 @@ const tools = new Map(
       ({ requestId, ...input }) => write(requestId, { kind: 'create_shopping_list', ...input }),
     ),
     nive_update_shopping_list: financeTool(
-      'Rename or archive a list, or add, edit or remove one pending item. To clear an estimate, omit estimateMinor when editing. Estimates use positive exact minor-unit strings. Reuse the same UUID requestId and payload on retry.',
+      `Rename or archive a list, or add, edit or remove one pending item. To clear an estimate, include the item name and omit estimateMinor. Estimates use positive exact minor-unit strings. Item category keys are ${shoppingCategories.join(', ')}. Use automatic to follow the item name. Omit the category on edit to keep the existing choice. Reuse the same UUID requestId and payload on retry.`,
       financeOperations.update_shopping_list.omit({ kind: true }).extend({ requestId: z.uuid() }),
       false,
       ({ requestId, ...input }) => write(requestId, { kind: 'update_shopping_list', ...input }),

@@ -42,7 +42,7 @@ import type { RuntimeOutcome } from '@visomi-stack/web-shared-observability';
 const expenseFields = ['id', 'payer', 'amount-minor', 'date', 'description', 'group', 'items', 'account', 'account-id'];
 const contributionFields = ['id', 'member', 'amount-minor', 'date', 'note', 'account-id'];
 const accountOptions = ['id', 'name', 'opening-minor', 'opening-date'];
-const purchaseItemFields = ['id', 'item-id', 'name', 'quantity', 'unit', 'unit-price-minor'];
+const purchaseItemFields = ['id', 'item-id', 'name', 'quantity', 'unit', 'unit-price-minor', 'category'];
 const recurringFields = ['id', 'description', 'payer', 'amount-minor', 'day-of-month', 'account-id'];
 const fields = new Map([
   ['month', ['month']],
@@ -93,7 +93,7 @@ export const householdUsage =
   'Use nive household spending [--month YYYY-MM] to compare spending, months for activity totals, or members for active participants and available roles. Add --scope <id> to choose a Household.\n' +
   'Use nive household to-pay [--date YYYY-MM-DD] to see pending payments for this half-month and the next.\n' +
   'Use accounts add --id <uuid> --name <name> [--opening-minor=<signed minor units>] [--opening-date YYYY-MM-DD], accounts edit --id <uuid> with at least one of those fields, or accounts archive --id <uuid>.\n' +
-  'Use purchase plan|create|edit|repeat|record|archive|restore|delete or purchase item-add|item-edit|item-remove|item-tick|item-untick with --id <purchase-id> --item-id <item-uuid>. Use --name, --quantity, --unit, and --unit-price-minor for item details.\n' +
+  'Use purchase plan|create|edit|repeat|record|archive|restore|delete or purchase item-add|item-edit|item-remove|item-tick|item-untick with --id <purchase-id> --item-id <item-uuid>. Use --name, --quantity, --unit, --unit-price-minor, and --category <key|automatic> for item details.\n' +
   'Use recurring list|due|record or recurring add|edit|pause|resume with --id <uuid>. Use --description, --payer, --amount-minor, --day-of-month, and optional --account-id for recurring expense details.';
 
 export const householdLedgerGroups = new Set([

@@ -588,8 +588,8 @@ Archiving and restoring keep the purchase and any recorded expense. Deleting a p
 requires review and keeps its recorded expense.
 
 ```sh
-nive household purchase item-add --id <purchase-id> --item-id <uuid> --name Beans --quantity 1.5 --unit kg --unit-price-minor 8800
-nive household purchase item-edit --id <purchase-id> --item-id <item-id> --quantity 2 --unit-price-minor=
+nive household purchase item-add --id <purchase-id> --item-id <uuid> --name Beans --quantity 1.5 --unit kg --unit-price-minor 8800 --category pantry
+nive household purchase item-edit --id <purchase-id> --item-id <item-id> --quantity 2 --unit-price-minor= --category automatic
 nive household purchase item-tick --id <purchase-id> --item-id <item-id>
 nive household purchase item-untick --id <purchase-id> --item-id <item-id>
 nive household purchase item-remove --id <purchase-id> --item-id <item-id>
@@ -599,7 +599,7 @@ Use `nive_household_purchase_item_add`, `nive_household_purchase_item_edit`,
 `nive_household_purchase_item_remove`, `nive_household_purchase_item_tick`, and
 `nive_household_purchase_item_untick` in MCP. Add takes the purchase `id` and `item`
 with a stable `id`, `name`, optional decimal-string `quantity` (default `"1"`),
-optional `unit`, and optional minor-unit `unitPriceMinor`. Edit takes the purchase
+optional `unit`, optional minor-unit `unitPriceMinor` and optional item `category`. Edit takes the purchase
 `id`, `itemId`, and at least one change. Pass `null` or an empty CLI flag value to
 clear the unit or price. Removal, tick and untick take the purchase `id` and `itemId`.
 Only open, unrecorded purchases accept item changes. Each change requires approval.
@@ -967,6 +967,28 @@ money, and these lines stay outside category budgets, carryover, shopping and th
 
 ### Budgets and shopping lists
 
+Item categories are shared by Personal shopping lists and Household planned purchases.
+Categories are suggested from Spanish and English item names when a list is read.
+Saving a category requires an explicit choice. Update all apps and agents that access
+the vault before it first stores an item category. Older versions with strict item
+schemas can fail to open a vault containing the new field.
+
+For Household `purchase item-add` and `purchase item-edit`, and Personal
+`shopping edit --action add-item|edit-item`, use `--category <key>`. In MCP, set
+`item.category` for adds and Personal edits, or `changes.category` for Household
+edits. Supported keys are `produce`, `meat-fish`, `dairy-eggs`, `bakery`,
+`pantry`, `frozen`, `drinks`, `cleaning`, `personal-care`, `household-needs`,
+and `uncategorized`. Use `automatic` to follow the item's name. Omitting the
+category on edit keeps the current choice. In Personal, include the item name
+and omit the estimate to clear an existing estimate.
+
+The Household plan and Personal shopping JSON include `effectiveCategory` and
+`categoryExplicit` on each item. `categoryExplicit` is true for choices saved
+by a person or their agent. `category` appears when stored. Unfamiliar keys
+are preserved and read as `uncategorized` until a version recognizes them.
+The Household purchase group and Personal list expense category still apply to the
+whole purchase.
+
 Each budget operation sets a planned amount for one period. Weekly periods run Monday
 through Sunday. Biweekly periods run from the 1st through the 15th and from the 16th through
 the last day of the month. Monthly periods follow the calendar month. An account and category
@@ -1093,7 +1115,7 @@ Schema errors also return `field`. Prompts and review text go to stderr when usi
 | `nive budget carryover`     | `[--plan-out <file.json>]`. Returns reviewable calculations and, in JSON mode, a plan when proposals are pending.                                                                                                                                                                 |
 | `nive shopping [list]`      | `[--prefix <name>]`. Lists pending items, current budget availability, purchases and history suggestions. Prefix filters suggestions.                                                                                                                                             |
 | `nive shopping create`      | `--name <name> --account <id> --category <name>`. Creates an empty list.                                                                                                                                                                                                          |
-| `nive shopping edit`        | `--id <list-id> --action <action>`. Use `rename --name <name>`, `add-item --name <name> [--estimate-minor <amount>]`, `edit-item --item <id> --name <name> [--estimate-minor <amount>]`, `remove-item --item <id>`, or `archive`. Omitting the estimate on `edit-item` clears it. |
+| `nive shopping edit`        | `--id <list-id> --action <action>`. Use `rename --name <name>`, `add-item --name <name>`, `edit-item --item <id>`, `remove-item --item <id>`, or `archive`. Item adds and edits accept `--estimate-minor <amount>` and `--category <key>` (use `automatic` to remove a category). |
 | `nive shopping purchase`    | `--id <list-id> --item <id> --amount-minor <total> --date YYYY-MM-DD [--note <text>] [--plan-out <file.json>]`. Repeat `--item` once per selected item.                                                                                                                           |
 | `nive summary`              | `[--month YYYY-MM]`. Defaults to the current local month and returns month-end balances and the chosen month's income and expenses by currency                                                                                                                                    |
 | `nive summary --today`      | Active account balances through today and current budget amounts by currency, pending carryover count, and up to five recent movements through today.                                                                                                                             |
@@ -1191,7 +1213,7 @@ write a private plaintext file for later review.
 | `nive_list_budgets`           | Optional `periodKind` and `date`, or legacy monthly selector `month`.                                                                             |
 | `nive_set_budget`             | `requestId` and a `budget` with account, category, period, exact limit and basis.                                                                 |
 | `nive_propose_carryovers`     | Empty input. Returns the calculations and unapplied plan.                                                                                         |
-| `nive_list_shopping`          | Optional `prefix` for suggestion names. Returns `shoppingLists` and `suggestions`.                                                                |
+| `nive_list_shopping`          | Optional `prefix` for suggestion names. Returns `shoppingLists` with item categories and `suggestions`.                                           |
 | `nive_create_shopping_list`   | `requestId`, `list` with `name`, `accountId` and `category`, and optional `listId`.                                                               |
 | `nive_update_shopping_list`   | `requestId`, `listId` and a `change` in the generic plan format above.                                                                            |
 | `nive_record_purchase`        | `requestId`, `listId`, selected `itemIds`, actual `amountMinor`, `date`, and optional `note` and `movementId`.                                    |

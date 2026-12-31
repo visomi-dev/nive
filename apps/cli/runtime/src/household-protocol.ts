@@ -4,6 +4,8 @@ import {
   expenseItemHistoryResult,
   expenseItems,
   itemHistorySelection,
+  shoppingCategoryChoice,
+  shoppingCategoryReadFields,
 } from '@nive/finance';
 import {
   householdAccountSchema,
@@ -94,6 +96,7 @@ export const householdOperations = {
     itemId: z.uuid(),
     changes: item
       .extend({
+        category: shoppingCategoryChoice.optional(),
         unit: item.shape.unit.unwrap().nullable(),
         unitPriceMinor: item.shape.unitPriceMinor.unwrap().nullable(),
       })
@@ -276,6 +279,7 @@ export const householdReadData = z.union([
     groups: z.array(z.strictObject({ group: z.string().optional(), ...estimateSummary })),
     purchases: z.array(
       plannedPurchaseSchema.extend({
+        items: z.array(plannedPurchaseSchema.shape.items.element.extend(shoppingCategoryReadFields)),
         estimateMinor: planMinor.optional(),
         actualMinor: planMinor.optional(),
         differenceMinor: planMinor.optional(),

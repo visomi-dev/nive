@@ -1,4 +1,10 @@
-import { expenseItemHistory, itemHistoryStart, localCalendarDate, safeTerminalText } from '@nive/finance';
+import {
+  describeShoppingCategory,
+  expenseItemHistory,
+  itemHistoryStart,
+  localCalendarDate,
+  safeTerminalText,
+} from '@nive/finance';
 import {
   dueRecurring,
   householdAccountBalances,
@@ -32,9 +38,15 @@ export function queryHousehold(snapshot: HouseholdSnapshot, query: HouseholdQuer
   }
 
   if (query.query === 'purchase-plan') {
+    const plan = householdPurchasePlan(ledger, query.date ?? localCalendarDate());
+    const purchases = plan.purchases.map((purchase) => ({
+      ...purchase,
+      items: purchase.items.map((item) => ({ ...item, ...describeShoppingCategory(item) })),
+    }));
+
     return householdReply.parse({
       status: 'ok',
-      data: { currency, ...householdPurchasePlan(ledger, query.date ?? localCalendarDate()) },
+      data: { currency, ...plan, purchases },
     });
   }
 
