@@ -107,6 +107,23 @@ app-shell.workspace-frame [data-slot='shell-panel'] {
   background-color: var(--nive-canvas);
 }
 
+app-root {
+  --workspace-toast-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  --workspace-toast-limit: min(9rem, 30dvh);
+}
+
+@media (width < 64rem) {
+  app-root {
+    /* Leave room for the workspace navigation and the phone's safe area. */
+    --workspace-toast-bottom: calc(5.25rem + max(0.75rem, env(safe-area-inset-bottom)));
+  }
+}
+
+/* Keep an existing push notice and its actions in place when a save warning arrives. */
+app-root:has(app-push-notice .push-notice) {
+  --movement-save-notice-clearance: calc(var(--workspace-toast-limit) + 0.5rem);
+}
+
 .workspace-sync-progress > app-shell [data-slot='shell-panel'] {
   --sync-progress-inset: 0.5rem;
 
@@ -127,7 +144,13 @@ app-shell.workspace-frame [data-slot='shell-panel'] {
 }
 
 /* Yield the visual pill to dialogs and toasts while keeping its live region mounted. */
-body:has(dialog[open], app-push-notice .push-notice, [data-update-banner]:not(.sr-only), [data-home-entry-cover])
+body:has(
+    dialog[open],
+    app-push-notice .push-notice,
+    [data-movement-save-notice]:not(.sr-only),
+    [data-update-banner]:not(.sr-only),
+    [data-home-entry-cover]
+  )
   .workspace-sync-progress
   app-vault-sync-indicator
   .compact-progress {

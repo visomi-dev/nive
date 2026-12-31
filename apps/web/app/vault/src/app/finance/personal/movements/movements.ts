@@ -2,6 +2,7 @@ import { Location, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   LOCALE_ID,
   afterRenderEffect,
   input,
@@ -63,6 +64,7 @@ import { ExpenseItemsDetail } from '../../../shared/expense-items/expense-items-
 
 import { MovementEditor } from './movement-editor';
 import { MovementRow } from './movement-row/movement-row';
+import { MovementSaveNotice } from './movement-save-notice';
 import { movementFacts } from './movement-facts';
 import { MovementFilters, type MovementSelection } from './movement-filters';
 
@@ -103,8 +105,10 @@ const movementStep = 50;
   templateUrl: './movements.html',
 })
 export class Movements {
+  private readonly destroy = inject(DestroyRef);
   private readonly store = inject(LedgerStore);
   private readonly changes = inject(LedgerChanges);
+  private readonly saveNotice = inject(MovementSaveNotice, { optional: true });
   private readonly workspace = inject(VaultWorkspace);
   private readonly locale = inject(LOCALE_ID);
   private readonly today = inject(LedgerDay).today;
@@ -447,9 +451,13 @@ export class Movements {
     this.error.set('');
     this.saved.set(null);
 
+    const notice = operation.kind === 'add_transaction' ? this.saveNotice?.track() : undefined;
+
     try {
-      const result = await this.changes.save(operation, (before, after, commit) =>
-        this.confirm(operation, before, after, commit),
+      const result = await this.changes.save(
+        operation,
+        (before, after, commit) => this.confirm(operation, before, after, commit),
+        notice?.beforeWrite,
       );
 
       this.saved.set(result ? operation.kind : null);
@@ -464,11 +472,19 @@ export class Movements {
 
       return Boolean(result);
     } catch (error) {
-      this.error.set(ledgerChangeError(error));
+      if (notice && !this.movementEditorVisible()) {
+        notice.showFailure();
+      } else {
+        this.error.set(ledgerChangeError(error));
+      }
 
       return false;
     }
   };
+
+  private movementEditorVisible(): boolean {
+    return !this.destroy.destroyed && Boolean(this.ledger()) && (!this.route.routed || Boolean(this.addKind()));
+  }
 
   private openDetail(id: string): void {
     void this.router.navigate(['/personal/movements/detail'], { fragment: id, queryParamsHandling: 'preserve' });

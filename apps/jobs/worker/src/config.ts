@@ -1,10 +1,12 @@
+import { documentStorageEnabled } from '@nive/backend-assistant/documents';
 import { webPushConfig } from '@nive/backend-notifications';
 
 export function workerConfig(environment: NodeJS.ProcessEnv) {
   const assistantEnabled = environment['ASSISTANT_JOBS'] === 'on';
   const paymentsEnabled = environment['PAYMENT_REMINDERS'] === 'on';
+  const documents = documentStorageEnabled(environment);
 
-  if (!assistantEnabled && !paymentsEnabled) {
+  if (!assistantEnabled && !paymentsEnabled && !documents) {
     return undefined;
   }
 
@@ -29,6 +31,7 @@ export function workerConfig(environment: NodeJS.ProcessEnv) {
     databaseUrl,
     assistant: assistantEnabled ? assistantConfig(environment) : undefined,
     payments,
+    documents,
   };
 }
 

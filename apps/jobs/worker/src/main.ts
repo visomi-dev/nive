@@ -4,6 +4,7 @@ import {
   createAssistantQueue,
   runAssistantJob,
 } from '@nive/backend-assistant';
+import { documentStorageEnabled } from '@nive/backend-assistant/documents';
 import { startPaymentReminderSender } from '@nive/backend-notifications';
 import { createDatabase, type DatabaseResource } from '@visomi-stack/backend-db';
 import { initializeObservability } from '@visomi-stack/web-backend-shared';
@@ -12,6 +13,7 @@ import { Redis } from 'ioredis';
 import packageJson from '../package.json' with { type: 'json' };
 
 import { workerConfig } from './config';
+import { workerSweep } from './sweep';
 
 async function within<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -31,7 +33,10 @@ async function within<T>(work: Promise<T>, ms: number): Promise<T> {
 }
 
 async function main() {
-  if (process.env.ASSISTANT_JOBS !== 'on' && process.env.PAYMENT_REMINDERS !== 'on') {
+  const assistantEnabled = process.env.ASSISTANT_JOBS === 'on';
+  const paymentsEnabled = process.env.PAYMENT_REMINDERS === 'on';
+
+  if (!assistantEnabled && !paymentsEnabled && !documentStorageEnabled(process.env)) {
     return;
   }
 
@@ -44,8 +49,8 @@ async function main() {
   let database: DatabaseResource | undefined;
   let queue: ReturnType<typeof createAssistantQueue> | undefined;
   let consumer: ReturnType<typeof createAssistantConsumer> | undefined;
-  let sweepTimer: ReturnType<typeof setTimeout> | undefined;
-  let sweeping: Promise<void> | undefined;
+  const sweep = workerSweep(reportFailure);
+  let sweepAssistant: (() => Promise<void>) | undefined;
   let stopReminders: (() => Promise<void>) | undefined;
   let stopping = false;
   const connections: Redis[] = [];
@@ -70,13 +75,12 @@ async function main() {
     }
 
     stopping = true;
-    clearTimeout(sweepTimer);
 
     try {
       // Drain the consumer before closing Redis or PostgreSQL. A crash leaves the lease for the sweep.
       await within(
         (async () => {
-          const drain = await Promise.allSettled([sweeping, consumer?.close(), stopReminders?.()]);
+          const drain = await Promise.allSettled([...sweep.stop(), consumer?.close(), stopReminders?.()]);
           const close = await Promise.allSettled([queue?.close(), database?.close()]);
 
           requireSettled([...drain, ...close]);
@@ -145,35 +149,15 @@ async function main() {
       reportFailure,
     ));
 
-    async function sweep() {
+    await within(worker.waitUntilReady(), 5_000);
+
+    sweepAssistant = async () => {
       const due = await store.sweep();
 
       if (!stopping) {
         await producer.enqueue(due.map(({ id }) => id));
       }
-    }
-
-    function scheduleSweep() {
-      if (stopping) {
-        return;
-      }
-
-      sweepTimer = setTimeout(() => {
-        sweeping = sweep().catch(reportFailure).finally(scheduleSweep);
-      }, 2_000);
-    }
-
-    await within(worker.waitUntilReady(), 5_000);
-
-    if (stopping) {
-      return;
-    }
-
-    sweeping = sweep();
-
-    await within(sweeping, 5_000);
-
-    scheduleSweep();
+    };
   }
 
   process.once('SIGTERM', () => void stop(0));
@@ -202,17 +186,25 @@ async function main() {
       await prepareAssistant(database.db, config.assistant);
     }
 
-    if (!stopping) {
-      if (config.payments) {
-        stopReminders = startPaymentReminderSender(database.db, config.payments, reportFailure, (deliver) =>
-          telemetry.runJob(undefined, deliver, { logCorrelation: false }),
-        );
-      }
-
-      telemetry.event('runtime.started');
-
-      await consumer?.run();
+    if (stopping) {
+      return;
     }
+
+    await within(sweep.start(database.db, config.documents, sweepAssistant), 5_000);
+
+    if (stopping) {
+      return;
+    }
+
+    if (config.payments) {
+      stopReminders = startPaymentReminderSender(database.db, config.payments, reportFailure, (deliver) =>
+        telemetry.runJob(undefined, deliver, { logCorrelation: false }),
+      );
+    }
+
+    telemetry.event('runtime.started');
+
+    await consumer?.run();
   } catch {
     if (!stopping) {
       telemetry.event('runtime.failed', 'startup_failed');
