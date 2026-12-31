@@ -53,6 +53,8 @@ RUN case "$APP_NAME" in \
          test -f dist/apps/web/app/server/server.mjs \
            && test -f dist/apps/web/app/browser/en/ngsw.json \
            && test -f dist/apps/web/app/browser/es/ngsw.json; \
+       elif [ "$APP_NAME" = jobs-worker ]; then \
+         test -f dist/apps/jobs/worker/assistant-child.js && test -x /bin/bash && test -x /usr/bin/setpriv; \
        fi
 
 # The isolated test context supplies the host build and the local preload's sources.

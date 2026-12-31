@@ -1,153 +1,95 @@
-import { registerHooks } from 'node:module';
+import { spawn } from 'node:child_process';
 import { buffer } from 'node:stream/consumers';
+import { pathToFileURL } from 'node:url';
 
-import { documentsForJob } from '@nive/backend-assistant';
-import { createAssistantJobHandler, createScriptedModel } from '@nive/backend-assistant/agent';
+import { documentsForJob, type JobHandler } from '@nive/backend-assistant';
 import { assistantSchema, createDatabase } from '@visomi-stack/backend-db';
 import { createPrivateObjects } from '@visomi-stack/backend-shared';
 import { createTelemetryOptions } from '@visomi-stack/dev-testing/telemetry';
 import { initializeObservability } from '@visomi-stack/web-backend-shared';
 import { eq } from 'drizzle-orm';
-import { z } from 'zod';
 
-import { usage } from './assistant-budget';
+import { assistantChildLaunch, runChildHandler } from '../../src/assistant-process';
+import { startWorker } from '../../src/main';
 
-export type Fault = 'hold' | 'retry' | 'error';
+export type Fault = 'hold' | 'crash' | 'retry' | 'error';
 export type FixtureDocument = { document: string; result: string; error: string };
-
+export type ChildFixture = { source: FixtureDocument; attempt: number; fault?: Fault };
 export type WorkerMessage =
-  | { kind: 'held'; jobId: string; rssMiB: number }
+  | { kind: 'started'; jobId: string; pid: number; cleanEnv: boolean; parentEnvironmentDenied: boolean }
+  | { kind: 'held'; jobId: string; pid: number }
   | { kind: 'error-injected'; jobId: string }
   | { kind: 'result'; jobId: string; proposal: unknown };
 
 const database = createDatabase(process.env.DATABASE_URL ?? '');
 const objects = createPrivateObjects(process.env)!;
 const faults = new Map<string, Fault>(JSON.parse(process.env.ISOLATION_FAULTS ?? '[]'));
-const workerEntry = new URL('../../src/main.ts', import.meta.url);
+const childEntry = pathToFileURL(process.env.ISOLATION_CHILD_ENTRY ?? '');
 const { assistantJobs } = assistantSchema;
 
 initializeObservability(createTelemetryOptions(process.env.ISOLATION_TELEMETRY_DIR ?? '', 'worker'));
 
-function send(message: WorkerMessage) {
-  process.send!(message);
-}
+function spawnIsolationChild() {
+  const {
+    executable,
+    args: [shellOption, , scriptName, ...launcherArgs],
+    options,
+  } = assistantChildLaunch(childEntry);
+  const capture = process.env.ISOLATION_CAPTURE_CHILD_OUTPUT === 'yes';
+  // Keep the production setpriv and Node arguments. Only the fixture gets a second channel.
+  const bootstrap = 'ulimit -c 0 && exec -c /usr/bin/env NODE_CHANNEL_FD=4 NODE_CHANNEL_SERIALIZATION_MODE=json "$@"';
 
-async function hold(jobId: string, signal: AbortSignal) {
-  await new Promise<void>((resolve, reject) => {
-    function release(message: unknown) {
-      if (message !== jobId) {
-        return;
-      }
-
-      signal.removeEventListener('abort', abort);
-      process.off('message', release);
-      resolve();
-    }
-
-    function abort() {
-      process.off('message', release);
-      reject(signal.reason);
-    }
-
-    process.on('message', release);
-    signal.addEventListener('abort', abort, { once: true });
-    send({ kind: 'held', jobId, rssMiB: Math.round(process.memoryUsage.rss() / 1024 ** 2) });
+  return spawn(executable, [shellOption, bootstrap, scriptName, ...launcherArgs], {
+    ...options,
+    stdio: ['ignore', capture ? 'pipe' : 'ignore', capture ? 'pipe' : 'ignore', 'pipe', 'ipc'],
   });
 }
 
-export const fakeAgentJob = createAssistantJobHandler({
-  openDocument: async (jobId, signal) => {
-    const handles = [];
+const isolationJob: JobHandler = async (job) => {
+  const handles = [];
 
-    for await (const handle of documentsForJob(database.db, objects, jobId)) {
-      handles.push(handle);
+  for await (const handle of documentsForJob(database.db, objects, job.id)) {
+    handles.push(handle);
+  }
+
+  if (handles.length !== 1) {
+    throw new Error('isolation_fixture_document_count');
+  }
+
+  const bytes = await buffer(handles[0].open(job.signal));
+  const [row] = await database.db
+    .select({ attempt: assistantJobs.attempt })
+    .from(assistantJobs)
+    .where(eq(assistantJobs.id, job.id));
+
+  job.signal.throwIfAborted();
+  const child = spawnIsolationChild();
+
+  child.stdout?.pipe(process.stdout, { end: false });
+  child.stderr?.pipe(process.stderr, { end: false });
+  child.on('message', (message: WorkerMessage) => process.send!(message));
+
+  function release(message: unknown) {
+    if (message === job.id && child.connected) {
+      child.send('release', () => undefined);
     }
+  }
 
-    if (handles.length !== 1) {
-      throw new Error('isolation_fixture_document_count');
-    }
+  process.on('message', release);
+  child.send(
+    { source: JSON.parse(bytes.toString()) as FixtureDocument, attempt: row.attempt, fault: faults.get(job.id) },
+    () => undefined,
+  );
 
-    const bytes = await buffer(handles[0].open(signal));
-    const [job] = await database.db
-      .select({ attempt: assistantJobs.attempt })
-      .from(assistantJobs)
-      .where(eq(assistantJobs.id, jobId));
-    const content = { source: JSON.parse(bytes.toString()) as FixtureDocument, jobId, attempt: job.attempt };
+  try {
+    const result = await runChildHandler(job, child);
 
-    return { mediaType: 'application/json', bytes: Buffer.from(JSON.stringify(content)) };
-  },
-  toolsFor: (document) => [
-    {
-      name: 'read_fixture',
-      description: 'Read the invented document for this job.',
-      input: z.strictObject({}),
-      run: async () => JSON.parse(Buffer.from(document.bytes).toString()),
-    },
-  ],
-  createModel: () =>
-    createScriptedModel([
-      ({ conversation }) => {
-        if (conversation.messages.length !== 0) {
-          throw new Error('isolation_fixture_initial_conversation');
-        }
+    return result;
+  } finally {
+    process.off('message', release);
+  }
+};
 
-        return { stopReason: 'tool_calls', calls: [{ name: 'read_fixture', input: {} }], usage: usage(1) };
-      },
-      async ({ conversation, signal }) => {
-        const [message] = conversation.messages;
-
-        if (conversation.messages.length !== 1 || message?.kind !== 'tool_result') {
-          throw new Error('isolation_fixture_tool_conversation');
-        }
-
-        const { result }: { result: { source: FixtureDocument; jobId: string; attempt: number } } = JSON.parse(
-          JSON.parse(message.envelope).data,
-        );
-        const { source, jobId, attempt } = result;
-        const fault = faults.get(jobId);
-
-        if (fault === 'hold' && attempt === 1) {
-          await hold(jobId, signal);
-        }
-
-        if (fault === 'retry' && attempt === 1) {
-          return { stopReason: 'temporary_provider', usage: usage(1) };
-        }
-
-        if (fault === 'error') {
-          send({ kind: 'error-injected', jobId });
-
-          throw new Error(source.error);
-        }
-
-        return {
-          stopReason: 'complete',
-          result: {
-            version: 1,
-            entries: [],
-            questions: [source.document],
-            warnings: [source.result],
-            documents: [{ status: 'read' }],
-          },
-          usage: usage(1),
-        };
-      },
-    ]),
-  sink: async (jobId, proposal, signal) => {
-    signal.throwIfAborted();
-    send({ kind: 'result', jobId, proposal });
-  },
+void startWorker(isolationJob).catch(() => {
+  process.exitCode = 1;
 });
-
-// Run the worker's actual startup, BullMQ processor, sweep and shutdown with this fake model.
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (context.parentURL === workerEntry.href && specifier === './fake-agent') {
-      return { url: import.meta.url, shortCircuit: true };
-    }
-
-    return nextResolve(specifier, context);
-  },
-});
-
-void import('../../src/main');

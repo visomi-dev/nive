@@ -139,3 +139,51 @@ it('finishes at the budget deadline even when the handler never resolves', async
   expect(signal?.aborted).toBe(true);
   expect(store.finish).toHaveBeenCalledWith(lease, 'time_limit');
 });
+
+it.each(['deadline', 'lease loss', 'shutdown'])(
+  'waits for process teardown on %s before releasing the run',
+  async (cause) => {
+    vi.useFakeTimers();
+    const { lease, store } = fixture(cause === 'deadline' ? 200 : 60_000);
+    const shutdown = new AbortController();
+    let stopped!: () => void;
+    const exiting = new Promise<void>((resolve) => {
+      stopped = resolve;
+    });
+    const handler = vi.fn<JobHandler>(async () => {
+      await exiting;
+
+      return { state: 'permanent_failure' };
+    });
+
+    store.renew.mockResolvedValue(false);
+    const released = vi.fn();
+    const run = runAssistantJob(store, handler, lease.id, {
+      shutdown: shutdown.signal,
+      waitForHandlerOnAbort: true,
+    }).then(released);
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    if (cause === 'shutdown') {
+      shutdown.abort();
+    } else {
+      await vi.advanceTimersByTimeAsync(cause === 'deadline' ? 200 : leaseMs / 3);
+    }
+
+    expect(handler.mock.calls[0][0].signal.aborted).toBe(true);
+    expect(released).not.toHaveBeenCalled();
+    expect(store.finish).not.toHaveBeenCalled();
+
+    stopped();
+
+    await run;
+
+    if (cause === 'deadline') {
+      expect(store.finish).toHaveBeenCalledExactlyOnceWith(lease, 'time_limit');
+    } else {
+      expect(released).toHaveBeenCalledExactlyOnceWith('interrupted');
+      expect(store.finish).not.toHaveBeenCalled();
+    }
+  },
+);

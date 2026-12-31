@@ -1,3 +1,4 @@
+import type { runAssistantJob } from '@nive/backend-assistant';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const boundary = vi.hoisted(() => ({
@@ -13,8 +14,10 @@ const boundary = vi.hoisted(() => ({
   sweepJobs: vi.fn(),
   enqueue: vi.fn(),
   runAssistant: vi.fn(),
+  closeAssistant: vi.fn<() => Promise<void>>(),
+  registerDelivery: vi.fn<(deliver: (id: string) => Promise<void>) => void>(),
+  runAssistantJob: vi.fn<typeof runAssistantJob>(),
   redis: vi.fn(),
-  loadFakeAgent: vi.fn(),
   cleanDocuments: vi.fn(),
   objects: {},
   db: {},
@@ -30,13 +33,17 @@ vi.mock('@nive/backend-assistant', () => ({
   AssistantJobStore: class {
     sweep = boundary.sweepJobs;
   },
-  createAssistantConsumer: () => ({
-    waitUntilReady: vi.fn().mockResolvedValue(undefined),
-    run: boundary.runAssistant,
-    close: vi.fn().mockResolvedValue(undefined),
-  }),
+  createAssistantConsumer: (_connection: unknown, _concurrency: number, deliver: (id: string) => Promise<void>) => {
+    boundary.registerDelivery(deliver);
+
+    return {
+      waitUntilReady: vi.fn().mockResolvedValue(undefined),
+      run: boundary.runAssistant,
+      close: boundary.closeAssistant,
+    };
+  },
   createAssistantQueue: () => ({ enqueue: boundary.enqueue, close: vi.fn().mockResolvedValue(undefined) }),
-  runAssistantJob: vi.fn(),
+  runAssistantJob: boundary.runAssistantJob,
 }));
 vi.mock('@nive/backend-assistant/documents', () => ({
   cleanDocumentStorage: boundary.cleanDocuments,
@@ -55,11 +62,6 @@ vi.mock('@visomi-stack/web-backend-shared', () => ({
   }),
 }));
 vi.mock('ioredis', () => ({ Redis: boundary.redis }));
-vi.mock('./fake-agent', () => {
-  boundary.loadFakeAgent();
-
-  return { fakeAgentJob: vi.fn() };
-});
 vi.mock('./config', () => ({
   workerConfig: () => ({
     databaseUrl: 'synthetic',
@@ -79,6 +81,8 @@ beforeEach(() => {
   boundary.signals.clear();
   boundary.query.mockReset().mockResolvedValue(undefined);
   boundary.close.mockResolvedValue(undefined);
+  boundary.closeAssistant.mockReset().mockResolvedValue(undefined);
+  boundary.runAssistantJob.mockReset().mockResolvedValue('ready');
   boundary.shutdown.mockResolvedValue(true);
   boundary.stopReminders.mockReset().mockResolvedValue(undefined);
   boundary.startReminders.mockReturnValue(boundary.stopReminders);
@@ -103,7 +107,9 @@ afterEach(() => {
 });
 
 async function start() {
-  await import('./main');
+  const { startWorker } = await import('./main');
+
+  void startWorker();
 
   await vi.advanceTimersByTimeAsync(0);
 }
@@ -141,7 +147,6 @@ it('starts payment delivery without Redis and drains it before closing the datab
     expect.any(Function),
   );
   expect(boundary.redis).not.toHaveBeenCalled();
-  expect(boundary.loadFakeAgent).not.toHaveBeenCalled();
 
   const observe = boundary.startReminders.mock.calls[0][3] as (work: () => Promise<void>) => Promise<void>;
   const deliver = vi.fn().mockResolvedValue(undefined);
@@ -197,7 +202,6 @@ it('runs document cleanup with both reminder delivery and the assistant consumer
   expect(boundary.cleanDocuments).toHaveBeenCalledExactlyOnceWith(boundary.db, boundary.objects);
   expect(boundary.startReminders).not.toHaveBeenCalled();
   expect(boundary.redis).not.toHaveBeenCalled();
-  expect(boundary.loadFakeAgent).not.toHaveBeenCalled();
 
   await vi.advanceTimersByTimeAsync(2_000);
 
@@ -257,4 +261,44 @@ it('starts reminders and keeps sweeping assistant jobs while document cleanup is
 
   expect(boundary.event).toHaveBeenCalledWith('runtime.failed', 'shutdown_failed');
   expect(boundary.exit).toHaveBeenCalledExactlyOnceWith(1);
+});
+
+it('stops admitting claims at SIGTERM and reserves the last three seconds for cleanup', async () => {
+  vi.stubEnv('ASSISTANT_JOBS', 'on');
+  boundary.redis.mockImplementation(mockRedisConnection);
+  boundary.sweepJobs.mockResolvedValue([]);
+  const drain = pending();
+
+  boundary.closeAssistant.mockReturnValueOnce(drain.promise);
+
+  await start();
+
+  const [deliver] = boundary.registerDelivery.mock.calls[0];
+
+  await deliver('synthetic-active-wake-up');
+
+  const signal = boundary.runAssistantJob.mock.calls[0][3]?.shutdown;
+
+  boundary.signals.get('SIGTERM')?.();
+
+  await deliver('synthetic-late-wake-up');
+
+  await vi.advanceTimersByTimeAsync(11_999);
+
+  expect(boundary.closeAssistant).toHaveBeenCalledOnce();
+  expect(boundary.runAssistantJob).toHaveBeenCalledOnce();
+  expect(signal?.aborted).toBe(false);
+  expect(boundary.close).not.toHaveBeenCalled();
+
+  await vi.advanceTimersByTimeAsync(1);
+
+  expect(signal?.aborted).toBe(true);
+
+  drain.resolve();
+
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(boundary.close).toHaveBeenCalledOnce();
+  expect(boundary.shutdown).toHaveBeenCalledExactlyOnceWith(1_000);
+  expect(boundary.exit).toHaveBeenCalledExactlyOnceWith(0);
 });

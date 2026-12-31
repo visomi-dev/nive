@@ -2,10 +2,11 @@ import { defineConfig } from 'rolldown';
 
 import metadata from './package.json' with { type: 'json' };
 
-const dependencies = Object.keys(metadata.dependencies);
+// Bundle the child schemas so the process only needs read access to the build directory.
+const dependencies = Object.keys(metadata.dependencies).filter((name) => name !== 'zod');
 
 export default defineConfig({
-  input: { main: 'src/main.ts' },
+  input: { main: 'src/main.ts', 'assistant-child': 'src/assistant-child.ts' },
   platform: 'node',
   tsconfig: 'tsconfig.app.json',
   external: (id) => dependencies.some((dependency) => id === dependency || id.startsWith(`${dependency}/`)),
