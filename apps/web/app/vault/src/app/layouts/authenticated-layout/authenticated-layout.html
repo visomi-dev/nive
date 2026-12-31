@@ -93,22 +93,6 @@
         <router-outlet class="hidden" (activate)="activateView($event)" (deactivate)="activateView(null)" />
       }
 
-      @if (!frameHidden() && movementSaveNotice.message(); as message) {
-        <div appUI="alert" class="flex flex-wrap items-center justify-between gap-2">
-          <p role="alert">{{ message }}</p>
-
-          <button
-            appUI
-            type="button"
-            variant="secondary"
-            (click)="movementSaveNotice.dismiss()"
-            i18n="@@personalMovementSaveDismiss"
-          >
-            Dismiss
-          </button>
-        </div>
-      }
-
       @if (destination() === '/home' && !frameHidden()) {
         <div class="home-sync">
           <app-vault-sync-indicator class="[&_[appUI=alert]]:mx-0" [notice]="syncNotice()" />
@@ -116,6 +100,31 @@
       }
     </div>
   </app-workspace-frame>
+
+  @let movementFailure = frameHidden() ? '' : movementSaveNotice.message();
+  <div
+    appUI="alert"
+    tone="warning"
+    class="movement-save-notice shadow-lg"
+    data-movement-save-notice
+    [class.sr-only]="!movementFailure"
+  >
+    <p role="alert">{{ movementFailure }}</p>
+
+    @if (movementFailure) {
+      <button
+        appUI
+        type="button"
+        variant="ghost"
+        size="sm"
+        class="min-h-11 min-w-11"
+        (click)="movementSaveNotice.dismiss()"
+        i18n="@@personalMovementSaveDismiss"
+      >
+        Dismiss
+      </button>
+    }
+  </div>
 } @else {
   <app-auth-shell>
     <app-sign-in-required />
