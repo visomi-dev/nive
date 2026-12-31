@@ -8,10 +8,13 @@ import { chromium, type Browser, type Page } from '@playwright/test';
 import { build } from 'vite';
 import { afterAll, beforeAll } from 'vitest';
 import type { DataContext, WrappingContext } from '@visomi-stack/shared-db';
+import type { assistantJobKeyObjectId } from '@nive/assistant-job-format';
 import type * as VaultContracts from '@visomi-stack/shared-db';
 
 import type * as VaultRuntime from '../../src/index';
 import type * as VaultStorage from '../../src/storage';
+
+import type { sealJobKeyFixture } from './assistant-job-key';
 
 type VaultApi = typeof VaultRuntime & typeof VaultStorage;
 
@@ -29,7 +32,12 @@ export const pinVector = JSON.parse(
 ) as { pin: string; methodId: string; secret: string };
 
 export type FixtureWindow = typeof globalThis & {
-  fixtureModules: { api: VaultApi; contracts: typeof VaultContracts };
+  fixtureModules: {
+    api: VaultApi;
+    contracts: typeof VaultContracts;
+    sealJobKeyFixture: typeof sealJobKeyFixture;
+    assistantJobKeyObjectId: typeof assistantJobKeyObjectId;
+  };
   fixtureVault?: InstanceType<VaultApi['BrowserVault']>;
   fixtureState?: string;
 };

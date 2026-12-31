@@ -1,4 +1,5 @@
 import {
+  isAssistantJobKeyRecord,
   maxSyncBatchBytes,
   maxSyncBatchWrites,
   VaultError,
@@ -120,7 +121,12 @@ export async function reuseStagedPersonalLedgerBlocks(
 
   // An identical, unreferenced block already paid for its live unit and history.
   for (const { objectId, envelope, revision } of units) {
-    if (!envelope || objectId === personalLedgerObjectId || active.has(objectId)) {
+    if (
+      !envelope ||
+      isAssistantJobKeyRecord(envelope.context) ||
+      objectId === personalLedgerObjectId ||
+      active.has(objectId)
+    ) {
       continue;
     }
 

@@ -154,7 +154,7 @@ export async function readSyncActivity(
 
   const page = await Promise.all(
     selected.map(async ({ createdAt, envelope, bytes, ...event }) => {
-      const opened = await payloads.read(scope, envelope, bytes);
+      const opened = await payloads.read(scope, envelope, bytes, true);
 
       return { ...event, envelope: opened, committedAt: createdAt.toISOString() };
     }),

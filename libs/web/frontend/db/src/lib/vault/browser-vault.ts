@@ -3,6 +3,8 @@ import {
   CryptoContractError,
   dataContextSchema,
   keyDomainId,
+  isAssistantJobKeyRecord,
+  wrappingAad,
   protocolIdSchema,
   deliveryBindingSchema,
   vaultUnitId,
@@ -22,6 +24,7 @@ import {
   type WrappedKey,
   type KeyDomain,
 } from '@visomi-stack/shared-db';
+import type { AssistantJobVaultCoordinates } from '@nive/assistant-job-format';
 
 import type { BrowserVaultUnlock, PreparedKeyWrap, WebCryptoCipher } from '../crypto/cipher';
 import type { WebCryptoDevices } from '../crypto/devices';
@@ -33,6 +36,7 @@ import {
   withRecoverySecret,
   type RecoveryInstall,
 } from './recovery';
+import { readAssistantJobKey, type PullCommittedJobKey } from './assistant-job-key';
 import { vaultFailureState } from './vault-failure';
 import { openVaultUnit, sealVaultUnit } from './vault-units';
 import { WriterReservations } from './writer-reservations';
@@ -275,6 +279,11 @@ export class BrowserVault implements VaultPort {
     }
 
     const operation = parsed.data;
+
+    if (isAssistantJobKeyRecord(operation)) {
+      throw new VaultError('unsupported-version');
+    }
+
     const key = this.dataKey(operation);
 
     try {
@@ -295,29 +304,47 @@ export class BrowserVault implements VaultPort {
   }
 
   async decrypt(context: DataContext, envelope: DataEnvelope, mode?: 'candidate'): Promise<Uint8Array> {
-    const epoch = this.epoch;
-    const parsed = dataContextSchema.safeParse(context);
-
-    if (!parsed.success) {
-      throw new VaultError('corrupt');
+    if (isAssistantJobKeyRecord(context) || isAssistantJobKeyRecord(envelope.context)) {
+      throw new VaultError('unsupported-version');
     }
 
-    const key = await this.decryptionKey(parsed.data);
+    return this.decryptEnvelope(context, envelope, mode);
+  }
 
-    try {
-      const plaintext = await openVaultUnit(this.crypto, key, parsed.data, envelope, () => this.current(epoch));
+  async authenticateEnvelope(envelope: DataEnvelope, mode?: 'candidate'): Promise<void> {
+    const clear = await this.decryptEnvelope(envelope.context, envelope, mode);
 
-      return plaintext;
-    } catch (error) {
-      // Reject a bad incoming envelope without invalidating the key for the verified replica.
-      if (mode === 'candidate' && error instanceof CryptoContractError && vaultFailureState(error.code) === 'corrupt') {
-        this.current(epoch);
+    clear.fill(0);
+  }
 
-        throw new VaultError('corrupt');
+  async openAssistantJobKey(
+    crypto: Crypto,
+    expected: AssistantJobVaultCoordinates,
+    pull: PullCommittedJobKey,
+    signal: AbortSignal,
+  ) {
+    const { binding, epoch } = this;
+
+    if (!this.key || !binding || this.closed) {
+      throw new VaultError('locked');
+    }
+
+    const current = () => {
+      this.current(epoch);
+
+      if (!this.binding || wrappingAad(this.binding) !== wrappingAad(binding)) {
+        throw new VaultError('stale-operation');
       }
+    };
 
-      throw this.failure(error, epoch);
-    }
+    return readAssistantJobKey(expected, {
+      crypto,
+      binding,
+      pull,
+      signal,
+      current,
+      decrypt: (envelope) => this.decryptEnvelope(envelope.context, envelope, 'candidate'),
+    });
   }
 
   async deliver(recipient: DeliveryBinding, devices: WebCryptoDevices, unlock = this.unlocker) {
@@ -487,6 +514,11 @@ export class BrowserVault implements VaultPort {
     }
 
     const operation = parsed.data;
+
+    if (isAssistantJobKeyRecord(operation)) {
+      throw new VaultError('unsupported-version');
+    }
+
     const key = this.dataKey(operation);
 
     try {
@@ -611,6 +643,36 @@ export class BrowserVault implements VaultPort {
     }
 
     return this.key;
+  }
+
+  private async decryptEnvelope(
+    context: DataContext,
+    envelope: DataEnvelope,
+    mode?: 'candidate',
+  ): Promise<Uint8Array<ArrayBuffer>> {
+    const epoch = this.epoch;
+    const parsed = dataContextSchema.safeParse(context);
+
+    if (!parsed.success) {
+      throw new VaultError('corrupt');
+    }
+
+    const key = await this.decryptionKey(parsed.data);
+
+    try {
+      const plaintext = await openVaultUnit(this.crypto, key, parsed.data, envelope, () => this.current(epoch));
+
+      return plaintext;
+    } catch (error) {
+      // Reject a bad incoming envelope without invalidating the key for the verified replica.
+      if (mode === 'candidate' && error instanceof CryptoContractError && vaultFailureState(error.code) === 'corrupt') {
+        this.current(epoch);
+
+        throw new VaultError('corrupt');
+      }
+
+      throw this.failure(error, epoch);
+    }
   }
 
   private async decryptionKey(context: DataContext): Promise<CryptoKey> {

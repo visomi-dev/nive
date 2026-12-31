@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { type WritableSignal, untracked } from '@angular/core';
 import {
+  isAssistantJobKeyRecord,
   SyncBatchRejected,
   syncBatchPushTimeoutMs,
   syncProtocol,
@@ -163,7 +164,9 @@ export function vaultReplica(
     digest: webCryptoDigest(crypto),
     authenticate: (envelope) => {
       current();
-      validateVaultEnvelope(binding, envelope);
+      const registry = options.registry();
+
+      validateVaultEnvelope(binding, envelope, registry?.objectBackup === true && !registry.household);
 
       return vault.readEnvelope(envelope, false);
     },
@@ -345,12 +348,12 @@ export type VaultWriteConflict = {
 
 export async function openReplicaObject(
   binding: WrappingContext,
-  vault: VaultSession,
+  vault: Pick<VaultSession, 'readTextEnvelope'>,
   objectId: string,
   envelope?: DataEnvelope,
   draft?: string,
 ): Promise<VaultObject> {
-  if (!envelope) {
+  if (!envelope || isAssistantJobKeyRecord(envelope.context)) {
     return { text: null, revision: 0 };
   }
 

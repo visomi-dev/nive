@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { isAssistantJobKeyRecord } from './assistant-job-key-kind';
 import {
   CryptoContractError,
   dataAad,
@@ -107,7 +108,7 @@ export function syncWatchBody(csrf: string) {
 }
 const syncMemberSchema = z.strictObject({
   expectedRevision: z.number().int().min(0).max(2_147_483_646),
-  envelope: dataEnvelopeSchema,
+  envelope: dataEnvelopeSchema.refine(({ context }) => !isAssistantJobKeyRecord(context)),
 });
 
 const batchFields = z.strictObject({

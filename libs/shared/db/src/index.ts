@@ -24,3 +24,4 @@ export * from './lib/vault-workspace';
 export * from './lib/membership-grants';
 export * from './lib/recovery-copy';
 export * from './lib/payment-reminders';
+export { assistantJobKeyKind, isAssistantJobKeyRecord } from './lib/assistant-job-key-kind';
