@@ -7,6 +7,14 @@
   color: var(--color-blue-50);
 }
 
+.workspace-field app-more-options > button:enabled:is(:hover, :active) {
+  background-color: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.workspace-field app-more-options > button:focus-visible {
+  outline-color: currentColor;
+}
+
 .workspace-field-amount {
   display: block;
   font-size: clamp(2.25rem, 14vw, 3.75rem);
@@ -261,43 +269,6 @@ body:has(
 .workspace-comparison {
   color: var(--color-accent);
   font-weight: 700;
-}
-
-.workspace-shortcut {
-  display: grid;
-  min-block-size: 44px;
-  justify-items: center;
-  align-content: start;
-  gap: 0.375rem;
-  border-radius: 0.875rem;
-  text-align: center;
-  font-size: 0.8125rem;
-  font-weight: 650;
-}
-
-.workspace-shortcut-icon {
-  display: grid;
-  place-items: center;
-  background: color-mix(in srgb, var(--nive-brand) 10%, var(--nive-canvas));
-  color: var(--nive-brand);
-}
-
-.workspace-shortcut-icon {
-  inline-size: min(100%, 3.25rem);
-  block-size: 3.25rem;
-  border-radius: 1rem;
-}
-
-.workspace-shortcut:hover .workspace-shortcut-icon {
-  background: color-mix(in srgb, var(--nive-brand) 22%, var(--nive-canvas));
-}
-
-.dark .workspace-shortcut-icon {
-  background: color-mix(in srgb, var(--nive-brand) 23%, var(--nive-canvas));
-}
-
-.dark .workspace-shortcut:hover .workspace-shortcut-icon {
-  background: color-mix(in srgb, var(--nive-brand) 31%, var(--nive-canvas));
 }
 
 .workspace-section-heading {

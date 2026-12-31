@@ -1,5 +1,6 @@
 import type { Locator } from '@playwright/test';
 
+import { openOverviewShortcuts } from './support/more-options';
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import { createHousehold, householdHome, householdSync } from './support/household';
 import { setupPersonalVault, vaultSync } from './support/ledger';
@@ -31,7 +32,9 @@ test(
 
     await createHousehold(page);
 
-    await page.getByRole('link', { name: 'Shopping', exact: true }).click();
+    const overviewMenu = await openOverviewShortcuts(page, 'household');
+
+    await overviewMenu.getByRole('link', { name: 'Shopping', exact: true }).click();
 
     await page.getByRole('button', { name: 'Plan a purchase' }).click();
 

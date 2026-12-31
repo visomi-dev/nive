@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 
+import { moreOptionsTrigger, openOverviewShortcuts } from './support/more-options';
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import { createHousehold, householdHome, householdPin, openHousehold } from './support/household';
 import { setupPersonalVault } from './support/ledger';
@@ -40,7 +41,9 @@ test('opens Household charts, selects a month and reopens the chart', { tag: '@h
 
   await addChartHouseholdExpense(page, `${previous}-01`, 'Utilities', '30');
 
-  const link = page.getByRole('link', { name: 'Charts', exact: true });
+  const overviewMenu = await openOverviewShortcuts(page, 'household');
+
+  const link = overviewMenu.getByRole('link', { name: 'Charts', exact: true });
 
   await link.click();
 
@@ -48,7 +51,7 @@ test('opens Household charts, selects a month and reopens the chart', { tag: '@h
 
   await page.goBack();
 
-  await expect(link).toBeVisible();
+  await expect(moreOptionsTrigger(page, 'Household shortcuts')).toBeVisible();
 
   await verifyShortcuts(page);
 
@@ -97,6 +100,8 @@ test('opens Household charts, selects a month and reopens the chart', { tag: '@h
 
   await page.getByRole('main').getByRole('link', { name: 'Household', exact: true }).click();
 
+  await openOverviewShortcuts(page, 'household');
+
   await link.click();
 
   await checkChartJourney(page, previous, 'Groceries', 'Utilities', householdPin);
@@ -111,11 +116,13 @@ async function installHouseholdAudit(page: Page) {
 }
 
 async function verifyShortcuts(page: Page) {
-  const shortcuts = page.locator('.household-shortcuts').getByRole('link');
+  await page.setViewportSize({ width: 320, height: 700 });
+
+  const overviewMenu = await openOverviewShortcuts(page, 'household');
+
+  const shortcuts = overviewMenu.getByRole('link');
 
   await expect(shortcuts).toHaveText(['Shopping', 'Charts', 'Recurring', 'Settings']);
-
-  await page.setViewportSize({ width: 320, height: 700 });
 
   await expect
     .poll(() => page.locator('[data-slot="page-scroll"]').evaluate((scroll) => scroll.scrollWidth - scroll.clientWidth))
@@ -131,6 +138,8 @@ async function verifyShortcuts(page: Page) {
     expect(box?.height).toBeGreaterThanOrEqual(44);
     expect(box?.width).toBeGreaterThanOrEqual(44);
   }
+
+  await page.keyboard.press('Escape');
 
   await page.setViewportSize(chartsViewport);
 }

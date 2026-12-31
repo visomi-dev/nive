@@ -4,7 +4,7 @@ import type { Locator, Page } from '@playwright/test';
 import { budgetPeriodContaining, localCalendarDate, nextBudgetPeriod, previousBudgetPeriod } from '@nive/finance';
 import { z } from 'zod';
 
-import { openMoreOptions } from './support/more-options';
+import { openMoreOptions, openOverviewShortcuts } from './support/more-options';
 import { expectStackedActions } from './support/action-layout';
 import { authClientHeaders, expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import {
@@ -98,7 +98,9 @@ async function openSharedPurchase(page: Page, home: string) {
 
   await openHousehold(page, localPin);
 
-  await page.getByRole('link', { name: 'Shopping', exact: true }).click();
+  const overviewMenu = await openOverviewShortcuts(page, 'household');
+
+  await overviewMenu.getByRole('link', { name: 'Shopping', exact: true }).click();
 
   await page.getByRole('link', { name: /Supermercado/ }).click();
 
@@ -233,8 +235,6 @@ test(
 
       await owner.goto('/app/es/household');
 
-      const shopping = owner.getByRole('link', { name: 'Compras', exact: true });
-
       await owner.getByLabel('Tu PIN', { exact: true }).fill(householdPin);
 
       const months = owner.locator('#household-overview-months-toggle');
@@ -243,7 +243,9 @@ test(
 
       await capture(owner, '10-household-home', months);
 
-      await shopping.click();
+      const overviewMenu = await openOverviewShortcuts(owner, 'household');
+
+      await overviewMenu.getByRole('link', { name: 'Compras', exact: true }).click();
 
       await expect(owner.getByText('Haz la lista de lo que van a comprar.')).toBeVisible(householdSync);
 

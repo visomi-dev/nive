@@ -46,7 +46,7 @@ import { LedgerConfirmation } from '../ledger-confirmation';
 import { WorkspaceBackLink } from '../../../shared/workspace-back-link';
 import { topicRoute } from '../personal-route';
 import { PersonalState } from '../personal-state';
-import { personalAccountBalances, totalsByCurrency } from '../personal-summary';
+import { personalAccountBalances, recordedOwed, totalsByCurrency } from '../personal-summary';
 import { LedgerDay } from '../ledger-day';
 import { LedgerStore } from '../ledger-store';
 import {
@@ -190,6 +190,8 @@ export class Accounts {
   });
   protected readonly currencyDisplay = computed(() => ledgerCurrencyDisplay(this.store.ledger()?.accounts ?? []));
   protected readonly detail = computed(() => this.records().find(({ id }) => id === this.id()));
+
+  protected readonly recordedOwed = recordedOwed;
   protected readonly totals = computed(() =>
     totalsByCurrency(
       this.records().filter(({ archived, withoutBalance }) => !archived && !withoutBalance),
@@ -417,12 +419,6 @@ export class Accounts {
 
   protected profileEditLabel(name: string): string {
     return $localize`:@@personalProfileEditLabel:Edit account type for ${name}:account:`;
-  }
-
-  protected recordedOwed(account: AccountBalance): string | null {
-    return account.profile?.kind === 'debt' && account.balanceMinor.startsWith('-')
-      ? account.balanceMinor.slice(1)
-      : null;
   }
 
   protected renameLabel(name: string): string {

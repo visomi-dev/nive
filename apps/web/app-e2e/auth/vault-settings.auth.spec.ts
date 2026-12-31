@@ -9,6 +9,7 @@ import {
   test,
   waitForRequestWindow,
 } from './support/fixtures';
+import { openOverviewShortcuts } from './support/more-options';
 import { createHousehold, householdHome, householdSync } from './support/household';
 import { saveShortPlan, shortSignup } from './support/short-signup';
 import { pin } from './support/welcome';
@@ -56,7 +57,9 @@ test(
 
     const main = page.getByRole('main');
 
-    await main.getByRole('link', { name: 'Settings', exact: true }).click();
+    const overviewMenu = await openOverviewShortcuts(page, 'household');
+
+    await overviewMenu.getByRole('link', { name: 'Settings', exact: true }).click();
 
     await main.getByRole('link', { name: 'Devices', exact: true }).click();
 
