@@ -11,8 +11,9 @@ import { VaultSyncStatus } from '../vault-sync-status';
 @Component({
   selector: 'app-vault-sync-indicator',
   imports: [Alert, Button, DatePipe, Link, RouterLink],
-  host: { '[class.contents]': 'true' },
+  host: { class: 'contents' },
   templateUrl: './vault-sync-indicator.html',
+  styleUrl: './vault-sync-indicator.css',
 })
 export class VaultSyncIndicator {
   private readonly session = inject(Session);
@@ -20,8 +21,15 @@ export class VaultSyncIndicator {
 
   protected readonly sync = inject(VaultSyncStatus);
 
+  private readonly automaticWait = computed(() => {
+    const phase = this.sync.displayPhase();
+
+    return phase === 'resuming' || phase === 'continuing';
+  });
+
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
   readonly hidePairingNotices = input(false, { alias: 'hide-pairing-notices' });
+
   protected readonly requests = computed(() =>
     this.session.full() && !this.hidePairingNotices() ? this.pairings.pending() : [],
   );
@@ -32,18 +40,32 @@ export class VaultSyncIndicator {
 
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
   readonly showSyncNotice = input(true, { alias: 'show-sync-notice' });
+
   protected readonly needsSyncAttention = computed(() => {
     const phase = this.sync.displayPhase();
     const attention = phase === 'retry' || phase === 'waiting' || phase === 'offline';
 
+    return this.householdOffline() || this.automaticWait() || (this.showSyncNotice() && attention);
+  });
+
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly bottomProgress = input(false, { alias: 'bottom-progress' });
+  readonly notice = input('');
+
+  protected readonly compactProgress = computed(() => {
+    const backupPending = this.sync.displayPhase() === 'waiting' && this.showSyncNotice();
+
     return (
-      this.householdOffline() || phase === 'resuming' || phase === 'continuing' || (this.showSyncNotice() && attention)
+      this.bottomProgress() &&
+      (backupPending || this.automaticWait()) &&
+      !this.notice() &&
+      !this.householdOffline() &&
+      !this.sessionOffline() &&
+      !this.requests().length
     );
   });
 
   protected readonly waitingForBackup = $localize`:@@vaultSyncWaiting:Waiting for backup`;
-
-  readonly notice = input('');
   protected readonly label = computed(() => {
     const notice = this.notice();
 

@@ -16,6 +16,7 @@
   <app-workspace-frame
     [concealed]="frameHidden()"
     [class.workspace-frame]="!setup()"
+    [class.workspace-sync-progress]="!setup() && destination() !== '/home'"
     [destination]="destination()"
     [setup]="setup()"
     class="[&.workspace-frame_[data-slot=page-content]]:pt-(--workspace-page-top) max-lg:[&.workspace-frame:has(:is([data-home-view],[data-household-field],[data-personal-field]))_[data-slot=page-content]]:pt-0 [&:has(.short-welcome)_[data-slot=page-content]]:[padding-inline:max(1rem,env(safe-area-inset-left))_max(1rem,env(safe-area-inset-right))] [&:has(.short-welcome)_[data-slot=page-content]]:py-6 max-lg:[&:has(:is([data-home-view],[data-household-field],[data-personal-field]))_[data-slot=page-content]]:max-w-none max-lg:[&:has(:is([data-home-view],[data-household-field],[data-personal-field]))_[data-slot=page-content]]:px-0 max-sm:[&:has(:is(app-personal-finance,app-household))_[data-slot=page-content]]:py-4"
@@ -46,6 +47,7 @@
 
         @if (destination() !== '/home') {
           <app-vault-sync-indicator
+            [bottom-progress]="!setup()"
             [hide-pairing-notices]="hidePairingNotices()"
             [show-sync-notice]="showVaultSync()"
             [household]="destination() === '/household'"
