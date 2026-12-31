@@ -1,3 +1,4 @@
+import { assistantBudgetConfig } from '@nive/backend-assistant';
 import { documentStorageEnabled } from '@nive/backend-assistant/documents';
 import { webPushConfig } from '@nive/backend-notifications';
 
@@ -35,6 +36,8 @@ export function workerConfig(environment: NodeJS.ProcessEnv) {
   };
 }
 
+export type AssistantWorkerConfig = ReturnType<typeof assistantConfig>;
+
 function assistantConfig(environment: NodeJS.ProcessEnv) {
   const redisUrl = environment['QUEUE_REDIS_URL'] ?? '';
   const redis = URL.parse(redisUrl);
@@ -50,5 +53,5 @@ function assistantConfig(environment: NodeJS.ProcessEnv) {
     throw new Error('assistant_worker_configuration_invalid');
   }
 
-  return { redisUrl, concurrency };
+  return { redisUrl, concurrency, budget: assistantBudgetConfig(environment) };
 }

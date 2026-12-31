@@ -18,6 +18,14 @@ import { eq } from 'drizzle-orm';
 import { Redis } from 'ioredis';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 
+import {
+  inventedBudget,
+  inventedBudgetEnvironment,
+  syntheticGrant,
+  usage,
+  verifiedAssistantUser,
+} from './support/assistant-budget';
+
 const { assistantJobs: jobs, assistantJobSteps: steps, jobLimits } = assistantSchema;
 const queueKey = (suffix: string) => `bull:${assistantQueueName}:${suffix}`;
 const future = () => new Date(Date.now() + 3_600_000);
@@ -40,7 +48,7 @@ beforeAll(async () => {
 
   fixture = isolated;
   database = createDatabase(isolated.url);
-  store = new AssistantJobStore(database.db);
+  store = new AssistantJobStore(database.db, inventedBudget);
 
   await runTestCompose(fixture.compose, ['up', '-d', '--wait', 'redis']);
 
@@ -109,9 +117,9 @@ afterAll(async () => {
 });
 
 async function user() {
-  const id = randomUUID();
+  const id = await verifiedAssistantUser(database);
 
-  await database.pool.query('INSERT INTO auth_users (id) VALUES ($1)', [id]);
+  await syntheticGrant(database.db, id);
 
   return id;
 }
@@ -224,7 +232,7 @@ it('recovers after a process dies midway, preserves reservations and checkpoints
 
   await expect.poll(() => readJob(id)).toMatchObject({ state: 'ready', attempt: 2, nextStep: 3 });
 
-  await expect(store.reserveUsage(oldLease, 1, 1)).resolves.toBe(false);
+  await expect(store.authorizeModelCall(oldLease, randomUUID(), usage(1))).resolves.toBe(false);
 
   await expect(store.finish(oldLease, 'ready')).resolves.toBe(false);
 
@@ -384,32 +392,31 @@ it('aborts an uncooperative handler at the job’s remaining active-time limit',
 });
 
 it.each([
-  { modelCalls: 30, costMicroUsd: 1, code: 'call_limit' },
+  { modelCalls: 30, costMicroUsd: 30, code: 'call_limit' },
   { modelCalls: 1, costMicroUsd: 100_000, code: 'cost_limit' },
 ])('reserves usage atomically and permanently fails at $code', async ({ modelCalls, costMicroUsd, code }) => {
   const owner = await user();
   const id = await store.create(owner, future());
 
-  let results: boolean[] = [];
+  let denied = 0;
 
   await runAssistantJob(
     store,
-    async ({ reserveUsage }) => {
-      const reservations = await Promise.all([
-        reserveUsage(modelCalls, costMicroUsd),
-        reserveUsage(modelCalls, costMicroUsd),
-      ]);
+    async ({ authorizeModelCall }) => {
+      for (let call = 0; call <= modelCalls; call++) {
+        const result = await authorizeModelCall(randomUUID(), usage(costMicroUsd / modelCalls));
 
-      results = reservations;
+        if (result === false) {
+          denied += 1;
+        }
+      }
 
       return { state: 'ready' };
     },
     id,
   );
 
-  await expect.poll(() => results).toHaveLength(2);
-
-  expect(results).toContain(false);
+  await expect.poll(() => denied).toBe(1);
 
   await expect(readJob(id)).resolves.toMatchObject({ state: 'failed', failureCode: code, modelCalls, costMicroUsd });
 });
@@ -474,8 +481,8 @@ it('scopes review, resume, and batch status to the person and leaves terminal st
 
   await runAssistantJob(
     store,
-    async ({ reserveUsage, recordStep }) => {
-      await reserveUsage(1, 50);
+    async ({ authorizeModelCall, recordStep }) => {
+      await authorizeModelCall(randomUUID(), usage(50));
 
       await recordStep(1);
 
@@ -541,7 +548,13 @@ it('expires old work while preserving a terminal decision', async () => {
 
 function spawnWorker() {
   const worker = spawn(process.execPath, [workerEntry], {
-    env: { NODE_ENV: 'test', ASSISTANT_JOBS: 'on', DATABASE_URL: fixture?.url, QUEUE_REDIS_URL: redisUrl },
+    env: {
+      NODE_ENV: 'test',
+      ASSISTANT_JOBS: 'on',
+      DATABASE_URL: fixture?.url,
+      QUEUE_REDIS_URL: redisUrl,
+      ...inventedBudgetEnvironment,
+    },
     stdio: 'ignore',
   });
 
