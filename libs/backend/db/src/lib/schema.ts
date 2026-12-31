@@ -4,3 +4,4 @@ export * from './schema-vault';
 export * from './schema-visits';
 export * from './schema-notifications';
 export * from './schema-assistant';
+export * from './schema-documents';

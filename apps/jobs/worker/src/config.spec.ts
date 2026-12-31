@@ -26,6 +26,7 @@ it('requires an explicit opt-in for each mode', () => {
     databaseUrl,
     assistant: { redisUrl, concurrency: 2 },
     payments: undefined,
+    documents: false,
   });
   expect(workerConfig({ ...assistant, ...payments, NODE_ENV: 'test' })).toMatchObject({
     databaseUrl,
@@ -34,11 +35,26 @@ it('requires an explicit opt-in for each mode', () => {
   });
 });
 
+it('enables documents independently of the consumer and payment delivery', () => {
+  expect(workerConfig({ DATABASE_URL: databaseUrl, DOCUMENT_STORAGE: 'on' })).toEqual({
+    databaseUrl,
+    assistant: undefined,
+    payments: undefined,
+    documents: true,
+  });
+  expect(workerConfig({ ...assistant, ...payments, DOCUMENT_STORAGE: 'on' })).toMatchObject({
+    assistant: { redisUrl, concurrency: 2 },
+    payments: { publicKey, privateKey },
+    documents: true,
+  });
+});
+
 it('allows reminders in production with only the database and VAPID keys', () => {
   expect(workerConfig({ ...payments, NODE_ENV: 'production', QUEUE_REDIS_URL: 'not a URL' })).toEqual({
     databaseUrl,
     assistant: undefined,
     payments: { publicKey, privateKey, subject: 'https://gonive.com' },
+    documents: false,
   });
 });
 
