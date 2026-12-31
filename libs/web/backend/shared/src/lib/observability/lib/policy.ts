@@ -3,7 +3,7 @@ export type Environment = 'development' | 'test' | 'production' | 'unknown';
 export type Operation =
   'http.request' | 'job.execute' | 'realtime.operation' | 'frontend.error' | 'frontend.performance';
 export type Outcome = 'success' | 'client_error' | 'server_error' | 'aborted' | 'job_failed';
-export type RuntimeEvent = 'runtime.started' | 'runtime.stopped' | 'runtime.failed';
+export type RuntimeEvent = 'runtime.started' | 'runtime.stopped' | 'runtime.failed' | 'assistant.monthly_model_cap';
 export type ErrorCode = 'none' | 'startup_failed' | 'shutdown_failed' | 'shutdown_timeout';
 
 export type Correlation = Readonly<{ requestId: string; traceId: string; spanId: string }>;
@@ -24,7 +24,9 @@ export function version(value: unknown): string {
 }
 
 export function runtimeEvent(value: unknown): RuntimeEvent {
-  return value === 'runtime.started' || value === 'runtime.stopped' ? value : 'runtime.failed';
+  return value === 'runtime.started' || value === 'runtime.stopped' || value === 'assistant.monthly_model_cap'
+    ? value
+    : 'runtime.failed';
 }
 
 export function errorCode(value: unknown): ErrorCode {

@@ -1,11 +1,14 @@
 import { expect, it } from 'vitest';
 import { generateVAPIDKeys } from 'web-push';
 
+import { inventedBudget, inventedBudgetEnvironment } from '../tests/support/assistant-budget';
+
 import { workerConfig } from './config';
 
 const databaseUrl = 'postgresql://postgres@127.0.0.1/fixture';
 const redisUrl = 'redis://127.0.0.1:6379/1';
 const assistant = {
+  ...inventedBudgetEnvironment,
   ASSISTANT_JOBS: 'on',
   DATABASE_URL: databaseUrl,
   QUEUE_REDIS_URL: redisUrl,
@@ -24,13 +27,13 @@ it('requires an explicit opt-in for each mode', () => {
   expect(workerConfig({ ...assistant, ASSISTANT_JOBS: 'true', PAYMENT_REMINDERS: 'true' })).toBeUndefined();
   expect(workerConfig(assistant)).toEqual({
     databaseUrl,
-    assistant: { redisUrl, concurrency: 2 },
+    assistant: { redisUrl, concurrency: 2, budget: inventedBudget },
     payments: undefined,
     documents: false,
   });
   expect(workerConfig({ ...assistant, ...payments, NODE_ENV: 'test' })).toMatchObject({
     databaseUrl,
-    assistant: { redisUrl, concurrency: 2 },
+    assistant: { redisUrl, concurrency: 2, budget: inventedBudget },
     payments: { publicKey, privateKey },
   });
 });
@@ -43,7 +46,7 @@ it('enables documents independently of the consumer and payment delivery', () =>
     documents: true,
   });
   expect(workerConfig({ ...assistant, ...payments, DOCUMENT_STORAGE: 'on' })).toMatchObject({
-    assistant: { redisUrl, concurrency: 2 },
+    assistant: { redisUrl, concurrency: 2, budget: inventedBudget },
     payments: { publicKey, privateKey },
     documents: true,
   });
@@ -84,5 +87,12 @@ it('rejects a missing or invalid worker database or VAPID pair', () => {
   );
   expect(() => workerConfig({ ...payments, WEB_PUSH_PRIVATE_KEY: 'invalid' })).toThrow(
     'web_push_configuration_invalid',
+  );
+});
+
+it('requires valid prices and a separate server budget when enabled', () => {
+  expect(() => workerConfig({ ...assistant, ASSISTANT_MODEL_PRICES: '' })).toThrow('assistant_prices_invalid');
+  expect(() => workerConfig({ ...assistant, ASSISTANT_MONTHLY_SERVER_MINUTES: '' })).toThrow(
+    'assistant_server_cap_invalid',
   );
 });

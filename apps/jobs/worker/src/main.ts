@@ -12,7 +12,7 @@ import { Redis } from 'ioredis';
 
 import packageJson from '../package.json' with { type: 'json' };
 
-import { workerConfig } from './config';
+import { workerConfig, type AssistantWorkerConfig } from './config';
 import { workerSweep } from './sweep';
 
 async function within<T>(work: Promise<T>, ms: number): Promise<T> {
@@ -103,15 +103,17 @@ async function main() {
     process.exit(flushed ? exitCode : 1);
   }
 
-  async function prepareAssistant(db: DatabaseResource['db'], config: { redisUrl: string; concurrency: number }) {
-    const { redisUrl, concurrency } = config;
+  async function prepareAssistant(
+    db: DatabaseResource['db'],
+    { redisUrl, concurrency, budget }: AssistantWorkerConfig,
+  ) {
     const { syntheticJob } = await import('./synthetic');
 
     if (stopping) {
       return;
     }
 
-    const store = new AssistantJobStore(db);
+    const store = new AssistantJobStore(db, budget, () => telemetry.event('assistant.monthly_model_cap'));
     const producerConnection = redis(redisUrl, false);
 
     await within(producerConnection.connect(), 5_000);
