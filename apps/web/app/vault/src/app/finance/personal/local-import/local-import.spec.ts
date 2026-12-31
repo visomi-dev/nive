@@ -2,8 +2,10 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { classifyImportReconciliation, emptyLedger, validateImportReconciliation } from '@nive/finance';
+import { Session } from '@nive/web-angular/auth/session/session';
 import { VaultError } from '@visomi-stack/shared-db';
 
+import { FinanceSaveNotice } from '../../finance-save-notice';
 import { ImportReview } from '../import-review/import-review';
 import { LedgerStore } from '../ledger-store';
 
@@ -203,7 +205,7 @@ it('hashes the original file bytes and requires a new review when the vault revi
     );
   });
 
-  expect(update).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), 4);
+  expect(update).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), 4, undefined);
   expect(saved).not.toHaveBeenCalled();
   expect(review()?.before()).toBe(ledger());
   expect(review()?.options()[0].file).toEqual(identity);
@@ -310,7 +312,11 @@ async function invoiceFixture() {
   });
 
   TestBed.configureTestingModule({
-    providers: [{ provide: LedgerStore, useValue: { ready, ledger, revision, update, guardReady: () => ready } }],
+    providers: [
+      FinanceSaveNotice,
+      { provide: Session, useValue: { operationVersion: signal(0) } },
+      { provide: LedgerStore, useValue: { ready, ledger, revision, update, guardReady: () => ready } },
+    ],
   });
 
   const fixture = TestBed.createComponent(LocalImport);
@@ -471,5 +477,54 @@ it.each(['clear', 'destroy'])(
 
     f.fixture.detectChanges();
     expect(f.review()).toBeUndefined();
+  },
+);
+
+it.each(['invoice import', 'RFC update'])(
+  'reports an interrupted %s after closing the import screen',
+  async (action) => {
+    const f = await invoiceFixture();
+    const notice = TestBed.inject(FinanceSaveNotice);
+    let reject!: (error: VaultError) => void;
+    const save = new Promise<void>((_, fail) => {
+      reject = fail;
+    });
+
+    f.update.mockReturnValueOnce(save);
+    f.select(invoiceFile());
+
+    await vi.waitFor(() => {
+      f.fixture.detectChanges();
+      expect(f.review()).toBeDefined();
+    });
+
+    if (action === 'RFC update') {
+      f.saveRfc(invoiceIssuer);
+    } else {
+      const draft = f.review()!;
+      const batch = {
+        ...draft.batch(),
+        groups: [
+          {
+            ...draft.batch().groups[0],
+            account: { name: 'Synthetic account', currency: 'MXN' as const, openingMinor: '0' },
+          },
+        ],
+      };
+      const classified = await classifyImportReconciliation(draft.before(), batch, draft.options());
+      const plan = await validateImportReconciliation(draft.before(), {
+        ...classified,
+        rows: classified.rows.map((entry) => ({ ...entry, decision: { action: 'skip' } })),
+      });
+
+      draft.approved.emit({ plan, accountIds: ['10000000-0000-4000-8000-000000000001'] });
+    }
+
+    await vi.waitFor(() => expect(f.update).toHaveBeenCalledOnce());
+
+    f.fixture.destroy();
+    reject(new VaultError('stale-operation'));
+
+    await vi.waitFor(() => expect(notice.message()).toBe('Your change wasn’t saved. Try again in Personal.'));
   },
 );

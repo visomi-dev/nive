@@ -1,4 +1,4 @@
-import { itemHistorySelection } from '@nive/finance';
+import { shoppingCategories, itemHistorySelection } from '@nive/finance';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { householdMonthSchema } from '@nive/household';
 import { z } from 'zod';
@@ -14,6 +14,7 @@ import {
   householdShareInput,
   type HouseholdOperation,
 } from './household-protocol';
+import { spendingMonthSelection } from './spending-report';
 import type { Notice } from './vault-protocol';
 import { callVault, type HouseholdCommand } from './vault-socket';
 
@@ -99,14 +100,38 @@ const tools = new Map(
       true,
       ({ month }) => ({ kind: 'household-read', read: { query: 'month', month } }),
     ),
+    nive_household_spending: tool(
+      'Compare Household spending totals and groups with the previous month. Defaults to the current local month, with the previous month counted through the same day or its end. Amounts are exact minor-unit strings. Use scopeId when several Households are linked.',
+      householdScopeSelection.extend(spendingMonthSelection.shape),
+      true,
+      ({ month }) => ({ kind: 'household-read', read: { query: 'spending', month } }),
+    ),
+    nive_household_months: tool(
+      'List Household months with expense or contribution activity, newest first, with both totals in exact minor units. Use scopeId when several Households are linked.',
+      householdScopeSelection,
+      true,
+      () => ({ kind: 'household-read', read: { query: 'months' } }),
+    ),
+    nive_household_members: tool(
+      'List active Household participants and the available roles. The owner and your own role are known. Other roles are null. Use scopeId when several Households are linked.',
+      householdScopeSelection,
+      true,
+      () => ({ kind: 'household-read', read: { query: 'members' } }),
+    ),
+    nive_household_to_pay: tool(
+      'Read pending Household payments for the half-month containing date and the next half-month. Defaults to local today. Totals sum known amounts in minor units and each period reports how many payments have no amount.',
+      householdScopeSelection.extend({ date: z.iso.date().optional() }),
+      true,
+      ({ date }) => ({ kind: 'household-read', read: { query: 'to-pay', date } }),
+    ),
     nive_household_purchase_plan: tool(
-      'Read the Household shopping plan for the half-month containing date. The default is today.',
+      'Read the Household shopping plan for the half-month containing date. The default is today. Items include effectiveCategory and categoryExplicit.',
       householdScopeSelection.extend({ date: z.iso.date().optional() }),
       true,
       ({ date }) => ({ kind: 'household-read', read: { query: 'purchase-plan', date } }),
     ),
     nive_household_purchase_create: tool(
-      'Create one or more planned Household purchases with items in one reviewed write. Supply stable UUIDs for purchases and items. Amounts are minor-unit strings and quantities are decimal strings.',
+      `Create one or more planned Household purchases with items in one reviewed write. Supply stable UUIDs for purchases and items. Amounts are minor-unit strings and quantities are decimal strings. Item category keys are ${shoppingCategories.join(', ')}. Use automatic to follow the item name.`,
       householdScopeSelection.extend({ purchases: householdPurchaseBatch }),
       false,
       ({ purchases }) => write(...purchases.map((value) => ({ kind: 'create-purchase' as const, value }))),
@@ -118,13 +143,13 @@ const tools = new Map(
       ({ id, changes }) => write({ kind: 'edit-purchase', id, changes }),
     ),
     nive_household_purchase_item_add: tool(
-      'Add one item to an open Household purchase after approval. Supply a stable item.id. Choose the name, quantity, optional unit, and optional unit price with the person. Use decimal strings for quantities and minor-unit strings for unit prices.',
+      `Add one item to an open Household purchase after approval. Supply a stable item.id. Choose the name, quantity, optional unit, and optional unit price with the person. Use decimal strings for quantities and minor-unit strings for unit prices. Item category keys are ${shoppingCategories.join(', ')}. Use automatic to follow the item name.`,
       householdScopeSelection.extend(householdOperations['add-purchase-item'].omit({ kind: true }).shape),
       false,
       ({ id, item }) => write({ kind: 'add-purchase-item', id, item }),
     ),
     nive_household_purchase_item_edit: tool(
-      'Edit one item on an open Household purchase after approval. Provide at least one changed field. Set unit or unitPriceMinor to null to clear it.',
+      `Edit one item on an open Household purchase after approval. Provide at least one changed field. Set unit or unitPriceMinor to null to clear it. Item category keys are ${shoppingCategories.join(', ')}. Use automatic to follow the item name.`,
       householdScopeSelection.extend(householdOperations['edit-purchase-item'].omit({ kind: true }).shape),
       false,
       ({ id, itemId, changes }) => write({ kind: 'edit-purchase-item', id, itemId, changes }),

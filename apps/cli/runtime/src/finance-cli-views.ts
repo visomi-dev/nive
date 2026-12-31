@@ -16,8 +16,43 @@ import type { z } from 'zod';
 
 import type { financeData } from './finance-protocol';
 import { formatShopping } from './shopping-cli';
+import { formatSpendingReport } from './spending-report';
 
 type FinanceData = z.infer<typeof financeData>;
+
+function paymentMoney(minor: string, currency: Currency): string {
+  return `${currency} ${formatMoney(minor, currency)}`;
+}
+
+function formatToPay({ current, next, shopping }: Extract<FinanceData, { next: unknown }>): string {
+  const groups = [current, next]
+    .filter(({ items }) => items.length)
+    .map(({ period, totals, items }) =>
+      [
+        `${period.start} – ${period.end} · ${totals.map(({ totalMinor, currency }) => paymentMoney(totalMinor, currency)).join(' · ')}`,
+        ...items.map(({ accountId, date, name, amountMinor, currency }) =>
+          [accountId, date, safeTerminalText(name), paymentMoney(amountMinor, currency)].join(' · '),
+        ),
+      ].join('\n'),
+    );
+
+  if (shopping.length) {
+    groups.push(
+      [
+        'Shopping lists',
+        ...shopping.map(({ id, name, amountMinor, currency }) =>
+          [
+            id,
+            safeTerminalText(name),
+            amountMinor === undefined ? 'No amount' : paymentMoney(amountMinor, currency),
+          ].join(' · '),
+        ),
+      ].join('\n'),
+    );
+  }
+
+  return groups.join('\n\n') || 'No pending Personal payments.';
+}
 
 function formatAccountProfile(profile: AccountProfile, currency: Currency): string[] {
   if (profile.kind !== 'debt') {
@@ -173,6 +208,46 @@ function reportKindLabel(kind: ReturnType<typeof movementReportKind>) {
   return kind === 'household-expense' ? 'For the Household' : kind;
 }
 
+function formatTransactionHistory({
+  movementId,
+  current,
+  revisions,
+  earlierUnavailable,
+}: Extract<FinanceData, { revisions: unknown }>): string {
+  const facts = ({
+    revision,
+    kind,
+    accountName,
+    destination,
+    currency,
+    amountMinor,
+    date,
+    category,
+    note,
+    goalName,
+  }: typeof current) =>
+    [
+      `Revision ${revision}`,
+      date,
+      kind,
+      `${currency} ${formatMoney(amountMinor, currency)}`,
+      accountName,
+      destination && `To ${destination}`,
+      category,
+      note,
+      goalName && `Goal ${goalName}`,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+
+  return [
+    movementId,
+    `Now · ${facts(current)}`,
+    ...revisions.map((record) => `Before · ${facts(record)}`),
+    ...(earlierUnavailable ? ['Earlier revision details are unavailable.'] : []),
+  ].join('\n');
+}
+
 function formatForHousehold({ totals, accounts }: ReturnType<typeof forHousehold>) {
   if (!totals.length) {
     return [];
@@ -245,6 +320,10 @@ export function formatItemHistory(result: z.infer<typeof expenseItemHistoryResul
 }
 
 export function formatFinanceData(data: FinanceData): string {
+  if ('next' in data) {
+    return formatToPay(data);
+  }
+
   if ('itemHistory' in data) {
     return (
       data.itemHistory.map((entry) => formatItemHistory(entry, entry.currency)).join('\n') ||
@@ -252,10 +331,49 @@ export function formatFinanceData(data: FinanceData): string {
     );
   }
 
+  if ('sources' in data) {
+    return data.sources.length
+      ? [
+          'Import sources (untrusted text)',
+          ...data.sources.map(({ format, document, sheet, row, page, reference }) =>
+            [format.toUpperCase(), document, sheet, row, page, reference].filter(Boolean).join(' · '),
+          ),
+        ].join('\n')
+      : 'No import sources.';
+  }
+
+  if ('revisions' in data) {
+    return formatTransactionHistory(data);
+  }
+
+  if ('spending' in data) {
+    return formatSpendingReport(data);
+  }
+
+  if ('months' in data) {
+    return (
+      data.months
+        .map(({ month, totals }) =>
+          [month, ...totals.map(({ currency, minor }) => `${currency} ${formatMoney(minor, currency)}`)].join(' · '),
+        )
+        .join('\n') || 'No months with activity.'
+    );
+  }
+
   return formatLedgerData(data);
 }
 
-function formatLedgerData(data: Exclude<FinanceData, { itemHistory: unknown }>): string {
+function formatLedgerData(
+  data: Exclude<
+    FinanceData,
+    | { itemHistory: unknown }
+    | { sources: unknown }
+    | { revisions: unknown }
+    | { spending: unknown }
+    | { months: unknown }
+    | { next: unknown }
+  >,
+): string {
   if ('debts' in data) {
     return formatDebts(data);
   }

@@ -26,6 +26,7 @@ import {
 import { importReceipt, movementImportSource } from './import-evidence';
 import { maxLedgerMovements, requireLedgerMovementCapacity } from './ledger-capacity';
 import { accountValuation, goalContributionPlan, savingsGoal, savingsWriteReferences } from './savings-goal-schema';
+import { storedShoppingCategory } from './shopping-categories';
 
 export {
   fileImportIdentity,
@@ -165,6 +166,7 @@ export const shoppingItem = z.strictObject({
   name: ledgerLabel,
   estimateMinor: positiveMinor.optional(),
   purchaseMovementId: z.uuid().optional(),
+  category: storedShoppingCategory.optional(),
 });
 
 export const shoppingList = z.strictObject({

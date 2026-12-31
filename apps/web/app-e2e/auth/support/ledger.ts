@@ -130,7 +130,7 @@ export async function personalTopic(page: Page, topic: string) {
   await expect(page).toHaveURL(/\/personal(?:[?#]|$)/);
 
   const index = page.locator('app-personal-index');
-  const topicLink = index.locator(`a[href*="${target}"]`);
+  const topicLink = index.locator(`a[app-workspace-shortcut][href*="${target}"]`);
   const emptyMovementHistory = index.getByRole('link', { name: /^(Add movement|Agregar movimiento)$/ });
 
   if (topic === 'movements') {
@@ -230,18 +230,28 @@ export async function submitLedgerAccount(page: Page, name: string) {
   await page.getByRole('link', { name: 'Add account', exact: true }).click();
 
   const accounts = page.locator('app-personal-accounts');
+  const submit = accounts.getByRole('button', { name: 'Add account', exact: true });
 
   await accounts.getByRole('textbox', { name: 'Account name', exact: true }).fill(name);
 
   await accounts.getByRole('combobox', { name: 'Currency', exact: true }).selectOption('MXN');
 
-  await accounts.getByRole('button', { name: 'Add account', exact: true }).click();
+  await submit.click();
+
+  return submit;
 }
 
 export async function createLedgerAccount(page: Page, name: string) {
-  await submitLedgerAccount(page, name);
+  const submit = await submitLedgerAccount(page, name);
+  const pending = submit.and(page.locator('[aria-disabled="true"]'));
+  const status = page.locator('app-personal-accounts').getByRole('status');
 
-  await expect(page.locator('app-personal-accounts').getByRole('status')).toHaveText('Account added.');
+  // Online saves keep the submit button pending until the backup finishes.
+  await expect(pending.or(status.filter({ hasText: 'Account added.' })).first()).toBeVisible();
+
+  await pending.waitFor({ state: 'detached' });
+
+  await expect(status).toHaveText('Account added.');
 
   await personalTopic(page, 'accounts');
 

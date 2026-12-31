@@ -96,6 +96,7 @@ export class LedgerStore {
     transform: (ledger: Ledger) => Ledger,
     authorized = () => true,
     expectedRevision?: number,
+    beforeWrite?: () => void,
   ): Promise<void> {
     const current = this.guardReady();
     const target = this.target();
@@ -120,13 +121,18 @@ export class LedgerStore {
     }
 
     try {
-      await this.workspace.savePersonalLedger(updated, revision, () => {
-        allowed();
+      await this.workspace.savePersonalLedger(
+        updated,
+        revision,
+        () => {
+          allowed();
 
-        if (this.versionedObject() !== object) {
-          throw new VaultError('revision-conflict');
-        }
-      });
+          if (this.versionedObject() !== object) {
+            throw new VaultError('revision-conflict');
+          }
+        },
+        beforeWrite,
+      );
     } catch (error) {
       if (error instanceof VaultError && error.code === 'revision-conflict' && current()) {
         await this.resource.readObject(target);

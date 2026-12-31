@@ -2,6 +2,8 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { personalLedgerObjectId } from '@nive/finance';
+import { Session } from '@nive/web-angular/auth/session/session';
+import { VaultError } from '@visomi-stack/shared-db';
 import {
   changeHouseholdLedger,
   createHouseholdLedger,
@@ -10,6 +12,7 @@ import {
   type HouseholdDirectory,
 } from '@nive/household';
 
+import { FinanceSaveNotice } from '../finance/finance-save-notice';
 import type { VaultTarget } from '../db/vault-contracts';
 import { VaultWorkspace } from '../db/vault-workspace';
 
@@ -72,6 +75,16 @@ it('clears its view on lock or scope change and rejects writes to any other obje
 
   await expect(store.save(() => ledger)).resolves.toBeUndefined();
 
+  const beforeWrite = vi.fn();
+
+  await expect(
+    store.save(() => ({ ...ledger, name: 'Synthetic change' }), undefined, beforeWrite),
+  ).rejects.toMatchObject({
+    code: 'unavailable',
+  });
+
+  expect(beforeWrite).not.toHaveBeenCalled();
+
   object.set({ text: '{"version":3,"blocks":[]}', household: { ...ledger, version: 3 }, revision: 2 });
 
   expect(store.ledger()?.version).toBe(3);
@@ -94,7 +107,7 @@ it('clears its view on lock or scope change and rejects writes to any other obje
 
   await expect(store.save(() => ledger)).rejects.toThrow();
 
-  expect(saveObject).toHaveBeenCalledTimes(1);
+  expect(saveObject).toHaveBeenCalledTimes(2);
 });
 
 it('keeps a former member referenced by a recurring expense in the ledger', () => {
@@ -268,5 +281,72 @@ it('gates only the first account and rechecks the setting before authorizing the
     ),
   ).resolves.toBeUndefined();
 
-  expect(saveObject).toHaveBeenLastCalledWith(expect.stringContaining('"openingMinor":"400"'), 2, expect.any(Function));
+  expect(saveObject).toHaveBeenLastCalledWith(
+    expect.stringContaining('"openingMinor":"400"'),
+    2,
+    expect.any(Function),
+    undefined,
+  );
+});
+
+it('reports an unconfirmed Household expense after leaving its editor', async () => {
+  const ledger = createHouseholdLedger('MXN', { id: crypto.randomUUID(), name: 'Synthetic owner' });
+  let reject!: (error: VaultError) => void;
+  const pending = new Promise<void>((_, fail) => {
+    reject = fail;
+  });
+  const save = vi.fn((_transform: unknown, _checklist: unknown, beforeWrite?: () => void) => {
+    beforeWrite?.();
+
+    return pending;
+  });
+
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      FinanceSaveNotice,
+      { provide: Session, useValue: { operationVersion: signal(0) } },
+      {
+        provide: HouseholdStore,
+        useValue: {
+          ledger: () => ledger,
+          canWrite: allowed,
+          canSave: allowed,
+          activeMembers: () => ledger.members,
+          currentMemberId: () => ledger.members[0].id,
+          save,
+        },
+      },
+    ],
+  });
+
+  const notice = TestBed.inject(FinanceSaveNotice);
+  const fixture = TestBed.createComponent(HouseholdLedgerView);
+  const host = fixture.nativeElement as HTMLElement;
+
+  fixture.componentRef.setInput('ledger', ledger);
+  fixture.componentRef.setInput('screen', 'expenses/add');
+
+  await fixture.whenStable();
+
+  for (const [name, value] of [
+    ['Amount', '18'],
+    ['Description', 'Synthetic expense'],
+    ['Date', '2026-02-15'],
+  ]) {
+    const label = [...host.querySelectorAll('label')].find((item) => item.textContent?.trim() === name)!;
+    const field = label.control as HTMLInputElement;
+
+    field.value = value;
+  }
+
+  host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  expect(save).toHaveBeenCalledOnce();
+
+  fixture.destroy();
+  reject(new VaultError('stale-operation'));
+
+  await vi.waitFor(() =>
+    expect(notice.message()).toBe('We couldn’t confirm your change was saved. Check Household before trying again.'),
+  );
 });

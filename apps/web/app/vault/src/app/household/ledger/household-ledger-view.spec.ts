@@ -36,6 +36,7 @@ function setup(initial = createHouseholdLedger('MXN', owner), currentMember?: st
         useValue: {
           canWrite: () => !backgroundSync() && !saving(),
           canSave: () => !saving(),
+          ledger: () => ledger,
           canRenameOwner: () => true,
           activeMembers: () => ledger.members,
           currentMemberId: () => currentMember,

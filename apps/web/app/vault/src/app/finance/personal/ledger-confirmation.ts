@@ -116,6 +116,7 @@ export class LedgerConfirmation {
       return;
     }
 
+    this.cancel = undefined;
     this.committing.set(true);
 
     try {

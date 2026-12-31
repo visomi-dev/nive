@@ -81,6 +81,7 @@ export const sourceTags = {
     '@google',
   ],
   'libs/shared/finance/**': personalTags,
+  'libs/shared/finance/src/lib/{shopping-categories,shopping-category-vocabulary}.ts': ['@household'],
   'libs/shared/household/**': ['@household'],
   'apps/web/app/src/app/household/**': ['@household'],
   'apps/web/api/src/household/**': ['@household'],
@@ -157,8 +158,7 @@ export const sourceTags = {
   'apps/web/app/src/app/shared/vault/{vault-sync-*.ts,vault-sync-indicator/**}': ['@sync'],
   'apps/web/app/src/app/shared/vault/{local-unlock*,vault-messages*,vault-panel/**,vault-session*}': vaultTags,
   'apps/web/app/src/app/shared/vault/pairing-request-details/**': ['@pairing', '@household'],
-  'apps/web/app/src/app/shared/vault/vault-pin-help-link/**': vaultTags,
-  'apps/web/app/src/app/shared/realtime/**': vaultTags,
+  'apps/web/app/src/app/shared/{vault/vault-pin-help-link,realtime}/**': vaultTags,
   'apps/web/app/src/app/vault/unlock/**': ['@vault-unlock', '@unlock-methods'],
   'apps/web/app/src/app/observability/**': ['@consent', '@telemetry'],
   'apps/web/app/src/app/observability/dashboard/**': ['@observability'],
@@ -191,6 +191,7 @@ export const sourceTags = {
     ['@household', '@recovery', '@welcome', '@passkeys'],
   'apps/web/app/vault/src/app/db/vault-pin-retirement.ts': ['@household', '@recovery', '@sync', '@backup', '@personal'],
   'apps/web/app/vault/src/app/db/personal-activity*.ts': ['@runtime', '@personal'],
+  'apps/web/app/vault/src/app/finance/finance-save-notice.ts': ['@personal', '@personal-import', '@household'],
   'apps/web/app/vault/src/app/finance/personal/activity/**': ['@runtime', '@personal'],
   'apps/web/app/vault/src/app/household/**': ['@household'],
   'apps/web/app/vault/src/app/onboarding/**': ['@welcome', '@onboarding-agent'],
@@ -201,8 +202,7 @@ export const sourceTags = {
   'apps/web/app/vault/src/app/finance/**': ['@personal', '@personal-import'],
   'apps/web/app/vault/src/app/db/deferred-recovery*.ts': ['@welcome', '@recovery', '@personal', '@personal-import'],
   'apps/web/app/vault/src/app/vault/ceremony/recovery-reminder.*': ['@welcome', '@recovery', '@personal'],
-  'apps/web/app/vault/src/app/db/**': vaultTags,
-  'apps/web/app/vault/src/app/shared/**': vaultTags,
+  'apps/web/app/vault/src/app/{db,shared}/**': vaultTags,
   'apps/web/app/vault/src/app/shared/workspace-*': ['@household', '@shell', '@personal', '@i18n'],
   'apps/web/app/vault/src/app/vault/**': vaultTags,
   'apps/web/app/vault/src/app/vault/{devices/**,vault-page.*,vault-routes.ts,vault-selection.ts}': [
@@ -322,8 +322,8 @@ export const sourceTags = {
   'libs/web/frontend/db/src/lib/db/{vault-key-row,vault-storage,pin-replacement}.ts': vaultTags,
   'libs/web/frontend/db/src/{pairing.ts,lib/vault/pairing-code.ts}': ['@pairing', '@runtime'],
   // The vault bundle imports the shared assistant job format.
-  'libs/shared/assistant-job-format/**': vaultTags,
-  'libs/web/frontend/db/src/lib/vault/{assistant-job-key,validate-envelope}.ts': vaultTags,
+  'libs/{shared/assistant-job-format/**,web/frontend/db/src/lib/vault/{assistant-job-key,validate-envelope}.ts}':
+    vaultTags,
   'libs/web/frontend/db/src/lib/vault/{backup,recovery,recovery-text,eff-large-wordlist}.ts': [
     '@recovery',
     '@backup',

@@ -23,6 +23,7 @@ import {
 import { Button, Field, Heading, Input, Text } from '@nive/web-angular/ui';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 
+import { injectFinanceSaveFeedback } from '../../../finance-save-notice';
 import { type CommitLedgerChange, LedgerChanges, ledgerChangeError } from '../../ledger-changes';
 import { LedgerConfirmation } from '../../ledger-confirmation';
 import { LedgerStore } from '../../ledger-store';
@@ -72,6 +73,8 @@ export class AccountSavings {
 
   private readonly valuationDraft = signal<ValuationDraft>({ value: '', date: localDate() });
   private readonly goalDraft = signal<GoalDraft>({ name: '', target: '', startDate: localDate(), targetDate: '' });
+
+  private readonly saveFeedback = injectFinanceSaveFeedback('personal', () => Boolean(this.store.ledger()));
 
   protected readonly confirmation = viewChild(LedgerConfirmation);
 
@@ -218,14 +221,20 @@ export class AccountSavings {
     this.saveError.set('');
     this.saved.set(null);
 
+    const feedback = this.saveFeedback();
+
     try {
-      const result = await this.changes.save(operation, (_before, _after, commit) => this.review(operation, commit));
+      const result = await this.changes.save(
+        operation,
+        (_before, _after, commit) => this.review(operation, commit),
+        feedback.beforeWrite,
+      );
 
       this.saved.set(result ? operation.kind : null);
 
       return Boolean(result);
     } catch (error) {
-      this.saveError.set(ledgerChangeError(error));
+      feedback.reportFailure(() => this.saveError.set(ledgerChangeError(error)));
 
       return false;
     }

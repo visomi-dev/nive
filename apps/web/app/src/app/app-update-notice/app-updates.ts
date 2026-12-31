@@ -150,20 +150,31 @@ export class AppUpdates {
     const events = new AbortController();
     const { signal: lifetime } = events;
     const serviceWorker = view.navigator.serviceWorker;
-    const refresh = () => {
+    let checkOnReturn = false;
+    const refresh = (foreground = false) => {
+      if (lifetime.aborted) {
+        return;
+      }
+
       const online = view.navigator.onLine;
       const visible = this.document.visibilityState === 'visible';
 
       this.online.set(online);
       this.visible.set(visible);
 
-      if (!online || !visible || !serviceWorker?.controller || !this.worker?.isEnabled || this.checking) {
+      if (!online || !visible || !serviceWorker?.controller || !this.worker?.isEnabled) {
+        return;
+      }
+
+      if (this.checking) {
+        checkOnReturn ||= foreground;
+
         return;
       }
 
       const now = view.performance.now();
 
-      if (now - this.lastCheck < checkCooldownMs) {
+      if (!foreground && now - this.lastCheck < checkCooldownMs) {
         return;
       }
 
@@ -175,12 +186,21 @@ export class AppUpdates {
         .catch(() => undefined)
         .finally(() => {
           this.checking = false;
+
+          if (!checkOnReturn) {
+            return;
+          }
+
+          // The previous request may have read the manifest before the app returned.
+          checkOnReturn = false;
+          refresh(true);
         });
     };
+    const check = () => refresh();
 
-    this.document.addEventListener('visibilitychange', refresh, { signal: lifetime });
+    this.document.addEventListener('visibilitychange', () => refresh(true), { signal: lifetime });
     for (const event of ['online', 'offline']) {
-      view.addEventListener(event, refresh, { signal: lifetime });
+      view.addEventListener(event, check, { signal: lifetime });
     }
 
     let departure: number | undefined;
@@ -207,14 +227,14 @@ export class AppUpdates {
         }
 
         this.leaving.set(false);
-        refresh();
+        refresh(true);
       },
       { signal: lifetime },
     );
 
-    serviceWorker?.addEventListener('controllerchange', refresh, { signal: lifetime });
+    serviceWorker?.addEventListener('controllerchange', check, { signal: lifetime });
 
-    const timer = this.worker?.isEnabled ? view.setInterval(refresh, checkIntervalMs) : undefined;
+    const timer = this.worker?.isEnabled ? view.setInterval(check, checkIntervalMs) : undefined;
 
     this.destroyRef.onDestroy(() => {
       events.abort();

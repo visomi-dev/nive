@@ -137,6 +137,7 @@ export class HouseholdStore {
   async save(
     transform: (current: HouseholdLedger | null) => HouseholdLedger,
     checklistQueued?: (id: string) => void,
+    beforeWrite?: () => void,
   ): Promise<void> {
     const object = this.object();
     const target = this.workspace.target();
@@ -184,8 +185,23 @@ export class HouseholdStore {
 
     if (checklistQueued) {
       await this.workspace.saveHouseholdChecklist(JSON.stringify(next), object.revision, authorize, checklistQueued);
-    } else {
-      await this.workspace.saveObject(JSON.stringify(next), object.revision, authorize);
+
+      return;
+    }
+
+    let waitingForWrite = Boolean(beforeWrite);
+    const observeWrite =
+      beforeWrite &&
+      (() => {
+        waitingForWrite = false;
+        beforeWrite();
+      });
+
+    await this.workspace.saveObject(JSON.stringify(next), object.revision, authorize, observeWrite);
+
+    // A connection failure may be absorbed by the workspace so an enqueued save can sync later.
+    if (waitingForWrite) {
+      throw new VaultError('unavailable');
     }
   }
 }
