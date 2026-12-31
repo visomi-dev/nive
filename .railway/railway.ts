@@ -53,7 +53,12 @@ const gatewayWatchPatterns = [
   ...sharedAppWatchPatterns,
 ];
 
-const workerWatchPatterns = ['/apps/jobs/worker/**', '/libs/backend/assistant/**', ...sharedAppWatchPatterns];
+const workerWatchPatterns = [
+  '/apps/jobs/worker/**',
+  '/libs/backend/assistant/**',
+  '/libs/shared/finance/**',
+  ...sharedAppWatchPatterns,
+];
 
 export default defineRailway((context) => {
   if (context.projectName !== 'nive' || !context.isEnvironment('production')) {
