@@ -22,6 +22,7 @@ export type RouteContract<S extends RequestSchema = RequestSchema> = {
   tags: string[];
   description?: string;
   request: S;
+  requestBody?: ZodOpenApiOperationObject['requestBody'];
   responses: NonNullable<ZodOpenApiOperationObject['responses']>;
   security: NonNullable<ZodOpenApiOperationObject['security']>;
   validationErrors?: ValidationErrors;
@@ -135,6 +136,9 @@ export function createApiDocument(options: {
     }
 
     operations.add(contract.operationId);
+    const { body } = contract.request.shape;
+    const jsonBody = body && { required: true, content: { 'application/json': { schema: body } } };
+
     item[contract.method] = {
       operationId: contract.operationId,
       summary: contract.summary,
@@ -146,9 +150,7 @@ export function createApiDocument(options: {
         ...(contract.request.shape.query ? { query: contract.request.shape.query } : {}),
         ...(contract.request.shape.headers ? { header: contract.request.shape.headers } : {}),
       },
-      ...(contract.request.shape.body
-        ? { requestBody: { required: true, content: { 'application/json': { schema: contract.request.shape.body } } } }
-        : {}),
+      requestBody: contract.requestBody ?? jsonBody,
       responses: contract.responses,
     };
   }

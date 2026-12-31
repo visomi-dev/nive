@@ -7,7 +7,8 @@ export const noE2e = [
   'tools/lint-rules/**',
   'apps/jobs/worker/**',
   'libs/backend/assistant/**',
-  'libs/backend/db/src/lib/schema-assistant.ts',
+  'libs/backend/db/src/lib/schema-{assistant,documents}.ts',
+  'apps/web/api/src/documents/**',
   // These scripts are exercised by deployment, operator, and unit checks.
   'tools/deployment/{affected.spec,bimi-check,bimi-check.spec,close-account,close-account-db,close-account.integration,close-account.spec,data-operation-storage,jaeger-check,reset-all-data,reset-all-data.integration,reset-all-data.spec,resolve-browser-error,resolve-browser-error.spec,smoke,telemetry-report,telemetry-report.spec}.mjs',
   'tools/deployment/container.sh',

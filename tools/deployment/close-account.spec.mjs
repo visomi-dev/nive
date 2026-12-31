@@ -2,7 +2,7 @@ import { deepEqual, equal, notEqual, rejects, throws } from 'node:assert/strict'
 import { test } from 'node:test';
 
 import { checkMemberships, countAccountRows } from './close-account-db.mjs';
-import { backupKeys, closeArgs, closeEmail, closeToken } from './close-account.mjs';
+import { backupKeys, closeArgs, closeEmail, closeToken, documentKeys } from './close-account.mjs';
 import { readTargets } from './data-operation-storage.mjs';
 
 const environment = {
@@ -100,7 +100,7 @@ test('requires exact scoped prefixes from object storage', async () => {
       },
       [id],
     ),
-    /outside an account backup prefix/,
+    /outside an account storage prefix/,
   );
 });
 
@@ -156,4 +156,33 @@ test('counts assistant jobs and checkpoints by the account that owns the job', a
 
   equal(counts.get('public.assistant_jobs'), '2');
   equal(counts.get('public.assistant_job_steps'), '3');
+});
+
+test('uses an exact account document prefix and refuses sibling account keys', async () => {
+  const prefix = `documents/${id}/`;
+  const key = `${prefix}${id}/1`;
+
+  const keys = await documentKeys(
+    {
+      async *listObjects(options) {
+        equal(options.prefix, prefix);
+        yield { key };
+      },
+    },
+    id,
+  );
+
+  deepEqual(keys, [key]);
+
+  await rejects(
+    documentKeys(
+      {
+        async *listObjects() {
+          yield { key: `documents/${id}-other/${id}/1` };
+        },
+      },
+      id,
+    ),
+    /outside an account storage prefix/,
+  );
 });
