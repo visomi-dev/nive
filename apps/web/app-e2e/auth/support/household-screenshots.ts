@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
+import { openMoreOptions } from './more-options';
 import { expect, test, waitForRequestWindow } from './fixtures';
 import { householdPin, householdSync, openHousehold } from './household';
 
@@ -86,7 +87,9 @@ export async function captureSpanishTopics(page: Page): Promise<void> {
     return;
   }
 
-  await page.getByRole('link', { name: 'Editar', exact: true }).click();
+  const expenseOptions = await openMoreOptions(page);
+
+  await expenseOptions.getByRole('link', { name: 'Editar', exact: true }).click();
 
   await expect(page.getByLabel('Descripción', { exact: true })).toHaveValue('Despensa');
 

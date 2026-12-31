@@ -22,11 +22,12 @@ import { replicaId, type PendingWrite } from '@visomi-stack/web-frontend-db';
 import { expect, it, vi } from 'vitest';
 
 import { parseHouseholdArgs } from './household-cli';
-import { loadHousehold, runHouseholdLedger } from './household-ledger';
+import { loadHousehold, runHouseholdLedger, writeHousehold } from './household-ledger';
 import type { HouseholdImportRow } from './household-protocol';
 import { RuntimeCustody, newBinding } from './vault-custody';
 import type { VaultHttp } from './vault-http';
 import { VaultLedger } from './vault-ledger';
+import type { Roster } from './vault-membership';
 import { FileVaultStorage } from './vault-storage';
 
 const owner = { id: crypto.randomUUID(), name: 'Synthetic owner' };
@@ -37,8 +38,8 @@ const signal = new AbortController().signal;
 type WriterFixture = {
   directory: string;
   head: MembershipHead;
-  open: () => VaultLedger;
-  load: () => ReturnType<typeof loadHousehold>;
+  open: (roster?: Pick<Roster, 'householdAccounts'>) => VaultLedger;
+  load: (roster?: Pick<Roster, 'householdAccounts'>) => ReturnType<typeof loadHousehold>;
   attempts: PendingWrite[];
   requests: { kind: 'push' | 'pull' | 'participants'; bytes: number }[];
   failNext: (failure: 'before' | 'after' | 'index') => void;
@@ -141,8 +142,11 @@ async function withHouseholdWriter(run: (fixture: WriterFixture) => Promise<void
 
       await storage.setEnrollment({ binding, anchor: head.pin });
 
-      const open = () =>
-        new VaultLedger(storage, custody, { head, records: [], roster: { householdBlocks: true } }, api, signal);
+      const open = (roster?: Pick<Roster, 'householdAccounts'>) => {
+        const membership = { head, records: [], roster: { householdBlocks: true, ...roster } };
+
+        return new VaultLedger(storage, custody, membership, api, signal);
+      };
       const id = replicaId(binding.ownerId, head.key, head.key.scope);
 
       await run({
@@ -151,7 +155,7 @@ async function withHouseholdWriter(run: (fixture: WriterFixture) => Promise<void
         open,
         attempts,
         requests,
-        load: () => loadHousehold(open(), head, api, custody, signal),
+        load: (roster) => loadHousehold(open(roster), { head, roster }, api, custody, signal),
         failNext: (failure) => {
           fail = failure;
         },
@@ -164,6 +168,76 @@ async function withHouseholdWriter(run: (fixture: WriterFixture) => Promise<void
     await rm(directory, { recursive: true, force: true });
   }
 }
+
+it('checks the fresh roster after approval and before retrying a first-account publish', async () => {
+  await withHouseholdWriter(async ({ head, open, load, attempts, failNext, pending }) => {
+    const initial = open();
+
+    await initial.sync();
+
+    await initial.writeObject(head, createHouseholdLedger('MXN', owner), 0);
+
+    const date = '2026-12-21';
+    const account = { id: crypto.randomUUID(), name: 'Joint cash', openingDate: date, openingMinor: '1000' };
+    const paid = { ...expense, id: crypto.randomUUID(), date, accountId: account.id };
+    const operations = [
+      { kind: 'add-account', value: account },
+      { kind: 'add-expense', value: paid },
+    ] as const;
+    let roster: Pick<Roster, 'householdAccounts'> = { householdAccounts: true };
+    const current = () => load(roster);
+    const initialWrites = attempts.length;
+
+    await expect(
+      writeHousehold(current, [...operations], signal, async (digest) => {
+        roster = {};
+
+        return digest;
+      }),
+    ).rejects.toThrow('household_accounts_disabled');
+
+    const blocked = await current();
+
+    expect(attempts).toHaveLength(initialWrites);
+    expect(blocked.ledger).not.toHaveProperty('accounts');
+
+    const approve = vi.fn(async (digest: string) => digest);
+
+    roster = { householdAccounts: true };
+    failNext('before');
+
+    await expect(writeHousehold(current, [...operations], signal, approve)).rejects.toThrow('synthetic interruption');
+
+    const interrupted = attempts.at(-1);
+
+    roster = {};
+
+    await expect(writeHousehold(current, [...operations], signal, approve)).rejects.toThrow(
+      'household_accounts_disabled',
+    );
+
+    expect(attempts).toHaveLength(initialWrites + 1);
+
+    await expect(pending()).resolves.toEqual(interrupted);
+
+    roster = { householdAccounts: true };
+
+    await expect(writeHousehold(current, [...operations], signal, approve)).resolves.toMatchObject({
+      status: 'applied',
+      data: { entryIds: [account.id, paid.id] },
+    });
+
+    expect(attempts.slice(initialWrites)).toEqual([interrupted, interrupted]);
+    expect(approve).toHaveBeenCalledTimes(2);
+
+    await expect(pending()).resolves.toBeUndefined();
+
+    await expect(current()).resolves.toMatchObject({
+      revision: 2,
+      ledger: { accounts: [{ ...account, archived: false }], expenses: [paid] },
+    });
+  });
+}, 30_000);
 
 it('resumes staged Household creation through each interrupted push and verifies a lost index receipt', async () => {
   const original = createHouseholdLedger('MXN', owner);

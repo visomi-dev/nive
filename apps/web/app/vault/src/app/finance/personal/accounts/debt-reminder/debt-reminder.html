@@ -1,5 +1,5 @@
 @if (push.paymentReminders() || reminder()) {
-  <section appUI="card" layout="plain" padding="md" class="space-y-4" aria-labelledby="debt-reminder-title">
+  <section class="workspace-form-card grid gap-3" aria-labelledby="debt-reminder-title">
     <h2 #title id="debt-reminder-title" appUI uiSize="md" tabindex="-1" i18n="@@paymentReminderTitle">Reminder</h2>
 
     @if (!eligible()) {
@@ -23,7 +23,7 @@
         <app-push-guidance />
       }
 
-      <div role="status" class="empty:sr-only">
+      <div role="status" [class.sr-only]="!confirmation()">
         @if (confirmation() === 'paid') {
           <p appUI i18n="@@paymentReminderPaidConfirmation">We updated your reminder. No movement was recorded.</p>
 
@@ -41,7 +41,7 @@
       </div>
 
       @if (editor(); as draft) {
-        <form #form class="space-y-4" (submit)="save($event, form)">
+        <form #form class="grid gap-3" (submit)="save($event, form)">
           <h3 appUI uiSize="sm" i18n="@@paymentReminderWhen">When should we remind you?</h3>
 
           <app-field control-id="payment-reminder-day" label="Day" i18n-label="@@paymentReminderDay">
@@ -105,10 +105,10 @@
             }
           }
 
-          <div class="ui-stacked-actions flex flex-wrap gap-2">
+          <div class="ui-stacked-actions">
             <button
               appUI
-              class="min-h-11 w-full"
+              class="workspace-primary"
               type="submit"
               [disabled]="busy() || push.busy() || (needsRegistration() && !push.ready())"
               i18n="@@paymentReminderSave"
@@ -131,7 +131,7 @@
         </form>
       } @else if (reminder(); as current) {
         @if (current.awaitingReview) {
-          <div class="ui-stacked-actions flex flex-wrap gap-2">
+          <div class="ui-stacked-actions">
             <button
               appUI
               class="min-h-11 w-full"
@@ -170,7 +170,7 @@
             }
           </div>
 
-          <div class="flex flex-wrap justify-between gap-x-2 border-t border-zinc-200 dark:border-zinc-700">
+          <div class="flex flex-wrap justify-between gap-x-2 border-t border-(--nive-muted)/25">
             <button
               appUI
               class="max-w-full"
@@ -242,19 +242,17 @@
           }
         }
 
-        <div class="ui-stacked-actions flex flex-wrap">
-          <button
-            appUI
-            class="min-h-11 w-full"
-            variant="secondary"
-            type="button"
-            [disabled]="busy()"
-            (click)="edit()"
-            i18n="@@paymentReminderAdd"
-          >
-            Remind me about this payment
-          </button>
-        </div>
+        <button
+          app-action-row
+          icon="bell"
+          class="border-b-0!"
+          type="button"
+          [disabled]="busy()"
+          (click)="edit()"
+          i18n="@@paymentReminderAdd"
+        >
+          Remind me about this payment
+        </button>
       } @else if (failure()) {
         <button appUI class="min-h-11 w-full" type="button" (click)="load()" i18n="@@paymentReminderRetry">
           Try again

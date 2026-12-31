@@ -1,6 +1,8 @@
 import type { Locator, Page } from '@playwright/test';
 
+import { openMoreOptions } from './support/more-options';
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
+import { expectStackedActions } from './support/action-layout';
 import { householdSync } from './support/household';
 import { captureSpanishCopy, finalScreenshots } from './support/household-screenshots';
 import { beginMovement, createLedgerAccount, personalTopic, setupPersonalVault, vaultSync } from './support/ledger';
@@ -176,6 +178,11 @@ test(
 
     await template.getByLabel('Day of month (1–28)').fill('8');
 
+    await expectStackedActions([
+      template.locator('button[type=submit]'),
+      template.getByRole('button', { name: 'Cancel', exact: true }),
+    ]);
+
     await saveRecurringDuringSync(page, template);
 
     const due = recurringExpenses.getByRole('region', { name: 'Due this month' });
@@ -183,6 +190,19 @@ test(
     await expect(template).toBeHidden(householdSync);
 
     await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
+
+    const recurringOptions = await openMoreOptions(page);
+    const schedule = recurringOptions.getByRole('group', { name: recurring, exact: true });
+
+    await expect(schedule.getByRole('button', { name: 'Pause recurring expense', exact: true })).toBeEnabled();
+
+    await schedule.getByRole('button', { name: 'Edit', exact: true }).click();
+
+    const updateSchedule = recurringExpenses.getByRole('form', { name: 'Edit recurring expense', exact: true });
+
+    await expect(updateSchedule.getByLabel('Description')).toBeFocused();
+
+    await updateSchedule.getByRole('button', { name: 'Cancel', exact: true }).click();
 
     await expect(due.getByText(recurring, { exact: false })).toBeVisible();
 
@@ -195,6 +215,11 @@ test(
     await expect(review.getByText(dueDateLabel, { exact: true })).toBeVisible();
 
     await expect(review.getByText(owner)).toBeVisible();
+
+    await expectStackedActions([
+      review.locator('button[type=submit]'),
+      review.getByRole('button', { name: 'Cancel', exact: true }),
+    ]);
 
     // Verify the recurring item is absent from the posted transaction list before committing.
     await page.getByRole('link', { name: 'Expenses and contributions', exact: true }).click();
@@ -248,7 +273,7 @@ test(
     const movementList = page.url();
     const row = movements
       .getByRole('list', { name: 'Movement list' })
-      .getByRole('listitem')
+      .locator('[data-movement-row]')
       .filter({ hasText: movement });
 
     await openBackupWhileRosterLoads(page, () => navigate('Household'));
@@ -266,6 +291,10 @@ test(
     await page.goBack();
 
     await expect(page).toHaveURL(movementList);
+
+    await expect(page.getByRole('heading', { name: 'Welcome back', exact: true })).toBeVisible();
+
+    await page.getByLabel('Your PIN', { exact: true }).fill(personalPin);
 
     await row.getByRole('link').click();
 

@@ -119,32 +119,32 @@ it('explains why adding a transaction failed at capacity', () => {
   );
 });
 
-it('opens the index with Charts and the six topic actions', async () => {
+it('opens the index with the month control and six shortcuts', async () => {
   const { fixture, host, ready } = await personal(emptyLedger(), '/personal', false);
-  const rows = () => [...host.querySelectorAll('app-personal-index li')];
+  const shortcuts = () => [...host.querySelectorAll('app-personal-index a[app-workspace-shortcut]')];
 
-  expect(rows()).toHaveLength(0);
+  expect(shortcuts()).toHaveLength(0);
   expect(host.querySelector('#personal-pin, button')).toBeNull();
 
   ready.set(true);
 
   await fixture.whenStable();
 
-  expect(rows().map((row) => row.querySelector('a')?.getAttribute('href'))).toEqual(
-    ['movements', 'accounts', 'budget', 'goals', 'debts', 'charts', 'shopping'].map((topic) => `/personal/${topic}`),
+  expect(shortcuts().map((shortcut) => shortcut.getAttribute('href'))).toEqual(
+    ['accounts', 'budget', 'goals', 'debts', 'charts', 'shopping'].map((topic) => `/personal/${topic}`),
   );
 
-  expect(rows().map((row) => row.querySelector('span.flex-1 span:last-child')?.textContent?.trim())).toEqual([
-    'Add movement',
-    'Add account',
-    'Create budget',
-    'Add goal',
-    'Add debt',
+  expect(shortcuts().map((shortcut) => shortcut.textContent?.trim())).toEqual([
+    'Accounts',
+    'Budget',
+    'Goals',
+    'Debts',
     'Charts',
-    'Create list',
+    'Shopping',
   ]);
 
-  expect(host.querySelector('button')).toBeNull();
+  expect(host.querySelector('#personal-overview-months-toggle')).not.toBeNull();
+  expect(host.querySelector('#personal-pin, a[href="/personal/movements/add"]')).toBeNull();
 });
 
 it('offers a vault check after a warm return that could not load a ledger', async () => {
@@ -208,7 +208,7 @@ it.each([
   expect(host.textContent).not.toContain('$0');
 });
 
-it('shows account, budget and movement summaries in the index and keeps the underlying account screen', async () => {
+it('shows account balances and recent movements and keeps the budget and account screens', async () => {
   const id = '10000000-0000-4000-8000-000000000001';
   const today = localDate();
   const initial: Ledger = {
@@ -233,13 +233,15 @@ it('shows account, budget and movement summaries in the index and keeps the unde
   });
   const { fixture, host } = await personal(ledger);
 
-  const accounts = host.querySelector<HTMLAnchorElement>('a[href="/personal/accounts"]');
+  const balances = host.querySelector('app-personal-index dl')!;
+  const recent = host.querySelector('app-personal-index section[aria-labelledby="personal-recent-heading"]')!;
 
-  expect(accounts?.textContent).toContain('You have');
-  expect(accounts?.textContent).toContain('$4,350');
-  expect(accounts?.textContent).not.toContain('4,350.00');
-  expect(host.querySelector('a[href="/personal/budget"]')?.textContent).toMatch(/Over by\s+\$3/);
-  expect(host.querySelector('a[href="/personal/movements"] .tabular-nums')?.textContent?.trim()).toBe('1');
+  expect(balances.textContent).toContain('You have');
+  expect(balances.textContent).toContain('$4,350');
+  expect(balances.textContent).not.toContain('4,350.00');
+  expect(recent.querySelectorAll('a[app-movement-row]')).toHaveLength(1);
+  expect(recent.querySelector('a[app-movement-row]')?.textContent).toContain('Synthetic books');
+  expect(recent.querySelector('a[href="/personal/movements"]')?.textContent?.trim()).toBe('View all');
 
   host.querySelector<HTMLAnchorElement>('a[href="/personal/budget"]')?.click();
 
@@ -279,11 +281,16 @@ it('shows zero saved when a goal exists', async () => {
     goalId,
     { name: 'Trip', accountId, currency: 'MXN', startDate: date, targetDate: date, targetMinor: '10000' },
   );
-  const { host } = await personal(ledger);
+  const { fixture, host } = await personal(ledger);
 
-  const goal = host.querySelector<HTMLAnchorElement>('a[href="/personal/goals"]');
+  host.querySelector<HTMLAnchorElement>('a[href="/personal/goals"]')?.click();
+
+  await fixture.whenStable();
+
+  const goal = host.querySelector<HTMLAnchorElement>('a[href^="/personal/goals/detail"]');
 
   expect(goal?.querySelector('.tabular-nums')?.textContent?.trim()).toBe('$0');
+  expect(goal?.textContent).toContain('Trip');
   expect(goal?.textContent).not.toContain('Add goal');
 });
 

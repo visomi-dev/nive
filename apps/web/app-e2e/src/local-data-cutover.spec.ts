@@ -262,6 +262,40 @@ test(
   },
 );
 
+async function waitForCachedShell(page: Page): Promise<void> {
+  const response = await page.request.get(sitePath('/app/en/ngsw.json'));
+
+  await expect(response).toBeOK();
+
+  const manifest: { assetGroups: { name: string; urls: string[] }[] } = await response.json();
+  const assets = manifest.assetGroups.find(({ name }) => name === 'app-shell')?.urls ?? [];
+
+  expect(assets.length).toBeGreaterThan(0);
+
+  // Firefox waits for the current worker's events to finish before activating its replacement.
+  // Inspect Cache Storage without issuing fetch events that extend the worker's startup work.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async (paths) => {
+          const cacheNames = await caches.keys();
+          const shellCache = cacheNames.find((name) => name.endsWith(':assets:app-shell:cache'));
+
+          if (!shellCache) {
+            return false;
+          }
+
+          const cache = await caches.open(shellCache);
+          const requests = await cache.keys();
+          const cached = new Set(requests.map(({ url }) => new URL(url).pathname));
+
+          return paths.every((path) => cached.has(path));
+        }, assets),
+      { message: 'The current worker has prefetched the app shell', timeout: test.info().timeout },
+    )
+    .toBe(true);
+}
+
 async function installWorker(page: Page, path: string): Promise<void> {
   const url = sitePath(path);
 
@@ -270,17 +304,22 @@ async function installWorker(page: Page, path: string): Promise<void> {
   }, url);
 
   await page.waitForFunction(
-    (script) => {
-      const controller = navigator.serviceWorker.controller;
+    async (script) => {
+      const workers = navigator.serviceWorker;
+      // Firefox can report an outdated state on the document's controller object.
+      const registration = await workers.getRegistration();
+      const active = registration?.active;
 
-      return controller?.scriptURL === script && controller.state === 'activated';
+      return active?.scriptURL === script && active.state === 'activated' && workers.controller?.scriptURL === script;
     },
     url,
-    { timeout: 25_000 },
+    { polling: 200, timeout: 25_000 },
   );
 }
 
 async function replaceWorkerWithOpenDraft(page: Page) {
+  await waitForCachedShell(page);
+
   await page.evaluate(() => Reflect.set(window, 'cutoverDraft', 'synthetic'));
 
   await installWorker(page, '/app/en/app-shell-worker.js?replacement');
@@ -303,6 +342,12 @@ test('replacement of a retired worker reloads the open Vault document once', are
 
   await installWorker(page, '/app/en/ngsw-worker.js');
 
+  await waitForCachedShell(page);
+
+  let documentLoads = 0;
+
+  page.on('domcontentloaded', () => documentLoads++);
+
   await installWorker(page, '/app/en/app-shell-worker.js');
 
   await expectEntry(page);
@@ -314,6 +359,7 @@ test('replacement of a retired worker reloads the open Vault document once', are
   const documentAfterActivation = await replaceWorkerWithOpenDraft(page);
 
   expect(documentAfterActivation).toEqual({ shellAvailable: true, draft: 'synthetic' });
+  expect(documentLoads).toBe(1);
 });
 
 test('a fresh worker installation preserves the document on replacement', area, async ({ page }) => {

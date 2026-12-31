@@ -1,69 +1,145 @@
-<div class="w-full space-y-4">
-  <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@personalPageTitle">
-    Personal
-  </h1>
+<div class="workspace-split workspace-overview">
+  <div class="workspace-overview-main">
+    <section class="workspace-field" data-personal-field>
+      <h1 class="workspace-title" appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@personalPageTitle">
+        Personal
+      </h1>
 
-  <ul class="workspace-card-grid list-none">
-    @for (row of rows(); track row.path) {
-      <li>
-        <a
-          [routerLink]="['/personal', row.path]"
-          queryParamsHandling="preserve"
-          class="workspace-row flex-wrap ui-focus-ring"
+      <app-period-control
+        control-id="personal-overview-months"
+        [forest]="true"
+        [label]="monthLabel()"
+        [value]="month()"
+        [choices]="months()"
+        [previous-disabled]="!canGoEarlier()"
+        [next-disabled]="!canGoLater()"
+        (stepPeriod)="stepMonth($event)"
+        (periodSelected)="month.set($event)"
+      />
+
+      <div class="workspace-field-total" aria-live="polite" aria-atomic="true">
+        <p class="workspace-field-label" i18n="@@personalOverviewSpent">You spent</p>
+
+        @for (row of spent(); track row.currency) {
+          <strong class="workspace-field-amount wrap-anywhere" data-personal-spent>
+            {{ row.minor | ledgerMoney: row.currency : display() : true }}
+          </strong>
+
+          @if (row.comparison) {
+            <p class="workspace-comparison">{{ row.comparison }}</p>
+          }
+        }
+      </div>
+    </section>
+
+    <div class="workspace-overview-body">
+      <!-- Keep the shortcuts in place while writing becomes available. -->
+      <a
+        appUI="button"
+        class="workspace-primary"
+        [class.invisible]="!canAdd()"
+        [routerLink]="canAdd() ? '/personal/movements/add' : null"
+        queryParamsHandling="preserve"
+      >
+        <svg
+          aria-hidden="true"
+          class="size-5 shrink-0"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
         >
-          <span
-            class="grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-900/8 text-emerald-900 dark:bg-emerald-100/10 dark:text-emerald-200"
-            aria-hidden="true"
-          >
-            <svg
-              class="size-5"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
+          <path d="M12 3v18M3 12h18" />
+        </svg>
+
+        <ng-container i18n="@@personalAddMovement">Add movement</ng-container>
+      </a>
+
+      <ul class="grid list-none grid-cols-3 gap-x-2 gap-y-4" role="list">
+        @for (shortcut of shortcuts; track shortcut.path) {
+          <li class="min-w-0">
+            <a
+              app-workspace-shortcut
+              [icon]="shortcut.icon"
+              [routerLink]="['/personal', shortcut.path]"
+              queryParamsHandling="preserve"
             >
-              <path [attr.d]="row.icon" />
-            </svg>
-          </span>
+              {{ shortcut.label }}
+            </a>
+          </li>
+        }
+      </ul>
+    </div>
+  </div>
 
-          <span class="min-w-0 flex-1 basis-24">
-            <span class="block font-semibold">{{ row.title }}</span>
+  <div class="workspace-overview-body">
+    @if (recent().length || hasMovements()) {
+      <section class="grid gap-2" aria-labelledby="personal-recent-heading">
+        <div class="workspace-section-heading">
+          <h2 appUI uiSize="sm" id="personal-recent-heading" i18n="@@personalOverviewRecent">Latest movements</h2>
 
-            @if (row.meaning) {
-              <span class="block text-sm text-zinc-600 dark:text-zinc-300">
-                @if (row.count || row.amounts?.length) {
-                  @if (!row.overspent) {
-                    {{ row.meaning }}
-                  }
-                } @else {
-                  {{ row.empty }}
-                }
-              </span>
+          <a appUI routerLink="/personal/movements" queryParamsHandling="preserve" i18n="@@householdViewAll">
+            View all
+          </a>
+        </div>
+
+        @if (recent().length) {
+          <ul class="workspace-list-card">
+            @for (entry of recent(); track entry.id) {
+              <li>
+                <!-- eslint-disable-next-line @angular-eslint/template/elements-content -- The anchor component owns its accessible text. -->
+                <a
+                  app-movement-row
+                  [entry]="entry"
+                  [account]="accounts().get(entry.movement.accountId)"
+                  [currency-display]="display()"
+                  [show-date]="true"
+                  routerLink="/personal/movements/detail"
+                  [fragment]="entry.id"
+                  queryParamsHandling="preserve"
+                ></a>
+              </li>
             }
-          </span>
+          </ul>
+        } @else {
+          <div class="workspace-empty">
+            <app-welcome-art kind="account" prefix="personal-overview-empty" class="w-full max-w-40" />
 
-          <span class="ms-auto grid text-end font-semibold tabular-nums lg:min-w-0">
-            @if (row.count) {
-              <span>{{ row.count }}</span>
-            }
+            <p appUI i18n="@@personalOverviewMonthEmpty">No personal movements to show.</p>
+          </div>
+        }
+      </section>
+    } @else {
+      <div class="workspace-empty">
+        <app-welcome-art kind="account" prefix="personal-overview-empty" class="w-full max-w-40" />
 
-            @for (total of row.amounts; track total.currency) {
-              @let display = multipleCurrencies() ? 'code' : 'own';
-              @if (row.path === 'budget' && total.minor.startsWith('-')) {
-                <span i18n="@@personalBudgetOverspent">
-                  Over by {{ total.minor.slice(1) | ledgerMoney: total.currency : display : true }}
-                </span>
-              } @else {
-                <span>{{ total.minor | ledgerMoney: total.currency : display : true }}</span>
-              }
-            }
-          </span>
-
-          <span aria-hidden="true">›</span>
-        </a>
-      </li>
+        <p appUI i18n="@@personalMovementsEmptyBenefit">See where your money goes as you add movements.</p>
+      </div>
     }
-  </ul>
+
+    @let totals = summary();
+    @if (totals && (totals.accounts.length || totals.shopping)) {
+      <dl class="workspace-list-card">
+        @if (totals.accounts.length) {
+          <div class="workspace-entry-row">
+            <dt class="font-semibold" i18n="@@personalIndexYouHave">You have</dt>
+
+            <dd class="workspace-entry-value grid wrap-anywhere">
+              @for (total of totals.accounts; track total.currency) {
+                <span>{{ total.minor | ledgerMoney: total.currency : balanceDisplay() : true }}</span>
+              }
+            </dd>
+          </div>
+        }
+
+        @if (totals.shopping) {
+          <div class="workspace-entry-row">
+            <dt class="font-semibold" i18n="@@personalIndexToBuy">To buy</dt>
+
+            <dd class="workspace-entry-value">{{ totals.shopping }}</dd>
+          </div>
+        }
+      </dl>
+    }
+  </div>
 </div>

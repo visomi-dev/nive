@@ -18,14 +18,20 @@ export function chartMonths() {
   return { current, previous: shiftSpendingMonth(current, -1) };
 }
 
-export async function addChartHouseholdExpense(page: Page, date: string, group: string, amount: string) {
+export async function addChartHouseholdExpense(
+  page: Page,
+  date: string,
+  group: string,
+  amount: string,
+  description = `${group} expense`,
+) {
   await page.getByRole('link', { name: 'Add expense', exact: true }).click();
 
   await page.getByLabel('Date', { exact: true }).fill(date);
 
   await page.getByLabel('Amount', { exact: true }).fill(amount);
 
-  await page.getByLabel('Description', { exact: true }).fill(`${group} expense`);
+  await page.getByLabel('Description', { exact: true }).fill(description);
 
   await page.getByLabel('Group (optional)', { exact: true }).fill(group);
 

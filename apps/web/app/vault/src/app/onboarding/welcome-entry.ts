@@ -20,6 +20,7 @@ export class WelcomeEntry {
 
   private readonly discovery = signal<'checking' | 'verified' | 'unavailable' | 'corrupt' | 'household'>('checking');
 
+  readonly hasHousehold = computed(() => this.discovery() === 'verified' && this.workspace.hasDiscoveredHousehold());
   readonly state = computed(() => {
     const discovery = this.discovery();
     const workspace = this.workspace;

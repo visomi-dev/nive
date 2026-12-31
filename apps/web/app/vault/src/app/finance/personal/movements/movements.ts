@@ -6,6 +6,7 @@ import {
   afterRenderEffect,
   input,
   computed,
+  ElementRef,
   inject,
   linkedSignal,
   untracked,
@@ -15,8 +16,8 @@ import {
   viewChildren,
 } from '@angular/core';
 import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { MoreOptions } from '@nive/web-angular/shared/more-options/more-options';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
-import type { ElementRef } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
   budgetLinePeriod,
@@ -27,7 +28,6 @@ import {
   markHouseholdWithdrawal,
   movementKind,
   movementReportKind,
-  personalMonths,
   type FinanceOperation,
   type Ledger,
   type MovementInput,
@@ -44,16 +44,25 @@ import { type CommitLedgerChange, LedgerChanges, ledgerChangeError } from '../le
 import { LedgerConfirmation } from '../ledger-confirmation';
 import { LedgerStore } from '../ledger-store';
 import { LedgerDay } from '../ledger-day';
-import { LedgerDate, LedgerMoney, movementName, sourceText } from '../ledger-view';
+import {
+  formatLedgerDate,
+  LedgerDate,
+  ledgerDayFormatter,
+  LedgerMoney,
+  movementName,
+  sourceText,
+} from '../ledger-view';
 import { MovementHistory } from '../movement-history/movement-history';
 import { LocalImport } from '../local-import/local-import';
-import { LedgerMonths } from '../../../shared/ledger-months';
+import { PeriodControl } from '../../../shared/period-control/period-control';
+import { personalMonthChoices } from '../personal-period';
 import { WorkspaceBackLink } from '../../../shared/workspace-back-link';
 import { topicRoute } from '../personal-route';
 import { PersonalState } from '../personal-state';
 import { ExpenseItemsDetail } from '../../../shared/expense-items/expense-items-detail';
 
 import { MovementEditor } from './movement-editor';
+import { MovementRow } from './movement-row/movement-row';
 import { movementFacts } from './movement-facts';
 import { MovementFilters, type MovementSelection } from './movement-filters';
 
@@ -66,6 +75,7 @@ const movementStep = 50;
   selector: 'app-personal-movements',
   imports: [
     ActionRow,
+    MoreOptions,
     WelcomeArt,
     WorkspaceBackLink,
     NavigationHeading,
@@ -83,7 +93,8 @@ const movementStep = 50;
     MovementEditor,
     ExpenseItemsDetail,
     MovementFilters,
-    LedgerMonths,
+    PeriodControl,
+    MovementRow,
     MovementHistory,
     PersonalActivityDisclosure,
     PersonalActivityPanel,
@@ -184,8 +195,10 @@ export class Movements {
   });
 
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
-  private readonly rows = viewChildren<ElementRef<HTMLElement>>('row');
+  private readonly rows = viewChildren<unknown, ElementRef<HTMLElement>>('row', { read: ElementRef });
   private readonly moreButton = viewChild<ElementRef<HTMLButtonElement>>('moreButton');
+  private readonly allMonths = $localize`:@@personalAllMonths:All months`;
+  private readonly dayLabel = ledgerDayFormatter(this.locale, 'long');
 
   private openedRow: { id: string; top: number } | undefined;
   private addedRow: string | undefined;
@@ -201,10 +214,10 @@ export class Movements {
 
   protected readonly route = topicRoute();
   protected readonly id = this.route.id;
+
   protected readonly detail = computed(() => this.ledger()?.movements.find(({ id }) => id === this.id()));
 
   protected readonly action = this.route.action;
-
   protected readonly editSnapshot = linkedSignal(() => {
     const id = this.id();
 
@@ -220,8 +233,20 @@ export class Movements {
   protected readonly months = computed(() => {
     const ledger = this.ledger();
 
-    return ledger ? personalMonths(ledger) : [];
+    return [
+      { value: '', label: this.allMonths, total: '' },
+      ...(ledger ? personalMonthChoices(ledger, this.locale) : []),
+    ];
   });
+  protected readonly monthLabel = computed(() =>
+    this.currentMonth() ? formatLedgerDate(this.currentMonth(), this.locale, true) : this.allMonths,
+  );
+  protected readonly monthIndex = computed(() =>
+    Math.max(
+      0,
+      this.months().findIndex(({ value }) => value === this.currentMonth()),
+    ),
+  );
   protected readonly householdMonth = computed(() => this.currentMonth() || this.today().slice(0, 7));
   protected readonly householdSpending = computed(() => {
     const ledger = this.ledger();
@@ -244,6 +269,19 @@ export class Movements {
   protected readonly accounts = computed(() => new Map(this.ledger()?.accounts.map((entry) => [entry.id, entry])));
   protected readonly goals = computed(() => new Map(this.ledger()?.goals?.map((goal) => [goal.id, goal.name])));
   protected readonly visibleRows = computed(() => this.displayRows().slice(0, this.visibleCount()));
+  protected readonly dayGroups = computed(() => {
+    const days = new Map<string, Movement[]>();
+
+    for (const entry of this.visibleRows()) {
+      const date = entry.movement.date;
+      const group = days.get(date) ?? [];
+
+      group.push(entry);
+      days.set(date, group);
+    }
+
+    return days;
+  });
   protected readonly hasMore = computed(() => this.visibleCount() < this.displayRows().length);
   protected readonly detailHref = computed(() => {
     this.navigation.fragmentFocus();
@@ -262,8 +300,16 @@ export class Movements {
 
   readonly embedded = input(false);
 
-  protected amountForList(entry: Movement): string {
-    return movementKind(entry) === 'expense' ? `-${entry.movement.amountMinor}` : entry.movement.amountMinor;
+  protected stepMonth(direction: -1 | 1): void {
+    const choice = this.months()[this.monthIndex() - direction];
+
+    if (choice) {
+      this.setMonth(choice.value);
+    }
+  }
+
+  protected dayName(day: string): string {
+    return this.dayLabel.format(new Date(`${day}T00:00:00Z`));
   }
 
   protected shareWithHousehold({ id, movement, voided, householdLink }: Movement): void {
@@ -329,8 +375,9 @@ export class Movements {
     });
   }
 
-  protected followRow(event: MouseEvent, id: string, row: HTMLElement): void {
+  protected followRow(event: MouseEvent, id: string): void {
     if (
+      !(event.currentTarget instanceof HTMLElement) ||
       event.defaultPrevented ||
       event.button !== 0 ||
       event.ctrlKey ||
@@ -342,7 +389,7 @@ export class Movements {
     }
 
     event.preventDefault();
-    this.openedRow = { id, top: row.getBoundingClientRect().top };
+    this.openedRow = { id, top: event.currentTarget.getBoundingClientRect().top };
     this.openDetail(id);
   }
 

@@ -4,7 +4,7 @@ import {
   DeviceCustody,
   isVaultPin,
   PinUnlock,
-  PrfUnlock,
+  type PrfUnlock,
   WebCryptoCipher,
   replicaId,
 } from '@visomi-stack/web-frontend-db';
@@ -16,51 +16,15 @@ import {
   type KeyDomain,
 } from '@visomi-stack/shared-db';
 
-import { clearCombinedPrf, takeCombinedPrf } from '../passkey/combined-prf';
+import { takeCombinedPrf } from '../passkey/combined-prf';
 import type { ClientDatabase } from '../db/database';
 
 import { vaultLockChannel } from './vault-auto-lock';
-import { verifyVaultPasskey } from './unlock-passkeys';
+import { browserPrfUnlock, evaluateLocalPasskey } from './local-passkey-unlock';
 import type { VaultSession } from './vault-session';
+import { WaitingPinFailed } from './waiting-pin';
 
-export function browserPrfUnlock(
-  view: Window,
-  rpId: string,
-  options?: Partial<
-    Pick<ConstructorParameters<typeof PrfUnlock>[0], 'cancellation' | 'beforeAssertion' | 'credentials'>
-  >,
-): PrfUnlock {
-  const { location, navigator, crypto } = view;
-
-  if (!view.isSecureContext || view.top !== view || location.hostname !== rpId) {
-    throw new VaultError('origin-mismatch');
-  }
-
-  return new PrfUnlock({
-    origin: location.origin,
-    verification: verifyVaultPasskey(view),
-    rpId,
-    credentials: navigator.credentials,
-    crypto,
-    requireOfflineOwner: true,
-    onCancel: () => clearCombinedPrf(view),
-    ...options,
-  });
-}
-
-export function devicePrfUnlock(
-  view: Window | null,
-  binding: WrappingContext,
-  rpId: string,
-  signal: AbortSignal,
-  credentials?: CredentialsContainer,
-) {
-  if (!vaultOriginMatches(view, binding.origin)) {
-    throw new VaultError('origin-mismatch');
-  }
-
-  return browserPrfUnlock(view, rpId, credentials && { credentials }).forDevice(binding, signal);
-}
+export { browserPrfUnlock, devicePrfUnlock, requireVaultView } from './local-passkey-unlock';
 
 function vaultBindingUnlock(view: Window, rpId: string, pin?: Uint8Array) {
   return pin ? new PinUnlock(async () => Uint8Array.from(pin)) : browserPrfUnlock(view, rpId);
@@ -105,6 +69,7 @@ export async function openVaultDevice(
     evaluated?: BrowserVaultUnlock;
     credentials?: CredentialsContainer;
     prf?: PrfUnlock;
+    retainPin?: boolean;
     signal: AbortSignal;
     current: () => void;
   },
@@ -136,7 +101,11 @@ export async function openVaultDevice(
   try {
     current();
 
-    await vault.connect(binding, rpId, initialize, { unlock, initialKey: options.initialKey });
+    await vault.connect(binding, rpId, initialize, {
+      unlock,
+      initialKey: options.initialKey,
+      ...(options.retainPin && { retainPin: true }),
+    });
 
     current();
 
@@ -155,8 +124,7 @@ export async function openVaultDevice(
   }
 }
 
-/** Transfer connection ownership only after local custody and persisted generation checks succeed. */
-export async function openLocalVault(options: {
+type LocalOpen = {
   vault: VaultSession;
   database: ClientDatabase;
   key: Omit<KeyDomain, 'generation'>;
@@ -170,31 +138,116 @@ export async function openLocalVault(options: {
   signal: AbortSignal;
   current: () => void;
   accepted?: () => void;
-}) {
-  const { vault, database, key, rpId, pin, allowPasskey, method, ownerId, signal, current } = options;
+  localGesture?: boolean;
+  heldPasskeyOnly?: boolean;
+  waitingPin?: boolean;
+  waitingPasskey?: (publish: () => void, discard: () => void) => void;
+};
+
+type LocalPasskey = Awaited<ReturnType<typeof evaluateLocalPasskey>>;
+
+async function readLocalWrappers({ vault, key, ownerId, current, pin, method, waitingPin }: LocalOpen) {
   const binding = await vault.localLatestBinding(key);
 
   current();
 
   if (binding?.ownerId !== ownerId) {
-    throw new VaultError('recovery-required');
+    throw waitingPin ? new WaitingPinFailed() : new VaultError('recovery-required');
   }
 
   const requested = method ?? (pin ? 'pin-argon2id' : undefined);
-  const alternate = await requestedAlternate(vault, binding, method, requested);
+  const alternate = await requestedAlternate(vault, binding, method, requested).catch((error: unknown) => {
+    if (waitingPin) {
+      vault.dropWaitingFor(binding);
+
+      throw new WaitingPinFailed();
+    }
+
+    throw error;
+  });
 
   current();
 
+  return { binding, alternate, explicit: requested !== undefined };
+}
+
+async function prepareLocalUnlock(
+  options: LocalOpen,
+  { binding, alternate, explicit }: Awaited<ReturnType<typeof readLocalWrappers>>,
+  credentials: CredentialsContainer | undefined,
+): Promise<{ unlock?: BrowserVaultUnlock; prf?: LocalPasskey }> {
+  const { vault, rpId, pin, view, signal, allowPasskey, localGesture, waitingPin } = options;
+  const selected = alternate ?? binding;
+
+  if (waitingPin) {
+    return { unlock: takeWaitingPin(vault, selected) };
+  }
+
+  if (pin || (!explicit && !allowPasskey && vault.canResume(binding))) {
+    return {};
+  }
+
+  const combined = takeHeldPasskey(options, selected);
+
+  if (combined) {
+    return { unlock: combined };
+  }
+
+  const alreadyOpen = !alternate && vault.openedWithPrimary(binding);
+
+  if (!localGesture || !allowPasskey || selected.method !== 'passkey-prf' || alreadyOpen) {
+    return {};
+  }
+
+  const prf = await evaluateLocalPasskey(vault, selected, rpId, { signal, view: view ?? null, credentials });
+
+  return { unlock: prf.unlock, prf };
+}
+
+function takeHeldPasskey(
+  { view, signal, localGesture, heldPasskeyOnly = false }: LocalOpen,
+  binding: WrappingContext,
+): BrowserVaultUnlock | undefined {
+  const unlock = takeCombinedPrf(view ?? null, binding, signal, heldPasskeyOnly || localGesture);
+
+  if (!unlock && heldPasskeyOnly) {
+    throw new VaultError('unavailable');
+  }
+
+  return unlock;
+}
+
+function takeWaitingPin(vault: VaultSession, binding: WrappingContext): BrowserVaultUnlock {
+  const unlock = vault.takeWaitingPin(binding);
+
+  if (!unlock) {
+    throw new WaitingPinFailed();
+  }
+
+  return unlock;
+}
+
+/** Transfer connection ownership only after local custody and persisted generation checks succeed. */
+export async function openLocalVault(options: LocalOpen) {
+  const { vault, database, rpId, pin, allowPasskey, ownerId, signal, current, waitingPin } = options;
+  const wrappers = await readLocalWrappers(options);
+  const { binding, alternate } = wrappers;
   let storage: Awaited<ReturnType<ClientDatabase['replica']>> | undefined;
+  let prepared: Awaited<ReturnType<typeof prepareLocalUnlock>> | undefined;
 
   try {
-    const identity = await openLocalDevice(vault, binding, rpId, {
-      alternate,
-      view: options.view,
-      explicit: requested !== undefined,
+    const credentials = acceptedCredentials(options.view, options.accepted);
+    const request = await prepareLocalUnlock(options, wrappers, credentials);
+
+    prepared = request;
+
+    const custody = await openLocalDevice(vault, binding, rpId, {
+      ...wrappers,
       pin,
       allowPasskey,
-      credentials: acceptedCredentials(options.view, options.accepted),
+      credentials,
+      evaluated: request.unlock,
+      retainPin: Boolean(waitingPin && !alternate),
       signal,
       current,
     });
@@ -204,29 +257,61 @@ export async function openLocalVault(options: {
     const connection = await database.replica(ownerId, signal);
 
     storage = connection;
-    current();
-    const id = replicaId(ownerId, binding.key, binding.key.scope);
-    const pinned = await storage.pin(id);
 
-    current();
+    const pinned = await checkLocalGeneration(connection, wrappers, options);
 
-    if (alternate && pinned.generation > binding.key.generation) {
-      throw new VaultError('primary-required');
-    }
+    commitLocalPasskey(request.prf, binding, options.waitingPasskey);
+    prepared = undefined;
 
-    if (alternate) {
-      await completeLocalAlternate(vault, binding, alternate, current);
-    }
-
-    return { binding, custody: identity, storage, pinned };
+    return { binding, custody, storage, pinned };
   } catch (error) {
     storage?.close();
+    prepared?.unlock?.cancel();
+    prepared?.prf?.cancel();
 
-    if (!signal.aborted) {
+    if (!(error instanceof WaitingPinFailed) && !signal.aborted) {
       vault.lockContext(binding);
     }
 
-    throw error;
+    throw waitingPin ? new WaitingPinFailed() : error;
+  }
+}
+
+async function checkLocalGeneration(
+  storage: Awaited<ReturnType<ClientDatabase['replica']>>,
+  { binding, alternate }: Awaited<ReturnType<typeof readLocalWrappers>>,
+  { vault, ownerId, waitingPin, current }: LocalOpen,
+) {
+  current();
+  const id = replicaId(ownerId, binding.key, binding.key.scope);
+  const pinned = await storage.pin(id);
+
+  current();
+
+  if ((alternate || waitingPin) && pinned.generation > binding.key.generation) {
+    throw new VaultError('primary-required');
+  }
+
+  if (alternate) {
+    await completeLocalAlternate(vault, binding, alternate, current);
+  }
+
+  return pinned;
+}
+
+function commitLocalPasskey(
+  prf: LocalPasskey | undefined,
+  binding: WrappingContext,
+  keep: LocalOpen['waitingPasskey'],
+): void {
+  if (!prf) {
+    return;
+  }
+
+  if (keep) {
+    keep(() => prf.retain(binding), prf.cancel);
+  } else {
+    prf.cancel();
   }
 }
 
@@ -280,27 +365,27 @@ async function openLocalDevice(
   rpId: string,
   {
     alternate,
-    view,
     credentials,
     explicit,
     pin,
     allowPasskey,
     signal,
     current,
+    evaluated,
+    retainPin,
   }: {
     alternate?: WrappingContext;
-    view?: Window | null;
     credentials?: CredentialsContainer;
     explicit: boolean;
     pin?: Uint8Array;
     allowPasskey?: boolean;
     signal: AbortSignal;
     current: () => void;
+    evaluated?: BrowserVaultUnlock;
+    retainPin: boolean;
   },
 ) {
   if (alternate) {
-    const evaluated = pin ? undefined : takeCombinedPrf(view ?? null, alternate, signal);
-
     return vault.openAlternate(binding, alternate, rpId, signal, { pin, credentials, ...(evaluated && { evaluated }) });
   }
 
@@ -310,15 +395,15 @@ async function openLocalDevice(
     return vault.device(binding, rpId);
   }
 
-  const combined = !pin && takeCombinedPrf(view ?? null, binding, signal);
-
-  if (combined) {
+  if (evaluated) {
     try {
-      const opened = await openVaultDevice(vault, binding, rpId, { evaluated: combined, signal, current });
+      const opened = await openVaultDevice(vault, binding, rpId, { evaluated, signal, current, retainPin });
 
       return opened;
     } finally {
-      combined.cancel();
+      if (!retainPin) {
+        evaluated.cancel();
+      }
     }
   }
 
@@ -356,6 +441,7 @@ export async function openBrowserScope({
   rpId,
   pin,
   alternate,
+  retainPin,
   changedMethod,
   openStorage,
   onLock,
@@ -368,12 +454,13 @@ export async function openBrowserScope({
   rpId: string;
   pin?: Uint8Array;
   alternate?: WrappingContext;
+  retainPin?: boolean;
   changedMethod: boolean;
   openStorage: OpenStorage;
   onLock: () => void;
   onState: (vault: BrowserVault, state: VaultState) => void;
 }) {
-  if (!alternate && context.method === 'pin-argon2id' && (!pin || !isVaultPin(pin))) {
+  if (!alternate && !retainPin && context.method === 'pin-argon2id' && (!pin || !isVaultPin(pin))) {
     throw new VaultError('pin-invalid');
   }
 
@@ -437,7 +524,10 @@ export async function openDeviceCustody({
   }
 
   if (!alternate && binding.method === 'pin-argon2id') {
-    requirePin(pin);
+    if (!unlock) {
+      requirePin(pin);
+    }
+
     cached?.close();
     devices.delete(id);
   }
@@ -474,16 +564,4 @@ function requirePin(pin: Uint8Array | undefined): void {
   if (!pin || !isVaultPin(pin)) {
     throw new VaultError('pin-invalid');
   }
-}
-
-function vaultOriginMatches(view: Window | null, origin: string): view is Window {
-  return Boolean(view?.isSecureContext && view.location.origin === origin);
-}
-
-export function requireVaultView(view: Window | null, origin: string): Window {
-  if (!vaultOriginMatches(view, origin)) {
-    throw new VaultError('unavailable');
-  }
-
-  return view;
 }

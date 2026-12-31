@@ -1,17 +1,27 @@
 import { padLedgerBlock } from '@nive/finance';
 import { expect, it } from 'vitest';
+import { z } from 'zod';
 
 import { householdLedgerObjectId } from './household-access';
 import { householdBlockEntryLimit, householdEntryLimit } from './household-capacity';
 import { diffHouseholdLedger } from './household-ledger-writes';
 import {
+  householdIndexText,
   joinHouseholdLedger,
   readHouseholdLedger,
   requireLegacyHouseholdText,
   requireLegacyHouseholdWriteText,
   splitHouseholdLedger,
 } from './household-ledger-codec';
-import { changeHouseholdLedger, createHouseholdLedger, type HouseholdLedger } from './household-ledger';
+import {
+  changeHouseholdLedger,
+  createHouseholdLedger,
+  householdContributionSchema,
+  householdExpenseFields,
+  householdLedgerFields,
+  householdRecurringExpenseSchema,
+  type HouseholdLedger,
+} from './household-ledger';
 
 const id = () => crypto.randomUUID();
 const owner = { id: id(), name: 'é'.repeat(80) };
@@ -250,4 +260,87 @@ it('includes the longest account labels in the legacy and block byte budgets', a
   expect(after.index).toEqual(before.index);
   expect(after.units).toHaveLength(before.units.length);
   expect(after.units).toEqual(expect.arrayContaining(before.units));
+});
+
+it('keeps pre-account v2 and v3 bytes and the 0.5.0 strict shapes readable', async () => {
+  // The relevant strict root and block field lists from mcp-v0.5.0.
+  const oldExpense = householdExpenseFields.omit({ accountId: true });
+  const oldContribution = householdContributionSchema.omit({ accountId: true });
+  const oldHeader = householdLedgerFields.omit({ accounts: true }).extend({
+    recurring: z.array(householdRecurringExpenseSchema.omit({ accountId: true })).optional(),
+  });
+  const oldLedger = oldHeader.extend({
+    version: z.literal(2),
+    expenses: z.array(oldExpense),
+    contributions: z.array(oldContribution),
+  });
+  const oldIndex = oldHeader.extend({
+    version: z.literal(3),
+    blocks: z.array(
+      z.strictObject({
+        objectId: z.uuid(),
+        month: z.string(),
+        part: z.int(),
+        count: z.int(),
+        revision: z.int(),
+      }),
+    ),
+  });
+  const oldBlock = z.strictObject({
+    month: z.string(),
+    part: z.int(),
+    expenses: z.array(z.tuple([z.int(), oldExpense])),
+    contributions: z.array(z.tuple([z.int(), oldContribution])),
+  });
+
+  const withLabel = {
+    id: id(),
+    date: '2026-05-01',
+    amountMinor: '90',
+    payerId: owner.id,
+    description: 'Market',
+    account: 'Cash',
+  };
+  const deposit = { id: id(), date: withLabel.date, amountMinor: '200', memberId: owner.id, note: 'Synthetic deposit' };
+  const original = { ...base, expenses: [withLabel], contributions: [deposit] };
+  const written = changeHouseholdLedger(original, { kind: 'edit-expense', value: { ...withLabel, amountMinor: '95' } });
+  const expected = { ...original, expenses: [{ ...withLabel, amountMinor: '95' }] };
+  const text = JSON.stringify(written);
+
+  expect(text).toBe(JSON.stringify(expected));
+  expect(oldLedger.parse(JSON.parse(text))).toEqual(expected);
+
+  await expect(readHouseholdLedger(text, async () => undefined)).resolves.toEqual(expected);
+
+  const objectId = id();
+  const layout = splitHouseholdLedger(written, () => objectId);
+  const expectedIndex = {
+    currency: base.currency,
+    members: base.members,
+    version: 3,
+    blocks: [{ objectId, month: '2026-05', part: 1, count: 2, revision: 1 }],
+  };
+  const expectedBlock = {
+    month: '2026-05',
+    part: 1,
+    expenses: [[0, expected.expenses[0]]],
+    contributions: [[0, deposit]],
+  };
+  const expectedBlockText = JSON.stringify(expectedBlock);
+
+  expect(householdIndexText(layout.index)).toBe(JSON.stringify(expectedIndex));
+  expect(layout.units[0].text).toBe(
+    padLedgerBlock(expectedBlockText, new TextEncoder().encode(expectedBlockText).length),
+  );
+  expect(oldIndex.parse(JSON.parse(householdIndexText(layout.index)))).toEqual(expectedIndex);
+  expect(oldBlock.parse(JSON.parse(layout.units[0].text))).toEqual(expectedBlock);
+
+  const account = { id: id(), name: 'Shared cash', openingMinor: '0', openingDate: withLabel.date };
+  const enabled = changeHouseholdLedger(written, { kind: 'add-account', value: account });
+
+  expect(oldLedger.safeParse(JSON.parse(JSON.stringify(enabled))).success).toBe(false);
+  expect(oldIndex.safeParse(splitHouseholdLedger(enabled, id).index).success).toBe(false);
+  expect(
+    oldBlock.safeParse({ ...expectedBlock, expenses: [[0, { ...withLabel, accountId: account.id }]] }).success,
+  ).toBe(false);
 });

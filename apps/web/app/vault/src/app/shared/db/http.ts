@@ -87,6 +87,11 @@ export class DatabaseHttp {
     return this.send(path, { body, signal, method, ...request, destroyRef: this.destroyRef });
   }
 
+  /** A directory read for an open vault can finish after the originating route is destroyed. */
+  readOpenVaultDirectory(query: URLSearchParams, signal: AbortSignal): Promise<unknown> {
+    return this.send(`/workspaces?${query}`, { signal, method: 'GET' });
+  }
+
   async approveRecovery(path: string, body: MembershipRecord & { recoveryCopy: RecoveryCopy }): Promise<unknown> {
     const session = this.session.cancellation();
     const approvals = recoveryApprovals.get(session) ?? new Map<string, Promise<unknown>>();

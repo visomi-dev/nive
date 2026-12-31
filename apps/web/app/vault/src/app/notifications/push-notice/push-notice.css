@@ -1,12 +1,19 @@
 .push-notice {
   position: fixed;
   z-index: 40;
-  inset-block-start: calc(env(safe-area-inset-top) + 0.75rem);
+  inset-block-end: max(0.75rem, env(safe-area-inset-bottom));
   inset-inline: 1rem;
   display: grid;
   gap: 0.5rem;
   max-width: 24rem;
   margin-inline: auto;
+}
+
+@media (width < 64rem) {
+  .push-notice {
+    /* Leave room for the workspace navigation and the phone's safe area. */
+    inset-block-end: calc(5.25rem + max(0.75rem, env(safe-area-inset-bottom)));
+  }
 }
 
 .push-actions {
