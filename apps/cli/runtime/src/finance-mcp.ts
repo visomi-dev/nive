@@ -139,6 +139,12 @@ const tools = new Map(
       true,
       () => ({ kind: 'finance-read', read: { query: 'daily-summary' } }),
     ),
+    nive_to_pay: financeTool(
+      'Read Personal debt payments for two half-months with totals by currency, followed by pending shopping lists without dates. Defaults to local today. Amounts are exact minor-unit strings.',
+      z.strictObject({ date: z.iso.date().optional() }),
+      true,
+      ({ date }) => ({ kind: 'finance-read', read: { query: 'to-pay', date } }),
+    ),
     nive_list_budgets: financeTool(
       'Read category budgets, debt payments and goal contributions for a budget period. Specify periodKind (weekly, biweekly or monthly) and a date within the period, or use month (YYYY-MM) for a monthly budget. Defaults to the current local month. Amounts are exact minor-unit strings.',
       budgetSelection,

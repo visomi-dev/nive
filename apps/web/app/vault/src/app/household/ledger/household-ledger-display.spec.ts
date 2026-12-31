@@ -269,7 +269,7 @@ it('groups pending payments, links each kind, and expands four preview rows with
   expect(section.textContent).toContain('$120 known');
   expect(section.textContent).toContain('1 without an amount');
   expect(rows()).toHaveLength(4);
-  expect(rows()[0].getAttribute('href')).toBe('/household/expenses/recurring');
+  expect(rows()[0].getAttribute('href')).toBe('/household/expenses/recurring#2026-12');
   expect(rows()[1].getAttribute('href')).toBe(`/household/purchases/detail#${purchases[0].id}`);
   expect(rows()[3].textContent).toContain('No amount');
 

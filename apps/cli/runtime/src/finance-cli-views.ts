@@ -19,6 +19,40 @@ import { formatShopping } from './shopping-cli';
 
 type FinanceData = z.infer<typeof financeData>;
 
+function paymentMoney(minor: string, currency: Currency): string {
+  return `${currency} ${formatMoney(minor, currency)}`;
+}
+
+function formatToPay({ current, next, shopping }: Extract<FinanceData, { current: unknown }>): string {
+  const groups = [current, next]
+    .filter(({ items }) => items.length)
+    .map(({ period, totals, items }) =>
+      [
+        `${period.start} – ${period.end} · ${totals.map(({ totalMinor, currency }) => paymentMoney(totalMinor, currency)).join(' · ')}`,
+        ...items.map(({ accountId, date, name, amountMinor, currency }) =>
+          [accountId, date, safeTerminalText(name), paymentMoney(amountMinor, currency)].join(' · '),
+        ),
+      ].join('\n'),
+    );
+
+  if (shopping.length) {
+    groups.push(
+      [
+        'Shopping lists',
+        ...shopping.map(({ id, name, amountMinor, currency }) =>
+          [
+            id,
+            safeTerminalText(name),
+            amountMinor === undefined ? 'No amount' : paymentMoney(amountMinor, currency),
+          ].join(' · '),
+        ),
+      ].join('\n'),
+    );
+  }
+
+  return groups.join('\n\n') || 'No pending Personal payments.';
+}
+
 function formatAccountProfile(profile: AccountProfile, currency: Currency): string[] {
   if (profile.kind !== 'debt') {
     return [profile.kind === 'savings' ? '  Savings' : '  Investment'];
@@ -241,6 +275,10 @@ export function formatItemHistory(result: z.infer<typeof expenseItemHistoryResul
 }
 
 export function formatFinanceData(data: FinanceData): string {
+  if ('current' in data) {
+    return formatToPay(data);
+  }
+
   if ('itemHistory' in data) {
     return (
       data.itemHistory.map((entry) => formatItemHistory(entry, entry.currency)).join('\n') ||
@@ -251,7 +289,7 @@ export function formatFinanceData(data: FinanceData): string {
   return formatLedgerData(data);
 }
 
-function formatLedgerData(data: Exclude<FinanceData, { itemHistory: unknown }>): string {
+function formatLedgerData(data: Exclude<FinanceData, { itemHistory: unknown } | { current: unknown }>): string {
   if ('debts' in data) {
     return formatDebts(data);
   }

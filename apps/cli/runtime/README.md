@@ -49,6 +49,10 @@ pending Household payments for this half-month and the next. The date defaults
 to local today. Totals cover known amounts and each period counts any payments
 without an amount.
 
+Use `nive to-pay [--date YYYY-MM-DD]` or `nive_to_pay` to see pending Personal debt
+payments for the same two half-months. The date defaults to local today. Totals
+are by currency. Shopping lists are included separately without dates.
+
 Use `nive household purchase item-add|item-edit|item-remove|item-tick|item-untick`
 or the `nive_household_purchase_item_*` tools to manage purchase items. Use
 `nive household purchase archive|restore` or `nive_household_purchase_archive` and

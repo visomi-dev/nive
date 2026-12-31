@@ -94,6 +94,7 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_set_budget',
       'nive_set_owner_rfc',
       'nive_summary',
+      'nive_to_pay',
       'nive_update_shopping_list',
     ]);
 

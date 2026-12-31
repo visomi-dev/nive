@@ -70,6 +70,7 @@ const commands = {
   'shopping edit': ['id', 'action', 'item', 'name', 'estimate-minor', 'plan-out'],
   'shopping purchase': ['id', 'item', 'amount-minor', 'date', 'note', 'plan-out'],
   summary: ['month', 'today'],
+  'to-pay': ['date'],
   apply: ['plan'],
   import: ['batch', 'plan-out'],
 } as const;
@@ -83,11 +84,13 @@ export const financeCommands = new Set([
   'budget',
   'shopping',
   'summary',
+  'to-pay',
   'import',
   'apply',
 ]);
 export const financeUsage =
-  'Use nive accounts [list|add|rename|archive|record-valuation|add-goal], debt [list|propose|cancel], goals [list|propose], tx [list|add|edit|void|categorize|history], budget [list|set|carryover], shopping [list|create|edit|purchase], summary [--month YYYY-MM | --today], import --batch <file.json>, or apply --plan <file.json>.';
+  'Use nive accounts [list|add|rename|archive|record-valuation|add-goal], debt [list|propose|cancel], goals [list|propose], tx [list|add|edit|void|categorize|history], budget [list|set|carryover], shopping [list|create|edit|purchase], summary [--month YYYY-MM | --today], import --batch <file.json>, or apply --plan <file.json>.\n' +
+  'Use nive to-pay [--date YYYY-MM-DD] to see pending Personal payments for this half-month and the next.';
 
 function parseOptions(args: string[], allowed: string[], multiple: string[]) {
   const options: Record<string, { type: 'boolean' | 'string'; multiple?: boolean }> = {};
@@ -125,6 +128,17 @@ function summarySelection(month: string | undefined, today: boolean) {
   return today ? { query: 'daily-summary' } : { query: 'summary', month };
 }
 
+function directReadQuery(command: string, option: StringOption, values: Options) {
+  switch (command) {
+    case 'summary':
+      return summarySelection(option('month'), values['today'] === true);
+    case 'to-pay':
+      return { query: 'to-pay', date: option('date') };
+    default:
+      return transactionReadQuery(command, option);
+  }
+}
+
 function commandOptions(args: string[]) {
   const [group, next, ...rest] = args;
   const hasAction = ['accounts', 'debt', 'goals', 'tx', 'budget', 'shopping'].includes(group);
@@ -149,6 +163,7 @@ function commandOptions(args: string[]) {
     'budget carryover',
     'shopping list',
     'summary',
+    'to-pay',
     'apply',
     'import',
   ].includes(command);
@@ -171,10 +186,10 @@ export function parseFinanceArgs(args: string[], newId = () => crypto.randomUUID
   const json = values['json'] === true;
   const read = (value: unknown) => ({ json, read: financeInput(financeQuery, value) });
 
-  const transactionQuery = transactionReadQuery(command, option);
+  const direct = directReadQuery(command, option, values);
 
-  if (transactionQuery) {
-    return read(transactionQuery);
+  if (direct) {
+    return read(direct);
   }
 
   switch (command) {
@@ -216,8 +231,6 @@ export function parseFinanceArgs(args: string[], newId = () => crypto.randomUUID
       return { ...read({ query: 'carryovers' }), planOut: option('plan-out') };
     case 'shopping list':
       return read({ query: 'shopping', prefix: option('prefix') });
-    case 'summary':
-      return read(summarySelection(month, values['today'] === true));
     case 'apply': {
       const { plan } = financeInput(z.object({ plan: z.string().min(1) }), { plan: option('plan') });
 

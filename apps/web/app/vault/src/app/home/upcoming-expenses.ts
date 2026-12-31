@@ -1,15 +1,4 @@
-import {
-  approvedDebtPayments,
-  budgetPeriodContaining,
-  debtDueDate as monthlyDueDate,
-  debtTransfersInPeriod,
-  effectiveDebtPlans,
-  listDebts,
-  listMovements,
-  shiftSpendingMonth,
-  type Currency,
-  type Ledger,
-} from '@nive/finance';
+import { pendingDebtPayments, listMovements, shiftSpendingMonth, type Currency, type Ledger } from '@nive/finance';
 import { pendingHouseholdPayments, type HouseholdLedger } from '@nive/household';
 
 export type ExpenseSource = 'personal' | 'household';
@@ -23,48 +12,6 @@ export type UpcomingExpense = {
   name?: string;
   amountMinor?: string;
 };
-
-function upcomingDebtPayments(ledger: Ledger, months: string[], today: string): UpcomingExpense[] {
-  const debts = listDebts(ledger, today).filter(({ owedMinor }) => owedMinor !== '0');
-
-  return months.flatMap((month) => {
-    const period = budgetPeriodContaining('monthly', `${month}-01`);
-    const approved = new Map<string, bigint>();
-
-    for (const plan of effectiveDebtPlans(ledger, month)) {
-      if ('debts' in plan) {
-        for (const [accountId, amount] of approvedDebtPayments(plan).get(month) ?? []) {
-          approved.set(accountId, amount);
-        }
-      }
-    }
-
-    const paid = debtTransfersInPeriod(ledger, period, month, today);
-
-    return debts.flatMap(({ accountId, accountName, profile, currency }): UpcomingExpense[] => {
-      const date = monthlyDueDate(month, profile.paymentDay);
-      const planned = approved.get(accountId);
-      const card = profile.subtype === 'credit_card';
-      const minimum = BigInt(card ? profile.minimumPaymentMinor : profile.fixedPaymentMinor);
-      const minimumKind = card ? 'minimum' : 'payment';
-      const remaining = (planned ?? minimum) - (paid.get(accountId) ?? 0n);
-
-      return remaining > 0n
-        ? [
-            {
-              id: `${accountId}/${month}`,
-              source: 'personal',
-              kind: planned === undefined ? minimumKind : 'plan',
-              name: accountName,
-              date,
-              currency,
-              amountMinor: remaining.toString(),
-            },
-          ]
-        : [];
-    });
-  });
-}
 
 function upcomingPersonal(ledger: Ledger, months: string[], today: string): UpcomingExpense[] {
   const accounts = new Map(ledger.accounts.map((account) => [account.id, account]));
@@ -88,7 +35,19 @@ function upcomingPersonal(ledger: Ledger, months: string[], today: string): Upco
     },
   );
 
-  return [...saved, ...upcomingDebtPayments(ledger, months, today)];
+  const debt = pendingDebtPayments(ledger, months, today).map(
+    ({ accountId, kind, name, date, currency, amountMinor }): UpcomingExpense => ({
+      id: `${accountId}/${date.slice(0, 7)}`,
+      source: 'personal',
+      kind,
+      name,
+      date,
+      currency,
+      amountMinor,
+    }),
+  );
+
+  return [...saved, ...debt];
 }
 
 function upcomingHousehold(ledger: HouseholdLedger, months: string[], today: string): UpcomingExpense[] {

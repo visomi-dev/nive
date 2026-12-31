@@ -1,11 +1,19 @@
 import type { Locator, Page } from '@playwright/test';
+import { budgetPeriodContaining, nextBudgetPeriod } from '@nive/finance';
 
 import { openMoreOptions } from './support/more-options';
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import { expectStackedActions } from './support/action-layout';
-import { householdSync } from './support/household';
+import { householdSync, openHousehold as unlockHousehold } from './support/household';
 import { captureSpanishCopy, finalScreenshots } from './support/household-screenshots';
-import { beginMovement, createLedgerAccount, personalTopic, setupPersonalVault, vaultSync } from './support/ledger';
+import {
+  beginMovement,
+  createLedgerAccount,
+  personalTopic,
+  setLedgerDay,
+  setupPersonalVault,
+  vaultSync,
+} from './support/ledger';
 
 const recurringTimeout = finalScreenshots ? 360_000 : 240_000;
 
@@ -385,5 +393,29 @@ test(
     await expect(page.getByRole('heading', { name: 'Contribution', exact: true })).toBeVisible();
 
     await expect(vaultSync(page)).toHaveText('Your data is synced');
+
+    await waitForRequestWindow();
+
+    await page.goto('/app/en/household');
+
+    await unlockHousehold(page, householdPin);
+
+    const reference = `${new Date().toISOString().slice(0, 7)}-20`;
+    const next = nextBudgetPeriod(budgetPeriodContaining('biweekly', reference));
+    const nextMonth = next.start.slice(0, 7);
+
+    await setLedgerDay(page, reference);
+
+    const pending = page.getByRole('region', { name: 'To pay' }).getByRole('link', { name: new RegExp(recurring) });
+
+    await expect(pending).toHaveCSS('border-bottom-width', '0px');
+
+    await pending.click();
+
+    await expect(page).toHaveURL(`/app/en/household/expenses/recurring#${nextMonth}`);
+
+    await due.getByRole('button', { name: 'Review expense' }).click();
+
+    await expect(review.locator('time')).toHaveAttribute('datetime', `${nextMonth}-08`);
   },
 );

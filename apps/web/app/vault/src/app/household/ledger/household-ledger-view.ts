@@ -42,13 +42,9 @@ import {
 import { Alert, Button, Field, Heading, Input, Link, LinkButton, Select, Text } from '@nive/web-angular/ui';
 
 import { LedgerDay } from '../../finance/personal/ledger-day';
-import {
-  LedgerDate,
-  formatLedgerMoney,
-  formatLedgerRange,
-  ledgerDayFormatter,
-} from '../../finance/personal/ledger-view';
+import { LedgerDate, formatLedgerMoney, ledgerDayFormatter } from '../../finance/personal/ledger-view';
 import { PeriodControl } from '../../shared/period-control/period-control';
+import { ToPay, type ToPayGroup } from '../../shared/to-pay/to-pay';
 import { WorkspaceShortcut } from '../../shared/workspace-shortcut/workspace-shortcut';
 import { WorkspaceBackLink } from '../../shared/workspace-back-link';
 import { HouseholdAccountPicker } from '../account-picker/account-picker';
@@ -86,7 +82,6 @@ import {
 } from './household-ledger-display';
 
 const householdPageSize = 25;
-const toPayPreviewSize = 4;
 
 type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: string; expenseId: string };
 
@@ -116,6 +111,7 @@ type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: 
     NavigationHeading,
     WorkspaceBackLink,
     WorkspaceShortcut,
+    ToPay,
   ],
   templateUrl: './household-ledger-view.html',
   styleUrl: './household-ledger-view.css',
@@ -155,7 +151,6 @@ export class HouseholdLedgerView {
 
   protected readonly store = inject(HouseholdStore);
 
-  protected readonly toPayExpanded = signal(false);
   protected readonly recurringEdit = linkedSignal({
     source: this.viewKey,
     computation: (): RecurringEdit | null => null,
@@ -231,36 +226,30 @@ export class HouseholdLedgerView {
   protected readonly selected = computed(() => findHouseholdEntry(this.ledger(), this.fragment()));
   protected readonly monthName = computed(() => this.longMonth.format(new Date(`${this.month()}-01T00:00:00Z`)));
   protected readonly warnItems = computed(() => this.ledger().expenses.every(({ items }) => !items?.length));
-  protected readonly toPay = computed(() => {
+  protected readonly toPay = computed<ToPayGroup[]>(() => {
     const today = this.today();
 
     if (this.month() !== today.slice(0, 7)) {
-      return null;
+      return [];
     }
 
-    const { current, next } = householdToPay(this.ledger(), today);
-    let remaining = this.toPayExpanded() ? Infinity : toPayPreviewSize;
-    const groups = [current, next]
+    const ledger = this.ledger();
+    const { currency } = ledger;
+    const { current, next } = householdToPay(ledger, today);
+
+    return [current, next]
       .filter(({ items }) => items.length > 0)
-      .map(({ period, items, totalMinor, withoutAmount }) => {
-        const visible = items.slice(0, remaining);
-
-        remaining -= visible.length;
-
-        return {
-          start: period.start,
-          label: formatLedgerRange(period.start, period.end, this.locale, false),
-          items: visible,
-          totalMinor,
-          withoutAmount,
-        };
-      });
-
-    if (groups.length) {
-      return { groups, canExpand: current.items.length + next.items.length > toPayPreviewSize };
-    }
-
-    return null;
+      .map(({ period, items, totalMinor, withoutAmount }) => ({
+        period,
+        items: items.map((item) => ({
+          ...item,
+          currency,
+          path: item.kind === 'purchase' ? '/household/purchases/detail' : '/household/expenses/recurring',
+          fragment: item.kind === 'purchase' ? item.id : item.month,
+        })),
+        totals: [{ currency, totalMinor }],
+        withoutAmount,
+      }));
   });
 
   protected readonly icons = actionRowIcons;

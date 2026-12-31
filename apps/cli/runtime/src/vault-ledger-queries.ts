@@ -11,6 +11,7 @@ import {
   listGoals,
   listMovements,
   localCalendarDate,
+  personalToPay,
   proposeCarryovers,
   proposeGoalContributions,
   shoppingListsView,
@@ -23,6 +24,13 @@ import { financeReply, type FinanceQuery } from './finance-protocol';
 import { queryDebt } from './vault-debt-plan';
 
 export async function queryPersonal(ledger: Ledger, query: Exclude<FinanceQuery, { query: 'import-profile' }>) {
+  if (query.query === 'to-pay') {
+    return financeReply.parse({
+      status: 'ok',
+      data: personalToPay(ledger, query.date ?? localCalendarDate()),
+    });
+  }
+
   if (query.query === 'item-history') {
     const today = localCalendarDate();
 
@@ -35,7 +43,10 @@ export async function queryPersonal(ledger: Ledger, query: Exclude<FinanceQuery,
   return queryLedger(ledger, query);
 }
 
-async function queryLedger(ledger: Ledger, query: Exclude<FinanceQuery, { query: 'import-profile' | 'item-history' }>) {
+async function queryLedger(
+  ledger: Ledger,
+  query: Exclude<FinanceQuery, { query: 'import-profile' | 'item-history' | 'to-pay' }>,
+) {
   switch (query.query) {
     case 'accounts': {
       const balances = accountBalances(ledger, query.asOf);
