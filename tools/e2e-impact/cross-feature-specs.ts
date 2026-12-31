@@ -1,0 +1,83 @@
+// These files verify distinct features or their integration. Adding another tag requires review here.
+export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
+  'apps/web/site/e2e/consent.spec.ts': ['@site', '@consent', '@telemetry', '@i18n'],
+  // The HTTP auth suites exercise session handling, both credential flows, and the host boundary.
+  'apps/web/api/e2e/authentication.e2e.spec.ts': ['@api', '@passkeys', '@session', '@telemetry', '@pwd-auth', '@otp'],
+  'apps/web/gateway/e2e/authentication.e2e.spec.ts': ['@gateway', '@session', '@passkeys', '@api', '@pwd-auth', '@otp'],
+  // Access coverage spans registration, second factors, resets, and session isolation.
+  'apps/web/app-e2e/auth/access.auth.spec.ts': ['@sign-up', '@pwd-auth', '@session', '@otp', '@sign-in', '@pwd-reset'],
+  'apps/web/app-e2e/auth/delayed-loading.auth.spec.ts': ['@session', '@household'],
+  'apps/web/app-e2e/auth/household-personal-card.auth.spec.ts': ['@household', '@personal'],
+  'apps/web/app-e2e/auth/review-ui.auth.spec.ts': ['@devices', '@shell'],
+  // The same form-progress checks cover independent signup, verification, and recovery forms.
+  'apps/web/app-e2e/auth/busy-forms.auth.spec.ts': [
+    '@sign-up',
+    '@pwd-auth',
+    '@pwd-reset',
+    '@recovery-codes',
+    '@devices',
+    '@otp',
+  ],
+  'apps/web/app-e2e/auth/entry.auth.spec.ts': ['@sign-in', '@sign-up', '@i18n', '@otp'],
+  'apps/web/app-e2e/auth/presentation.auth.spec.ts': ['@sign-in', '@sign-up', '@pwd-auth', '@security-ui'],
+  // The security pages independently verify device review, factors, password, email, and sessions.
+  'apps/web/app-e2e/auth/security.auth.spec.ts': [
+    '@devices',
+    '@session',
+    '@totp',
+    '@recovery-codes',
+    '@pwd-auth',
+    '@otp',
+    '@sign-in',
+  ],
+  // The vault journeys verify setup, local custody, and what persists across reload and sync.
+  'apps/web/app-e2e/auth/combined-passkey.auth.spec.ts': [
+    '@onboarding-agent',
+    '@sign-in',
+    '@sign-up',
+    '@passkeys',
+    '@vault-setup',
+    '@vault-unlock',
+    '@runtime',
+  ],
+  'apps/web/app-e2e/auth/vault-passkey-onboarding.auth.spec.ts': [
+    '@sign-up',
+    '@sign-in',
+    '@vault-setup',
+    '@vault-unlock',
+    '@unlock-methods',
+  ],
+  'apps/web/app-e2e/auth/configured-vault-reload.auth.spec.ts': ['@vault-unlock', '@session', '@shell', '@vault-setup'],
+  'apps/web/app-e2e/auth/passkey-recovery.auth.spec.ts': ['@passkeys', '@recovery', '@totp', '@session'],
+  'apps/web/app-e2e/auth/vault-settings.auth.spec.ts': ['@vault-unlock', '@household', '@shell'],
+  'apps/web/app-e2e/auth/vault-discovery.auth.spec.ts': ['@vault-unlock', '@shell', '@onboarding-agent'],
+  'apps/web/app-e2e/auth/vault-demo.auth.spec.ts': ['@vault-setup', '@i18n', '@backup', '@sync'],
+  'apps/web/app-e2e/auth/personal-statement-payment.auth.spec.ts': ['@personal-import', '@runtime'],
+  'apps/web/app-e2e/auth/payment-reminders.auth.spec.ts': ['@shell', '@personal', '@i18n'],
+  'apps/web/app-e2e/auth/personal-offline-sync.auth.spec.ts': ['@personal', '@sync'],
+  'apps/web/app-e2e/auth/personal-offline-reload.auth.spec.ts': [
+    '@personal',
+    '@sync',
+    '@session',
+    '@i18n',
+    '@recovery',
+  ],
+  'apps/web/app-e2e/auth/personal-vault-pairing.auth.spec.ts': ['@pairing', '@sync', '@backup'],
+  'apps/web/app-e2e/auth/vault-wait.auth.spec.ts': ['@vault-unlock', '@sync', '@personal', '@household'],
+  'apps/web/app-e2e/auth/vault-unlock-methods.auth.spec.ts': [
+    '@unlock-methods',
+    '@vault-setup',
+    '@recovery',
+    '@household',
+  ],
+  'apps/web/app-e2e/auth/vault-recovery-privacy.auth.spec.ts': [
+    '@recovery',
+    '@vault-setup',
+    '@welcome',
+    '@unlock-methods',
+  ],
+  'apps/web/app-e2e/auth/agent-journey.auth.spec.ts': ['@runtime', '@personal-import', '@telemetry'],
+  'apps/web/app-e2e/auth/household-blocks.auth.spec.ts': ['@household', '@sync'],
+  'apps/web/app-e2e/auth/household-members.auth.spec.ts': ['@household', '@personal', '@sync', '@recovery'],
+  'apps/web/app-e2e/auth/runtime-vault.auth.spec.ts': ['@runtime', '@household'],
+};

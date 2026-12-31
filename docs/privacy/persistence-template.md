@@ -28,7 +28,8 @@ session; it does not by itself unlock that content.
 service can see account membership and permissions, tenant/group/resource identifiers
 used by the product, object/device/recipient identifiers, public device keys,
 generations/revisions/schema versions, encrypted sizes, checkpoints, enrollment challenge/operation identifiers,
-authorization epochs, unit kinds, tombstone
+authorization epochs, unit kinds, a small signed reader capability per syncing
+Personal device or local runtime, tombstone
 markers and operational timestamps where declared by the actual adapter. Authentication
 identity remains server-readable. [PRODUCT_CONFIGURATION_REQUIRED: the final exact
 metadata inventory; do not imply identifiers are anonymous or add arbitrary logging].

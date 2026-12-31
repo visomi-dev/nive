@@ -39,6 +39,42 @@ verify that the vault's active readers support the record before admitting the
 first write. Reader releases can validate and preserve ciphertext. Admission of
 the job-key kind in a sync push stays disabled until separate writer approval.
 
+### Signed reader reporting
+
+A compatible Personal browser or CLI/MCP runtime offers `[2, 1001]` in each
+signed sync pull. `1001` is assigned to reader version 1. The full offer is
+already covered by the existing session-bound device proof. The 0.6.0 API
+accepts the offer and responds with protocol 2. Its strict schemas reject an
+extra field on either the pull or the proof. The wire format works with both
+API versions in one request and uses the same response format.
+
+The API remembers the recognized reader version on the authorized device row
+in that account and key scope. A verified offer without `1001` clears an
+earlier report, including when the request has a stale sync head.
+Concurrent reports are applied in tenant transaction order.
+The value is absent on new device identities, including linked runtimes and
+devices enrolled using recovery. Recovery identities authorize enrollment and
+are excluded from the reader check. Revoking the device or deleting the device,
+vault or account removes the stored report.
+See the [metadata disclosure](../persistence.md#privacy-limits).
+
+The available roster check requires all active browser and local-agent
+devices to report support under the caller's tenant lock. It establishes
+the most recent reports seen by this API. Legacy APIs can sync ordinary vault
+data during a rollout or rollback without recording reports or downgrades.
+A future writer release needs all serving APIs to enforce the contract and
+fresh reports after any interval in which a legacy API could serve the vault.
+This slice makes the check available for later use and keeps job-key pushes refused.
+
+A Personal pull needs support in its own verified offer while the stream
+contains a live job-key record, including when the caller is already at the
+head. The API can identify candidate live records by their UUIDv8 object IDs.
+For object-backed candidates it verifies the referenced envelope using the
+existing reader to distinguish other UUIDv8 records. Older clients also
+receive HTTP 409 `job_key_reader_required` if a page or signed recovery state still
+includes a job-key envelope after it has been tombstoned. Report handling
+preserves the existing encrypted records, proof framing and retention.
+
 ## Encrypted format and file limits
 
 Version 1 uses Web Crypto on the phone and in Node, with separate assistant formats from the existing vault formats. Use strict UTF-8 JSON arrays for canonical context, following the vault convention. Validate field order and type, canonical lowercase UUIDs, unpadded base64url for binary context values, bounded integers and exact lengths. For each seal, derive an AES-256-GCM key by HKDF-SHA-256 from the root, a fresh random 16-byte salt and an info tuple containing the assistant derivation label, version, purpose, account, job and the expected artifact coordinates. Use a fresh random 12-byte GCM nonce and a 16-byte tag. The salt and nonce are public. Fresh salts separate encryption calls even across restarts and devices, and a retry sends identical sealed bytes. Re-encrypting an unfinished upload after losing those bytes requires a fresh reservation and document ID. The transport wrap uses a separate RSA-OAEP label. [Vault encoding](contracts/persistence-v1.md#canonical-encoding), [Node 24.15.0 Web Crypto](https://nodejs.org/download/docs/v24.15.0/api/webcrypto.html).

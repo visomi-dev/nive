@@ -47,6 +47,7 @@ export async function authorizeSyncDevice(
     target,
     authorization,
     localAgent: device.localAgent,
+    jobKeyReaderVersion: device.jobKeyReaderVersion,
     writer: {
       id: authorization.deviceId,
       accepted: device.writeGeneration === key.generation ? device.acceptedWrites : 0,
