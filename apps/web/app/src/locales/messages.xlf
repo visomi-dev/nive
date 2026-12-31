@@ -5391,28 +5391,28 @@
         <source>We couldn’t open your reminder. Try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.ts</context>
-          <context context-type="linenumber">204</context>
+          <context context-type="linenumber">188</context>
         </context-group>
       </trans-unit>
       <trans-unit id="paymentReminderPast" datatype="html">
         <source>Choose a date and time in the future.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.ts</context>
-          <context context-type="linenumber">226</context>
+          <context context-type="linenumber">210</context>
         </context-group>
       </trans-unit>
       <trans-unit id="paymentReminderLimit" datatype="html">
         <source>Remove another reminder before adding this one.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.ts</context>
-          <context context-type="linenumber">229</context>
+          <context context-type="linenumber">213</context>
         </context-group>
       </trans-unit>
       <trans-unit id="paymentReminderChangeFailed" datatype="html">
         <source>We couldn’t update your reminder. Try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/debt-reminder/debt-reminder.ts</context>
-          <context context-type="linenumber">232</context>
+          <context context-type="linenumber">216</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalActivityTitle" datatype="html">

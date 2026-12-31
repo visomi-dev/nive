@@ -47,12 +47,12 @@ import { expect } from 'vitest';
 import { membershipCrypto } from '../../../src/db/device-proof';
 
 import type { fixture } from './persistence';
-import { base } from './persistence';
 
 export type Fixture = Awaited<ReturnType<typeof fixture>>;
 export type Client = Fixture['owner'];
 export const domain = 'private-resources';
-export const vaultBase = (target: Fixture['target']) => `${base(target)}/domains/${domain}`;
+export const vaultBase = ({ tenantId, scopeId }: Fixture['target']) =>
+  `/vault/tenants/${tenantId}/scopes/${scopeId}/domains/${domain}`;
 export const digest = (value: string) => createHash('sha256').update(value).digest('base64url');
 export const identity = (encryption: KeyPairKeyObjectResult = generateKeyPairSync('rsa', { modulusLength: 3072 })) => {
   const signing = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });

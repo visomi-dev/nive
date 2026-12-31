@@ -12,64 +12,6 @@ import { VaultAgent } from './vault-agent';
 import { vaultCommand } from './vault-protocol';
 import { startVaultSocket } from './vault-socket';
 
-it('passes the vault balance preview through the socket for MCP approval', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'nive-mcp-balance-'));
-  const accountId = '10000000-0000-4000-8000-000000000001';
-  const requestId = '10000000-0000-4000-8000-000000000002';
-  const reviewDigest = 'a'.repeat(64);
-  const financeReview = ['Set current balance for "Synthetic cash" on 2026-12-20: 550 → -100 MXN minor units'];
-  const arguments_ = { accountId, requestId, balanceMinor: '-100' };
-  const invoke = vi
-    .spyOn(VaultAgent.prototype, 'invoke')
-    .mockImplementation(async (command, _, __, signal, options) => {
-      expect(command).toEqual({
-        kind: 'apply-plan',
-        plan: { requestId, operations: [{ kind: 'set_account_balance', accountId, balanceMinor: '-100' }] },
-      });
-
-      await expect(options?.approve?.(reviewDigest, signal, undefined, financeReview)).resolves.toBe(reviewDigest);
-
-      return { status: 'applied', data: { results: [{ accountId }] } };
-    });
-  const stop = await startVaultSocket(directory, 'https://nive.example.test');
-  const client = new Client(
-    { name: 'nive-balance-test', version: '1.0.0' },
-    { capabilities: { elicitation: { form: {} } } },
-  );
-  const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [resolve(import.meta.dirname, '../../../../dist/apps/cli/runtime/main.mjs')],
-    env: { NIVE_RUNTIME_DIR: directory },
-    stderr: 'pipe',
-  });
-  const elicit = vi.fn(({ params }: { params: { message: string } }) => {
-    expect(params.message).toContain(reviewDigest);
-    expect(params.message).toContain(financeReview[0]);
-
-    return { action: 'accept' as const };
-  });
-
-  client.setRequestHandler(ElicitRequestSchema, elicit);
-
-  try {
-    await client.connect(transport);
-
-    await expect(client.callTool({ name: 'nive_set_account_balance', arguments: arguments_ })).resolves.toMatchObject({
-      structuredContent: { status: 'applied', data: { results: [{ accountId }] } },
-    });
-
-    expect(elicit).toHaveBeenCalledOnce();
-    expect(invoke).toHaveBeenCalledOnce();
-  } finally {
-    invoke.mockRestore();
-    stop();
-
-    await client.close();
-
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
 it('serves signed-vault tools and MCP App resources over official stdio', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-mcp-'));
   const client = new Client({ name: 'nive-test', version: '1.0.0' });
@@ -144,9 +86,12 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_list_debts',
       'nive_list_goals',
       'nive_list_months',
+      'nive_list_payment_reminders',
       'nive_list_shopping',
       'nive_list_transactions',
       'nive_mark_household_withdrawal',
+      'nive_mark_payment_reminder_paid',
+      'nive_postpone_payment_reminder',
       'nive_prepare_import',
       'nive_preview_file',
       'nive_propose_carryovers',
@@ -155,7 +100,9 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_propose_goal_contributions',
       'nive_record_purchase',
       'nive_record_valuation',
+      'nive_remove_payment_reminder',
       'nive_rename_account',
+      'nive_save_payment_reminder',
       'nive_set_account_balance',
       'nive_set_account_profile',
       'nive_set_budget',

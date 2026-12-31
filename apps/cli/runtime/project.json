@@ -32,7 +32,7 @@
     },
     "test": {
       "dependsOn": ["build"],
-      "inputs": ["default", "^production"]
+      "inputs": ["default", "^production", "{workspaceRoot}/docs/fixtures/personal-import/*"]
     }
   }
 }

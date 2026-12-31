@@ -1,6 +1,6 @@
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import {
   accountAmounts,
@@ -16,18 +16,22 @@ import {
   type ChangePlan,
   type Currency,
 } from '@nive/finance';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { vaultLocalKey, type MembershipHead } from '@visomi-stack/shared-db';
 import { expect, it, vi } from 'vitest';
 
 import { parseFinanceArgs, readFinancePlan } from './finance-cli';
 import { reviewFinanceTool, runFinanceTool } from './finance-mcp';
+import { VaultAgent } from './vault-agent';
 import type { RuntimeCustody } from './vault-custody';
 import type { VaultHttp } from './vault-http';
 import { VaultLedger } from './vault-ledger';
 import { applyReviewedVaultPlan, type VaultLedgerSession } from './vault-ledger-session';
 import type { Roster } from './vault-membership';
 import type { Approve } from './vault-protocol';
-import type { CallPersonalVault } from './vault-socket';
+import { startVaultSocket, type CallPersonalVault } from './vault-socket';
 import type { FileVaultStorage } from './vault-storage';
 
 const accountId = '10000000-0000-4000-8000-000000000001';
@@ -375,4 +379,60 @@ it('parses signed balances, complete debt profiles and clearing a profile from C
   expect(() => balance('--balance-minor=10', '--date=2026-01-01')).toThrow('invalid_input');
   expect(() => profile('--profile', 'bad JSON')).toThrow('invalid_input');
   expect(() => profile('--profile', JSON.stringify({ ...loan, fixedPaymentMinor: '-1' }))).toThrow('invalid_input');
+});
+
+it('passes the vault balance preview through the socket for MCP approval', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-mcp-balance-'));
+  const reviewDigest = 'a'.repeat(64);
+  const financeReview = ['Set current balance for "Synthetic cash" on 2026-12-20: 550 → -100 MXN minor units'];
+  const arguments_ = { accountId, requestId, balanceMinor: '-100' };
+  const invoke = vi
+    .spyOn(VaultAgent.prototype, 'invoke')
+    .mockImplementation(async (command, _, __, signal, options) => {
+      expect(command).toEqual({
+        kind: 'apply-plan',
+        plan: { requestId, operations: [{ kind: 'set_account_balance', accountId, balanceMinor: '-100' }] },
+      });
+
+      await expect(options?.approve?.(reviewDigest, signal, undefined, financeReview)).resolves.toBe(reviewDigest);
+
+      return { status: 'applied', data: { results: [{ accountId }] } };
+    });
+  const stop = await startVaultSocket(directory, 'https://nive.example.test');
+  const client = new Client(
+    { name: 'nive-balance-test', version: '1.0.0' },
+    { capabilities: { elicitation: { form: {} } } },
+  );
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [resolve(import.meta.dirname, '../../../../dist/apps/cli/runtime/main.mjs')],
+    env: { NIVE_RUNTIME_DIR: directory },
+    stderr: 'pipe',
+  });
+  const elicit = vi.fn(({ params }: { params: { message: string } }) => {
+    expect(params.message).toContain(reviewDigest);
+    expect(params.message).toContain(financeReview[0]);
+
+    return { action: 'accept' as const };
+  });
+
+  client.setRequestHandler(ElicitRequestSchema, elicit);
+
+  try {
+    await client.connect(transport);
+
+    await expect(client.callTool({ name: 'nive_set_account_balance', arguments: arguments_ })).resolves.toMatchObject({
+      structuredContent: { status: 'applied', data: { results: [{ accountId }] } },
+    });
+
+    expect(elicit).toHaveBeenCalledOnce();
+    expect(invoke).toHaveBeenCalledOnce();
+  } finally {
+    invoke.mockRestore();
+    stop();
+
+    await client.close();
+
+    await rm(directory, { recursive: true, force: true });
+  }
 });

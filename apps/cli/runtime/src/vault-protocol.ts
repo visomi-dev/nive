@@ -24,8 +24,10 @@ import {
   type HouseholdReview,
 } from './household-protocol';
 import type { PairingNotice } from './vault-membership';
+import { paymentReminderCommand, paymentReminderReply } from './payment-reminder-protocol';
 import { batchNotices, maxBatchNotices } from './vault-outbox';
 import { pinWrappingSchema } from './vault-snapshot';
+import type { FileVaultStorage } from './vault-storage';
 
 const noticeSchema = z.union([
   z.strictObject({ pairingCode: z.string().regex(/^\d{8}$/), reviewUrl: z.url() }),
@@ -49,6 +51,7 @@ export const vaultReply = z.union([
   z.strictObject({ batchNotices }),
   z.strictObject({ error: z.string(), field: z.string().optional() }),
   financeReply,
+  paymentReminderReply,
   householdCapacityFailure,
   householdImportFailure,
   householdReply,
@@ -100,6 +103,7 @@ export const vaultCommand = z.discriminatedUnion('kind', [
   writeFinanceCommand,
   prepareImportCommand,
   applyFinanceCommand,
+  paymentReminderCommand,
   readHouseholdCommand,
   writeHouseholdCommand,
   importHouseholdCommand,
@@ -112,8 +116,16 @@ export type HouseholdLedgerCommand = Extract<
   { kind: 'household-read' | 'household-write' | 'household-import' }
 >;
 
+export function localVaultLockState(storage?: Pick<FileVaultStorage, 'enrollment' | 'revoked'>) {
+  if (storage?.revoked) {
+    return 'revoked';
+  }
+
+  return storage?.enrollment ? 'locked' : 'not_enrolled';
+}
+
 export function reportsPersonalRevocation(kind: string) {
-  return kind === 'vault-status' || kind === 'bootstrap' || isFinanceCommand(kind);
+  return kind === 'vault-status' || kind === 'bootstrap' || kind === 'payment-reminders' || isFinanceCommand(kind);
 }
 
 export function reportsVaultRevocation(kind: VaultCommand['kind'], revoked: boolean, household = false) {

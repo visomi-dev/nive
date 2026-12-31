@@ -16,7 +16,7 @@ import {
   type ElementRef,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { localCalendarDate } from '@nive/finance';
+import { suggestedPaymentDate } from '@nive/finance';
 import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
 import { DocumentWork } from '@nive/web-angular/shared/document-work';
 import { Button, Card, Field, Heading, Input, Link, Select, Text } from '@nive/web-angular/ui';
@@ -29,26 +29,6 @@ import {
 } from '../../../../notifications/payment-reminders';
 import { PushGuidance } from '../../../../notifications/push-guidance/push-guidance';
 import { PushPreferences } from '../../../../notifications/push-preferences';
-
-function suggestedDate(paymentDay: number, now: Date): string {
-  const year = now.getFullYear();
-  const month = now.getMonth();
-  const payment = (offset: number) => {
-    const lastDay = new Date(year, month + offset + 1, 0).getDate();
-
-    return new Date(year, month + offset, Math.min(paymentDay, lastDay));
-  };
-  const due = payment(0).getDate() >= now.getDate() ? payment(0) : payment(1);
-
-  due.setDate(due.getDate() - 2);
-  const earliest = new Date(year, month, now.getDate(), 9);
-
-  if (earliest <= now) {
-    earliest.setDate(earliest.getDate() + 1);
-  }
-
-  return localCalendarDate(due < earliest ? earliest : due);
-}
 
 @Component({
   selector: 'app-debt-reminder',
@@ -105,13 +85,17 @@ export class DebtReminder {
   protected edit(): void {
     const current = this.reminder();
 
+    const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
     this.failure.set('');
     this.confirmation.set(null);
     this.editor.set({
-      localDate: current?.nextSendAt ? current.localDate : suggestedDate(this.paymentDay(), new Date()),
+      localDate: current?.nextSendAt
+        ? current.localDate
+        : suggestedPaymentDate(this.paymentDay(), new Date(), browserZone),
       localTime: current?.localTime ?? '09:00',
       repeat: current?.repeat ?? 'monthly',
-      timeZone: current?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+      timeZone: current?.timeZone ?? browserZone,
     });
 
     this.focus.set('date');

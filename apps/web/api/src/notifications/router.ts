@@ -114,7 +114,10 @@ export function createPushRouter(auth: AuthRuntime, push: PushNotifications, pay
       contract: paymentContracts.save,
       beforeValidation: paymentMutation,
       handler: async (request, response, { params, body }) => {
-        const reminder = await payments.save(request.sessionID, actor(request), params.reference, body);
+        const principal = actor(request);
+        const reminder = await payments.withOwner(request.sessionID, principal, (tx) =>
+          payments.save(tx, principal.id, params.reference, body),
+        );
 
         return response.json(reminder);
       },
@@ -123,7 +126,11 @@ export function createPushRouter(auth: AuthRuntime, push: PushNotifications, pay
       contract: paymentContracts.remove,
       beforeValidation: ownedMutation,
       handler: async (request, response, { params }) => {
-        await payments.remove(request.sessionID, actor(request), params.reference);
+        const principal = actor(request);
+
+        await payments.withOwner(request.sessionID, principal, (tx) =>
+          payments.remove(tx, principal.id, params.reference),
+        );
 
         return response.status(204).end();
       },
@@ -132,7 +139,10 @@ export function createPushRouter(auth: AuthRuntime, push: PushNotifications, pay
       contract: paymentContracts.paid,
       beforeValidation: paymentMutation,
       handler: async (request, response, { params }) => {
-        const reminder = await payments.action(request.sessionID, actor(request), params.reference, 'paid');
+        const principal = actor(request);
+        const { reminder } = await payments.withOwner(request.sessionID, principal, (tx) =>
+          payments.action(tx, principal.id, params.reference, 'paid'),
+        );
 
         return reminder ? response.json(reminder) : response.status(204).end();
       },
@@ -141,7 +151,10 @@ export function createPushRouter(auth: AuthRuntime, push: PushNotifications, pay
       contract: paymentContracts.tomorrow,
       beforeValidation: paymentMutation,
       handler: async (request, response, { params }) => {
-        const reminder = await payments.action(request.sessionID, actor(request), params.reference, 'tomorrow');
+        const principal = actor(request);
+        const { reminder } = await payments.withOwner(request.sessionID, principal, (tx) =>
+          payments.action(tx, principal.id, params.reference, 'tomorrow'),
+        );
 
         return response.json(reminder);
       },

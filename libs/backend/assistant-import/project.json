@@ -1,0 +1,21 @@
+{
+  "name": "backend-assistant-import",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/backend/assistant-import/src",
+  "projectType": "library",
+  "tags": ["scope:backend"],
+  "// targets": "to see all targets run: nx show project backend-assistant-import --web",
+  "targets": {
+    "typecheck-tests": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "libs/backend/assistant-import",
+        "command": "tsc -p tsconfig.spec.json --noEmit"
+      }
+    },
+    "test-ci": {
+      "executor": "nx:noop",
+      "dependsOn": ["test"]
+    }
+  }
+}

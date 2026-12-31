@@ -11,27 +11,16 @@ const region = 'us-east4-eqdc4a';
 const postgresMount = '/var/lib/postgresql/data';
 const redisMount = '/data';
 const jaegerMount = '/badger';
+const appSource = github('visomi-dev/nive', { branch: 'main', checkSuites: true });
+const dockerfileBuild = { builder: 'DOCKERFILE', dockerfilePath: 'Dockerfile' } as const;
 
-export const watchPatterns = [
-  '/apps/web/gateway/**',
-  '/apps/web/realtime/**',
-  '/apps/web/api/**',
-  '/apps/web/site/**',
-  '/apps/web/app/**',
-  '/assets/brand/**',
-  '/tools/branding/**',
+const sharedAppWatchPatterns = [
   '/libs/backend/db/**',
   '/libs/backend/shared/**',
+  '/libs/backend/notifications/**',
   '/libs/shared/db/**',
   '/libs/web/backend/shared/**',
-  '/libs/web/frontend/db/**',
-  '/libs/web/frontend/ui/**',
-  '/libs/web/frontend/angular/**',
-  '/libs/shared/finance/**',
-  '/libs/shared/household/**',
   '/libs/web/shared/observability/**',
-  '/styles.base.css',
-  '/.postcssrc.json',
   '/package.json',
   '/pnpm-lock.yaml',
   '/pnpm-workspace.yaml',
@@ -43,6 +32,27 @@ export const watchPatterns = [
   '/patches/**',
   '/.railway/**',
 ];
+
+const gatewayWatchPatterns = [
+  '/apps/web/gateway/**',
+  '/apps/web/realtime/**',
+  '/apps/web/api/**',
+  '/apps/web/site/**',
+  '/apps/web/app/**',
+  '/assets/brand/**',
+  '/tools/branding/**',
+  '/libs/web/frontend/db/**',
+  '/libs/web/frontend/ui/**',
+  '/libs/web/frontend/angular/**',
+  '/libs/shared/finance/**',
+  '/libs/shared/household/**',
+  '/libs/web/shared/navigation/**',
+  '/styles.base.css',
+  '/.postcssrc.json',
+  ...sharedAppWatchPatterns,
+];
+
+const workerWatchPatterns = ['/apps/jobs/worker/**', '/libs/backend/assistant/**', ...sharedAppWatchPatterns];
 
 export default defineRailway((context) => {
   if (context.projectName !== 'nive' || !context.isEnvironment('production')) {
@@ -119,8 +129,14 @@ export default defineRailway((context) => {
     },
   });
 
+  const otlp = {
+    OTEL_EXPORTER_OTLP_ENDPOINT: 'http://${{jaeger.RAILWAY_PRIVATE_DOMAIN}}:4318',
+    OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf',
+    OTEL_EXPORTER_OTLP_HEADERS: context.shared.OTLP_AUTH_HEADER,
+  };
+
   const gateway = service('web-gateway', {
-    source: github('visomi-dev/nive', { branch: 'main', checkSuites: true }),
+    source: appSource,
     domains: [
       { domain: siteHost, port: 8080 },
       { domain: authHost, port: 8080 },
@@ -130,7 +146,7 @@ export default defineRailway((context) => {
     replicas: { [region]: 1 },
     // Railway edge tracing can capture paths and client trace IDs outside the application allowlist.
     tracing: { enabled: false },
-    build: { builder: 'DOCKERFILE', dockerfilePath: 'Dockerfile', watchPatterns },
+    build: { ...dockerfileBuild, watchPatterns: gatewayWatchPatterns },
     deploy: {
       preDeployCommand: ['node libs/backend/db/tools/migrate.mjs'],
       preDeployTimeoutSeconds: 120,
@@ -166,16 +182,40 @@ export default defineRailway((context) => {
       PRIVATE_S3_BUCKET: ref(privateFiles, 'BUCKET'),
       PRIVATE_S3_ACCESS_KEY: ref(privateFiles, 'ACCESS_KEY_ID'),
       PRIVATE_S3_SECRET_KEY: ref(privateFiles, 'SECRET_ACCESS_KEY'),
-      OTEL_EXPORTER_OTLP_ENDPOINT: 'http://${{jaeger.RAILWAY_PRIVATE_DOMAIN}}:4318',
-      OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf',
-      OTEL_EXPORTER_OTLP_HEADERS: context.shared.OTLP_AUTH_HEADER,
+      ...otlp,
       JAEGER_QUERY_URL: 'http://${{jaeger.RAILWAY_PRIVATE_DOMAIN}}:16686',
       HOUSEHOLD_BLOCKS: 'on',
       HOUSEHOLD_ACCOUNTS: 'on',
+      PAYMENT_REMINDERS: 'on',
+      WEB_PUSH_PUBLIC_KEY: preserve(),
+      WEB_PUSH_PRIVATE_KEY: preserve(),
+    },
+  });
+
+  const worker = service('payment-reminders-worker', {
+    source: appSource,
+    replicas: { [region]: 1 },
+    tracing: { enabled: false },
+    build: { ...dockerfileBuild, watchPatterns: workerWatchPatterns },
+    deploy: {
+      limitOverride: { containers: { memoryBytes: 256 * 1024 * 1024 } },
+      restartPolicyType: 'ON_FAILURE',
+      restartPolicyMaxRetries: 3,
+      drainingSeconds: 17,
+      sleepApplication: false,
+    },
+    env: {
+      // Railway forwards service variables to the Dockerfile as build args.
+      APP_NAME: 'jobs-worker',
+      PAYMENT_REMINDERS: 'on',
+      DATABASE_URL: appDatabase.env.DATABASE_URL,
+      WEB_PUSH_PUBLIC_KEY: gateway.env.WEB_PUSH_PUBLIC_KEY,
+      WEB_PUSH_PRIVATE_KEY: gateway.env.WEB_PUSH_PRIVATE_KEY,
+      ...otlp,
     },
   });
 
   return project('nive', {
-    resources: [gateway, appDatabase, databaseVolume, broker, brokerData, privateFiles, jaeger, traces],
+    resources: [gateway, worker, appDatabase, databaseVolume, broker, brokerData, privateFiles, jaeger, traces],
   });
 });

@@ -91,6 +91,9 @@
       },
       "inputs": [
         "default",
+        "^production",
+        { "projects": "jobs-worker", "input": "production" },
+        { "projects": "jobs-worker", "dependencies": true, "input": "production" },
         "{workspaceRoot}/.railway/**/*",
         "{workspaceRoot}/tools/deployment/**/*",
         "{workspaceRoot}/tools/development/**/*",
