@@ -1,16 +1,30 @@
 /* eslint-disable max-lines -- Session lifetime tests share the browser custody fixture. */
 import { IndexedDbVaultStorage } from '@visomi-stack/web-frontend-db/storage';
 import { DOCUMENT } from '@angular/common';
-import { signal } from '@angular/core';
+import { Injector, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { BrowserVault, DeviceCustody, PinUnlock, PrfUnlock, WebCryptoCipher } from '@visomi-stack/web-frontend-db';
-import { VaultError, type WrappingContext } from '@visomi-stack/shared-db';
+import { DefaultUrlSerializer, NavigationStart, Router } from '@angular/router';
+import {
+  BrowserVault,
+  DeviceCustody,
+  PinUnlock,
+  PrfUnlock,
+  WebCryptoCipher,
+  type BrowserVaultUnlock,
+} from '@visomi-stack/web-frontend-db';
+import { VaultError, vaultLocalKey, type WrappingContext } from '@visomi-stack/shared-db';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { onTestFinished } from 'vitest';
+import { Subject } from 'rxjs';
 
-import { clearCombinedPrf, pendingCombinedCredential, retainCombinedPrf } from '../passkey/combined-prf';
+import {
+  clearCombinedPrf,
+  pendingCombinedCredential,
+  retainCombinedPrf,
+  takeCombinedPrf,
+} from '../passkey/combined-prf';
 
-import { VaultSession } from './vault-session';
+import { VaultSession, vaultSelectionOwner } from './vault-session';
 import { broadcastVaultLock } from './vault-auto-lock';
 
 const binding: WrappingContext = {
@@ -65,6 +79,8 @@ function fixture(browser = true, crypto?: Crypto) {
   const full = signal(true);
   const version = signal(0);
   const cancellation = new AbortController();
+  const navigation = new Subject<NavigationStart>();
+  const serializer = new DefaultUrlSerializer();
 
   const view = {
     setTimeout: window.setTimeout.bind(window),
@@ -83,6 +99,7 @@ function fixture(browser = true, crypto?: Crypto) {
 
   TestBed.configureTestingModule({
     providers: [
+      { provide: Router, useValue: { events: navigation, parseUrl: (url: string) => serializer.parse(url) } },
       {
         provide: Session,
         useValue: { user, full, operationVersion: version, cancellation: () => cancellation.signal },
@@ -100,7 +117,7 @@ function fixture(browser = true, crypto?: Crypto) {
 
   TestBed.tick();
 
-  return { vault, user, full, version, cancellation, openCipher, close, openStorage, currentKey, view };
+  return { vault, user, full, version, cancellation, openCipher, close, openStorage, currentKey, view, navigation };
 }
 
 describe('vault account lifecycle', () => {
@@ -450,15 +467,15 @@ describe('PIN preparation and retained sign-in lifetime', () => {
   });
 });
 
-async function pinPreparation() {
+async function pinPreparation(target = peerPrimary, alternate = peerPin) {
   const importKey = vi.fn(async () => ({}) as CryptoKey);
   const f = fixture(true, { subtle: { importKey }, getRandomValues: vi.fn() } as unknown as Crypto);
 
   vi.spyOn(DeviceCustody.prototype, 'unlock').mockResolvedValue(undefined);
   vi.spyOn(DeviceCustody.prototype, 'ready', 'get').mockReturnValue(true);
-  vi.spyOn(f.vault, 'localPeerBindings').mockResolvedValue([peerPrimary]);
-  vi.spyOn(f.vault, 'localLatestBinding').mockResolvedValue(peerPrimary);
-  vi.spyOn(f.vault, 'localAlternate').mockResolvedValue(peerPin);
+  vi.spyOn(f.vault, 'localPeerBindings').mockResolvedValue([target]);
+  vi.spyOn(f.vault, 'localLatestBinding').mockResolvedValue(target);
+  vi.spyOn(f.vault, 'localAlternate').mockResolvedValue(alternate);
   let finish!: () => void;
   const derivation = new Promise<Uint8Array>((resolve) => {
     finish = () => resolve(new Uint8Array(32));
@@ -471,7 +488,7 @@ async function pinPreparation() {
 
   TestBed.tick();
   const original = new TextEncoder().encode('123456');
-  const peer = vi.fn(async (_abort: AbortSignal) => peerPrimary.key);
+  const peer = vi.fn(async (_abort: AbortSignal) => target.key);
   const from = vi.spyOn(Uint8Array, 'from');
   const prepare = f.vault.prepareWaitingPin(binding, original, peer);
   const index = from.mock.calls.findIndex(([value]) => value === original);
@@ -482,6 +499,255 @@ async function pinPreparation() {
 
   return { ...f, derive, first: prepare!(), finish, peer, copy, importKey };
 }
+
+describe.each(['passkey', 'PIN'] as const)('held Household %s wrapper read', (method) => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each(['navigation', 'lock', 'sign-out'] as const)('rejects a late wrapper after %s', async (exit) => {
+    const prepare = method === 'PIN' ? pinPreparation : noop;
+    const preparation = await prepare();
+    const { cancellation, vault, view, openStorage } = preparation ?? fixture();
+    const household = preparation ? peerPin : peerPrimary;
+    const browser = view as unknown as Window;
+    const operation = new AbortController();
+
+    if (preparation) {
+      preparation.finish();
+
+      await preparation.first;
+    } else {
+      await vault.connect(binding, 'synthetic.example.test');
+
+      const keys = { household: {} as CryptoKey };
+
+      retainCombinedPrf(
+        browser,
+        household.ownerId,
+        household.methodId,
+        {
+          keys,
+          discard: () => Reflect.deleteProperty(keys, 'household'),
+          expiresAt: Date.now() + 60_000,
+          personalUnavailable: false,
+          householdUnavailable: false,
+        },
+        vault.localUnlockLifetime(household.ownerId),
+      );
+    }
+
+    const unlock = preparation
+      ? vault.takeWaitingPin(household)
+      : takeCombinedPrf(browser, household, operation.signal);
+
+    if (!unlock) {
+      throw new Error('The test did not claim the Household unlock');
+    }
+
+    let releaseRead!: (value: { context: WrappingContext }) => void;
+    const read = new Promise<{ context: WrappingContext }>((resolve) => {
+      releaseRead = resolve;
+    });
+    const getKey = vi.fn(() => read);
+    const unwrap = vi.mocked(WebCryptoCipher.prototype.unwrap);
+
+    unwrap.mockClear();
+    openStorage.mockResolvedValueOnce({ getKey, close: vi.fn() } as unknown as IndexedDbVaultStorage);
+
+    const opening = vault.connect(household, 'synthetic.example.test', false, {
+      unlock,
+      retainPin: Boolean(preparation),
+    });
+    const rejected = expect(opening).rejects.toMatchObject({ code: 'stale-operation' });
+
+    try {
+      await vi.waitFor(() => expect(getKey).toHaveBeenCalledOnce());
+
+      if (exit === 'navigation') {
+        operation.abort();
+        vault.release();
+      } else if (exit === 'lock') {
+        vault.lockExplicitly(false);
+      } else {
+        cancellation.abort();
+      }
+
+      if (exit !== 'navigation' || method === 'passkey') {
+        await expect(unlock.secret(household)).rejects.toMatchObject({ code: 'stale-operation' });
+      }
+
+      expect(vault.hasWaitingPin(household)).toBe(false);
+      expect(pendingCombinedCredential(browser, household.ownerId, 'household')).toBeUndefined();
+    } finally {
+      releaseRead({ context: household });
+      operation.abort();
+
+      try {
+        await rejected;
+      } finally {
+        unlock.cancel();
+      }
+    }
+
+    expect(unwrap).not.toHaveBeenCalled();
+    expect(vault.isOpen(household)).toBe(false);
+    expect(vault.isOpen(binding)).toBe(exit === 'navigation');
+  });
+});
+
+const householdTarget = { tenantId: binding.ownerId, scopeId: context.objectId };
+const householdPasskey: WrappingContext = {
+  ...peerPrimary,
+  key: { ...vaultLocalKey(householdTarget), generation: 1 },
+};
+const householdPin = { ...peerPin, key: householdPasskey.key };
+
+async function heldHousehold(method: 'PIN' | 'passkey', openPersonal: boolean) {
+  const prepare = method === 'PIN' ? () => pinPreparation(householdPin, householdPin) : noop;
+  const preparation = await prepare();
+  const f = preparation ?? fixture();
+  const target = preparation ? householdPin : householdPasskey;
+  const keys = { household: {} as CryptoKey };
+
+  if (preparation) {
+    preparation.finish();
+
+    await preparation.first;
+  } else {
+    if (openPersonal) {
+      await f.vault.connect(binding, 'synthetic.example.test');
+
+      TestBed.tick();
+    }
+
+    retainCombinedPrf(
+      f.view as unknown as Window,
+      target.ownerId,
+      target.methodId,
+      {
+        keys,
+        discard: () => Reflect.deleteProperty(keys, 'household'),
+        expiresAt: Date.now() + 300_000,
+        personalUnavailable: false,
+        householdUnavailable: false,
+      },
+      f.cancellation.signal,
+    );
+  }
+
+  const selection = Injector.create({
+    parent: TestBed.inject(Injector),
+    providers: [VaultSession, { provide: vaultSelectionOwner, useValue: f.vault }],
+  });
+  const child = selection.get(VaultSession);
+  const connection = vi.spyOn(child, 'connect');
+  let finish!: (value: { context: WrappingContext }) => void;
+  const held = new Promise<{ context: WrappingContext }>((resolve) => {
+    finish = resolve;
+  });
+  const getKey = vi.fn(() => held);
+
+  vi.spyOn(child, 'localLatestBinding').mockResolvedValue(target);
+  f.openStorage.mockResolvedValueOnce({ getKey, close: vi.fn() } as unknown as IndexedDbVaultStorage);
+  const done = child.openHousehold(target, target, 'synthetic.example.test');
+
+  onTestFinished(() => {
+    f.vault.lock(false);
+    finish({ context: target });
+  });
+
+  await vi.waitFor(() => expect(getKey).toHaveBeenCalledOnce());
+
+  const claim = connection.mock.calls[0][3]?.unlock as BrowserVaultUnlock;
+  const connecting = connection.mock.results[0].value as Promise<void>;
+
+  return { ...f, choice: selection, done, claim, connecting, keys, target, release: () => finish({ context: target }) };
+}
+
+describe.each(['passkey', 'PIN'] as const)('shared Household %s opening', (method) => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('cannot install custody if locking interrupts key import before installation', async () => {
+    const f = await heldHousehold(method, true);
+
+    vi.mocked(WebCryptoCipher.prototype.importDataKey).mockImplementationOnce(async () => {
+      queueMicrotask(() => queueMicrotask(() => f.vault.lockExplicitly(false)));
+
+      return {} as CryptoKey;
+    });
+
+    f.release();
+
+    await expect(f.done).resolves.toBe(false);
+
+    await expect(f.connecting).rejects.toMatchObject({ code: 'stale-operation' });
+
+    expect(f.vault.isOpen(f.target)).toBe(false);
+  });
+
+  it.each([
+    'lock',
+    'sign-out',
+    'account',
+    'pagehide',
+    'idle',
+    'different scope',
+    'leaving Household',
+    'binding change',
+    ...(method === 'passkey' ? ['PRF expiry'] : []),
+  ])('drops a held opening on %s, including after a consumer is destroyed', async (exit) => {
+    vi.useFakeTimers();
+
+    const f = await heldHousehold(method, exit !== 'PRF expiry');
+    const navigate = (url: string) => f.navigation.next(new NavigationStart(1, url));
+    const primary = f.vault.pendingHousehold(householdTarget);
+
+    navigate('/household');
+    f.choice.destroy();
+    f.vault.release();
+    navigate('/home');
+    navigate('/household');
+
+    expect(primary).toBe(f.done);
+    expect(f.vault.pendingHousehold(householdTarget)).toBe(f.done);
+
+    const exits: Record<string, () => void> = {
+      lock: () => f.vault.lockExplicitly(false),
+      'sign-out': () => f.cancellation.abort(),
+      account: () => {
+        f.user.set({ id: context.objectId });
+        f.version.set(1);
+        TestBed.tick();
+      },
+      pagehide: () => document.defaultView?.dispatchEvent(new Event('pagehide')),
+      idle: () => vi.advanceTimersByTime(300_000),
+      'different scope': () => navigate(`/household?tenantId=${binding.ownerId}&scopeId=${binding.deviceId}`),
+      'leaving Household': () => navigate('/menu'),
+      'binding change': () => f.vault.recheckWaiting({ ...f.target, key: { ...f.target.key, generation: 2 } }),
+      'PRF expiry': () => vi.advanceTimersByTime(300_000),
+    };
+    const stop = exits[exit];
+
+    stop();
+
+    await expect(f.done).resolves.toBe(false);
+
+    await expect(f.claim.secret(f.target)).rejects.toMatchObject({ code: 'stale-operation' });
+
+    if (method === 'passkey') {
+      expect(f.keys.household).toBeUndefined();
+    }
+
+    expect(f.vault.pendingHousehold(householdTarget)).toBeUndefined();
+    f.release();
+
+    await expect(f.connecting).rejects.toMatchObject({ code: 'stale-operation' });
+
+    expect(f.vault.isOpen(f.target)).toBe(false);
+  });
+});
 
 it('does not let a late previous connect lock a newer explicit unlock of the same cached scope', async () => {
   const f = fixture();

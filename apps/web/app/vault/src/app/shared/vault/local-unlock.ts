@@ -142,11 +142,12 @@ type LocalOpen = {
   heldPasskeyOnly?: boolean;
   waitingPin?: boolean;
   waitingPasskey?: (publish: () => void, discard: () => void) => void;
+  opening?: { primary: WrappingContext; method: WrappingContext; cancel: () => void };
 };
 
 type LocalPasskey = Awaited<ReturnType<typeof evaluateLocalPasskey>>;
 
-async function readLocalWrappers({ vault, key, ownerId, current, pin, method, waitingPin }: LocalOpen) {
+async function readLocalWrappers({ vault, key, ownerId, current, pin, method, waitingPin, opening }: LocalOpen) {
   const binding = await vault.localLatestBinding(key);
 
   current();
@@ -168,6 +169,16 @@ async function readLocalWrappers({ vault, key, ownerId, current, pin, method, wa
 
   current();
 
+  if (
+    opening &&
+    (wrappingAad(binding) !== wrappingAad(opening.primary) ||
+      wrappingAad(alternate ?? binding) !== wrappingAad(opening.method))
+  ) {
+    opening.cancel();
+
+    throw new VaultError('stale-operation');
+  }
+
   return { binding, alternate, explicit: requested !== undefined };
 }
 
@@ -180,7 +191,13 @@ async function prepareLocalUnlock(
   const selected = alternate ?? binding;
 
   if (waitingPin) {
-    return { unlock: takeWaitingPin(vault, selected) };
+    const unlock = takeWaitingPin(vault, selected);
+
+    if (options.opening) {
+      signal.addEventListener('abort', unlock.cancel, { once: true });
+    }
+
+    return { unlock };
   }
 
   if (pin || (!explicit && !allowPasskey && vault.canResume(binding))) {
@@ -205,10 +222,10 @@ async function prepareLocalUnlock(
 }
 
 function takeHeldPasskey(
-  { view, signal, localGesture, heldPasskeyOnly = false }: LocalOpen,
+  { view, signal, localGesture, heldPasskeyOnly = false, opening }: LocalOpen,
   binding: WrappingContext,
 ): BrowserVaultUnlock | undefined {
-  const unlock = takeCombinedPrf(view ?? null, binding, signal, heldPasskeyOnly || localGesture);
+  const unlock = takeCombinedPrf(view ?? null, binding, signal, heldPasskeyOnly || localGesture, opening?.cancel);
 
   if (!unlock && heldPasskeyOnly) {
     throw new VaultError('unavailable');
@@ -261,7 +278,6 @@ export async function openLocalVault(options: LocalOpen) {
     const pinned = await checkLocalGeneration(connection, wrappers, options);
 
     commitLocalPasskey(request.prf, binding, options.waitingPasskey);
-    prepared = undefined;
 
     return { binding, custody, storage, pinned };
   } catch (error) {
@@ -274,6 +290,10 @@ export async function openLocalVault(options: LocalOpen) {
     }
 
     throw waitingPin ? new WaitingPinFailed() : error;
+  } finally {
+    if (options.opening && waitingPin && prepared?.unlock) {
+      signal.removeEventListener('abort', prepared.unlock.cancel);
+    }
   }
 }
 
