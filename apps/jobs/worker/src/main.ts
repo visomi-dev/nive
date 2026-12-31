@@ -107,7 +107,7 @@ async function main() {
     db: DatabaseResource['db'],
     { redisUrl, concurrency, budget }: AssistantWorkerConfig,
   ) {
-    const { syntheticJob } = await import('./synthetic');
+    const { fakeAgentJob } = await import('./fake-agent');
 
     if (stopping) {
       return;
@@ -140,7 +140,7 @@ async function main() {
         telemetry.runJob(
           undefined,
           async () => {
-            const result = await runAssistantJob(store, syntheticJob, id);
+            const result = await runAssistantJob(store, fakeAgentJob, id);
 
             if (result === 'failed' || result === 'queued' || result === 'interrupted') {
               throw new Error('assistant_job_attempt_failed');

@@ -202,8 +202,7 @@ a one-shot database initializer. The HTTP executables own startup and shutdown.
 ## Assistant jobs
 
 `jobs-worker` owns its PostgreSQL pool, Redis connections, sweep and telemetry.
-It runs the synthetic handler in development or test. Importing the domain
-library is safe without configuring or starting any service.
+Only the assistant mode loads the scripted fake model in development or test.
 
 PostgreSQL persists job state, attempt, usage and numbered checkpoints. The
 partial unique index permits one running job per person. Among a person's
@@ -220,9 +219,8 @@ failure. Retries wait 10, 40 and 160 seconds respectively, plus up to 50%
 jitter. Scheduling a retry advances the attempt number. A fourth failed
 attempt ends the job in `failed`. Jobs resumed from `waiting_app` or
 `changes_requested` retain their retry allowance, checkpoints and usage.
-Each checkpoint and the next step number commit together.
-Every running write checks the lease token and expiry while holding the job row
-lock. Crash recovery continues at the next committed step.
+The proposal handoff checkpoint and next step number commit together. Every
+running write checks the lease token and expiry while holding the job row lock.
 
 Each job has 600,000 milliseconds of active time, 30 model calls and 100,000
 micro-USD of model cost. Queueing, backoff and time waiting for the app do not
@@ -248,33 +246,31 @@ checks capacity again after a short delay. Near midnight UTC, a run whose full
 remaining time could cross the boundary waits for the new month. Model
 authorization and server time are attributed to the UTC month of the lease.
 
-The handler supplies a fresh random call ID and hard token bounds via
-`authorizeModelCall(callId, maximum)` before every model dispatch. Only an
-`authorized` result permits one dispatch. Check the job's abort signal at
-dispatch and pass it to the model adapter. Disable automatic provider retries.
-Use a fresh call ID and another authorization when reissuing a cut-off call.
-On a billable answer, call `settleModelCall(callId, usage)` with the same ID
-before recording the step. A repeated settlement changes no charge. Input
-usage has disjoint uncached, cache-read and cache-write buckets. Their sum
-selects the rate tier. The configured high tier applies to the whole call
-above 100,000 input tokens. Ceiling division charges whole micro-USD per call.
+The agent sends a fresh call UUID and hard limits on total input and output to
+`authorizeModelCall(callId, maximum)`. Only `authorized` permits dispatch with
+the job's abort signal. A refusal preserves the store's limit failure or lease
+interruption. Each dispatch during a retry counts toward the same job caps.
 
-Authorization durably charges the maximum and increments the job's call count.
-A timeout, ambiguous dispatch, or worker death before settlement, even after a
-provider has answered, leaves that maximum charged. A new lease cannot settle
-an old call. A committed settlement reduces the charge to validated actual usage.
-Settlement and the step checkpoint are independent, so a crash between those
-writes can repeat the step and incur a new paid call. Every lease exit releases
-the unused balance and unused server time in the same transaction as the state
-change. A deletion during an active lease keeps its conservative server-time
-reservation in the anonymous monthly total.
+Authorization charges the maximum and increments the job's call count. With a
+live lease, `settleModelCall(callId, usage)` records known usage, including
+usage from an error, before processing the response. Repeated settlement leaves
+the charge unchanged. A timeout, loss of lease, worker crash or unknown usage
+keeps the maximum if settlement did not commit. Every lease exit releases
+unused balance and server time with the state change. Deletion during a lease
+keeps the conservative server-time reservation in the anonymous monthly total.
+
+Uncached input, cache reads and cache writes are disjoint. Authorization prices
+the total input limit at the highest input rate in that tier, plus the output
+limit at the tier's output rate. Settlement prices the actual split and rejects
+usage above either token limit or the authorized cost. The high tier applies
+to the whole call above 100,000 input tokens. Charges round up to whole micro-USD.
 
 The ledger holds the account, timestamps, operation and lease references,
 numeric event kinds and amounts, and token counts. The kinds are grant (0),
 reserve (1), authorize (2), settle (3) and release (4). Available balance is
-grant minus reserves plus releases. Authorizations and settlements record model
-spend within those reservations. The database rejects negative available
-balance and direct edits or deletes of ledger rows. Account closure cascades
+grant minus reserves plus releases. Authorization rows store the total input
+bound, while settlement rows store actual bucket counts. The database rejects
+negative available balance and direct edits or deletes of ledger rows. Account closure cascades
 through jobs, checkpoints, balance and ledger. The only former-account record
 retained for this feature is the HMAC of the grant-time email already
 normalized and verified by auth, with no account link or timestamp. Global monthly totals and

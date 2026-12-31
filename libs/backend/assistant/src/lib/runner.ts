@@ -1,4 +1,4 @@
-import type { ModelUsage } from './balance/prices';
+import type { ModelCallMaximum, ModelUsage } from './balance/prices';
 import { leaseMs, type JobOutcome } from './policy';
 import type { AssistantJobStore, Lease } from './store';
 
@@ -7,7 +7,10 @@ export type JobHandler = (job: {
   nextStep: number;
   signal: AbortSignal;
   recordStep: (number: number) => Promise<boolean>;
-  authorizeModelCall: (callId: string, maximum: ModelUsage) => Promise<'authorized' | 'already_authorized' | false>;
+  authorizeModelCall: (
+    callId: string,
+    maximum: ModelCallMaximum,
+  ) => Promise<'authorized' | 'already_authorized' | false>;
   settleModelCall: (callId: string, usage: ModelUsage) => Promise<boolean>;
 }) => Promise<JobOutcome>;
 

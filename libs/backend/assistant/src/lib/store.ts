@@ -14,7 +14,7 @@ import {
   takeMonthlyCapNotices,
   type Transaction,
 } from './balance/budget';
-import type { AssistantBudget, ModelUsage } from './balance/prices';
+import type { AssistantBudget, ModelCallMaximum, ModelUsage } from './balance/prices';
 import {
   finishedPartStates,
   isJobId,
@@ -252,7 +252,7 @@ export class AssistantJobStore {
     });
   }
 
-  authorizeModelCall(lease: Lease, callId: string, maximum: ModelUsage) {
+  authorizeModelCall(lease: Lease, callId: string, maximum: ModelCallMaximum) {
     if (!isJobId(callId)) {
       throw new Error('assistant_call_id_invalid');
     }

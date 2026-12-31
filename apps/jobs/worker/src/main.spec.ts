@@ -14,7 +14,7 @@ const boundary = vi.hoisted(() => ({
   enqueue: vi.fn(),
   runAssistant: vi.fn(),
   redis: vi.fn(),
-  synthetic: vi.fn(),
+  loadFakeAgent: vi.fn(),
   cleanDocuments: vi.fn(),
   objects: {},
   db: {},
@@ -55,10 +55,10 @@ vi.mock('@visomi-stack/web-backend-shared', () => ({
   }),
 }));
 vi.mock('ioredis', () => ({ Redis: boundary.redis }));
-vi.mock('./synthetic', () => {
-  boundary.synthetic();
+vi.mock('./fake-agent', () => {
+  boundary.loadFakeAgent();
 
-  return { syntheticJob: vi.fn() };
+  return { fakeAgentJob: vi.fn() };
 });
 vi.mock('./config', () => ({
   workerConfig: () => ({
@@ -141,7 +141,7 @@ it('starts payment delivery without Redis and drains it before closing the datab
     expect.any(Function),
   );
   expect(boundary.redis).not.toHaveBeenCalled();
-  expect(boundary.synthetic).not.toHaveBeenCalled();
+  expect(boundary.loadFakeAgent).not.toHaveBeenCalled();
 
   const observe = boundary.startReminders.mock.calls[0][3] as (work: () => Promise<void>) => Promise<void>;
   const deliver = vi.fn().mockResolvedValue(undefined);
@@ -197,7 +197,7 @@ it('runs document cleanup with both reminder delivery and the assistant consumer
   expect(boundary.cleanDocuments).toHaveBeenCalledExactlyOnceWith(boundary.db, boundary.objects);
   expect(boundary.startReminders).not.toHaveBeenCalled();
   expect(boundary.redis).not.toHaveBeenCalled();
-  expect(boundary.synthetic).not.toHaveBeenCalled();
+  expect(boundary.loadFakeAgent).not.toHaveBeenCalled();
 
   await vi.advanceTimersByTimeAsync(2_000);
 

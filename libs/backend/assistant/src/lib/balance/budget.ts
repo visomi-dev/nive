@@ -1,7 +1,14 @@
 import { assistantBalanceSchema, assistantSchema, authSchema, type Database } from '@visomi-stack/backend-db';
 import { and, eq, gte, isNotNull, lt, sql } from 'drizzle-orm';
 
-import { modelCharge, withinModelBounds, type AssistantBudget, type ModelUsage } from './prices';
+import {
+  maximumModelCharge,
+  modelCharge,
+  withinModelBounds,
+  type AssistantBudget,
+  type ModelCallMaximum,
+  type ModelUsage,
+} from './prices';
 
 const {
   assistantBalanceAccounts: accounts,
@@ -243,7 +250,7 @@ export async function authorizeCall(
   job: Job,
   budget: AssistantBudget,
   callId: string,
-  maximum: ModelUsage,
+  limit: ModelCallMaximum,
 ) {
   const reservation = await runReservation(tx, job);
 
@@ -251,7 +258,7 @@ export async function authorizeCall(
     return { status: 'lease_lost' } as const;
   }
 
-  const { cost, usage } = modelCharge(budget.prices, maximum);
+  const { cost, maximum } = maximumModelCharge(budget.prices, limit);
   const month = await lockMonth(tx, utcBudgetMonth(reservation.at.getTime()).key);
   const [existing] = await tx
     .select({ id: ledger.operationId })
@@ -282,7 +289,13 @@ export async function authorizeCall(
   const amount = Number(cost);
   const [inserted] = await tx
     .insert(ledger)
-    .values({ ...entry(job, callId, authorize), ...usage, at: new Date(at), amountMicroUsd: amount })
+    .values({
+      ...entry(job, callId, authorize),
+      inputTokens: maximum.totalInputTokens,
+      outputTokens: maximum.outputTokens,
+      at: new Date(at),
+      amountMicroUsd: amount,
+    })
     .onConflictDoNothing()
     .returning({ id: ledger.operationId });
 
@@ -318,8 +331,13 @@ export async function settleCall(
   }
 
   const { usage, cost } = modelCharge(budget.prices, actual);
+  // Summing also reads authorizations that recorded separate bucket bounds.
+  const maximum = {
+    totalInputTokens: authorization.inputTokens + authorization.cacheReadTokens + authorization.cacheWriteTokens,
+    outputTokens: authorization.outputTokens,
+  };
 
-  if (!withinModelBounds(usage, authorization) || cost > BigInt(authorization.amountMicroUsd)) {
+  if (!withinModelBounds(usage, maximum) || cost > BigInt(authorization.amountMicroUsd)) {
     throw new Error('assistant_call_usage_exceeded');
   }
 
