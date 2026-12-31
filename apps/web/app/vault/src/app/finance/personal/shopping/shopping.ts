@@ -15,9 +15,11 @@ import { Router, RouterLink } from '@angular/router';
 import {
   financeOperations,
   formatMoney,
+  groupShoppingItems,
   parseMoney,
   positiveMinor,
   shoppingListsView,
+  shoppingItemEstimate,
   shoppingSuggestions,
   type FinanceOperation,
   type ShoppingItem,
@@ -35,6 +37,11 @@ import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerDay } from '../ledger-day';
 import { LedgerStore } from '../ledger-store';
 import { LedgerDate, LedgerMoney, localDate } from '../ledger-view';
+import {
+  ShoppingCategoryField,
+  shoppingCategoryChange,
+  shoppingCategoryLabels,
+} from '../../../shared/shopping-category-field/shopping-category-field';
 import { WorkspaceBackLink } from '../../../shared/workspace-back-link';
 import { topicRoute } from '../personal-route';
 
@@ -56,6 +63,7 @@ type Focus = { kind: 'editor' } | { kind: 'list'; id: string };
     LinkButton,
     NavigationHeading,
     Checkbox,
+    ShoppingCategoryField,
     Field,
     Heading,
     Input,
@@ -104,6 +112,11 @@ export class Shopping {
     return ledger
       ? shoppingListsView(ledger, this.today()).map((list) => ({
           ...list,
+          itemGroups: groupShoppingItems(list.pendingItems, shoppingItemEstimate),
+          purchases: list.purchases.map((purchase) => ({
+            ...purchase,
+            itemGroups: groupShoppingItems(purchase.items, shoppingItemEstimate),
+          })),
           unpricedCount: list.pendingItems.filter(({ estimateMinor }) => estimateMinor === undefined).length,
         }))
       : [];
@@ -144,6 +157,7 @@ export class Shopping {
     return [...categories].sort((a, b) => a.localeCompare(b, this.locale));
   });
 
+  protected readonly itemCategoryLabels = shoppingCategoryLabels;
   protected readonly selected = signal<ReadonlySet<string>>(new Set());
 
   protected suggestionsFor(currency: ShoppingListView['currency']) {
@@ -296,7 +310,11 @@ export class Shopping {
       return;
     }
 
-    const item = { name, estimateMinor };
+    const item = {
+      name,
+      estimateMinor,
+      category: shoppingCategoryChange(new FormData(estimate.form!), editor.item?.category),
+    };
 
     await this.update(
       list.id,

@@ -12251,10 +12251,6 @@
         <source>Bought</source>
         <target state="translated">Compradas</target>
       </trans-unit>
-      <trans-unit id="householdShoppingCart" datatype="html">
-        <source>In the cart</source>
-        <target state="translated">Ya en el carrito</target>
-      </trans-unit>
       <trans-unit id="householdShoppingReady" datatype="html">
         <source>All set</source>
         <target state="translated">Todo listo</target>
@@ -13082,6 +13078,62 @@
       <trans-unit id="pushTestSent" datatype="html">
         <source>We sent a test notification.</source>
         <target state="translated">Te enviamos un aviso de prueba.</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryProduce" datatype="html">
+        <source>Fruit and vegetables</source>
+        <target state="translated">Frutas y verduras</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryMeatFish" datatype="html">
+        <source>Meat and fish</source>
+        <target state="translated">Carnes y pescados</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryDairyEggs" datatype="html">
+        <source>Dairy and eggs</source>
+        <target state="translated">Lácteos y huevos</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryBakery" datatype="html">
+        <source>Bakery</source>
+        <target state="translated">Panadería</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryPantry" datatype="html">
+        <source>Pantry</source>
+        <target state="translated">Despensa</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryFrozen" datatype="html">
+        <source>Frozen</source>
+        <target state="translated">Congelados</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryDrinks" datatype="html">
+        <source>Drinks</source>
+        <target state="translated">Bebidas</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryCleaning" datatype="html">
+        <source>Cleaning</source>
+        <target state="translated">Limpieza</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryPersonalCare" datatype="html">
+        <source>Personal care</source>
+        <target state="translated">Cuidado personal</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryHouseholdNeeds" datatype="html">
+        <source>Household needs</source>
+        <target state="translated">Otros del hogar</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryUncategorized" datatype="html">
+        <source>Uncategorized</source>
+        <target state="translated">Sin categoría</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryAutomatic" datatype="html">
+        <source>Automatic</source>
+        <target state="translated">Automática</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategorySubtotal" datatype="html">
+        <source>Estimated subtotal</source>
+        <target state="translated">Subtotal estimado</target>
+      </trans-unit>
+      <trans-unit id="shoppingItemCategory" datatype="html">
+        <source>Category</source>
+        <target state="translated">Categoría</target>
       </trans-unit>
     </body>
   </file>
