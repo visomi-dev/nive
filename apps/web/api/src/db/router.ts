@@ -12,6 +12,7 @@ import { requireFull } from '../auth/shared/identity';
 import { csrf, rateLimit } from '../auth/shared/security';
 import { householdContracts } from '../household/contracts';
 import { registerHouseholdRoutes } from '../household/router';
+import { registerRuntimePaymentReminders, runtimePaymentContract } from '../notifications/runtime-payment-reminders';
 
 import {
   vaultDeleteContract,
@@ -87,6 +88,7 @@ export const vaultApiContracts = [
   vaultSetupContract,
   vaultDeleteContract,
   ...Object.values(vaultContracts),
+  runtimePaymentContract,
   ...Object.values(householdContracts),
   ...Object.values(vaultPasskeyContracts).map((contract) => ({
     ...contract,
@@ -98,6 +100,7 @@ export function createVaultRouter(
   auth: AuthRuntime,
   objects?: BackupObjects,
   householdFeatures = { blocks: false, accounts: false },
+  paymentRemindersEnabled = false,
 ) {
   const router = Router();
   const access = new Access(
@@ -175,6 +178,7 @@ export function createVaultRouter(
     },
   ]);
   registerVaultRoutes(router, access, auth, objects, auth.realtimePublisher);
+  registerRuntimePaymentReminders(router, access, auth.database, paymentRemindersEnabled);
   registerHouseholdRoutes(router, access, auth.realtimePublisher);
 
   router.use(errors);

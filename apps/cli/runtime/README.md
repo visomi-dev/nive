@@ -66,6 +66,11 @@ together. Run the same command to finish an interrupted share. To mark Personal 
 a Household withdrawal, use `nive tx mark-household-withdrawal --id <movement-id>`,
 `nive_mark_household_withdrawal`, or `nive_apply_plan`.
 
+Unlock your Personal vault to manage debt payment reminders. Use
+`nive reminders list|save|paid|tomorrow|remove` or the MCP tools
+`nive_list_payment_reminders`, `nive_save_payment_reminder`, `nive_mark_payment_reminder_paid`,
+`nive_postpone_payment_reminder`, and `nive_remove_payment_reminder`.
+
 Use `nive household purchase item-add|item-edit|item-remove|item-tick|item-untick`
 or the `nive_household_purchase_item_*` tools to manage purchase items. Use
 `nive household purchase archive|restore` or `nive_household_purchase_archive` and

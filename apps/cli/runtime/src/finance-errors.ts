@@ -5,6 +5,7 @@ import { type z } from 'zod';
 import { householdCapacityErrorMessage } from './household-capacity-copy';
 import { householdImportByteLimit, HouseholdImportRowsError } from './household-protocol';
 import { importReviewCopy } from './import-review-copy';
+import { remindersOffMessage } from './payment-reminder-protocol';
 
 const copy = importReviewCopy();
 
@@ -115,6 +116,20 @@ export const financeErrors = new Map([
   ['carryover_stale', 'Budget or spending data changed. Request and review a new carryover proposal.'],
   ['debt_plan_start', 'Choose a start month after the current month.'],
   ['debts_empty', 'No active debts with a balance are available in this currency.'],
+  ['payment_reminders_unavailable', remindersOffMessage],
+  ['payment_reminder_past', 'Choose a date and time in the future.'],
+  ['payment_reminder_limit', 'Remove another reminder before adding this one.'],
+  ['payment_reminder_missing', 'This debt has no saved reminder. List your reminders and try again.'],
+  [
+    'payment_reminder_ineligible',
+    'Choose an active Personal debt with an eligible ID. Some older debt IDs cannot use reminders.',
+  ],
+  [
+    'payment_reminders_server_upgrade',
+    'This server version does not support runtime payment reminders. Manage reminders in the web app.',
+  ],
+  ['payment_reminders_agent_upgrade', 'Restart your local Nive runtime, then run nive unlock.'],
+  ['payment_reminders_write_access', 'Use a runtime with write access to your Personal vault.'],
   ['debt_plan_stale', 'The debt plan inputs changed or its start month arrived. Request and review a new proposal.'],
   ['debt_plan_missing', 'There is no approved debt plan to cancel from that month onward.'],
   ['ledger_block_limit', 'This transaction and its saved history would exceed the storage limit.'],

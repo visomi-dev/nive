@@ -28,6 +28,7 @@ it.each([
   [['household', 'expense', 'edit', '--id', marker], 'household expense edit'],
   [['household', 'status', '--scope', marker], 'household status'],
   [['summary', '--month', marker], 'summary'],
+  [['reminders', 'save', '--account', marker], 'reminders save'],
   [['accounts', marker], undefined],
   [['household', 'expense', marker], undefined],
   [['telemetry', 'enable'], undefined],

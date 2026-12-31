@@ -15,6 +15,7 @@ export const httpOperations = {
   notifications_removePaymentReminder: 'api.notifications.payment_reminders.remove',
   notifications_skipPaymentReminder: 'api.notifications.payment_reminders.skip',
   notifications_postponePaymentReminder: 'api.notifications.payment_reminders.postpone',
+  notifications_runtimePaymentReminders: 'api.notifications.payment_reminders.runtime',
   observability_snapshot: 'observability.snapshot',
   observability_example: 'observability.example',
   telemetry_runtime: 'telemetry.runtime',
