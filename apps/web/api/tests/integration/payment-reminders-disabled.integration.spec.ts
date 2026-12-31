@@ -7,6 +7,7 @@ import { generateVAPIDKeys } from 'web-push';
 
 import { authenticationFixture } from './support/auth';
 import { pushRegistration as registration } from './support/push';
+import { reminderBackupObjects, reminderRuntime } from './support/runtime-reminders';
 
 const { paymentReminders } = notificationSchema;
 const webPush = { ...generateVAPIDKeys(), subject: 'https://example.test' };
@@ -21,10 +22,51 @@ const futureSchedule = {
 
 describe('disabled payment reminder delivery', () => {
   const sender = vi.fn<PushSender>();
-  const disabledFixture = authenticationFixture({ appOptions: { webPush, pushSender: sender } });
+  const disabledFixture = authenticationFixture({
+    appOptions: { webPush, pushSender: sender, backupObjects: reminderBackupObjects },
+  });
 
   beforeEach(() => {
     sender.mockReset().mockResolvedValue(201);
+  });
+
+  it('lets an authorized runtime list and remove saved schedules with reminders off', async () => {
+    const account = await disabledFixture.signup();
+    const agent = await reminderRuntime(disabledFixture, account);
+    const reference = randomUUID();
+
+    await expect(agent.recognize()).resolves.toMatchObject({ status: 200 });
+
+    await disabledFixture.db.insert(paymentReminders).values({
+      ...futureSchedule,
+      userId: account.userId,
+      reference,
+      originalDay: 31,
+      nextSendAt: new Date('2099-01-31T14:00:00Z'),
+    });
+
+    await expect(agent.call({ action: 'list' })).resolves.toMatchObject({
+      status: 200,
+      data: { enabled: false, hasNotifications: false, reminders: [{ reference }] },
+    });
+
+    for (const command of [
+      { action: 'save', reference, schedule: futureSchedule },
+      { action: 'paid', reference },
+      { action: 'tomorrow', reference },
+    ] as const) {
+      await expect(agent.call(command)).resolves.toMatchObject({
+        status: 503,
+        data: { error: 'payment_reminders_unavailable' },
+      });
+    }
+
+    await expect(agent.call({ action: 'remove', reference })).resolves.toMatchObject({
+      status: 200,
+      data: { enabled: false },
+    });
+
+    await expect(agent.call({ action: 'list' })).resolves.toMatchObject({ data: { reminders: [] } });
   });
 
   it('hides the opt-in while owners can still list and delete saved schedules', async () => {
