@@ -13,6 +13,12 @@ function checklistPosition(row: Locator) {
   }));
 }
 
+async function expectInPlace(row: Locator, before: Awaited<ReturnType<typeof checklistPosition>>) {
+  const position = await checklistPosition(row);
+
+  expect(position).toEqual(before);
+}
+
 test(
   'keeps the checklist in place through rapid checks, an uncheck, and sync',
   {
@@ -41,21 +47,20 @@ test(
 
     const names = Array.from({ length: 25 }, (_, index) => `Grocery ${String(index + 1).padStart(2, '0')}`);
     const items = page.getByRole('list', { name: 'Items', exact: true });
-    const cart = page.getByRole('region', { name: 'In the cart' });
-    const item = (section: Locator, index: number) =>
-      section.getByRole('button', { name: new RegExp(`^${names[index]}`) });
+    const item = (index: number) => items.getByRole('button', { name: new RegExp(`^${names[index]}`) });
+    const order = () => items.getByRole('button', { name: /^Grocery/ }).allTextContents();
     const pending = page.getByText('Your checks are waiting to sync.', { exact: true });
 
     for (const [index, name] of names.entries()) {
       await waitForRequestWindow(8);
 
-      await items.getByRole('button', { name: 'Add item', exact: true }).click();
+      await page.getByRole('button', { name: 'Add item', exact: true }).click();
 
       await page.getByLabel('Item name', { exact: true }).fill(name);
 
       await page.getByRole('button', { name: 'Save item', exact: true }).click();
 
-      await expect(item(items, index)).toBeVisible(householdSync);
+      await expect(item(index)).toBeVisible(householdSync);
 
       await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
     }
@@ -63,26 +68,30 @@ test(
     const saved = () =>
       page.waitForResponse((response) => response.url().endsWith('/sync/push') && response.ok(), householdSync);
 
-    const middle = item(items, 12);
+    const middle = item(12);
 
     await middle.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
 
     const beforeChecks = await checklistPosition(middle);
+    const beforeOrder = await order();
+    const expectSameOrder = async () => {
+      const currentOrder = await order();
+
+      expect(currentOrder).toEqual(beforeOrder);
+    };
     const checksSaved = saved();
 
     expect(beforeChecks.scroll).toBeGreaterThan(0);
 
     for (const index of [12, 13, 14]) {
-      await item(items, index).tap();
+      const row = item(index);
+      const beforeCheck = await checklistPosition(row);
 
-      await expect(item(cart, index)).toHaveAttribute('aria-pressed', 'true');
+      await row.tap();
 
-      await expect(item(items, index + 1)).toBeFocused();
+      await expect(row).toHaveAttribute('aria-pressed', 'true');
 
-      const afterCheck = await checklistPosition(item(items, index + 1));
-
-      expect(afterCheck.scroll).toBe(beforeChecks.scroll);
-      expect(Math.abs(afterCheck.top - beforeChecks.top)).toBeLessThanOrEqual(1);
+      await expectInPlace(row, beforeCheck);
     }
 
     await checksSaved;
@@ -91,22 +100,10 @@ test(
 
     await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
 
-    await expect(item(items, 15)).toBeFocused();
+    await expectInPlace(middle, beforeChecks);
 
-    const afterCheckSave = await checklistPosition(item(items, 15));
+    await expectSameOrder();
 
-    expect(afterCheckSave.scroll).toBe(beforeChecks.scroll);
-    expect(Math.abs(afterCheckSave.top - beforeChecks.top)).toBeLessThanOrEqual(1);
-
-    const checked = item(cart, 12);
-    const nextInCart = item(cart, 13);
-
-    // Leave enough scroll range below the cart to absorb the row added above it.
-    await checked.evaluate((element) => element.scrollIntoView({ block: 'end', behavior: 'instant' }));
-
-    await expect(checked).toBeInViewport({ ratio: 0.9 });
-
-    const beforeUncheck = await checklistPosition(checked);
     let releaseUpload!: () => void;
     const upload = new Promise<void>((resolve) => {
       releaseUpload = resolve;
@@ -125,26 +122,17 @@ test(
     );
 
     try {
-      await checked.tap();
+      await middle.press('Space');
 
-      await expect(item(items, 12)).toHaveAttribute('aria-pressed', 'false');
+      await expect(middle).toHaveAttribute('aria-pressed', 'false');
 
       await expect(pending).toBeVisible();
 
-      await expect(nextInCart).toBeFocused();
-
-      const afterUncheck = await checklistPosition(nextInCart);
-
-      expect(Math.abs(afterUncheck.top - beforeUncheck.top)).toBeLessThanOrEqual(1);
-      expect(afterUncheck.scroll).toBeGreaterThan(beforeUncheck.scroll);
+      await expectInPlace(middle, beforeChecks);
 
       await uploadStarted;
 
-      await expect(nextInCart).toBeFocused();
-
-      const duringSave = await checklistPosition(nextInCart);
-
-      expect(duringSave).toEqual(afterUncheck);
+      await expectInPlace(middle, beforeChecks);
 
       releaseUpload();
 
@@ -154,11 +142,11 @@ test(
 
       await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
 
-      await expect(nextInCart).toBeFocused();
+      await expect(middle).toBeFocused();
 
-      const afterSave = await checklistPosition(nextInCart);
+      await expectInPlace(middle, beforeChecks);
 
-      expect(afterSave).toEqual(afterUncheck);
+      await expectSameOrder();
     } finally {
       releaseUpload();
     }
