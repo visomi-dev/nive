@@ -82,7 +82,14 @@ export function personalLedger(page: Page) {
 export const vaultSync = (page: Page) => page.locator('app-vault-sync-indicator [data-sync-status]');
 
 export async function setLedgerDay(page: Page, date: string): Promise<void> {
-  const wallClock = await page.evaluateHandle(() => Date.now);
+  const wallClock = await page.evaluateHandle(() => {
+    const now = Date.now;
+
+    // Playwright starts its clock at 1970 and sets the day in a later step. An enumerable function survives that swap.
+    Object.defineProperty(Date, 'now', { value: now, configurable: true, enumerable: true, writable: true });
+
+    return now;
+  });
 
   try {
     await page.clock.setFixedTime(new Date(`${date}T12:00:00`));
@@ -320,6 +327,7 @@ function vaultLocation(page: Page) {
 export async function publishLedgerAccount(page: Page, name: string) {
   const vaultUrl = vaultLocation(page);
   const inVault = vaultUrl.pathname.endsWith('/vault');
+  const vaultEntry = await page.evaluate(() => navigation.currentEntry!.index);
 
   if (inVault) {
     await completeVaultPull(page, () => openPersonal(page).click());
@@ -349,7 +357,8 @@ export async function publishLedgerAccount(page: Page, name: string) {
   }
 
   await completeVaultPull(page, async () => {
-    await page.evaluate(() => history.go(-3));
+    // The first account takes a longer path than the next ones, so return to the recorded entry.
+    await page.evaluate((entry) => history.go(entry - navigation.currentEntry!.index), vaultEntry);
 
     await expect(page).toHaveURL(vaultUrl.href);
   });
