@@ -1,13 +1,52 @@
-import {
-  budgetLinePeriod,
-  budgetPeriodContaining,
-  isSavingsDestination,
-  nextBudgetPeriod,
-  type BudgetPeriodKind,
-  type Ledger,
-} from '@nive/finance';
+import type { BudgetPeriodKind, Ledger } from '@nive/finance';
+
+import { activeBudgetPeriods, hasDebtPlan, hasSavingsGoal } from '../../finance/personal/personal-summary';
 
 import type { WelcomeGoal } from './welcome-flow';
+
+export const welcomeAgentActions = {
+  spend: {
+    missing: $localize`:@@guidedAgentMissingBudget:You still need a budget.`,
+    label: $localize`:@@guidedAgentMakeBudget:Set your plan`,
+    path: '/personal/budget',
+  },
+  debt: {
+    missing: $localize`:@@guidedAgentMissingDebt:You still need a debt payoff plan.`,
+    label: $localize`:@@guidedAgentMakeDebt:Make your debt plan`,
+    path: '/personal/debts',
+  },
+  saving: {
+    missing: $localize`:@@guidedAgentMissingSavings:You still need a savings goal.`,
+    label: $localize`:@@guidedAgentMakeSavings:Set a savings goal`,
+    path: '/personal/goals',
+  },
+} satisfies Record<WelcomeGoal, { missing: string; label: string; path: string }>;
+
+export function welcomeAgentMissing(ledger: Ledger | null, goal: WelcomeGoal): string {
+  return goal === 'spend' && ledger && activeBudgetPeriods(ledger).length
+    ? $localize`:@@guidedAgentPastBudget:Your last budget has ended. You still need the next one.`
+    : welcomeAgentActions[goal].missing;
+}
+
+export function welcomeAgentCheckMessage(ledger: Ledger, goal: WelcomeGoal, locale: string): string {
+  const count = ledger.movements.filter(({ voided }) => !voided).length;
+
+  if (count === 0 && !ledger.accounts.length) {
+    return $localize`:@@guidedAgentNothingArrived:Nothing has arrived from your assistant yet.`;
+  }
+
+  let received = $localize`:@@guidedAgentAccountsArrived:Your accounts are here.`;
+
+  if (count === 1) {
+    received = $localize`:@@guidedAgentMovementArrived:One movement is here.`;
+  } else if (count > 1) {
+    const formatted = new Intl.NumberFormat(locale).format(count);
+
+    received = $localize`:@@guidedAgentMovementsArrived:${formatted}:count: movements are here.`;
+  }
+
+  return `${received} ${welcomeAgentMissing(ledger, goal)}`;
+}
 
 const prompts: Record<Exclude<WelcomeGoal, 'spend'>, string> = {
   debt: $localize`:@@guidedAgentBuildDebt:Help me make a debt payoff plan from my statements. Review my balances, rates and what I can pay. Use nive_apply_plan to add any missing debt accounts. Run nive_propose_debt_plan and submit the proposed plan with nive_apply_plan.`,
@@ -31,42 +70,14 @@ export function welcomeAgentPrompt(goal: WelcomeGoal, kind: BudgetPeriodKind = '
   return `${plan}\n\n${review}\n\n${household}`;
 }
 
-export function hasWelcomeAgentPlan(
-  ledger: Ledger | null,
-  goal: WelcomeGoal,
-  today: string,
-  kind: BudgetPeriodKind = 'monthly',
-): boolean {
+export function hasWelcomeAgentPlan(ledger: Ledger | null, goal: WelcomeGoal, today: string): boolean {
   if (!ledger) {
     return false;
   }
 
-  if (goal === 'debt') {
-    const plans = ledger.debtPlans ?? [];
-    const currentMonth = today.slice(0, 7);
-
-    return plans.some(
-      (plan) =>
-        'debts' in plan &&
-        plans.every(
-          (later) =>
-            later.currency !== plan.currency || later.startMonth <= plan.startMonth || later.startMonth > currentMonth,
-        ),
-    );
-  }
-
-  const accounts = new Map(ledger.accounts.filter(({ archived }) => !archived).map((account) => [account.id, account]));
-
-  if (goal === 'saving') {
-    return ledger.goals?.some(({ accountId }) => isSavingsDestination(accounts.get(accountId)?.profile)) ?? false;
-  }
-
-  const current = budgetPeriodContaining(kind, today);
-  const next = nextBudgetPeriod(current);
-
-  return ledger.budgets.some((budget) => {
-    const period = budgetLinePeriod(budget);
-
-    return accounts.has(budget.accountId) && period.kind === kind && [current.start, next.start].includes(period.start);
-  });
+  return (
+    activeBudgetPeriods(ledger).some(({ end }) => end >= today) ||
+    (goal === 'debt' && hasDebtPlan(ledger, today, true)) ||
+    (goal === 'saving' && hasSavingsGoal(ledger))
+  );
 }

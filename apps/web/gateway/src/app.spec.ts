@@ -115,7 +115,7 @@ describe('gateway composition', () => {
     expect(api.createApp).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ basePath: '/api', webPush }));
   });
 
-  it('serves packaged public branding without authentication, cookies or website fallbacks', async () => {
+  it.each(['v3', 'v4'])('serves public branding %s without auth, cookies or website fallback', async (version) => {
     const authenticate = vi.fn<RequestHandler>((_request, _response, next) =>
       next(new Error('synthetic_auth_unavailable')),
     );
@@ -132,7 +132,7 @@ describe('gateway composition', () => {
     await once(server, 'listening');
 
     const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    const logo = `${origin}/static/brand/email/v3/nive.png`;
+    const logo = `${origin}/static/brand/email/${version}/nive.png`;
 
     try {
       const response = await fetch(logo);

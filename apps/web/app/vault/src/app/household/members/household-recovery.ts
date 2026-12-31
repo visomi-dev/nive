@@ -1,7 +1,18 @@
 import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { MoreOptions } from '@nive/web-angular/shared/more-options/more-options';
 import { DatePipe, DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, afterRenderEffect, computed, inject, signal, untracked } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  type ElementRef,
+  afterRenderEffect,
+  computed,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
@@ -32,6 +43,7 @@ type Setup = { replaceId?: string } & (
     Field,
     Heading,
     LinkButton,
+    MoreOptions,
     NavigationHeading,
     PinInput,
     RouterLink,
@@ -56,6 +68,8 @@ export class HouseholdRecovery {
     this.clear();
   });
 
+  private readonly oldBackup = viewChild<ElementRef<HTMLSelectElement>>('oldBackup');
+
   private activity?: ReturnType<typeof watchVaultActivity>;
   private resumeStarted = false;
 
@@ -65,6 +79,7 @@ export class HouseholdRecovery {
   protected readonly form = signal<Setup | null>(null);
   protected readonly words = signal('');
   protected readonly retireId = signal('');
+  protected readonly retiring = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly resumed = signal(false);
@@ -302,6 +317,10 @@ export class HouseholdRecovery {
 
     await this.begin(backup === 'new' ? undefined : backup);
   }
+
+  private readonly focusOldBackup = afterRenderEffect({
+    write: () => this.oldBackup()?.nativeElement.focus(),
+  });
 
   private readonly resumeAfterRender = afterRenderEffect({
     write: () => {

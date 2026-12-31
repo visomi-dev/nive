@@ -31,9 +31,11 @@ import { LedgerStore } from '../../finance/personal/ledger-store';
 import { LedgerDate, LedgerMoney, ledgerCurrencyDisplay } from '../../finance/personal/ledger-view';
 import { VaultUnlock } from '../../vault/unlock/vault-unlock';
 import { HouseholdDirectoryState } from '../household-directory';
+import { HouseholdAccountPicker } from '../account-picker/account-picker';
 import { HouseholdExpenseAccount } from '../expense-account/expense-account';
 import { HouseholdStore } from '../household-store';
 
+import { householdEntryValidationError } from './household-entry-form';
 import { householdCapacityFull, householdStorageLimitMessage } from './household-capacity-message';
 import {
   checkHouseholdCopyCapacity,
@@ -56,6 +58,7 @@ import {
     Button,
     Heading,
     HouseholdExpenseAccount,
+    HouseholdAccountPicker,
     LedgerDate,
     LedgerMoney,
     NavigationHeading,
@@ -151,6 +154,15 @@ export class HouseholdCopyForm {
   protected readonly error = signal(false);
   protected readonly capacityError = signal('');
 
+  protected readonly receivingAccounts = signal<ReadonlyMap<string, string>>(new Map());
+  protected readonly openingError = computed(() =>
+    this.rows().some(({ entry }) => {
+      const id = this.receivingAccounts().get(entry.id);
+      const account = this.initialDestination().accounts.find((item) => item.id === id);
+
+      return this.selected().get(entry.id) === 'contribution' && account && entry.movement.date < account.openingDate;
+    }),
+  );
   protected readonly currencyDisplay = computed(() =>
     ledgerCurrencyDisplay([...(this.personal.ledger()?.accounts ?? []), { currency: this.currency() }]),
   );
@@ -167,6 +179,8 @@ export class HouseholdCopyForm {
     this.accountLabels().some(([, value]) => value && !householdAccountSchema.safeParse(value).success),
   );
 
+  protected readonly receivingLabel = $localize`:@@householdReceivingAccount:Receiving account`;
+
   readonly completed = output<void>();
 
   protected accountLabel(id: string, suggested: string): string {
@@ -175,6 +189,11 @@ export class HouseholdCopyForm {
 
   protected changeAccountLabel(id: string, value: string): void {
     this.accountDrafts.update((labels) => new Map(labels).set(id, value));
+  }
+
+  protected changeReceivingAccount(id: string, accountId: string): void {
+    this.capacityError.set('');
+    this.receivingAccounts.update((accounts) => new Map(accounts).set(id, accountId));
   }
 
   protected toggle(id: string, checked: boolean, kind: HouseholdCopyKind): void {
@@ -196,7 +215,8 @@ export class HouseholdCopyForm {
   }
 
   protected async save(): Promise<void> {
-    const cannotShare = this.phase() === 'personal' && (!this.selected().size || this.invalidAccount());
+    const cannotShare =
+      this.phase() === 'personal' && (!this.selected().size || this.invalidAccount() || this.openingError());
 
     if (this.busy() || this.active().interactiveBusy() || !this.ready() || cannotShare) {
       return;
@@ -210,6 +230,9 @@ export class HouseholdCopyForm {
       if (this.phase() === 'personal') {
         const selected = this.selected();
         const accounts = new Map(this.accountLabels());
+        const receiving = new Map(
+          [...this.receivingAccounts()].filter(([id, accountId]) => selected.get(id) === 'contribution' && accountId),
+        );
 
         requireWritableHousehold(this.initialDestination(), this.initialDestination().blocksEnabled);
 
@@ -232,7 +255,7 @@ export class HouseholdCopyForm {
         });
 
         this.requireSynced();
-        this.copies = householdCopyEntries(this.personal.ledger()!, selected, accounts);
+        this.copies = householdCopyEntries(this.personal.ledger()!, selected, accounts, receiving);
 
         if (this.copies.length !== selected.size) {
           throw new Error('household_copy_pending');
@@ -302,14 +325,20 @@ export class HouseholdCopyForm {
     } else if (error instanceof HouseholdReadOnly) {
       this.capacityError.set($localize`:@@householdReadOnly:Update Nive to save changes to your Household.`);
     } else {
-      this.error.set(true);
+      const validation = householdEntryValidationError(error);
 
-      return;
+      if (!validation) {
+        this.error.set(true);
+
+        return;
+      }
+
+      this.capacityError.set(validation);
     }
 
     this.requested.set(false);
 
-    if (this.phase() === 'household' && this.reserved.size) {
+    if (this.phase() === 'household') {
       await this.releaseReservations();
     }
   }
@@ -337,7 +366,7 @@ export class HouseholdCopyForm {
     try {
       await this.workspace.detectPersonal();
 
-      if (this.ready()) {
+      if (rejected.size && this.ready()) {
         await this.personal.update((personal) => releaseHouseholdCopyReservations(personal, rejected));
       }
     } catch {

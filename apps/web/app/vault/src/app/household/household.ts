@@ -1,4 +1,5 @@
 import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { MoreOptions } from '@nive/web-angular/shared/more-options/more-options';
 import { LoadingStatus } from '@nive/web-angular/ui/feedback/loading-status';
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
@@ -52,6 +53,7 @@ import { HouseholdChecklist } from './purchases/household-checklist';
 import { HouseholdPurchases } from './purchases/household-purchases';
 import { HouseholdStore } from './household-store';
 import { HouseholdDirectoryState } from './household-directory';
+import { HouseholdAccountView } from './accounts/household-account-view';
 import { HouseholdLedgerView } from './ledger/household-ledger-view';
 import { HouseholdCopyForm } from './ledger/household-copy-form';
 import { householdCopyDestination, type HouseholdCopyDestination } from './ledger/household-copy';
@@ -62,6 +64,7 @@ import { HouseholdRecovery } from './members/household-recovery';
   selector: 'app-household',
   imports: [
     ActionRow,
+    MoreOptions,
     LoadingStatus,
     VaultDevices,
     PinRetirement,
@@ -80,6 +83,7 @@ import { HouseholdRecovery } from './members/household-recovery';
     Select,
     Text,
     HouseholdLedgerView,
+    HouseholdAccountView,
     SpendingCharts,
     HouseholdPurchases,
     HouseholdCopyForm,

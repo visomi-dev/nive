@@ -1,4 +1,10 @@
-import { householdBlockActionNoticeAt, type HouseholdCapacity } from '@nive/household';
+import {
+  householdBlockActionNoticeAt,
+  householdBlockNoticeAt,
+  householdCapacityNoticeAt,
+  type HouseholdCapacity,
+  type HouseholdEntryKind,
+} from '@nive/household';
 
 export function householdCapacityFull(
   { kind, limit }: Pick<HouseholdCapacity, 'kind' | 'limit'>,
@@ -31,4 +37,42 @@ export function householdCombinedCapacityNotice(entry: HouseholdCapacity, locale
 
 export function householdStorageLimitMessage(): string {
   return $localize`:@@householdStorageLimit:This change would exceed your Household storage limit.`;
+}
+
+export function householdCapacityNotice(
+  capacity: readonly HouseholdCapacity[],
+  kind: HouseholdEntryKind,
+  threshold: number,
+  locale: string,
+): string {
+  const entry = capacity.find((item) => item.kind === kind || item.kind === 'combined');
+
+  if (!entry) {
+    return '';
+  }
+
+  const { used, limit, remaining } = entry;
+
+  if (entry.kind === 'combined') {
+    const thresholdForBlocks =
+      threshold === householdCapacityNoticeAt ? householdBlockNoticeAt : householdBlockActionNoticeAt;
+
+    if (used < thresholdForBlocks || (threshold === householdCapacityNoticeAt && kind === 'contribution')) {
+      return '';
+    }
+
+    return householdCombinedCapacityNotice(entry, locale);
+  }
+
+  if (used < threshold) {
+    return '';
+  }
+
+  if (!remaining) {
+    return householdCapacityFull({ kind, limit });
+  }
+
+  return kind === 'expense'
+    ? $localize`:@@householdExpenseCapacityNotice:You’ve used ${used}:used: of ${limit}:limit: expense slots. Voided expenses still count.`
+    : $localize`:@@householdContributionCapacityNotice:You’ve used ${used}:used: of ${limit}:limit: contribution slots. Voided contributions still count.`;
 }

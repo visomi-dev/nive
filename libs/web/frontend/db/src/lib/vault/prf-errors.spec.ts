@@ -1,6 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import { wrappingContextSchema } from '@visomi-stack/shared-db';
 
+import { encodeBytes } from '../crypto/cipher';
+
 import { PrfUnlock } from './prf';
 import { createPrfCredential } from './prf-credential';
 
@@ -25,6 +27,99 @@ const binding = wrappingContextSchema.parse({
 });
 
 it.each([
+  { use: 'personal', outcome: 'valid' },
+  { use: 'household', outcome: 'valid' },
+  { use: 'personal', outcome: 'single' },
+  { use: 'personal', outcome: 'malformed-peer' },
+  { use: 'personal', outcome: 'malformed-requested' },
+  { use: 'personal', outcome: 'equal' },
+  { use: 'personal', outcome: 'bad-owner' },
+  { use: 'personal', outcome: 'server-rejected' },
+] as const)('evaluates $use first and handles $outcome outputs in local unlock', async ({ use, outcome }) => {
+  const rpId = 'synthetic.example.test';
+  const signal = new AbortController().signal;
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+  const peer = use === 'personal' ? 'household' : 'personal';
+  const first = new Uint8Array(outcome === 'malformed-requested' ? 31 : 32).fill(7);
+  const second = new Uint8Array(outcome === 'malformed-peer' ? 31 : 32).fill(outcome === 'equal' ? 7 : 8);
+  const get = vi.fn(async ({ publicKey }: CredentialRequestOptions) => {
+    const auth = new Uint8Array(37);
+    const rpHash = await crypto.subtle.digest('SHA-256', encoder.encode(rpId));
+
+    auth.set(new Uint8Array(rpHash));
+    auth[32] = 5;
+
+    return {
+      id: binding.methodId,
+      rawId: Uint8Array.of(1).buffer,
+      type: 'public-key',
+      response: {
+        authenticatorData: auth.buffer,
+        userHandle: encoder.encode(outcome === 'bad-owner' ? 'another-owner' : binding.ownerId),
+        clientDataJSON: encoder.encode(
+          JSON.stringify({
+            type: 'webauthn.get',
+            challenge: encodeBytes(new Uint8Array(publicKey!.challenge as ArrayBuffer)),
+            origin: binding.origin,
+          }),
+        ),
+      },
+      getClientExtensionResults: () => ({
+        prf: { results: { first, second: outcome === 'single' ? undefined : second } },
+      }),
+    };
+  });
+  const method = new PrfUnlock({
+    origin: binding.origin,
+    rpId,
+    credentials: { get } as unknown as CredentialsContainer,
+    crypto,
+    requireOfflineOwner: true,
+    ...(outcome === 'server-rejected' && {
+      verification: async () => ({
+        challenge: 'AQ',
+        verify: async () => {
+          throw new Error('Synthetic rejection');
+        },
+      }),
+    }),
+  });
+  const context = { ...binding, use };
+  const open = method.forLocalDevice(context, signal, async () => peer);
+
+  const errors: Record<string, string | undefined> = {
+    'malformed-requested': 'unsupported-prf',
+    equal: 'unsupported-prf',
+    'bad-owner': 'origin-mismatch',
+    'server-rejected': 'unavailable',
+  };
+
+  if (errors[outcome]) {
+    await expect(open).rejects.toHaveProperty('code', errors[outcome]);
+  } else {
+    const { unlock, other } = await open;
+
+    await expect(unlock.secret(context)).resolves.toEqual(new Uint8Array(32).fill(7));
+
+    expect(other).toEqual(outcome === 'valid' ? new Uint8Array(32).fill(8) : undefined);
+    unlock.cancel();
+    other?.fill(0);
+  }
+
+  const request = get.mock.calls[0][0].publicKey;
+  const evaluation = request?.extensions?.prf?.eval;
+
+  expect(decoder.decode(evaluation?.first)).toBe(`nive.vault.prf.${use}.v1`);
+  expect(decoder.decode(evaluation?.second)).toBe(`nive.vault.prf.${peer}.v1`);
+  expect(first.every((value) => value === 0)).toBe(true);
+
+  if (outcome !== 'single') {
+    expect(second.every((value) => value === 0)).toBe(true);
+  }
+});
+
+it.each([
   { name: 'AbortError', code: 'cancelled' },
   { name: 'NotAllowedError', code: 'cancelled' },
   { name: 'NotSupportedError', code: 'unavailable' },
@@ -45,7 +140,6 @@ it.each([
 
 it.each([false, true])('uses one result for resource and custody (registered %s)', async (registered) => {
   const { deviceCustodyContext } = await import('./device-custody');
-  const { encodeBytes } = await import('../crypto/cipher');
   const rpId = 'synthetic.example.test';
   const origin = binding.origin;
   const encoder = new TextEncoder();

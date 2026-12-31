@@ -41,10 +41,10 @@
   @if (detail(); as goal) {
     <p appUI tone="muted">{{ goalAccount()?.name }}</p>
 
-    <div class="rounded-2xl bg-emerald-900/8 p-4 dark:bg-emerald-100/10">
+    <div class="workspace-summary">
       <p appUI i18n="@@personalIndexSetAside">Set aside</p>
 
-      <p class="text-3xl font-bold wrap-anywhere tabular-nums">
+      <p class="workspace-summary-amount">
         {{ goal.progressMinor | ledgerMoney: goal.currency : 'own' : true }}
       </p>
 
@@ -56,7 +56,7 @@
     @if (!goal.archived) {
       <a
         appUI="button"
-        class="w-full sm:w-fit"
+        class="workspace-primary"
         routerLink="/personal/movements/add/transfer"
         queryParamsHandling="preserve"
         [fragment]="goal.id"
@@ -102,13 +102,15 @@
         />
       }
     } @else if (!accounts().length) {
-      <app-welcome-art kind="saving" prefix="personal-goal-account-empty" class="block w-full max-w-48" />
+      <div class="workspace-empty">
+        <app-welcome-art kind="saving" prefix="personal-goal-account-empty" class="w-full max-w-40" />
 
-      <p appUI i18n="@@personalGoalNeedsAccount">Add a savings account first.</p>
+        <p appUI i18n="@@personalGoalNeedsAccount">Add a savings account first.</p>
+      </div>
 
       <a
         appUI="button"
-        class="w-full sm:w-fit"
+        class="workspace-primary"
         routerLink="/personal/accounts/add/savings"
         queryParamsHandling="preserve"
         i18n="@@personalAccountAdd"
@@ -120,11 +122,11 @@
     <p appUI i18n="@@personalItemUnavailable">This item isn’t available.</p>
   } @else {
     @if (totals().length) {
-      <div class="rounded-2xl bg-emerald-900/8 p-4 dark:bg-emerald-100/10">
+      <div class="workspace-summary">
         <p appUI i18n="@@personalIndexSetAside">Set aside</p>
 
         @for (total of totals(); track total.currency) {
-          <p class="text-3xl font-bold wrap-anywhere tabular-nums">
+          <p class="workspace-summary-amount">
             {{ total.minor | ledgerMoney: total.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
           </p>
         }
@@ -132,14 +134,16 @@
     }
 
     @if (!goals().length) {
-      <app-welcome-art kind="saving" prefix="personal-goals-empty" class="block w-full max-w-48" />
+      <div class="workspace-empty">
+        <app-welcome-art kind="saving" prefix="personal-goals-empty" class="w-full max-w-40" />
 
-      <p appUI i18n="@@personalGoalsEmpty">Set money aside for a goal and see your progress.</p>
+        <p appUI i18n="@@personalGoalsEmpty">Set money aside for a goal and see your progress.</p>
+      </div>
     }
 
     <a
       appUI="button"
-      class="w-full sm:w-fit"
+      class="workspace-primary"
       routerLink="/personal/goals/add"
       queryParamsHandling="preserve"
       i18n="@@personalGoalAdd"
@@ -147,7 +151,7 @@
       Add goal
     </a>
 
-    <ul class="list-none">
+    <ul class="list-none" [class.workspace-list-card]="goals().length > 0">
       @for (goal of goals(); track goal.id) {
         <li>
           <a
@@ -160,7 +164,7 @@
             <span class="min-w-0 flex-1 basis-32">
               <strong class="block">{{ goal.name }}</strong>
 
-              <time class="block text-sm text-zinc-600 dark:text-zinc-300" [attr.datetime]="goal.targetDate">
+              <time class="workspace-entry-context block" [attr.datetime]="goal.targetDate">
                 {{ goal.targetDate | ledgerDate }}
               </time>
             </span>

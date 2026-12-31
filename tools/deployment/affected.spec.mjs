@@ -33,7 +33,7 @@ const cases = [
   ['tools/deployment/smoke.mjs', 'container-check', ['web-gateway']],
   ['libs/backend/db/src/lib/database.ts', 'container-check', ['web-gateway']],
   ['Dockerfile', 'container-check', ['web-gateway']],
-  ['assets/brand/email/v3/nive.png', 'container-check', ['web-gateway']],
+  ['assets/brand/email/v4/nive.png', 'container-check', ['web-gateway']],
   ['assets/brand/bimi/v3/nive.svg', 'container-check', ['web-gateway']],
   ['assets/brand/public.json', 'container-check', ['web-gateway']],
   ['tools/branding/check.mjs', 'container-check', ['web-gateway']],

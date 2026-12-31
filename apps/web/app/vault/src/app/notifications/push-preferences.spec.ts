@@ -4,6 +4,7 @@ import { HttpTestingController, type TestRequest, provideHttpClientTesting } fro
 import { Component, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Session } from '@nive/web-angular/auth/session/session';
+import { DocumentWork } from '@nive/web-angular/shared/document-work';
 
 import { PushDevice } from './push-device';
 import { PushPreferences } from './push-preferences';
@@ -228,6 +229,7 @@ it('keeps a matching subscription without a replacement or permission prompt', a
 
 it('preloads the key in preferences and requests permission synchronously on enable', async () => {
   const { preferences, http, notification, fixture, en } = setup('default');
+  const documentWork = TestBed.inject(DocumentWork);
 
   await fixture.whenStable();
 
@@ -242,6 +244,7 @@ it('preloads the key in preferences and requests permission synchronously on ena
   const enabling = preferences.toggle(true);
 
   expect(notification.requestPermission).toHaveBeenCalledOnce();
+  expect(documentWork.inProgress()).toBe(true);
 
   await vi.waitFor(() =>
     http.expectOne({ method: 'PUT', url: api }).flush(null, { status: 204, statusText: 'No Content' }),
@@ -251,6 +254,7 @@ it('preloads the key in preferences and requests permission synchronously on ena
 
   expect(preferences.on()).toBe(true);
   expect(preferences.paymentReminders()).toBe(true);
+  expect(documentWork.inProgress()).toBe(false);
 
   const disabling = preferences.toggle(false);
 

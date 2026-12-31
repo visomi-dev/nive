@@ -117,6 +117,9 @@ function fixture(
       release: lock,
       localLatestBinding: vi.fn(async (): Promise<WrappingContext | undefined> => enrollment),
       localAlternate: vi.fn(async () => undefined),
+      recheckWaiting: vi.fn(),
+      hasWaitingPin: vi.fn(() => false),
+      prepareWaitingPin: vi.fn(),
       ready: computed(() => state() === 'ready'),
       canResume: () => state() === 'ready',
       plaintext,
@@ -1332,6 +1335,11 @@ it.each(['stay', 'leave', 'cannot start', 'operation rejected'])(
 
     f.verifyRecoveryAccount.mockReturnValueOnce(verification.promise);
     harness.detectChanges();
+    harness
+      .routeNativeElement!.querySelector<HTMLButtonElement>('app-household-recovery app-more-options [app-action-row]')!
+      .click();
+
+    harness.detectChanges();
 
     const select = harness.routeNativeElement!.querySelector<HTMLSelectElement>('#household-old-backup')!;
 
@@ -2225,6 +2233,36 @@ it('opens an enrolled PIN vault locally when the browser goes offline with a ful
       method: 'pin-argon2id',
     },
   );
+});
+
+it('keeps a manual PIN retry after a waiting key arrives for the same form', async () => {
+  const f = fixture(undefined, 'unavailable', false);
+
+  f.privateResource.vault.localLatestBinding.mockResolvedValue({
+    key: { ...vaultLocalKey(a), generation: 1 },
+    ownerId: '77777777-7777-4777-8777-777777777777',
+    deviceId: a.objectId,
+    method: 'pin-argon2id',
+    methodId: 'A'.repeat(43),
+    origin: document.location.origin,
+  });
+
+  f.privateResource.unlock.mockRejectedValueOnce(new VaultError('pin-retry'));
+
+  const harness = await RouterTestingHarness.create();
+  const page = await navigateBacked(harness);
+
+  page.pinDraft.set('048261');
+
+  await page.unlockWithPin(false, true);
+
+  f.privateResource.vault.hasWaitingPin.mockReturnValue(true);
+
+  expect(page.canUseWaitingPin()).toBe(false);
+
+  await page.unlockWaitingPin();
+
+  expect(f.privateResource.unlock).toHaveBeenCalledOnce();
 });
 
 it('refreshes the ledger signal when the workspace reconciles a remote cursor hint', async () => {

@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 import { exampleVaultWorkspacePageSchema } from '@visomi-stack/shared-db';
 
+import { openMoreOptions } from './support/more-options';
 import {
   authClientHeaders,
   chooseRecoveryPin,
@@ -13,6 +14,7 @@ import {
   test,
   waitForRequestWindow,
 } from './support/fixtures';
+import { expectStackedActions } from './support/action-layout';
 import {
   personalTopic,
   createLedgerAccount,
@@ -193,7 +195,9 @@ for (const [title, completeDuringClick] of [
 
       const row = owner.getByRole('listitem').filter({ hasText: memberName });
 
-      await row.getByRole('button', { name: 'Remove member' }).click();
+      const memberOptions = await openMoreOptions(owner);
+
+      await memberOptions.getByRole('button', { name: 'Remove member' }).click();
 
       await owner.route(rotation, async (route) => {
         const response = await route.fetch();
@@ -206,7 +210,11 @@ for (const [title, completeDuringClick] of [
         await route.fulfill({ response });
       });
 
-      await owner.getByRole('button', { name: 'Remove from Household' }).click();
+      const remove = owner.getByRole('button', { name: 'Remove from Household' });
+
+      await expectStackedActions([remove, remove.locator('..').getByRole('button', { name: 'Cancel' })]);
+
+      await remove.click();
 
       const receipt = await committed.promise;
 
@@ -427,7 +435,7 @@ test(
 
       await householdSettings(owner, 'Household members');
 
-      await expect(owner.getByText(invitedName, { exact: true })).toBeVisible(householdSync);
+      await expect(owner.getByRole('listitem').getByText(invitedName, { exact: true })).toBeVisible(householdSync);
 
       expect(sentLabel).toBe(false);
 
