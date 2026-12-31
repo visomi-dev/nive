@@ -88,7 +88,7 @@ const commands = {
   'budget carryover': ['plan-out'],
   'shopping list': ['prefix'],
   'shopping create': ['name', 'account', 'category', 'plan-out'],
-  'shopping edit': ['id', 'action', 'item', 'name', 'estimate-minor', 'plan-out'],
+  'shopping edit': ['id', 'action', 'item', 'name', 'estimate-minor', 'category', 'plan-out'],
   'shopping purchase': ['id', 'item', 'amount-minor', 'date', 'note', 'plan-out'],
   summary: ['month', 'today'],
   spending: ['month', 'currency'],

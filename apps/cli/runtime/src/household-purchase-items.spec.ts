@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 
 import { parseHouseholdArgs } from './household-cli';
 import { writeHousehold } from './household-ledger';
+import { queryHousehold } from './household-read';
 import { householdBatch, householdOperations, type HouseholdOperation } from './household-protocol';
 import type { Approve } from './vault-protocol';
 
@@ -233,3 +234,43 @@ it.each(['150', '149'])(
     );
   },
 );
+
+it('accepts category-only edits and reports their effective category', async () => {
+  const { load, approve } = fixture(open);
+  const choice = { ...edit, changes: { category: 'future-goods' } };
+
+  await expect(
+    parseHouseholdArgs([
+      'purchase',
+      'item-edit',
+      '--id',
+      id,
+      '--item-id',
+      originalItem.id,
+      '--category',
+      'future-goods',
+    ]),
+  ).resolves.toMatchObject({ command: { command: { operations: [choice] } } });
+
+  await writeHousehold(load, [householdOperations['edit-purchase-item'].parse(choice)], signal, approve);
+
+  const setSnapshot = await load();
+
+  expect(queryHousehold(setSnapshot, { query: 'purchase-plan', date })).toMatchObject({
+    data: {
+      purchases: [
+        { items: [{ category: 'future-goods', effectiveCategory: 'uncategorized', categoryExplicit: true }] },
+      ],
+    },
+  });
+
+  await writeHousehold(load, [{ ...choice, changes: { category: 'automatic' } }], signal, approve);
+
+  const clearedSnapshot = await load();
+
+  expect(queryHousehold(clearedSnapshot, { query: 'purchase-plan', date })).toMatchObject({
+    data: { purchases: [{ items: [{ effectiveCategory: 'pantry', categoryExplicit: false }] }] },
+  });
+  expect(clearedSnapshot.ledger.plannedPurchases?.[0].items[0]).not.toHaveProperty('category');
+  expect(approve).toHaveBeenCalledTimes(2);
+});

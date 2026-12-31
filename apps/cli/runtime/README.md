@@ -97,6 +97,12 @@ or the `nive_household_purchase_item_*` tools to manage purchase items. Use
 `nive household purchase archive|restore` or `nive_household_purchase_archive` and
 `nive_household_purchase_restore` to manage archived purchases.
 
+Set `--category <key>` on Household or Personal shopping item adds and edits,
+or use `--category automatic` to remove a saved choice. MCP accepts the equivalent
+item category field. Plan and list reads return each item's effective category and
+whether it was explicitly set. Update all apps and agents that access the vault
+before it first stores an item category. [See the category keys and commands](../../../docs/runtime.md#budgets-and-shopping-lists).
+
 Use `nive household recurring add|edit|pause|resume` or
 `nive_household_recurring_add`, `nive_household_recurring_edit`,
 `nive_household_recurring_pause`, and `nive_household_recurring_resume` to manage

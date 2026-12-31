@@ -1,5 +1,8 @@
 import {
+  applyShoppingCategory,
   budgetPeriodContaining,
+  shoppingCategoryChoice,
+  storedShoppingCategory,
   expenseItemMoney as estimateSchema,
   expenseItemQuantity as quantitySchema,
   quantityThousandths,
@@ -35,6 +38,7 @@ const purchaseItemInput = z.strictObject({
   quantity: quantitySchema,
   unitPriceMinor: estimateSchema.optional(),
   unit: shoppingText(12).optional(),
+  category: storedShoppingCategory.optional(),
 });
 const purchaseItem = purchaseItemInput.extend({ done: z.boolean() });
 const purchaseFields = z.strictObject({
@@ -60,11 +64,12 @@ function uniqueIds(rows: readonly { id: string }[]) {
   return new Set(rows.map(({ id }) => id)).size === rows.length;
 }
 
+const purchaseItemChange = purchaseItemInput.extend({ category: shoppingCategoryChoice.optional() });
+
+export const purchaseItemInputSchema = purchaseItemChange.extend({ quantity: quantitySchema.default('1') });
+
 export const createPurchaseInput = purchaseFields.extend({
-  items: z
-    .array(purchaseItemInput.extend({ quantity: quantitySchema.default('1') }))
-    .max(maxPurchaseItems)
-    .default([]),
+  items: z.array(purchaseItemInputSchema).max(maxPurchaseItems).default([]),
 });
 export const editPurchaseInput = purchaseFields
   .extend({
@@ -73,7 +78,6 @@ export const editPurchaseInput = purchaseFields
   })
   .omit({ id: true })
   .partial();
-export const purchaseItemInputSchema = purchaseItemInput.extend({ quantity: quantitySchema.default('1') });
 export const repeatPurchaseInput = z.strictObject({ id: z.uuid(), newId: z.uuid(), date: z.iso.date() });
 export const recordPurchaseInput = z.strictObject({
   id: z.uuid(),
@@ -92,8 +96,8 @@ export type HouseholdPurchaseChange =
   | { kind: 'create-purchase'; value: z.input<typeof createPurchaseInput> }
   | { kind: 'edit-purchase'; id: string; changes: z.infer<typeof editPurchaseInput> }
   | { kind: 'archive-purchase'; id: string; archived: boolean }
-  | { kind: 'add-purchase-item'; id: string; item: z.infer<typeof purchaseItemInput> }
-  | { kind: 'edit-purchase-item'; id: string; item: z.infer<typeof purchaseItemInput> }
+  | { kind: 'add-purchase-item'; id: string; item: z.infer<typeof purchaseItemChange> }
+  | { kind: 'edit-purchase-item'; id: string; item: z.infer<typeof purchaseItemChange> }
   | { kind: 'remove-purchase-item'; id: string; itemId: string }
   | HouseholdTick
   | { kind: 'delete-purchase'; id: string }
@@ -195,7 +199,7 @@ export function changeHouseholdPurchase(
       ...ledger,
       plannedPurchases: [
         ...purchases,
-        { ...fields, archived: false, items: items.map((item) => ({ ...item, done: false })) },
+        { ...fields, archived: false, items: items.map((item) => ({ ...applyShoppingCategory(item), done: false })) },
       ],
     };
   }
@@ -271,7 +275,7 @@ function updatePurchase(
       };
     }
     case 'add-purchase-item':
-      return { ...purchase, items: [...purchase.items, { ...change.item, done: false }] };
+      return { ...purchase, items: [...purchase.items, { ...applyShoppingCategory(change.item), done: false }] };
     case 'edit-purchase-item':
     case 'remove-purchase-item':
     case 'tick-purchase-item': {
@@ -288,7 +292,7 @@ function updatePurchase(
 
         switch (change.kind) {
           case 'edit-purchase-item':
-            return [{ ...change.item, done: item.done }];
+            return [{ ...applyShoppingCategory(change.item, item.category), done: item.done }];
           case 'remove-purchase-item':
             return [];
           case 'tick-purchase-item':
