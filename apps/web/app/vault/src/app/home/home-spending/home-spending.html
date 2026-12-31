@@ -1,0 +1,212 @@
+<section aria-labelledby="home-monthly-spending">
+  <h2 appUI uiSize="sm" id="home-monthly-spending" i18n="@@homeSpendingMonth">Spending in {{ monthName() }}</h2>
+
+  <div class="spending-card workspace-list-card">
+    <div class="figures" [class.figures-paired]="hasHousehold()">
+      <div class="figures-source">
+        @if (hasHousehold()) {
+          <a appUI class="source-link" routerLink="/personal/charts">
+            <span class="swatch personal" aria-hidden="true"></span>
+            {{ sourceName.personal }}
+            <ng-container [ngTemplateOutlet]="chevron" />
+          </a>
+        }
+
+        @for (figure of personalFigures(); track figure.currency) {
+          <ng-container [ngTemplateOutlet]="spendingFigure" [ngTemplateOutletContext]="{ $implicit: figure }" />
+        }
+      </div>
+
+      @if (hasHousehold()) {
+        <div class="figures-source">
+          @if (householdFigure(); as figure) {
+            <a appUI class="source-link" routerLink="/household/expenses/charts">
+              <span class="swatch household" aria-hidden="true"></span>
+              {{ sourceName.household }}
+              <ng-container [ngTemplateOutlet]="chevron" />
+            </a>
+
+            <ng-container [ngTemplateOutlet]="spendingFigure" [ngTemplateOutletContext]="{ $implicit: figure }" />
+          } @else {
+            <div class="source-link">
+              <span class="swatch household" aria-hidden="true"></span>
+              {{ sourceName.household }}
+            </div>
+
+            <a appUI="button" variant="secondary" class="open-household" routerLink="/household">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path d="M6 11h12v10H6zm2 0V7a4 4 0 0 1 8 0v4" />
+              </svg>
+
+              <span i18n="@@homeOpenHouseholdShort">Open</span>
+
+              <span class="sr-only">{{ sourceName.household }}</span>
+            </a>
+          }
+        </div>
+      }
+    </div>
+
+    <div class="chart" aria-hidden="true">
+      @for (column of columns(); track column.month; let last = $last) {
+        <div class="chart-month" [class.chart-current]="last">
+          <div class="chart-bars">
+            <!-- eslint-disable-next-line @angular-eslint/template/no-inline-styles -- Angular applies the measured proportion through the CSSOM. -->
+            <span class="bar personal" [style.block-size.%]="extent(column.personal, plotMax())"></span>
+
+            @if (plotHousehold()) {
+              <!-- eslint-disable-next-line @angular-eslint/template/no-inline-styles -- Angular applies the measured proportion through the CSSOM. -->
+              <span class="bar household" [style.block-size.%]="extent(column.household, plotMax())"></span>
+            }
+          </div>
+
+          <span class="chart-label">{{ column.label }}</span>
+        </div>
+      }
+    </div>
+
+    <div class="sr-only">
+      <table>
+        <caption i18n="@@homeSpendingChart">Six months of spending</caption>
+
+        <thead>
+          <tr>
+            <th scope="col" i18n="@@homeChartMonth">Month</th>
+
+            <th scope="col">{{ sourceName.personal }}</th>
+
+            @if (plotHousehold()) {
+              <th scope="col">{{ sourceName.household }}</th>
+            }
+          </tr>
+        </thead>
+
+        <tbody>
+          @for (column of columns(); track column.month) {
+            <tr>
+              <th scope="row">{{ column.month | ledgerDate: true }}</th>
+
+              <td>{{ column.personal.toString() | ledgerMoney: mainCurrency() : 'code' : true }}</td>
+
+              @if (plotHousehold()) {
+                <td>{{ column.household.toString() | ledgerMoney: mainCurrency() : 'code' : true }}</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    @if (!hasHousehold()) {
+      <a appUI class="charts-link" routerLink="/personal/charts">
+        <span i18n="@@homeViewCharts">View charts</span>
+
+        <ng-container [ngTemplateOutlet]="chevron" />
+      </a>
+    }
+  </div>
+</section>
+
+<div class="home-spending-lists">
+  @if (upcoming().length) {
+    <section aria-labelledby="home-upcoming">
+      <h2 appUI uiSize="sm" id="home-upcoming" i18n="@@homeUpcomingExpenses">Upcoming expenses</h2>
+
+      <ul class="workspace-list-card">
+        @for (expense of upcoming(); track expense.source + '/' + expense.kind + '/' + expense.id) {
+          <li class="workspace-entry-row upcoming-row">
+            <time class="upcoming-date" [attr.datetime]="expense.date">
+              <span class="sr-only">{{ expense.date | ledgerDate }}</span>
+
+              <strong aria-hidden="true">{{ +expense.date.slice(8) }}</strong>
+
+              <span class="workspace-entry-context" aria-hidden="true">{{ datePart(expense.date) }}</span>
+            </time>
+
+            <div class="min-w-0">
+              <p class="font-semibold">{{ expense.name || expenseName }}</p>
+
+              <p class="workspace-entry-context">
+                <span class="swatch" [class]="expense.source" aria-hidden="true"></span>
+
+                @if (hasHousehold()) {
+                  {{ sourceName[expense.source] }} ·
+                } @else {
+                  <span class="sr-only">{{ sourceName.personal }} ·</span>
+                }
+                {{ kindLabel(expense) }}
+              </p>
+            </div>
+
+            @if (expense.amountMinor !== undefined) {
+              <p class="workspace-entry-value">
+                {{
+                  expense.amountMinor
+                    | ledgerMoney: expense.currency : (showCode(expense.currency) ? 'code' : 'own') : true
+                }}
+              </p>
+            }
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  <section class="home-recent" aria-labelledby="home-expenses">
+    <div class="recent-heading">
+      <h2 appUI uiSize="sm" id="home-expenses" i18n="@@homeRecentExpenses">Recent expenses</h2>
+
+      @if (!hasHousehold() && recent().length) {
+        <a appUI class="see-all" routerLink="/personal/movements" i18n="@@homeSeeAll">See all</a>
+      }
+    </div>
+
+    @if (recent().length) {
+      <ul class="workspace-list-card expense-list">
+        @for (expense of recent(); track expense.source + '/' + expense.id) {
+          <li class="workspace-entry-row expense-row">
+            <div class="min-w-0">
+              <p class="font-semibold">{{ expense.name }}</p>
+
+              <p class="workspace-entry-context">
+                @if (hasHousehold()) {
+                  <span class="swatch" [class]="expense.source" aria-hidden="true"></span>
+                  {{ sourceName[expense.source] }} ·
+                }
+
+                @if (expense.date === today()) {
+                  <ng-container i18n="@@shortExpenseToday">Today</ng-container>
+                } @else {
+                  <time [attr.datetime]="expense.date">{{ expense.date | ledgerDate }}</time>
+                }
+              </p>
+            </div>
+
+            <p class="workspace-entry-value">
+              {{
+                expense.amountMinor
+                  | ledgerMoney: expense.currency : (showCode(expense.currency) ? 'code' : 'own') : true
+              }}
+            </p>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p appUI tone="muted" class="workspace-form-card" i18n="@@homeNoExpenses">No expenses yet.</p>
+    }
+  </section>
+</div>
+
+<ng-template #spendingFigure let-figure>
+  <p class="spending-amount">
+    {{ figure.total | ledgerMoney: figure.currency : (showCode(figure.currency) ? 'code' : 'own') : true }}
+  </p>
+
+  <p class="workspace-entry-context">{{ figure.text }}</p>
+</ng-template>
+
+<ng-template #chevron>
+  <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+    <path d="m9 6 6 6-6 6" />
+  </svg>
+</ng-template>

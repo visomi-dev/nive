@@ -1,5 +1,6 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { createEnvironmentInjector, EnvironmentInjector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { VaultError } from '@visomi-stack/shared-db';
 import { authInterceptor } from '@nive/web-angular/auth/session/interceptor';
@@ -83,6 +84,34 @@ function transport() {
 
   return { api: TestBed.inject(DatabaseHttp), control: TestBed.inject(HttpTestingController), session };
 }
+
+it('keeps open-vault directory reads alive across destruction of their route provider', async () => {
+  const { control } = transport();
+  const route = createEnvironmentInjector([DatabaseHttp], TestBed.inject(EnvironmentInjector));
+  const api = route.get(DatabaseHttp);
+  const lifetime = new AbortController();
+  const path = '/api/vault/workspaces?includeDeleting=true';
+  const query = new URLSearchParams({ includeDeleting: 'true' });
+  const pending = api.readOpenVaultDirectory(query, lifetime.signal);
+  const request = control.expectOne(path);
+
+  route.destroy();
+  request.flush({ items: [], next: 'next-page' });
+
+  await expect(pending).resolves.toEqual({ items: [], next: 'next-page' });
+
+  query.set('after', 'next-page');
+  const next = api.readOpenVaultDirectory(query, lifetime.signal);
+  const page = control.expectOne(`${path}&after=next-page`);
+  const cancelled = expect(next).rejects.toBeDefined();
+
+  lifetime.abort();
+  expect(page.cancelled).toBe(true);
+
+  await cancelled;
+
+  control.verify();
+});
 
 it('releases the fence before the server responds and cancels the in-flight request on unsubscribe', async () => {
   const { api, control } = transport();

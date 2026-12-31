@@ -1,6 +1,7 @@
 @let canSave = store.canSave();
 @let monthly = totals();
 @let page = screen() === 'expenses/months' ? 'expenses' : screen();
+@let recurringEditorOpen = recurringEdit() || confirmingPost();
 
 @if (page) {
   @if (page === 'settings/profile') {
@@ -55,8 +56,8 @@
 
 @switch (page) {
   @case ('') {
-    <div class="workspace-split household-overview">
-      <div class="household-overview-main">
+    <div class="workspace-split workspace-overview">
+      <div class="workspace-overview-main">
         <section class="workspace-field" data-household-field>
           <ng-container [ngTemplateOutlet]="ledgerTitle" />
 
@@ -65,18 +66,63 @@
             [ngTemplateOutletContext]="{ $implicit: 'household-overview-months', forest: true }"
           />
 
-          <div class="household-field-total" aria-live="polite" aria-atomic="true">
-            <p class="household-field-label" i18n="@@householdSpent">Spent together</p>
+          <div class="workspace-field-total" aria-live="polite" aria-atomic="true">
+            <p class="workspace-field-label" i18n="@@householdSpent">Spent together</p>
 
             <strong data-household-spent class="workspace-field-amount">{{ money(monthly.spentMinor) }}</strong>
 
             @if (comparison(); as comparisonText) {
-              <p class="household-comparison">{{ comparisonText }}</p>
+              <p class="workspace-comparison">{{ comparisonText }}</p>
             }
           </div>
         </section>
 
-        <div class="household-overview-body">
+        <div class="workspace-overview-body">
+          @if (showAccounts()) {
+            <section class="grid gap-2" aria-labelledby="household-accounts-heading">
+              <h2 appUI uiSize="sm" id="household-accounts-heading" i18n="@@householdAccountsHeading">Accounts</h2>
+
+              <ul class="workspace-list-card">
+                @for (account of accountBalances(); track account.id) {
+                  <li>
+                    <a
+                      class="workspace-entry-row no-underline ui-focus-ring"
+                      routerLink="/household/accounts/detail"
+                      [fragment]="account.id"
+                      queryParamsHandling="preserve"
+                    >
+                      <span class="min-w-0">
+                        <strong>{{ account.name }}</strong>
+
+                        @if (account.archived) {
+                          <span class="workspace-entry-context block" i18n="@@householdAccountArchived">
+                            Archived account
+                          </span>
+                        }
+                      </span>
+
+                      <strong class="workspace-entry-value">{{ money(account.balanceMinor) }}</strong>
+                    </a>
+                  </li>
+                }
+
+                @if (hasRoomForAccount()) {
+                  <li [class.invisible]="!canSave">
+                    <a
+                      app-action-row
+                      icon="account"
+                      [routerLink]="canSave ? '/household/accounts/add' : null"
+                      queryParamsHandling="preserve"
+                      i18n="@@householdAccountAdd"
+                    >
+                      Add account
+                    </a>
+                  </li>
+                }
+              </ul>
+            </section>
+          }
+
           <ng-container [ngTemplateOutlet]="addExpense" />
 
           @let contributionNotice = capacityNotice('contribution', overviewNoticeAt);
@@ -103,10 +149,12 @@
 
           <div class="household-shortcuts">
             @for (shortcut of shortcuts; track shortcut.path) {
-              <a [routerLink]="shortcut.path" queryParamsHandling="preserve" class="household-shortcut ui-focus-ring">
-                <span class="household-shortcut-icon">
-                  <ng-container [ngTemplateOutlet]="icon" [ngTemplateOutletContext]="{ $implicit: shortcut.icon }" />
-                </span>
+              <a
+                app-workspace-shortcut
+                [icon]="shortcut.icon"
+                [routerLink]="shortcut.path"
+                queryParamsHandling="preserve"
+              >
                 {{ shortcut.label }}
               </a>
             }
@@ -114,13 +162,13 @@
         </div>
       </div>
 
-      <div class="household-overview-body household-overview-aside">
+      <div class="workspace-overview-body household-overview-aside">
         @if (monthly.spentMinor !== '0' || monthly.contributedMinor !== '0') {
           <section class="grid gap-2" aria-labelledby="household-paid-heading">
             <h2 appUI uiSize="sm" id="household-paid-heading" i18n="@@householdWhoPaid">Who paid</h2>
 
             <ul class="workspace-list-card">
-              @for (member of paidShares(); track member.id) {
+              @for (member of paidShares(); track $index) {
                 <li class="workspace-entry-row household-payer">
                   <span class="household-avatar" aria-hidden="true">
                     {{ member.name.charAt(0).toLocaleUpperCase() }}
@@ -161,7 +209,7 @@
 
         @if (recent().length) {
           <section aria-labelledby="household-recent-heading">
-            <div class="household-section-heading">
+            <div class="workspace-section-heading">
               <h2 appUI uiSize="sm" id="household-recent-heading" i18n="@@householdRecentExpenses">Recent expenses</h2>
 
               <ng-container [ngTemplateOutlet]="viewAll" />
@@ -264,7 +312,7 @@
         <div class="household-entry-groups">
           @for (day of dayGroups(); track day.date) {
             <section class="grid gap-2" [attr.aria-labelledby]="'household-day-' + day.date">
-              <h2 [id]="'household-day-' + day.date" class="household-day">
+              <h2 [id]="'household-day-' + day.date" class="workspace-day">
                 <time [attr.datetime]="day.date">{{ dayLabel(day.date) }}</time>
               </h2>
 
@@ -332,7 +380,23 @@
           </div>
         }
 
-        @if ('account' in row.entry && row.entry.account) {
+        @if (accountNames().get(row.entry.accountId ?? ''); as accountName) {
+          <div>
+            <dt class="font-semibold" i18n="@@householdSharedAccount">Household account</dt>
+
+            <dd>
+              <a
+                appUI
+                class="inline-flex min-h-11 items-center"
+                routerLink="/household/accounts/detail"
+                [fragment]="row.entry.accountId"
+                queryParamsHandling="preserve"
+              >
+                {{ accountName }}
+              </a>
+            </dd>
+          </div>
+        } @else if ('account' in row.entry && row.entry.account) {
           <div class="min-w-0 wrap-anywhere">
             <dt class="font-semibold" i18n="@@householdAccountLabel">Account label</dt>
 
@@ -348,11 +412,13 @@
           </div>
         }
 
-        <div>
-          <dt class="font-semibold">{{ row.kind === 'expense' ? payerLabel : contributorLabel }}</dt>
+        @if (row.kind === 'contribution' || !row.entry.accountId) {
+          <div>
+            <dt class="font-semibold">{{ row.kind === 'expense' ? payerLabel : contributorLabel }}</dt>
 
-          <dd>{{ names().get(row.memberId) }}</dd>
-        </div>
+            <dd>{{ names().get(row.memberId) }}</dd>
+          </div>
+        }
 
         <div>
           <dt class="font-semibold" i18n="@@householdDate">Date</dt>
@@ -377,7 +443,7 @@
           Void this transaction? It stays in the list and comes out of your totals.
         </p>
 
-        <div class="flex flex-col gap-2 sm:flex-row">
+        <div class="flex flex-col gap-2 max-sm:ui-stacked-actions sm:flex-row">
           <button
             #confirmButton
             appUI
@@ -399,25 +465,6 @@
         </div>
       } @else if (row.entry.voided) {
         <p appUI tone="muted" i18n="@@householdVoided">Voided</p>
-      } @else if (canSave) {
-        <div class="grid gap-3">
-          <a
-            appUI="button"
-            class="workspace-primary sm:w-fit!"
-            routerLink="/household/expenses/edit"
-            [fragment]="entryFragment(row)"
-            queryParamsHandling="preserve"
-            i18n="@@householdEdit"
-          >
-            Edit
-          </a>
-
-          <div class="workspace-list-card">
-            <button app-action-row icon="close" type="button" (click)="reviewVoid(row)" i18n="@@householdVoid">
-              Void transaction
-            </button>
-          </div>
-        </div>
       }
     } @else {
       <ng-container [ngTemplateOutlet]="missingEntry" />
@@ -459,55 +506,118 @@
 }
 
 <ng-template #ledgerTitle>
-  <h1
-    #ledgerHeading
-    appUI
-    appNavigationHeading
-    [appHeadingFocus]="true"
-    [appHeadingFragment]="fragment() ?? ''"
-    id="household-view"
-    [class.workspace-title]="!!page"
-    class="wrap-anywhere"
-  >
-    @switch (page) {
-      @case ('expenses') {
-        <ng-container i18n="@@householdActivity">Expenses and contributions</ng-container>
-      }
-      @case ('expenses/recurring') {
-        <ng-container i18n="@@householdRecurring">Recurring expenses</ng-container>
-      }
-      @case ('expenses/add') {
-        <ng-container i18n="@@householdNewExpense">New expense</ng-container>
-      }
-      @case ('expenses/contribution') {
-        <ng-container i18n="@@householdNewContribution">New contribution</ng-container>
-      }
-      @case ('expenses/edit') {
-        @if (edit()?.kind === 'contribution') {
-          <ng-container i18n="@@householdEditContribution">Edit contribution</ng-container>
-        } @else {
-          <ng-container i18n="@@householdEditExpense">Edit expense</ng-container>
+  <div class="flex min-w-0 items-center justify-between gap-2">
+    <h1
+      #ledgerHeading
+      appUI
+      appNavigationHeading
+      [appHeadingFocus]="true"
+      [appHeadingFragment]="fragment() ?? ''"
+      id="household-view"
+      [class.workspace-title]="!!page"
+      class="wrap-anywhere"
+    >
+      @switch (page) {
+        @case ('expenses') {
+          <ng-container i18n="@@householdActivity">Expenses and contributions</ng-container>
+        }
+        @case ('expenses/recurring') {
+          <ng-container i18n="@@householdRecurring">Recurring expenses</ng-container>
+        }
+        @case ('expenses/add') {
+          <ng-container i18n="@@householdNewExpense">New expense</ng-container>
+        }
+        @case ('expenses/contribution') {
+          <ng-container i18n="@@householdNewContribution">New contribution</ng-container>
+        }
+        @case ('expenses/edit') {
+          @if (edit()?.kind === 'contribution') {
+            <ng-container i18n="@@householdEditContribution">Edit contribution</ng-container>
+          } @else {
+            <ng-container i18n="@@householdEditExpense">Edit expense</ng-container>
+          }
+        }
+        @case ('expenses/detail') {
+          @if (selected()?.kind === 'contribution') {
+            <ng-container i18n="@@householdContribution">Contribution</ng-container>
+          } @else {
+            <ng-container i18n="@@householdExpense">Expense</ng-container>
+          }
+        }
+        @case ('settings/profile') {
+          <ng-container i18n="@@householdRename">Your name in the household</ng-container>
+        }
+        @default {
+          @if (ledger().name; as name) {
+            {{ name }}
+          } @else {
+            <ng-container i18n="@@householdTitle">Household</ng-container>
+          }
         }
       }
-      @case ('expenses/detail') {
-        @if (selected()?.kind === 'contribution') {
-          <ng-container i18n="@@householdContribution">Contribution</ng-container>
-        } @else {
-          <ng-container i18n="@@householdExpense">Expense</ng-container>
+    </h1>
+
+    @if (page === 'expenses/detail') {
+      @if (selected(); as row) {
+        @if (!row.entry.voided && !voiding(row) && canSave) {
+          <app-more-options>
+            <a
+              app-action-row
+              icon="edit"
+              routerLink="/household/expenses/edit"
+              [fragment]="entryFragment(row)"
+              queryParamsHandling="preserve"
+              i18n="@@householdEdit"
+            >
+              Edit
+            </a>
+
+            <button app-action-row icon="close" type="button" (click)="reviewVoid(row)" i18n="@@householdVoid">
+              Void transaction
+            </button>
+          </app-more-options>
         }
       }
-      @case ('settings/profile') {
-        <ng-container i18n="@@householdRename">Your name in the household</ng-container>
-      }
-      @default {
-        @if (ledger().name; as name) {
-          {{ name }}
-        } @else {
-          <ng-container i18n="@@householdTitle">Household</ng-container>
+    } @else if (page === 'expenses/recurring' && !recurringEditorOpen && ledger().recurring?.length) {
+      <app-more-options>
+        @for (item of ledger().recurring; track item.id) {
+          <div role="group" [attr.aria-label]="item.description">
+            <p appUI uiSize="sm" tone="muted" class="pt-2">{{ item.description }}</p>
+
+            <button
+              app-action-row
+              icon="edit"
+              type="button"
+              [disabled]="!canSave"
+              (click)="startRecurring(item)"
+              i18n="@@householdEdit"
+            >
+              Edit
+            </button>
+
+            <button
+              appUI
+              app-action-row
+              icon="settings"
+              class="border-b-0!"
+              #toggleSchedule="appButton"
+              uiBusyDelay="300"
+              type="button"
+              variant="ghost"
+              [disabled]="!toggleSchedule.pending() && !canSave"
+              (click)="toggleSchedule.track(toggleRecurring(item))"
+            >
+              @if (item.active) {
+                <ng-container i18n="@@householdPauseRecurring">Pause recurring expense</ng-container>
+              } @else {
+                <ng-container i18n="@@householdResumeRecurring">Resume recurring expense</ng-container>
+              }
+            </button>
+          </div>
         }
-      }
+      </app-more-options>
     }
-  </h1>
+  </div>
 </ng-template>
 
 <ng-template #viewAll let-empty="empty">
@@ -572,7 +682,12 @@
             </strong>
 
             <span class="workspace-entry-context block">
-              {{ names().get(row.memberId) }}
+              @if (row.kind === 'expense' && row.entry.accountId) {
+                {{ accountNames().get(row.entry.accountId) }}
+              } @else {
+                {{ names().get(row.memberId) }}
+              }
+
               @if ('group' in row.entry && row.entry.group) {
                 · {{ row.entry.group }}
               }
@@ -671,15 +786,28 @@
       </app-field>
     </div>
 
-    <app-field control-id="household-participant" [label]="editor.kind === 'expense' ? payerLabel : contributorLabel">
-      <select appUI id="household-participant" name="member" required>
-        @for (member of participants(defaultParticipant); track member.id) {
-          <option [value]="member.id" [selected]="member.id === defaultParticipant">
-            {{ member.name }}
-          </option>
-        }
-      </select>
-    </app-field>
+    @if (accounts().length) {
+      <app-household-account-picker
+        control-id="household-entry-shared-account"
+        [accounts]="accounts()"
+        [retained-id]="editor.entry?.accountId"
+        [(value)]="editorAccount"
+      />
+    }
+
+    @if (editor.kind === 'expense' && editorAccount()) {
+      <input type="hidden" name="member" [value]="defaultParticipant" />
+    } @else {
+      <app-field control-id="household-participant" [label]="editor.kind === 'expense' ? payerLabel : contributorLabel">
+        <select appUI id="household-participant" name="member" required>
+          @for (member of participants(defaultParticipant); track member.id) {
+            <option [value]="member.id" [selected]="member.id === defaultParticipant">
+              {{ member.name }}
+            </option>
+          }
+        </select>
+      </app-field>
+    }
 
     <app-field control-id="household-description" [label]="editor.kind === 'expense' ? descriptionLabel : noteLabel">
       <input
@@ -711,11 +839,13 @@
         </datalist>
       </app-field>
 
-      <app-household-expense-account
-        control-id="household-expense-account"
-        [value]="entry && 'account' in entry ? (entry.account ?? '') : ''"
-        [suggestions]="accountLabels()"
-      />
+      @if (!editorAccount()) {
+        <app-household-expense-account
+          control-id="household-expense-account"
+          [value]="entry && 'account' in entry ? (entry.account ?? '') : ''"
+          [suggestions]="accountLabels()"
+        />
+      }
 
       <app-expense-items-editor
         prefix="household-expense"
@@ -740,7 +870,7 @@
 
     <ng-container [ngTemplateOutlet]="saveError" />
 
-    <div class="flex flex-col gap-2 sm:flex-row">
+    <div class="flex flex-col gap-2 max-sm:ui-stacked-actions sm:flex-row">
       <button
         appUI
         #saveEntry="appButton"
@@ -757,7 +887,8 @@
         appUI="button"
         variant="secondary"
         class="w-full sm:w-fit"
-        routerLink="/household/expenses"
+        [routerLink]="entryReturn().path"
+        [fragment]="entryReturn().id"
         queryParamsHandling="preserve"
       >
         {{ cancelLabel }}
@@ -768,7 +899,7 @@
 
 <ng-template #recurring>
   <section class="grid gap-4" aria-labelledby="household-view">
-    @if (!editing()) {
+    @if (!recurringEditorOpen) {
       @if (!ledger().recurring?.length) {
         <div class="workspace-empty">
           <app-welcome-art kind="spend" prefix="household-recurring-empty" class="w-full max-w-40" />
@@ -855,6 +986,15 @@
           </app-field>
         </div>
 
+        @if (accounts().length) {
+          <app-household-account-picker
+            control-id="household-recurring-shared-account"
+            [accounts]="accounts()"
+            [retained-id]="editor.entry?.accountId"
+            [value]="editor.entry?.accountId ?? ''"
+          />
+        }
+
         <app-field control-id="household-recurring-payer" [label]="payerLabel">
           <select appUI id="household-recurring-payer" name="member" required>
             @for (member of participants(payerId); track member.id) {
@@ -863,7 +1003,7 @@
           </select>
         </app-field>
 
-        <div class="flex flex-col gap-2 sm:flex-row">
+        <div class="flex flex-col gap-2 max-sm:ui-stacked-actions sm:flex-row">
           <button
             appUI
             #saveSchedule="appButton"
@@ -895,7 +1035,12 @@
             </div>
 
             <p appUI tone="muted">
-              {{ names().get(item.payerId) }} ·
+              @if (item.accountId) {
+                {{ accountNames().get(item.accountId) }} ·
+              } @else {
+                {{ names().get(item.payerId) }} ·
+              }
+
               <ng-container i18n="@@householdRecurringOnDay">Day {{ item.dayOfMonth }}</ng-container>
 
               @if (!item.active) {
@@ -903,42 +1048,6 @@
                 <ng-container i18n="@@householdRecurringPaused">Paused</ng-container>
               }
             </p>
-
-            @if (!editing()) {
-              <div class="grid">
-                <button
-                  app-action-row
-                  icon="edit"
-                  type="button"
-                  [disabled]="!canSave"
-                  [attr.aria-describedby]="'household-recurring-item-' + item.id"
-                  (click)="startRecurring(item)"
-                  i18n="@@householdEdit"
-                >
-                  Edit
-                </button>
-
-                <button
-                  appUI
-                  app-action-row
-                  icon="settings"
-                  class="border-b-0!"
-                  #toggleSchedule="appButton"
-                  uiBusyDelay="300"
-                  type="button"
-                  variant="ghost"
-                  [disabled]="!toggleSchedule.pending() && !canSave"
-                  [attr.aria-describedby]="'household-recurring-item-' + item.id"
-                  (click)="toggleSchedule.track(toggleRecurring(item))"
-                >
-                  @if (item.active) {
-                    <ng-container i18n="@@householdPauseRecurring">Pause recurring expense</ng-container>
-                  } @else {
-                    <ng-container i18n="@@householdResumeRecurring">Resume recurring expense</ng-container>
-                  }
-                </button>
-              </div>
-            }
           </li>
         }
       </ul>
@@ -954,7 +1063,7 @@
               {{ item.description }} · {{ money(item.amountMinor) }}
             </span>
 
-            @if (!editing()) {
+            @if (!recurringEditorOpen) {
               <button
                 app-action-row
                 icon="details"
@@ -1001,9 +1110,15 @@
             </div>
 
             <div class="wrap-anywhere">
-              <dt>{{ payerLabel }}</dt>
+              @if (pending.entry.accountId) {
+                <dt i18n="@@householdSharedAccount">Household account</dt>
 
-              <dd>{{ names().get(pending.entry.payerId) }}</dd>
+                <dd>{{ accountNames().get(pending.entry.accountId) }}</dd>
+              } @else {
+                <dt>{{ payerLabel }}</dt>
+
+                <dd>{{ names().get(pending.entry.payerId) }}</dd>
+              }
             </div>
           </dl>
 
@@ -1014,7 +1129,7 @@
 
           <ng-container [ngTemplateOutlet]="saveError" />
 
-          <div class="flex flex-col gap-2 sm:flex-row">
+          <div class="flex flex-col gap-2 max-sm:ui-stacked-actions sm:flex-row">
             <button
               #postButton
               appUI

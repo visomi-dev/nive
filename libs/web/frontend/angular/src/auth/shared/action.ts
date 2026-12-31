@@ -4,6 +4,7 @@ import { DestroyRef, Service, afterNextRender, computed, Injector, inject, signa
 import { Router } from '@angular/router';
 
 import { DocumentNavigation } from '../../shared/document-navigation';
+import { DocumentWork } from '../../shared/document-work';
 import { SurfaceLinks } from '../../shared/surface-links';
 import { Session } from '../session/session';
 import { destination, safeReturnTo } from '../session/navigation';
@@ -25,6 +26,7 @@ export class Action {
   private readonly session = inject(Session);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
+  private readonly documentWork = inject(DocumentWork);
 
   private readonly busyState = signal(false);
   private readonly ready = signal(false);
@@ -36,6 +38,7 @@ export class Action {
   private readonly leavingAction = signal<string | null>(null);
 
   private readonly browser = isPlatformBrowser(inject(PLATFORM_ID));
+  private readonly protectAction = this.documentWork.protect(this.busyState, this.destroyRef);
 
   private queuedWork: (() => void) | undefined;
 

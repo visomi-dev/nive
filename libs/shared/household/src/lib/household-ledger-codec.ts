@@ -3,6 +3,7 @@ import { maxVaultPlaintextBytes } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
 import { householdLedgerObjectId } from './household-access';
+import { householdTransferSchema } from './household-accounts';
 import { householdBlockEntryLimit } from './household-capacity';
 import {
   assembledHouseholdLedgerSchema,
@@ -48,6 +49,11 @@ const blockSchema = z.strictObject({
   ...monthPart,
   expenses: z.array(z.tuple([entryPosition, householdExpenseSchema])).max(householdBlockEntryLimit),
   contributions: z.array(z.tuple([entryPosition, householdContributionSchema])).max(householdBlockEntryLimit),
+  transfers: z
+    .array(z.tuple([entryPosition, householdTransferSchema]))
+    .min(1)
+    .max(householdBlockEntryLimit)
+    .optional(),
 });
 
 export type HouseholdLedgerIndex = z.infer<typeof indexSchema>;
@@ -97,8 +103,10 @@ function readHouseholdBlock(reference: Reference, unit: Unit | undefined): Block
   if (
     block.month !== month ||
     block.part !== part ||
-    block.expenses.length + block.contributions.length !== count ||
-    [...block.expenses, ...block.contributions].some(([, { date }]) => date.slice(0, 7) !== month)
+    block.expenses.length + block.contributions.length + (block.transfers?.length ?? 0) !== count ||
+    [...block.expenses, ...block.contributions, ...(block.transfers ?? [])].some(
+      ([, { date }]) => date.slice(0, 7) !== month,
+    )
   ) {
     throw new Error('household_block_invalid');
   }
@@ -116,8 +124,11 @@ export function joinHouseholdLedger(index: HouseholdLedgerIndex, units: readonly
 
   const blocks = references.map((reference) => readHouseholdBlock(reference, byId.get(reference.objectId)));
 
+  const transfers = orderedEntries(blocks.flatMap((block) => block.transfers ?? []));
+
   return assembledHouseholdLedgerSchema.parse({
     ...fields,
+    ...(transfers.length && { transfers }),
     expenses: orderedEntries(blocks.flatMap(({ expenses }) => expenses)),
     contributions: orderedEntries(blocks.flatMap(({ contributions }) => contributions)),
   });
@@ -180,12 +191,17 @@ export function splitHouseholdLedger(
     householdLedgerSchema.parse(input);
   }
 
-  const { expenses, contributions, ...fields } = assembledHouseholdLedgerSchema.parse({
+  const {
+    expenses,
+    contributions,
+    transfers = [],
+    ...fields
+  } = assembledHouseholdLedgerSchema.parse({
     ...input,
     version: indexedHouseholdLedgerVersion,
   });
 
-  type Entries = Pick<Block, 'expenses' | 'contributions'>;
+  type Entries = Required<Pick<Block, 'expenses' | 'contributions' | 'transfers'>>;
   type Month = {
     parts: Map<number, Entries>;
     prior: Map<number, { reference: Reference; unit: Unit }>;
@@ -211,7 +227,7 @@ export function splitHouseholdLedger(
     group.last = Math.max(part, group.last);
     group.prior.set(part, { reference, unit });
 
-    for (const [, { id }] of [...block.expenses, ...block.contributions]) {
+    for (const [, { id }] of [...block.expenses, ...block.contributions, ...(block.transfers ?? [])]) {
       oldParts.set(id, reference);
     }
   }
@@ -221,7 +237,7 @@ export function splitHouseholdLedger(
     const group = monthFor(month);
     const prior = oldParts.get(id);
     const part = prior?.month === month ? prior.part : group.last;
-    const entries = group.parts.get(part) ?? { expenses: [], contributions: [] };
+    const entries = group.parts.get(part) ?? { expenses: [], contributions: [], transfers: [] };
 
     group.parts.set(part, entries);
 
@@ -234,6 +250,10 @@ export function splitHouseholdLedger(
 
   for (const [position, entry] of contributions.entries()) {
     partFor(entry.id, entry.date).contributions.push([position, entry]);
+  }
+
+  for (const [position, entry] of transfers.entries()) {
+    partFor(entry.id, entry.date).transfers.push([position, entry]);
   }
 
   const units: Unit[] = [];
@@ -272,27 +292,33 @@ export function splitHouseholdLedger(
 
         const objectId = prior?.reference.objectId ?? newId();
         const revision = (prior?.reference.revision ?? 0) + 1;
-        const count = block.expenses.length + block.contributions.length;
+        const count = block.expenses.length + block.contributions.length + (block.transfers?.length ?? 0);
 
         blocks.push({ objectId, month, part: block.part, count, revision });
         units.push({ objectId, revision, text });
       };
 
-      const append = <K extends keyof Entries>(key: K, entry: Block[K][number]) => {
+      const append = <K extends keyof Entries>(key: K, entry: Entries[K][number]) => {
         const entryBytes = bytes(JSON.stringify(entry));
 
-        if (size + entryBytes + Number(block[key].length > 0) > maxLedgerBlockBytes) {
+        const overhead = () => (block[key] ? Number(block[key].length > 0) : ',"transfers":[]'.length);
+
+        if (size + entryBytes + overhead() > maxLedgerBlockBytes) {
           finish();
           block = emptyBlock(month, overflowPart());
           size = bytes(JSON.stringify(block));
         }
 
-        size += entryBytes + Number(block[key].length > 0);
-        (block[key] as Block[K][number][]).push(entry);
+        size += entryBytes + overhead();
+
+        const rows = (block[key] ??= []) as Entries[K][number][];
+
+        rows.push(entry);
       };
 
       entries.expenses.forEach((entry) => append('expenses', entry));
       entries.contributions.forEach((entry) => append('contributions', entry));
+      entries.transfers.forEach((entry) => append('transfers', entry));
       finish();
     }
   }

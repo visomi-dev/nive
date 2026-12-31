@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
-import { expectActionAligned, expectStackedActions } from './support/action-layout';
+import { moreOptionsTrigger, openMoreOptions } from './support/more-options';
+import { expectStackedActions } from './support/action-layout';
 import {
   authClientHeaders,
   completeAuthRequest,
@@ -63,7 +64,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   const accounts = page.locator('app-personal-accounts');
   const movements = page.locator('app-personal-movements');
-  const rows = movements.getByRole('list', { name: 'Movement list' }).locator(':scope > li');
+  const rows = movements.getByRole('list', { name: 'Movement list' }).locator('[data-movement-row]');
   const synced = () => expect(vaultSync(page)).toHaveText('Your data is synced');
   const today = localToday();
   const checking = accounts.getByRole('link', { name: /Checking/ });
@@ -113,11 +114,10 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await expect(backToAccounts).toHaveCSS('text-decoration-line', 'none');
 
-  const rename = detail.getByRole('button', { name: 'Rename Checking' });
+  const accountOptions = await openMoreOptions(accounts);
+  const rename = accountOptions.getByRole('button', { name: 'Rename Checking' });
 
   await expect(rename).toHaveCSS('padding-left', '0px');
-
-  await expectActionAligned(accounts.getByRole('heading', { name: 'Checking', level: 1 }), rename);
 
   await rename.click();
 
@@ -215,7 +215,9 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await expense.getByRole('link').click();
 
-  await movementDetail.getByRole('button', { name: 'Edit', exact: true }).click();
+  const editOptions = await openMoreOptions(movementDetail);
+
+  await editOptions.getByRole('button', { name: 'Edit', exact: true }).click();
 
   await expect(movements.getByRole('heading', { name: 'Edit movement', level: 1 })).toBeFocused();
 
@@ -249,9 +251,9 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await transfer.getByRole('link').click();
 
-  const voidButton = movementDetail.getByRole('button', { name: 'Void transaction', exact: true });
-
-  await expectActionAligned(movementDetail.getByRole('heading', { name: 'Synthetic transfer', level: 1 }), voidButton);
+  const optionsTrigger = moreOptionsTrigger(movementDetail);
+  const movementOptions = await openMoreOptions(movementDetail, 'Enter');
+  const voidButton = movementOptions.getByRole('button', { name: 'Void transaction', exact: true });
 
   await voidButton.focus();
 
@@ -264,7 +266,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
   const cancelVoid = voidDialog.getByRole('button', { name: 'Cancel' });
   const confirmVoid = voidDialog.getByRole('button', { name: 'Void movement', exact: true });
 
-  await expectStackedActions(confirmVoid, cancelVoid);
+  await expectStackedActions([confirmVoid, cancelVoid]);
 
   await expect(cancelVoid).toBeFocused();
 
@@ -280,7 +282,9 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await expect(voidDialog).toBeHidden();
 
-  await expect(voidButton).toBeFocused();
+  await expect(optionsTrigger).toBeFocused();
+
+  await openMoreOptions(movementDetail);
 
   await voidButton.click();
 
@@ -294,7 +298,9 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await synced();
 
-  await detail.getByRole('button', { name: 'Archive Savings' }).click();
+  const archiveOptions = await openMoreOptions(accounts);
+
+  await archiveOptions.getByRole('button', { name: 'Archive Savings' }).click();
 
   const archiveDialog = page.getByRole('dialog', { name: 'Archive account?' });
 
@@ -366,13 +372,17 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await movements.getByLabel('Month', { exact: true }).selectOption('2025-06');
 
-  await expect(rows.getByText('No movements match these filters.')).toBeVisible();
+  const movementList = movements.getByRole('list', { name: 'Movement list' });
+
+  await expect(movementList.getByText('No movements match these filters.', { exact: true })).toBeVisible();
+
+  await expect(rows).toHaveCount(0);
 
   const month = movements.getByLabel('Month', { exact: true });
 
   await expect(month).toHaveAccessibleDescription('This also changes the closing balances shown for your accounts.');
 
-  await movements.getByRole('button', { name: 'Clear filters' }).click();
+  await movementList.getByRole('button', { name: 'Clear filters', exact: true }).click();
 
   await expect(month).toHaveValue('');
 
@@ -396,7 +406,9 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await groceries.getByRole('link').click();
 
-  await movementDetail.getByRole('button', { name: 'Edit', exact: true }).click();
+  const latestMovementOptions = await openMoreOptions(movementDetail);
+
+  await latestMovementOptions.getByRole('button', { name: 'Edit', exact: true }).click();
 
   await expect(movements.getByRole('heading', { name: 'Edit movement', level: 1 })).toBeFocused();
 
@@ -481,7 +493,9 @@ test(
       page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Personal' }),
     ).toHaveAttribute('aria-current', 'page');
 
-    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const editOptions = await openMoreOptions(page);
+
+    await editOptions.getByRole('button', { name: 'Edit', exact: true }).click();
 
     const edit = new URL(page.url());
 

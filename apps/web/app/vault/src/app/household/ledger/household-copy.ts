@@ -20,6 +20,7 @@ export function householdCopyDestination(ledger: HouseholdLedger, blocksEnabled 
     blocksEnabled,
     capacity: householdCapacity(ledger),
     accountLabels: householdAccounts(ledger),
+    accounts: ledger.accounts ?? [],
     entryIds: {
       expense: new Set(ledger.expenses.map(({ id }) => id)),
       contribution: new Set(ledger.contributions.map(({ id }) => id)),
@@ -89,10 +90,19 @@ export function householdCopyEntries(
   ledger: Ledger,
   selected: ReadonlyMap<string, HouseholdCopyKind>,
   approvedAccounts?: ReadonlyMap<string, string>,
+  receivingAccounts?: ReadonlyMap<string, string>,
 ) {
   return ledger.movements.flatMap(({ id, movement, pendingHouseholdCopy }) =>
     selected.has(id) && pendingHouseholdCopy
-      ? [{ id, movement, copy: pendingHouseholdCopy, account: approvedAccounts?.get(id) }]
+      ? [
+          {
+            id,
+            movement,
+            copy: pendingHouseholdCopy,
+            account: approvedAccounts?.get(id),
+            ...(receivingAccounts?.has(id) && { accountId: receivingAccounts.get(id) }),
+          },
+        ]
       : [],
   );
 }
@@ -144,12 +154,14 @@ export function copyHouseholdEntries(
 ): HouseholdLedger {
   requireWritableHousehold(ledger, blocksEnabled);
 
-  return entries.reduce((current, { movement, copy, account }) => {
+  return entries.reduce((current, { movement, copy, account, accountId }) => {
     const expenseExists = current.expenses.some(({ id }) => id === copy.entryId);
     const contributionExists = current.contributions.some(({ id }) => id === copy.entryId);
     const expense = copy.kind === 'expense';
 
-    if ((expense && contributionExists) || (!expense && expenseExists)) {
+    const conflictingKind = expense ? contributionExists : expenseExists;
+
+    if (conflictingKind || current.transfers?.some(({ id }) => id === copy.entryId)) {
       throw new Error('household_copy_kind');
     }
 
@@ -175,7 +187,7 @@ export function copyHouseholdEntries(
         })
       : changeHouseholdLedger(current, {
           kind: 'add-contribution',
-          value: { ...common, memberId, note: movement.note || undefined },
+          value: { ...common, memberId, note: movement.note || undefined, ...(accountId && { accountId }) },
         });
   }, ledger);
 }

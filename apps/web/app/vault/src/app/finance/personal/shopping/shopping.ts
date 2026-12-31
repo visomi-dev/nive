@@ -26,6 +26,7 @@ import {
 import { Button, Checkbox, Field, Heading, Input, Link, LinkButton, Select, Text } from '@nive/web-angular/ui';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { MoreOptions } from '@nive/web-angular/shared/more-options/more-options';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
@@ -48,6 +49,7 @@ type Focus = { kind: 'editor' } | { kind: 'list'; id: string };
   imports: [
     WelcomeArt,
     ActionRow,
+    MoreOptions,
     WorkspaceBackLink,
     Button,
     LinkButton,

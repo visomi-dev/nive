@@ -4,11 +4,12 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { exampleVaultPairingLinkSchema } from '@visomi-stack/shared-db';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { Heading, Link } from '@nive/web-angular/ui';
+import { Button, Heading, Link } from '@nive/web-angular/ui';
 import { safeReturnTo } from '@nive/web-angular/auth/session/navigation';
 import { householdPath, personalPath, vaultSettingsPath } from '@nive/web-angular/auth/session/workspace-return';
 
 import { WorkspaceBackLink } from '../../shared/workspace-back-link';
+import { vaultMessage } from '../../shared/vault/vault-messages';
 import { VaultPinReset } from '../pin-reset/pin-reset';
 import { savedPinResetReturn } from '../vault-navigation';
 import { ExampleVaultDevices } from '../../db/example-vault-devices/example-vault-devices';
@@ -18,7 +19,16 @@ import { VaultWorkspaces } from '../../db/vault-workspaces';
 
 @Component({
   selector: 'app-vault-pairing',
-  imports: [NavigationHeading, Heading, Link, RouterLink, ExampleVaultDevices, VaultPinReset, WorkspaceBackLink],
+  imports: [
+    NavigationHeading,
+    Button,
+    Heading,
+    Link,
+    RouterLink,
+    ExampleVaultDevices,
+    VaultPinReset,
+    WorkspaceBackLink,
+  ],
   providers: [VaultProfile, VaultWorkspaces],
   templateUrl: './pairing.html',
 })
@@ -36,8 +46,12 @@ export class VaultPairing {
   private readonly fragment = toSignal(this.route.fragment, { initialValue: this.route.snapshot.fragment });
   private readonly returnAfterVerification = signal<string | undefined>(undefined);
 
-  private readonly vaultProfile = signal<Awaited<ReturnType<VaultProfile['load']>>>(undefined);
+  private readonly profileState = signal<
+    NonNullable<Awaited<ReturnType<VaultProfile['load']>>> | 'loading' | 'failed' | 'retrying'
+  >('loading');
 
+  protected readonly retryingProfile = computed(() => this.profileState() === 'retrying');
+  protected readonly profileFailed = computed(() => this.profileState() === 'failed' || this.retryingProfile());
   protected readonly forgotPin = computed(
     () => this.fragment() === 'forgot-pin' || this.params().get('reset') === 'pin',
   );
@@ -46,9 +60,9 @@ export class VaultPairing {
   protected readonly recovering = computed(() => this.devices()?.recovering() ?? false);
   protected readonly pairingBackedSample = computed(() => this.params().get('sample') === 'vault-backup');
   protected readonly pairingRelyingParty = computed(() => {
-    const profile = this.vaultProfile();
+    const profile = this.profileState();
 
-    return profile?.objectBackups && this.pairingBackedSample() ? profile.rpId : '';
+    return typeof profile !== 'string' && profile.objectBackups && this.pairingBackedSample() ? profile.rpId : '';
   });
   protected readonly pairingTargets = computed(() => {
     const params = this.params();
@@ -119,6 +133,14 @@ export class VaultPairing {
     return parsed.success && this.pairingBackedSample() ? parsed.data.requestId : undefined;
   });
 
+  protected readonly profileError = vaultMessage('unavailable');
+
+  protected retryProfile(): void {
+    if (this.profileState() === 'failed') {
+      this.profileState.set('retrying');
+    }
+  }
+
   private readonly activatePairing = afterNextRender(() => {
     const target = this.pairingTargets()[0];
 
@@ -130,12 +152,14 @@ export class VaultPairing {
   });
 
   private readonly verifyPairingProfile = effect((cleanup) => {
+    const state = this.profileState();
+
     if (
       !this.rendered() ||
       this.forgotPin() ||
       this.connectingElsewhere() ||
       !this.pairingTargets().length ||
-      this.vaultProfile()
+      (state !== 'loading' && state !== 'retrying')
     ) {
       return;
     }
@@ -145,7 +169,7 @@ export class VaultPairing {
     cleanup(() => controller.abort());
     void this.profile.load().then((profile) => {
       if (!controller.signal.aborted) {
-        this.vaultProfile.set(profile);
+        this.profileState.set(profile ?? 'failed');
       }
     });
   });

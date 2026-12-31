@@ -126,6 +126,12 @@ export class HomeOpening {
       return;
     }
 
+    if (!this.entry()) {
+      this.finishAtUnlock();
+
+      return;
+    }
+
     this.cancel();
   }
 }

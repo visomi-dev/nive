@@ -13,6 +13,7 @@ function setup() {
   const target = signal<object | null>(null);
   const vaultReady = signal(false);
   const pendingPersonalSetup = signal(false);
+  const hasDiscoveredHousehold = signal(false);
   const objectBackups = signal(true);
   const pending = signal(false);
   const synchronized = signal(false);
@@ -30,6 +31,7 @@ function setup() {
           target,
           vaultReady,
           pendingPersonalSetup,
+          hasDiscoveredHousehold,
           objectBackups,
           bindingLoaded: () => true,
           canInitialize: () => false,
@@ -46,6 +48,7 @@ function setup() {
     target,
     vaultReady,
     pendingPersonalSetup,
+    hasDiscoveredHousehold,
     objectBackups,
     pending,
     synchronized,
@@ -54,6 +57,23 @@ function setup() {
     upgradeRequired,
   };
 }
+
+it('uses Household discovery only after Personal detection succeeds', async () => {
+  const { entry, detectPersonal, hasDiscoveredHousehold } = setup();
+
+  hasDiscoveredHousehold.set(true);
+  expect(entry.hasHousehold()).toBe(false);
+
+  await entry.detect();
+
+  expect(entry.hasHousehold()).toBe(true);
+
+  detectPersonal.mockRejectedValueOnce(new VaultError('unavailable'));
+
+  await entry.detect();
+
+  expect(entry.hasHousehold()).toBe(false);
+});
 
 it('requires verified discovery and distinguishes a pending personal setup', async () => {
   const { entry, detectPersonal, pendingPersonalSetup } = setup();

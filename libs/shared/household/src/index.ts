@@ -6,3 +6,4 @@ export * from './lib/household-ledger-writes';
 export * from './lib/household-purchases';
 export * from './lib/household-months';
 export * from './lib/household-checklist';
+export * from './lib/household-accounts';

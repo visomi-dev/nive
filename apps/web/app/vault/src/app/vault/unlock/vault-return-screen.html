@@ -91,7 +91,7 @@
             <app-pin-input
               required
               [digits]="6"
-              [disabled]="!vault.canUnlockPin() || vault.busy()"
+              [disabled]="!vault.canUnlockPin() || vault.pinUnlockBusy()"
               [value]="vault.pinDraft()"
               (valueChange)="vault.pinDraft.set($event); vault.clearPinUnlockError()"
               (completed)="unlockPin()"

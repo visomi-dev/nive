@@ -108,6 +108,20 @@
                   If you already shared this expense, its label stays as saved.
                 </p>
               }
+            } @else if (initialDestination().accounts.length) {
+              <app-household-account-picker
+                [control-id]="'receiving-account-' + entry.id"
+                [label]="receivingLabel"
+                [accounts]="initialDestination().accounts"
+                [value]="receivingAccounts().get(entry.id) ?? ''"
+                (valueChange)="changeReceivingAccount(entry.id, $event)"
+              />
+
+              @if (entry.pendingHouseholdCopy) {
+                <p appUI tone="muted" i18n="@@householdCopyPendingReceivingAccount">
+                  A contribution you already shared keeps its account.
+                </p>
+              }
             }
           }
         </li>
@@ -139,21 +153,31 @@
   </p>
 }
 
+@if (openingError() && phase() === 'personal' && ready()) {
+  <p appUI role="alert" i18n="@@householdCopyBeforeOpening">
+    This movement is older than the account. Choose another account.
+  </p>
+}
+
 @if (error()) {
   <p appUI role="alert" i18n="@@householdCopyFailed">We couldn’t finish sharing. Try again.</p>
 }
 
 @let canShare = ready() && !capacityError() && !busy() && !active().interactiveBusy();
-<div [class]="movementId() ? 'flex flex-col gap-2 empty:hidden sm:flex-row' : 'contents'">
+<div [class]="movementId() ? 'flex flex-col gap-2 empty:hidden max-sm:ui-stacked-actions sm:flex-row' : 'contents'">
   @if (canShare && (phase() !== 'personal' || selected().size)) {
     <button
       appUI
       type="button"
       class="workspace-primary sm:w-fit!"
-      [disabled]="phase() === 'personal' && invalidAccount()"
+      [disabled]="phase() === 'personal' && (invalidAccount() || openingError())"
       (click)="save()"
     >
-      @if (movementId()) {
+      @if (
+        movementId() && initialDestination().accounts.length && selected().get(movementId() ?? '') === 'contribution'
+      ) {
+        <ng-container i18n="@@householdCopySaveContribution">Share contribution</ng-container>
+      } @else if (movementId()) {
         <ng-container i18n="@@householdCopySaveOne">Share this expense</ng-container>
       } @else {
         <ng-container i18n="@@householdCopySave">Bring expenses to household</ng-container>
