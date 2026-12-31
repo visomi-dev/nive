@@ -6,10 +6,10 @@
   max-inline-size: 38rem;
 }
 
-.movement-save-notice {
+.finance-save-notice {
   position: fixed;
   z-index: 40;
-  inset-block-end: calc(var(--workspace-toast-bottom) + var(--movement-save-notice-clearance, 0px));
+  inset-block-end: calc(var(--workspace-toast-bottom) + var(--finance-save-notice-clearance, 0px));
   inset-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;

@@ -274,6 +274,7 @@ export const sourceTags = {
     ['@household', '@recovery', '@welcome', '@passkeys'],
   'apps/web/app/vault/src/app/db/vault-pin-retirement.ts': ['@household', '@recovery', '@sync', '@backup', '@personal'],
   'apps/web/app/vault/src/app/db/personal-activity*.ts': ['@runtime', '@personal'],
+  'apps/web/app/vault/src/app/finance/finance-save-notice.ts': ['@personal', '@personal-import', '@household'],
   'apps/web/app/vault/src/app/finance/personal/activity/**': ['@runtime', '@personal'],
   'apps/web/app/vault/src/app/household/**': ['@household'],
   'apps/web/app/vault/src/app/onboarding/**': ['@welcome', '@onboarding-agent'],

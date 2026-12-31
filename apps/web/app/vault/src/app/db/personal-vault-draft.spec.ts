@@ -47,7 +47,14 @@ async function fixture() {
   const enqueue = vi.fn(async () => undefined);
   const drafts = {
     localDraft: async (key: string) => rows.get(key),
-    saveLocalDraft: async (key: string, _before: unknown, next: DataEnvelope | DataEnvelope[] | undefined) => {
+    saveLocalDraft: async (
+      key: string,
+      _before: unknown,
+      next: DataEnvelope | DataEnvelope[] | undefined,
+      authorize: () => void,
+    ) => {
+      authorize();
+
       if (next) {
         rows.set(key, next);
       } else {
@@ -207,6 +214,22 @@ it('keeps large drafts encrypted across reload and rejects swapped parts', async
     f.rows.set(f.create().key, [...(draft.envelope as DataEnvelope[])].reverse());
 
     await expect(f.create().read()).rejects.toMatchObject({ code: 'corrupt' });
+  } finally {
+    f.vault.close();
+    f.device.close();
+  }
+});
+
+it('marks a Personal offline save only once it reaches the local draft write', async () => {
+  const f = await fixture();
+
+  try {
+    const beforeWrite = vi.fn(() => expect(f.rows.size).toBe(0));
+
+    await f.create().save('Synthetic offline change', 1, undefined, vi.fn(), beforeWrite);
+
+    expect(beforeWrite).toHaveBeenCalledOnce();
+    expect(f.rows.size).toBe(1);
   } finally {
     f.vault.close();
     f.device.close();

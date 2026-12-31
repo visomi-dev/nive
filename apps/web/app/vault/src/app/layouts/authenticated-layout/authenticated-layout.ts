@@ -15,7 +15,7 @@ import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
 import { pinRecoveryCompletion, type PinRecoveryCompletion } from '../../vault/vault-navigation';
 import { HomeOpening } from '../../home/opening/home-opening';
 import { ExampleVaultPairingNotices } from '../../db/example-vault-pairing-notices';
-import { MovementSaveNotice } from '../../finance/personal/movements/movement-save-notice';
+import { FinanceSaveNotice } from '../../finance/finance-save-notice';
 import { DatabaseHttp } from '../../shared/db/http';
 import { VaultSession } from '../../shared/vault/vault-session';
 import { VaultSignOut } from '../../shared/vault/vault-sign-out';
@@ -50,7 +50,7 @@ type RoutedView = {
     RouterOutlet,
     AuthFeedback,
   ],
-  providers: [Action, AuthHttp, Logout, VaultSignOut, DatabaseHttp, ExampleVaultPairingNotices, MovementSaveNotice],
+  providers: [Action, AuthHttp, Logout, VaultSignOut, DatabaseHttp, ExampleVaultPairingNotices, FinanceSaveNotice],
   host: { '[attr.inert]': "opening.carried() && opening.pending() ? '' : null" },
   templateUrl: './authenticated-layout.html',
   styleUrl: './authenticated-layout.css',
@@ -67,7 +67,7 @@ export class AuthenticatedLayout {
   );
 
   protected readonly opening = inject(HomeOpening);
-  protected readonly movementSaveNotice = inject(MovementSaveNotice);
+  protected readonly financeSaveNotice = inject(FinanceSaveNotice);
 
   protected readonly entryLockVersion = signal(0);
 

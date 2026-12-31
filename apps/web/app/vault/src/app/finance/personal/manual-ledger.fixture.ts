@@ -43,7 +43,13 @@ export function setup(component: typeof Accounts | typeof Movements, date: strin
   const pending = signal(false);
   const canWriteObject = signal(true);
   const conflict = signal(false);
-  const write = async (transform: (before: Ledger) => Ledger) => {
+  const write = async (
+    transform: (before: Ledger) => Ledger,
+    _authorized?: () => boolean,
+    _revision?: number,
+    beforeWrite?: () => void,
+  ) => {
+    beforeWrite?.();
     ledger.set(transform(ledger()));
     revision.update((value) => value + 1);
   };

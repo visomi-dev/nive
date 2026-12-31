@@ -168,7 +168,7 @@ export class LedgerChanges {
     return commit();
   }
 
-  async setBalance(id: string, minor: string, today: string): Promise<void> {
+  async setBalance(id: string, minor: string, today: string, beforeWrite?: () => void): Promise<void> {
     if (this.busy()) {
       throw new Error('ledger_busy');
     }
@@ -176,7 +176,12 @@ export class LedgerChanges {
     this.writing.set(true);
 
     try {
-      await this.store.update((ledger) => setAccountBalance(ledger, id, minor, today));
+      await this.store.update(
+        (ledger) => setAccountBalance(ledger, id, minor, today),
+        undefined,
+        undefined,
+        beforeWrite,
+      );
     } finally {
       this.writing.set(false);
     }
@@ -196,15 +201,18 @@ export class LedgerChanges {
     this.writing.set(true);
 
     try {
-      await this.store.update((latest) => {
-        if (latest !== ledger) {
-          throw new VaultError('revision-conflict');
-        }
+      await this.store.update(
+        (latest) => {
+          if (latest !== ledger) {
+            throw new VaultError('revision-conflict');
+          }
 
-        beforeWrite?.();
-
-        return updated.ledger === ledger ? latest : updated.ledger;
-      }, current);
+          return updated.ledger === ledger ? latest : updated.ledger;
+        },
+        current,
+        undefined,
+        beforeWrite,
+      );
 
       const adding =
         operation.kind === 'add_account' ||
