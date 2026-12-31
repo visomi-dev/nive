@@ -264,7 +264,7 @@ export class VaultAgent {
 
       this.touch();
 
-      return loadHousehold(replica, membership.head, api, custody, signal);
+      return loadHousehold(replica, membership, api, custody, signal);
     };
 
     return runHouseholdLedger(value, load, signal, approve);
