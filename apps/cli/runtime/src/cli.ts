@@ -14,6 +14,7 @@ import { retireAgent } from './start-agent';
 import { financeCommands, financeUsage, runFinanceCommand } from './finance-cli';
 import { ledgerUpgradeMessage, vaultRelinkMessage } from './finance-errors';
 import { householdLedgerGroups, householdUsage, runHouseholdLedgerCommand } from './household-cli';
+import { paymentReminderUsage, runPaymentReminderCommand } from './payment-reminder-cli';
 import { commandActivity, runtimeErrorOutcome } from './runtime-telemetry';
 import { runTelemetryCommand } from './telemetry-consent';
 import { runHouseholdCommand, runVaultCommand } from './vault-cli';
@@ -28,6 +29,7 @@ const usage = [
   'Unlock duration: whole minutes (1m–60m) or 1h.',
   householdUsage,
   financeUsage,
+  paymentReminderUsage,
   'nive telemetry enable|disable|status',
 ].join('\n');
 
@@ -232,6 +234,12 @@ async function run(cancel: AbortController): Promise<number> {
   const finish = args[0] === 'init' ? undefined : commandActivity(directory, args);
 
   try {
+    if (args[0] === 'reminders') {
+      const code = await runPaymentReminderCommand(args.slice(1), directory, cancel.signal, finish);
+
+      return code;
+    }
+
     if (financeCommands.has(args[0])) {
       const code = await runFinanceCommand(args, directory, cancel.signal, finish);
 

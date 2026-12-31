@@ -1,40 +1,42 @@
-import { bootstrapDigest } from '@nive/finance';
-import { keyDomainId, vaultLocalKey, VaultError, syncBatchPushTimeoutMs, syncWatchBody } from '@visomi-stack/shared-db';
+import { VaultError, syncBatchPushTimeoutMs, syncWatchBody } from '@visomi-stack/shared-db';
 import { signSyncRequest } from '@visomi-stack/web-frontend-db';
 import { type z } from 'zod';
 
 import type { AccountCredentials } from './account-credential';
 import { financeInput } from './finance-errors';
-import { financePlanDigest } from './finance-protocol';
-import { loadHousehold, runHouseholdLedger } from './household-ledger';
-import { newBinding, RuntimeCustody } from './vault-custody';
-import { signedOut, VaultHttp, VaultHttpError, vaultPath, type Target } from './vault-http';
+import { readHouseholdSession, runHouseholdLedger } from './household-ledger';
+import { runHouseholdShare } from './household-share';
+import { RuntimeCustody } from './vault-custody';
+import {
+  finishVaultEnrollment,
+  initializeVault,
+  joinVault,
+  refreshVaultMembership,
+  requireVaultEnrollment,
+} from './vault-enrollment';
+import { signedOut, VaultHttp, VaultHttpError, type Target } from './vault-http';
 import type { RuntimeKeychain } from './vault-keychain';
 import type { BatchNotice } from './vault-outbox';
 import { VaultLedger } from './vault-ledger';
 import {
-  approvePairing,
-  awaitPairing,
-  installGrants,
-  initialKey,
-  initialRoster,
-  expiredUnapprovedPairing,
-  prepareInitialMembership,
-  requireInitialRecoveryCopy,
-  requestPairing,
-  type PairingNotice,
-} from './vault-membership';
+  applyReviewedVaultPlan,
+  runFinanceLedgerCommand,
+  vaultLedgerSession,
+  type VaultLedgerSession,
+} from './vault-ledger-session';
+import { approvePairing, initialKey } from './vault-membership';
+import { requestPaymentReminder, runPaymentReminder } from './vault-payment-reminders';
 import {
   defaultUnlockIdle,
   maxUnlockDuration,
   isHouseholdLedgerCommand,
+  localVaultLockState,
   reportsVaultRevocation,
   revokedVaultReply,
   vaultCommand,
   type Approve,
-  type HouseholdLedgerCommand,
   type Notice,
-  type VaultCommand,
+  type HouseholdLedgerCommand,
 } from './vault-protocol';
 import type { Enrollment, FileVaultStorage } from './vault-storage';
 
@@ -76,7 +78,12 @@ export class VaultAgent {
     notify: (value: Notice) => void,
     confirmSaved: (signal: AbortSignal, passphrase: string) => Promise<void>,
     signal: AbortSignal,
-    options: { approve?: Approve; target?: Target; onBatchNotices?: (notices: readonly BatchNotice[]) => void } = {},
+    options: {
+      approve?: Approve;
+      target?: Target;
+      householdAgent?: (scopeId: string) => Promise<VaultAgent>;
+      onBatchNotices?: (notices: readonly BatchNotice[]) => void;
+    } = {},
   ) {
     const value = financeInput(vaultCommand, input);
 
@@ -98,6 +105,57 @@ export class VaultAgent {
       return revokedVaultReply(value.kind);
     }
 
+    try {
+      const result = await this.withOperation(signal, async (lifetime) => {
+        if (value.kind === 'vault-status' && !this.custody) {
+          return { status: localVaultLockState(this.storage), ...this.pinWrapping() };
+        }
+
+        if (isHouseholdLedgerCommand(value)) {
+          return this.runHouseholdLedger(value, lifetime, options.approve);
+        }
+
+        const api = await VaultHttp.open(this.credentials, this.origin, lifetime);
+
+        if (value.kind === 'share-household' && !this.household) {
+          return runHouseholdShare(
+            value.share,
+            this.ledgerSession(api, lifetime),
+            options.householdAgent,
+            options.approve,
+          );
+        }
+
+        return 'pin' in value
+          ? this.usePin(value, { api, signal: lifetime, confirmSaved, notify, target: options.target })
+          : this.runCommand(value, api, lifetime, options.approve);
+      });
+
+      return result;
+    } catch (error) {
+      if (reportsVaultRevocation(value.kind, this.storage.revoked, this.household)) {
+        return revokedVaultReply(value.kind, error);
+      }
+
+      throw error;
+    } finally {
+      options.onBatchNotices?.(this.storage.batchNotices);
+    }
+  }
+
+  withHouseholdShare<T>(api: VaultHttp, signal: AbortSignal, run: (session: VaultLedgerSession) => Promise<T>) {
+    return this.withOperation(signal, (lifetime) => {
+      if (this.household && this.custody && !this.storage.revoked) {
+        return run(this.ledgerSession(api, lifetime));
+      }
+
+      const status = this.household ? localVaultLockState(this.storage) : 'invalid';
+
+      throw new Error(status === 'locked' || status === 'not_enrolled' ? `household_${status}` : status);
+    });
+  }
+
+  private async withOperation<T>(signal: AbortSignal, run: (lifetime: AbortSignal) => Promise<T>): Promise<T> {
     if (this.operation) {
       throw new Error('busy');
     }
@@ -111,32 +169,14 @@ export class VaultAgent {
 
       lifetime.throwIfAborted();
 
-      if (value.kind === 'vault-status' && !this.custody) {
-        return { status: this.lockedState(), ...this.pinWrapping() };
-      }
-
-      if (isHouseholdLedgerCommand(value)) {
-        const result = await this.runHouseholdLedger(value, lifetime, options.approve);
-
-        return result;
-      }
-
-      const api = await VaultHttp.open(this.credentials, this.origin, lifetime);
-      const result = await ('pin' in value
-        ? this.usePin(value, { api, signal: lifetime, confirmSaved, notify, target: options.target })
-        : this.runCommand(value, api, lifetime, options.approve));
+      const result = await run(lifetime);
 
       return result;
     } catch (error) {
       await this.lockForFailure(error);
 
-      if (reportsVaultRevocation(value.kind, this.storage.revoked, this.household)) {
-        return revokedVaultReply(value.kind, error);
-      }
-
       throw error;
     } finally {
-      options.onBatchNotices?.(this.storage.batchNotices);
       this.opening = undefined;
       this.operation = undefined;
     }
@@ -162,14 +202,24 @@ export class VaultAgent {
 
     value.pin = '';
 
+    const provision = {
+      api,
+      storage: this.storage,
+      household: this.household,
+      signal,
+      openCustody: (binding: Enrollment['binding']) => this.openCustody(binding, password, signal, true),
+      activate: (custody: RuntimeCustody, epoch: number) =>
+        this.activate(api, custody, epoch, defaultUnlockIdle, signal),
+    };
+
     try {
       switch (value.kind) {
         case 'init':
-          await this.init(api, password, confirmSaved, signal);
+          await initializeVault(provision, confirmSaved);
 
           return { status: 'initialized', ...this.pinWrapping() };
         case 'join':
-          await this.join(api, password, notify, signal, target);
+          await joinVault(provision, notify, target);
 
           return { status: 'joined', ...this.pinWrapping() };
         case 'unlock':
@@ -194,16 +244,14 @@ export class VaultAgent {
       return { status: 'available' };
     }
 
-    const custody = this.requireCustody(api);
+    const session = this.ledgerSession(api, signal);
 
     if (value.kind === 'bootstrap' || value.kind === 'apply-plan') {
-      return this.applyReviewed(value, { api, custody, signal }, approve);
+      return applyReviewedVaultPlan(value, session, approve);
     }
 
-    const { head, records, roster } = await this.refresh(api, custody, signal);
-    const ledger = new VaultLedger(this.storage, custody, { head, records, roster }, api, signal);
-
-    this.touch();
+    const { membership, replica: ledger } = await session.load();
+    const { head, roster } = membership;
 
     if (value.kind === 'discard-pending-batch') {
       return ledger.discardPendingBatch();
@@ -216,26 +264,19 @@ export class VaultAgent {
     }
 
     if (value.kind === 'pair') {
-      await approvePairing(api, custody, { roster, head, id: value.requestId, code: value.code }, signal);
+      await approvePairing(api, session.custody, { roster, head, id: value.requestId, code: value.code }, signal);
 
       return { status: 'paired' };
     }
 
-    if (value.kind === 'finance-read') {
-      return ledger.query(value.read);
+    if (value.kind === 'finance-read' || value.kind === 'finance-write' || value.kind === 'prepare-import') {
+      return runFinanceLedgerCommand(value, ledger, head);
     }
 
-    if (value.kind === 'finance-write') {
-      return ledger.change(
-        head,
-        { requestId: value.requestId, operations: [value.operation] },
-        undefined,
-        value.requireApproval,
-      );
-    }
+    if (value.kind === 'payment-reminders') {
+      const saved = await ledger.read();
 
-    if (value.kind === 'prepare-import') {
-      return ledger.prepareImport(head, value.batch, value.readOnly, value.expectedOwnerRfc);
+      return runPaymentReminder(value.command, saved, requestPaymentReminder(api, session.custody, head, signal));
     }
 
     const counts = await ledger.counts();
@@ -245,166 +286,29 @@ export class VaultAgent {
 
   private async runHouseholdLedger(value: HouseholdLedgerCommand, signal: AbortSignal, approve?: Approve) {
     if (!this.household || !this.custody) {
-      throw new Error(this.household ? this.lockedState() : 'invalid');
+      throw new Error(this.household ? localVaultLockState(this.storage) : 'invalid');
     }
 
     const api = await VaultHttp.open(this.credentials, this.origin, signal);
+    const session = this.ledgerSession(api, signal);
+
+    return runHouseholdLedger(value, () => readHouseholdSession(session), signal, approve);
+  }
+
+  private ledgerSession(api: VaultHttp, signal: AbortSignal) {
     const custody = this.requireCustody(api);
-    const load = async () => {
-      const membership = await this.refresh(api, custody, signal);
-      const replica = new VaultLedger(this.storage, custody, membership, api, signal);
+
+    return vaultLedgerSession(this.storage, api, custody, signal, async (lifetime) => {
+      const membership = await refreshVaultMembership(api, custody, this.storage, this.household, lifetime);
 
       this.touch();
 
-      return loadHousehold(replica, membership, api, custody, signal);
-    };
-
-    return runHouseholdLedger(value, load, signal, approve);
-  }
-
-  private async applyReviewed(
-    value: Extract<VaultCommand, { kind: 'bootstrap' | 'apply-plan' }>,
-    { api, custody, signal }: { api: VaultHttp; custody: RuntimeCustody; signal: AbortSignal },
-    approve?: Approve,
-  ) {
-    const digest = await (value.kind === 'bootstrap'
-      ? bootstrapDigest(value.plan)
-      : financePlanDigest(value.plan, value.importSelections));
-    const approved = await approve?.(digest, signal);
-
-    signal.throwIfAborted();
-
-    if (!approved) {
-      return { status: 'declined' };
-    }
-
-    if (approved !== digest) {
-      throw new Error('plan_changed');
-    }
-
-    const { head, records, roster } = await this.refresh(api, custody, signal);
-    const ledger = new VaultLedger(this.storage, custody, { head, records, roster }, api, signal);
-
-    this.touch();
-
-    if (value.kind === 'bootstrap') {
-      const status = await ledger.bootstrap(head, value.plan, approved);
-
-      return { status };
-    }
-
-    if ('batch' in value.plan) {
-      return ledger.applyImport(head, value.plan, approved, value.importSelections);
-    }
-
-    return ledger.change(head, value.plan, approved);
-  }
-
-  private async init(
-    api: VaultHttp,
-    pin: Uint8Array,
-    confirm: (signal: AbortSignal, passphrase: string) => Promise<void>,
-    signal: AbortSignal,
-  ) {
-    const key = await initialKey(api, this.storage, signal);
-    const pending = this.storage.enrollment?.initializing;
-
-    if (
-      pending &&
-      Date.parse(
-        pending.primary.payload.change.kind === 'bootstrap' ? pending.primary.payload.change.proof.expiresAt : '',
-      ) > Date.now()
-    ) {
-      throw new Error('init_resume');
-    }
-
-    await this.storage.reset();
-
-    const binding = newBinding(api, key);
-    const custody = await this.openCustody(binding, pin, signal, true);
-
-    try {
-      await custody.vault.initialize(binding);
-
-      const staged = await prepareInitialMembership(api, custody, confirm, signal);
-
-      await this.storage.setEnrollment(staged);
-
-      const { head, records, roster } = await this.finishEnrollment(api, custody, staged, signal);
-
-      requireInitialRecoveryCopy(roster, staged.initializing.recoveryCopy.recipient.deviceId);
-
-      await new VaultLedger(this.storage, custody, { head, records, roster }, api, signal).initialize(head);
-
-      this.activate(api, custody, head.pin.epoch, defaultUnlockIdle, signal);
-    } catch (error) {
-      custody.close();
-
-      if (!this.storage.enrollment) {
-        await this.storage.reset();
-      }
-
-      throw error;
-    }
-  }
-
-  private async join(
-    api: VaultHttp,
-    pin: Uint8Array,
-    notify: (value: PairingNotice) => void,
-    signal: AbortSignal,
-    householdTarget?: Target,
-  ) {
-    const target = await (householdTarget ?? api.workspace(signal));
-    const key = { ...vaultLocalKey(target), generation: 1 };
-    const roster = await api.roster(vaultPath(key), signal);
-    const stored = this.storage.enrollment;
-
-    if (!roster?.objectBackup || Boolean(roster.household) !== this.household) {
-      throw new Error(this.household ? 'household_missing' : 'vault_missing');
-    }
-
-    if (roster.phase !== 'ready') {
-      throw new Error('rotation_pending');
-    }
-
-    const expected = { ...key, generation: roster.key.generation };
-
-    if (keyDomainId(api.ownerId, roster.key) !== keyDomainId(api.ownerId, expected)) {
-      throw new VaultError('corrupt');
-    }
-
-    if (stored && !expiredUnapprovedPairing(stored, roster)) {
-      throw new Error('unlock_existing');
-    }
-
-    await this.storage.reset();
-
-    const binding = newBinding(api, roster.key);
-    const custody = await this.openCustody(binding, pin, signal, true);
-
-    try {
-      const staged = await requestPairing(api, custody, this.storage, { household: this.household, notify }, signal);
-      const { head, records, roster: installed } = await this.finishEnrollment(api, custody, staged, signal);
-
-      const ledger = new VaultLedger(this.storage, custody, { head, records, roster: installed }, api, signal);
-
-      await (this.household ? ledger.readHousehold() : ledger.read());
-
-      this.activate(api, custody, head.pin.epoch, defaultUnlockIdle, signal);
-    } catch (error) {
-      custody.close();
-
-      if (!this.storage.enrollment) {
-        await this.storage.reset();
-      }
-
-      throw error;
-    }
+      return membership;
+    });
   }
 
   private async unlock(api: VaultHttp, pin: Uint8Array, milliseconds: number, signal: AbortSignal) {
-    const enrollment = this.requireEnrollment(api);
+    const enrollment = requireVaultEnrollment(api, this.storage);
 
     clearTimeout(this.timeout);
     clearTimeout(this.unlockDeadline);
@@ -424,7 +328,8 @@ export class VaultAgent {
         await custody.protectPin(this.keychain, signal);
       }
 
-      const { head, records, roster } = await this.finishEnrollment(api, custody, enrollment, signal);
+      const target = { storage: this.storage, household: this.household };
+      const { head, records, roster } = await finishVaultEnrollment(api, custody, enrollment, target, signal);
 
       // A process can stop after membership reaches the server and before the empty ledger write.
       if (this.household) {
@@ -466,53 +371,8 @@ export class VaultAgent {
     return custody;
   }
 
-  private async finishEnrollment(api: VaultHttp, custody: RuntimeCustody, enrollment: Enrollment, signal: AbortSignal) {
-    const roster = await (enrollment.joining
-      ? awaitPairing(api, enrollment, signal)
-      : initialRoster(api, vaultPath(enrollment.binding.key), enrollment, signal));
-
-    if (Boolean(roster.household) !== this.household) {
-      throw new VaultError('corrupt');
-    }
-
-    const verified = await installGrants(api, custody, { enrollment, storage: this.storage, roster }, signal);
-
-    return { roster, ...verified };
-  }
-
-  private async refresh(api: VaultHttp, custody: RuntimeCustody, signal: AbortSignal) {
-    const enrollment = this.requireEnrollment(api);
-    const roster = await api.roster(vaultPath(enrollment.binding.key), signal);
-
-    if (!roster) {
-      throw new Error('vault_missing');
-    }
-
-    if (Boolean(roster.household) !== this.household) {
-      throw new VaultError('corrupt');
-    }
-
-    const verified = await installGrants(api, custody, { enrollment, storage: this.storage, roster }, signal);
-
-    return { roster, ...verified };
-  }
-
-  private requireEnrollment(api: VaultHttp) {
-    const saved = this.storage.enrollment;
-
-    if (!saved) {
-      throw new Error(this.lockedState());
-    }
-
-    if (saved.binding.ownerId !== api.ownerId || saved.binding.origin !== api.origin) {
-      throw new Error('account_mismatch');
-    }
-
-    return saved;
-  }
-
   private requireCustody(api: VaultHttp) {
-    this.requireEnrollment(api);
+    requireVaultEnrollment(api, this.storage);
     const current = this.custody;
 
     if (current?.vault.state !== 'ready') {
@@ -528,14 +388,6 @@ export class VaultAgent {
     }
 
     return undefined;
-  }
-
-  private lockedState() {
-    if (this.storage.revoked) {
-      return 'revoked';
-    }
-
-    return this.storage.enrollment ? 'locked' : 'not_enrolled';
   }
 
   private activate(api: VaultHttp, custody: RuntimeCustody, epoch: number, milliseconds: number, signal: AbortSignal) {
@@ -556,7 +408,7 @@ export class VaultAgent {
     this.stopWatching?.();
     const controller = new AbortController();
     const { signal } = controller;
-    const binding = this.requireEnrollment(api).binding;
+    const binding = requireVaultEnrollment(api, this.storage).binding;
     let timer: NodeJS.Timeout | undefined;
     let socket: Awaited<ReturnType<VaultHttp['socket']>> | undefined;
     const schedule = (delay: number) => {
@@ -586,10 +438,11 @@ export class VaultAgent {
 
       try {
         const fresh = await VaultHttp.open(this.credentials, this.origin, lifetime);
-        const { head, records, roster } = await this.refresh(fresh, custody, lifetime);
+        const membership = await refreshVaultMembership(fresh, custody, this.storage, this.household, lifetime);
+        const { head } = membership;
 
         if (this.household) {
-          await new VaultLedger(this.storage, custody, { head, records, roster }, fresh, lifetime).sync();
+          await new VaultLedger(this.storage, custody, membership, fresh, lifetime).sync();
         }
 
         lifetime.throwIfAborted();

@@ -19,17 +19,24 @@ import {
   householdReview,
   importHouseholdCommand,
   readHouseholdCommand,
+  shareHouseholdCommand,
   writeHouseholdCommand,
   type HouseholdReview,
 } from './household-protocol';
 import type { PairingNotice } from './vault-membership';
+import { paymentReminderCommand, paymentReminderReply } from './payment-reminder-protocol';
 import { batchNotices, maxBatchNotices } from './vault-outbox';
 import { pinWrappingSchema } from './vault-snapshot';
+import type { FileVaultStorage } from './vault-storage';
 
 const noticeSchema = z.union([
   z.strictObject({ pairingCode: z.string().regex(/^\d{8}$/), reviewUrl: z.url() }),
   z.strictObject({ recoverySaved: z.literal(true), passphrase: z.string().regex(/^[a-z-]+(?: [a-z-]+){11}$/) }),
-  z.strictObject({ approvalDigest: z.hash('sha256'), householdReview: householdReview.optional() }),
+  z.strictObject({
+    approvalDigest: z.hash('sha256'),
+    householdReview: householdReview.optional(),
+    financeReview: z.array(z.string()).min(1).optional(),
+  }),
 ]);
 
 export const vaultStatusReply = z.strictObject({
@@ -44,6 +51,7 @@ export const vaultReply = z.union([
   z.strictObject({ batchNotices }),
   z.strictObject({ error: z.string(), field: z.string().optional() }),
   financeReply,
+  paymentReminderReply,
   householdCapacityFailure,
   householdImportFailure,
   householdReply,
@@ -95,9 +103,11 @@ export const vaultCommand = z.discriminatedUnion('kind', [
   writeFinanceCommand,
   prepareImportCommand,
   applyFinanceCommand,
+  paymentReminderCommand,
   readHouseholdCommand,
   writeHouseholdCommand,
   importHouseholdCommand,
+  shareHouseholdCommand,
 ]);
 
 export type VaultCommand = z.input<typeof vaultCommand>;
@@ -106,8 +116,16 @@ export type HouseholdLedgerCommand = Extract<
   { kind: 'household-read' | 'household-write' | 'household-import' }
 >;
 
+export function localVaultLockState(storage?: Pick<FileVaultStorage, 'enrollment' | 'revoked'>) {
+  if (storage?.revoked) {
+    return 'revoked';
+  }
+
+  return storage?.enrollment ? 'locked' : 'not_enrolled';
+}
+
 export function reportsPersonalRevocation(kind: string) {
-  return kind === 'vault-status' || kind === 'bootstrap' || isFinanceCommand(kind);
+  return kind === 'vault-status' || kind === 'bootstrap' || kind === 'payment-reminders' || isFinanceCommand(kind);
 }
 
 export function reportsVaultRevocation(kind: VaultCommand['kind'], revoked: boolean, household = false) {
@@ -129,8 +147,13 @@ export function isHouseholdLedgerCommand(value: VaultCommand): value is Househol
 export type Notice =
   | PairingNotice
   | { recoverySaved: true; passphrase: string }
-  | { approvalDigest: string; householdReview?: HouseholdReview };
-export type Approve = (digest: string, signal: AbortSignal, review?: HouseholdReview) => Promise<string | undefined>;
+  | { approvalDigest: string; householdReview?: HouseholdReview; financeReview?: string[] };
+export type Approve = (
+  digest: string,
+  signal: AbortSignal,
+  householdReview?: HouseholdReview,
+  financeReview?: string[],
+) => Promise<string | undefined>;
 
 export function legacyVaultReply(result: object): object {
   if ('data' in result && result.data && typeof result.data === 'object' && 'capacity' in result.data) {

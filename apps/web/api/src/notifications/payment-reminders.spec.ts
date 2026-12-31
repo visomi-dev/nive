@@ -27,14 +27,17 @@ it('postpones a claimed monthly reminder in its own time zone without moving the
   vi.setSystemTime(new Date('2028-02-28T20:00:00Z'));
 
   try {
-    const result = await new PaymentReminders(db).action(session.sid, current, row.reference, 'tomorrow');
+    const reminders = new PaymentReminders(db);
+    const result = await reminders.withOwner(session.sid, current, (tx) =>
+      reminders.action(tx, current.id, row.reference, 'tomorrow'),
+    );
 
     expect(set).toHaveBeenCalledExactlyOnceWith({
       localDate: '2028-03-31',
       nextSendAt: new Date('2028-02-29T20:00:00Z'),
       claimedAt: null,
     });
-    expect(result).toMatchObject({
+    expect(result.reminder).toMatchObject({
       reference: row.reference,
       repeat: 'monthly',
       localDate: '2028-03-31',

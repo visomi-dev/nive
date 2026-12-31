@@ -330,10 +330,6 @@
     </div>
   }
 
-  @if (tickPending()) {
-    <p appUI role="status" tone="muted" i18n="@@householdChecklistWaiting">Your checks are waiting to sync.</p>
-  }
-
   @if (form?.kind === 'delete') {
     <form
       #deleteForm
@@ -466,6 +462,7 @@
       @if (editable && !store.readOnly()) {
         <li>
           <button
+            #addItemButton
             type="button"
             class="shopping-add ui-focus-ring"
             [disabled]="!canSave() || !!form || purchase.items.length >= itemLimit"
@@ -551,7 +548,7 @@
           class="shopping-item ui-focus-ring"
           [attr.aria-pressed]="item.done"
           [attr.aria-disabled]="saving() || form !== null"
-          (click)="toggle(purchase, item)"
+          (click)="toggle(purchase, item, tickButton)"
         >
           <ng-container [ngTemplateOutlet]="itemText" />
         </button>
@@ -664,6 +661,7 @@
   @if (!form && !store.readOnly()) {
     @if (editable) {
       <button
+        #recordButton
         appUI
         type="button"
         class="workspace-primary"
@@ -674,6 +672,31 @@
         Record purchase
       </button>
     }
+  }
+
+  @if (editable || uploadPending()) {
+    <!-- Keep both notices in one reserved row so saving cannot change the scroll range. -->
+    <div role="status" class="grid">
+      <p
+        appUI
+        class="col-start-1 row-start-1"
+        [class.invisible]="!tickPending()"
+        tone="muted"
+        i18n="@@householdChecklistWaiting"
+      >
+        Your checks are waiting to sync.
+      </p>
+
+      <p
+        appUI
+        class="col-start-1 row-start-1"
+        [class.invisible]="tickPending() || !uploadPending()"
+        tone="muted"
+        i18n="@@householdUploadPending"
+      >
+        A Household upload is waiting to sync.
+      </p>
+    </div>
   }
 } @else {
   <p appUI role="status" i18n="@@householdPurchaseMissing">We couldn’t find this purchase.</p>

@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 export const householdLedgerObjectId = '7fbff843-c5bc-41bd-9800-74f8659ed99e';
 export const householdRoleSchema = z.enum(['owner', 'co-admin', 'member']);
+export const householdSelfSchema = z.strictObject({ role: householdRoleSchema, self: z.uuid() });
 export const householdLabelSchema = z.string().trim().min(1).max(80);
 export const householdParticipantsSchema = z.array(z.strictObject({ id: z.uuid(), label: z.null() }));
 
@@ -31,9 +32,7 @@ const pendingInvite = z.strictObject({
   enrollmentReady: z.boolean(),
 });
 
-export const householdDirectorySchema = z.strictObject({
-  role: householdRoleSchema,
-  self: z.uuid(),
+export const householdDirectorySchema = householdSelfSchema.extend({
   members: z.array(z.strictObject({ id: z.uuid(), role: householdRoleSchema })),
   invites: z.array(pendingInvite),
 });

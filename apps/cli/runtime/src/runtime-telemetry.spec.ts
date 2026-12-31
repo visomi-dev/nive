@@ -28,6 +28,7 @@ it.each([
   [['household', 'expense', 'edit', '--id', marker], 'household expense edit'],
   [['household', 'status', '--scope', marker], 'household status'],
   [['summary', '--month', marker], 'summary'],
+  [['reminders', 'save', '--account', marker], 'reminders save'],
   [['accounts', marker], undefined],
   [['household', 'expense', marker], undefined],
   [['telemetry', 'enable'], undefined],
@@ -104,6 +105,11 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
             !name.startsWith('nive_household_account_') &&
             !/^nive_household_recurring_(add|edit|pause|resume)$/.test(name) &&
             name !== 'nive_household_accounts' &&
+            name !== 'nive_share_household_expenses' &&
+            name !== 'nive_mark_household_withdrawal' &&
+            !/^nive_(set_account_balance|set_account_profile|rename_account|archive_account|void_transaction)$/.test(
+              name,
+            ) &&
             name !== 'nive_item_history' &&
             name !== 'nive_household_item_history',
         )
