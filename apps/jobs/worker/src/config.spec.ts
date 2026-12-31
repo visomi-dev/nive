@@ -1,12 +1,16 @@
 import { expect, it } from 'vitest';
 import { generateVAPIDKeys } from 'web-push';
 
+import { inventedBudget, inventedBudgetEnvironment } from '../tests/support/assistant-budget';
+
 import { workerConfig } from './config';
 
 const databaseUrl = 'postgresql://postgres@127.0.0.1/fixture';
 const redisUrl = 'redis://127.0.0.1:6379/1';
 const assistant = {
+  ...inventedBudgetEnvironment,
   ASSISTANT_JOBS: 'on',
+  NODE_ENV: 'development',
   DATABASE_URL: databaseUrl,
   QUEUE_REDIS_URL: redisUrl,
   REALTIME_REDIS_URL: 'redis://127.0.0.1:6379/0',
@@ -24,26 +28,30 @@ it('requires an explicit opt-in for each mode', () => {
   expect(workerConfig({ ...assistant, ASSISTANT_JOBS: 'true', PAYMENT_REMINDERS: 'true' })).toBeUndefined();
   expect(workerConfig(assistant)).toEqual({
     databaseUrl,
-    assistant: { redisUrl, concurrency: 2 },
+    assistant: { redisUrl, concurrency: 2, budget: inventedBudget },
     payments: undefined,
     documents: false,
   });
   expect(workerConfig({ ...assistant, ...payments, NODE_ENV: 'test' })).toMatchObject({
     databaseUrl,
-    assistant: { redisUrl, concurrency: 2 },
+    assistant: { redisUrl, concurrency: 2, budget: inventedBudget },
     payments: { publicKey, privateKey },
   });
 });
 
+it.each(['production', 'staging', undefined])('refuses to run the fake model in %s', (NODE_ENV) => {
+  expect(() => workerConfig({ ...assistant, NODE_ENV })).toThrow('assistant_worker_environment_unsupported');
+});
+
 it('enables documents independently of the consumer and payment delivery', () => {
-  expect(workerConfig({ DATABASE_URL: databaseUrl, DOCUMENT_STORAGE: 'on' })).toEqual({
+  expect(workerConfig({ DATABASE_URL: databaseUrl, DOCUMENT_STORAGE: 'on', NODE_ENV: 'production' })).toEqual({
     databaseUrl,
     assistant: undefined,
     payments: undefined,
     documents: true,
   });
   expect(workerConfig({ ...assistant, ...payments, DOCUMENT_STORAGE: 'on' })).toMatchObject({
-    assistant: { redisUrl, concurrency: 2 },
+    assistant: { redisUrl, concurrency: 2, budget: inventedBudget },
     payments: { publicKey, privateKey },
     documents: true,
   });
@@ -58,9 +66,9 @@ it('allows reminders in production with only the database and VAPID keys', () =>
   });
 });
 
-it('refuses the synthetic handler in production even when reminders are enabled', () => {
-  expect(() => workerConfig({ ...assistant, ...payments, NODE_ENV: 'production' })).toThrow(
-    'assistant_synthetic_in_production',
+it('refuses the fake model in production even when the other modes are enabled', () => {
+  expect(() => workerConfig({ ...assistant, ...payments, DOCUMENT_STORAGE: 'on', NODE_ENV: 'production' })).toThrow(
+    'assistant_worker_environment_unsupported',
   );
 });
 
@@ -84,5 +92,12 @@ it('rejects a missing or invalid worker database or VAPID pair', () => {
   );
   expect(() => workerConfig({ ...payments, WEB_PUSH_PRIVATE_KEY: 'invalid' })).toThrow(
     'web_push_configuration_invalid',
+  );
+});
+
+it('requires valid prices and a separate server budget when enabled', () => {
+  expect(() => workerConfig({ ...assistant, ASSISTANT_MODEL_PRICES: '' })).toThrow('assistant_prices_invalid');
+  expect(() => workerConfig({ ...assistant, ASSISTANT_MONTHLY_SERVER_MINUTES: '' })).toThrow(
+    'assistant_server_cap_invalid',
   );
 });

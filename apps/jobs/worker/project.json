@@ -32,7 +32,14 @@
       "executor": "nx:run-commands",
       "options": {
         "cwd": "apps/jobs/worker",
-        "command": "vitest run --config vitest.integration.config.mts"
+        "command": "vitest run --config vitest.integration.config.mts --exclude '**/assistant-isolation.integration.spec.ts'"
+      }
+    },
+    "assistant-isolation": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "apps/jobs/worker",
+        "command": "vitest run --config vitest.integration.config.mts tests/assistant-isolation.integration.spec.ts"
       }
     }
   }
