@@ -30,6 +30,7 @@ import {
   writeReference,
   expenseItemHistoryResult,
   itemHistorySelection,
+  type ChangePlan,
 } from '@nive/finance';
 import { z } from 'zod';
 
@@ -87,6 +88,10 @@ export const applyFinanceCommand = z.strictObject({
   plan: financePlan,
   importSelections: importSelectionsSchema.optional(),
 });
+
+export function hasBalanceChange(plan: ChangePlan): boolean {
+  return plan.operations.some(({ kind }) => kind === 'set_account_balance');
+}
 
 export async function financePlanDigest(
   plan: z.infer<typeof financePlan>,

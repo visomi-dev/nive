@@ -10,6 +10,10 @@ const approval = z.strictObject({ digest: z.hash('sha256') });
 
 export type OnNotice = (value: Notice, signal: AbortSignal) => Promise<boolean | string | void>;
 
+function isInteractiveReview(notice: Extract<Notice, { approvalDigest: string }>) {
+  return Boolean(notice.financeReview ?? notice.householdReview?.summaryLines ?? notice.householdReview?.personal);
+}
+
 async function answerNotice(socket: Duplex, notice: Notice, signal: AbortSignal, onNotice?: OnNotice) {
   const confirmed = await onNotice?.(notice, signal);
 
@@ -41,13 +45,13 @@ export async function readAfterNotice(
   signal: AbortSignal,
   onNotice?: OnNotice,
 ) {
-  if (!('approvalDigest' in notice) || !(notice.householdReview?.summaryLines || notice.householdReview?.personal)) {
+  if (!('approvalDigest' in notice) || !isInteractiveReview(notice)) {
     const proceed = await answerNotice(socket, notice, signal, onNotice);
 
     return proceed ? iterator.next() : undefined;
   }
 
-  // A lock reply must interrupt the terminal question even while the person is paging.
+  // A lock reply interrupts an in-progress review, including terminal pagination.
   const review = new AbortController();
   const reply = iterator.next();
   const answer = answerNotice(socket, notice, AbortSignal.any([signal, review.signal]), onNotice).then((proceed) =>
@@ -77,7 +81,14 @@ export async function waitForApproval(
     connectionIdleMs: number;
   },
 ) {
-  const lockError = notice.householdReview?.personal ? 'household_share_locked' : 'household_import_locked';
+  let lockError = 'household_import_locked';
+
+  if (notice.financeReview) {
+    lockError = 'locked';
+  } else if (notice.householdReview?.personal) {
+    lockError = 'household_share_locked';
+  }
+
   let waitingForReview = false;
   const cancel = () => {
     if (waitingForReview && !connectionSignal.aborted && !socket.destroyed) {
@@ -97,7 +108,7 @@ export async function waitForApproval(
 
     signal.throwIfAborted();
 
-    if (notice.householdReview?.summaryLines || notice.householdReview?.personal) {
+    if (isInteractiveReview(notice)) {
       waitingForReview = true;
       socket.setTimeout(0);
     }

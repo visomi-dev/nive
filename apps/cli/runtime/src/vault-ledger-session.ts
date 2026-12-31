@@ -2,7 +2,7 @@ import { bootstrapDigest } from '@nive/finance';
 import type { MembershipHead } from '@visomi-stack/shared-db';
 import type { z } from 'zod';
 
-import { financePlanDigest } from './finance-protocol';
+import { financePlanDigest, hasBalanceChange } from './finance-protocol';
 import type { RuntimeCustody } from './vault-custody';
 import type { VaultHttp } from './vault-http';
 import { VaultLedger } from './vault-ledger';
@@ -40,6 +40,21 @@ export async function applyReviewedVaultPlan(
   approve?: Approve,
 ) {
   const { signal } = session;
+
+  if (value.kind === 'apply-plan' && !('batch' in value.plan) && hasBalanceChange(value.plan)) {
+    if (value.importSelections) {
+      throw new Error('import_decision_invalid');
+    }
+
+    if (!approve) {
+      return { status: 'declined' };
+    }
+
+    const { membership, replica } = await session.load();
+
+    return replica.change(membership.head, value.plan, approve);
+  }
+
   const digest = await (value.kind === 'bootstrap'
     ? bootstrapDigest(value.plan)
     : financePlanDigest(value.plan, value.importSelections));

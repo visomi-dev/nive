@@ -11,6 +11,7 @@ import {
 import { z } from 'zod';
 
 import { runtimeErrorOutcome, runtimeResultOutcome } from './runtime-telemetry';
+import { accountWriteOperation } from './finance-cli-accounts';
 import { parseTransactionArgs, runShareCommand, transactionWriteOperation } from './finance-cli-transactions';
 import { formatFinanceData } from './finance-cli-views';
 import {
@@ -20,11 +21,17 @@ import {
   InvalidFinanceInput,
   stringOption,
 } from './finance-errors';
-import { financePlan, financeQuery, writeFinanceCommand, type FinanceQuery } from './finance-protocol';
+import {
+  financePlan,
+  financeQuery,
+  hasBalanceChange,
+  writeFinanceCommand,
+  type FinanceQuery,
+} from './finance-protocol';
 import { importBatchInput, importReview, serializeRuntimeImportPlan, type RuntimeImportPlan } from './import-plan';
 import type { HouseholdShareInput } from './household-protocol';
 import { shoppingWriteOperation } from './shopping-cli';
-import { requireTerminal, reviewInTerminal, reviewTerminal } from './terminal';
+import { requireTerminal, reviewInTerminal, reviewLinesInTerminal, reviewTerminal } from './terminal';
 import { readPlan, reportCliBatchNotice, reviewVaultPlan } from './vault-cli';
 import { approveReviewedPlan, callVault, ReportedBatchNotice } from './vault-socket';
 import { readPlanForApply, unwrapExportedPlan, writeExportedPlan } from './exported-plan';
@@ -36,6 +43,8 @@ const commands = {
   'accounts add': ['name', 'currency', 'opening-minor'],
   'accounts rename': ['account', 'name'],
   'accounts archive': ['account', 'plan-out'],
+  'accounts set-balance': ['account', 'balance-minor', 'plan-out'],
+  'accounts set-profile': ['account', 'profile', 'plan-out'],
   'accounts record-valuation': ['account', 'date', 'value-minor', 'plan-out'],
   'accounts add-goal': ['account', 'name', 'currency', 'target-minor', 'target-date', 'start-date', 'plan-out'],
   'debt list': ['currency', 'as-of'],
@@ -96,7 +105,9 @@ export const financeCommands = new Set([
   'apply',
 ]);
 export const financeUsage =
-  'Use nive accounts [list|add|rename|archive|record-valuation|add-goal], debt [list|propose|cancel], goals [list|propose], tx [list|add|edit|void|categorize|history], budget [list|set|carryover], shopping [list|create|edit|purchase], summary [--month YYYY-MM | --today], import --batch <file.json>, or apply --plan <file.json>.\n' +
+  'Use nive accounts [list|add|rename|archive|set-balance|set-profile|record-valuation|add-goal], debt [list|propose|cancel], goals [list|propose], tx [list|add|edit|void|categorize|history], budget [list|set|carryover], shopping [list|create|edit|purchase], summary [--month YYYY-MM | --today], import --batch <file.json>, or apply --plan <file.json>.\n' +
+  'Use nive accounts set-balance --account <id> --balance-minor=<signed minor units> to set today’s balance.\n' +
+  'Use nive accounts set-profile --account <id> --profile <JSON> to set the full profile. Use null for an everyday account.\n' +
   'Use nive tx share --id <movement-id> [--id <movement-id>] --kind expense|contribution [--scope <id>] [--account-label <label> | --receiving-account <id>] to share Personal expenses.\n' +
   'Use nive tx mark-household-withdrawal --id <movement-id> to mark Personal income.';
 
@@ -265,42 +276,17 @@ function parseWritePlan(command: string, option: StringOption, values: Options, 
 }
 
 function writeOperation(command: string, option: StringOption, values: Options) {
-  const accountId = option('account');
-
-  switch (command) {
-    case 'accounts add':
-      return {
-        kind: 'add_account',
-        account: { name: option('name'), currency: option('currency'), openingMinor: option('opening-minor') ?? '0' },
-      };
-    case 'tx mark-household-withdrawal':
-      return { kind: 'mark_household_withdrawal', movementId: option('id') };
-    case 'accounts rename':
-      return { kind: 'rename_account', accountId, name: option('name') };
-    case 'accounts archive':
-      return { kind: 'archive_account', accountId };
-    case 'accounts record-valuation':
-      return {
-        kind: 'record_valuation',
-        valuation: { accountId, date: option('date'), valueMinor: option('value-minor') },
-      };
-    case 'accounts add-goal':
-      return {
-        kind: 'add_goal',
-        goal: {
-          accountId,
-          name: option('name'),
-          currency: option('currency'),
-          targetMinor: option('target-minor'),
-          targetDate: option('target-date'),
-          startDate: option('start-date'),
-        },
-      };
-    default:
-      return command.startsWith('tx ')
-        ? transactionWriteOperation(command, option, values)
-        : shoppingWriteOperation(command, option, values['item']);
+  if (command === 'tx mark-household-withdrawal') {
+    return { kind: 'mark_household_withdrawal', movementId: option('id') };
   }
+
+  if (command.startsWith('accounts ')) {
+    return accountWriteOperation(command, option);
+  }
+
+  return command.startsWith('tx ')
+    ? transactionWriteOperation(command, option, values)
+    : shoppingWriteOperation(command, option, values['item']);
 }
 
 function budgetPlan(option: StringOption, values: Options, requestId: string) {
@@ -382,6 +368,27 @@ async function applyPlan(directory: string, plan: ChangePlan | RuntimeImportPlan
       { kind: 'apply-plan', plan: approved.draft, importSelections: approved.selections },
       signal,
       async (notice) => approveReviewedPlan(notice, approved.digest),
+      reportCliBatchNotice(json),
+    );
+  }
+
+  if (hasBalanceChange(plan)) {
+    return callVault(
+      directory,
+      { kind: 'apply-plan', plan },
+      signal,
+      (notice, lifetime) => {
+        if (!('approvalDigest' in notice) || !notice.financeReview) {
+          throw new Error('plan_changed');
+        }
+
+        return reviewLinesInTerminal(
+          changePlanSummary(plan),
+          notice.approvalDigest,
+          notice.financeReview,
+          reviewTerminal(lifetime, output),
+        );
+      },
       reportCliBatchNotice(json),
     );
   }
@@ -537,6 +544,10 @@ async function runFinanceWrite(
 
   if (planOut !== undefined && !prepareValuation) {
     return exportPlan(planOut, serializeChangePlan(plan), changePlanSummary(plan), signal);
+  }
+
+  if (hasBalanceChange(plan)) {
+    return applyPlan(directory, plan, signal, json);
   }
 
   if (plan.operations.length === 1) {
