@@ -32,6 +32,7 @@ type PendingPrf = Retention & {
   ownerId: string;
   credentialId: string;
   claimed: Set<VaultPasskeyUse>;
+  invalidated: AbortController;
   clear: () => void;
   active?: () => boolean;
   extend: (active: () => boolean) => void;
@@ -93,6 +94,8 @@ export function retainCombinedPrf(
     if (pending.get(view) === entry) {
       pending.delete(view);
     }
+
+    entry.invalidated.abort();
   };
   const armExpiry = () => {
     const remaining = evaluation.expiresAt - Date.now();
@@ -108,6 +111,7 @@ export function retainCombinedPrf(
     ownerId,
     credentialId,
     claimed: new Set(),
+    invalidated: new AbortController(),
     clear,
     extend: (active) => {
       entry.active = active;
@@ -243,6 +247,7 @@ export function takeCombinedPrf(
   context: WrappingContext,
   signal: AbortSignal,
   local = false,
+  invalidated?: () => void,
 ): BrowserVaultUnlock | undefined {
   if (!view || signal.aborted || !pending.has(view)) {
     return undefined;
@@ -263,11 +268,19 @@ export function takeCombinedPrf(
 
   entry.claimed.add(use);
 
+  if (invalidated) {
+    entry.invalidated.signal.addEventListener('abort', invalidated, { once: true });
+  }
+
   return evaluatedVaultUnlock(
     binding,
     entry,
     signal,
     () => {
+      if (invalidated) {
+        entry.invalidated.signal.removeEventListener('abort', invalidated);
+      }
+
       delete entry.keys[use];
 
       if (!entry.personalUnavailable && !entry.householdUnavailable && !Object.keys(entry.keys).length) {

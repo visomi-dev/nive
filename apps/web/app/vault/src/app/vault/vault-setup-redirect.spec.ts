@@ -112,6 +112,7 @@ async function setup(url: string, { online = true, open = false, hasHousehold = 
             localLatestBinding: async () => binding,
             localAlternate: async () => undefined,
             recheckWaiting: vi.fn(),
+            pendingHousehold: vi.fn(() => undefined),
             hasWaitingPin: () => false,
             canResume: () => open,
           },

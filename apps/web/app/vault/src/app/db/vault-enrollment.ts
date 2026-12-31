@@ -498,6 +498,7 @@ export function openVaultBinding({
   accepted,
   localGesture,
   waitingPin,
+  sharedOpening,
   opened,
   refresh,
   current,
@@ -516,6 +517,7 @@ export function openVaultBinding({
   accepted?: () => void;
   localGesture?: boolean;
   waitingPin?: boolean;
+  sharedOpening?: { primary: WrappingContext; method: WrappingContext };
   opened?: () => void;
   refresh: () => Promise<void>;
   current: () => void;
@@ -536,6 +538,7 @@ export function openVaultBinding({
         ...(accepted && { accepted }),
         ...(localGesture && { localGesture }),
         ...(waitingPin && { waitingPin }),
+        ...(sharedOpening && { sharedOpening }),
       });
 
       opened?.();

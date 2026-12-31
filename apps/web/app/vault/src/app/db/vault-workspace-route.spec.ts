@@ -119,6 +119,7 @@ function fixture(
       localAlternate: vi.fn(async () => undefined),
       recheckWaiting: vi.fn(),
       hasWaitingPin: vi.fn(() => false),
+      pendingHousehold: vi.fn(() => undefined),
       prepareWaitingPin: vi.fn(),
       ready: computed(() => state() === 'ready'),
       canResume: () => state() === 'ready',
