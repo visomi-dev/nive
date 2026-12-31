@@ -17,7 +17,7 @@ import {
   type McpRequest,
 } from './bootstrap-mcp';
 import { fileImportToolDefinitions, importMcpFiles, previewMcpFile, setMcpOwnerRfc } from './file-import-mcp';
-import { financeToolDefinitions, isFinanceTool, runFinanceTool } from './finance-mcp';
+import { financeToolDefinitions, isFinanceTool, reviewFinanceTool, runFinanceTool } from './finance-mcp';
 import { financeErrors } from './finance-errors';
 import { householdToolDefinitions, isHouseholdTool, runHouseholdTool } from './household-mcp';
 import { mcpAppToolMetadata, registerMcpApps } from './mcp-apps';
@@ -79,8 +79,8 @@ async function runTool(
     }
   }
 
-  if (name === 'nive_apply_plan') {
-    return reviewMcpChanges(input, server, directory, request, invoke);
+  if (['nive_apply_plan', 'nive_mark_household_withdrawal'].includes(name)) {
+    return reviewFinanceTool(name, input, { client: server, directory, request, invoke });
   }
 
   if (isFinanceTool(name)) {

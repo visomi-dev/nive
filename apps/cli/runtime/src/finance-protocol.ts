@@ -152,5 +152,5 @@ export const financeReply = z.union([
 export type FinanceQuery = z.infer<typeof financeQuery>;
 
 export function isFinanceCommand(kind: string): boolean {
-  return kind === 'finance-read' || kind === 'finance-write' || kind === 'apply-plan' || kind === 'prepare-import';
+  return ['finance-read', 'finance-write', 'apply-plan', 'prepare-import', 'share-household'].includes(kind);
 }

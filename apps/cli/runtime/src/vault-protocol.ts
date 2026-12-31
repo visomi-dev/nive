@@ -19,6 +19,7 @@ import {
   householdReview,
   importHouseholdCommand,
   readHouseholdCommand,
+  shareHouseholdCommand,
   writeHouseholdCommand,
   type HouseholdReview,
 } from './household-protocol';
@@ -98,6 +99,7 @@ export const vaultCommand = z.discriminatedUnion('kind', [
   readHouseholdCommand,
   writeHouseholdCommand,
   importHouseholdCommand,
+  shareHouseholdCommand,
 ]);
 
 export type VaultCommand = z.input<typeof vaultCommand>;

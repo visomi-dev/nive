@@ -23,6 +23,7 @@ vi.mock('../src/auth/passkeys/router', () => ({ createVaultPasskeyRouter: () => 
 const operationNames: Record<string, string> = {
   household_participants: 'household.participants.list',
   household_directory: 'household.directory.read',
+  household_self: 'household.self.read',
   household_invite_create: 'household.invite.create',
   household_invite_revoke: 'household.invite.revoke',
   household_enrollment: 'household.enrollment',

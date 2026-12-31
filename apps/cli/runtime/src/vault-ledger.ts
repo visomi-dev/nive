@@ -224,6 +224,10 @@ export class VaultLedger {
     }
   }
 
+  async requireNoPendingWrite(): Promise<void> {
+    await requireNoPendingBatch(this.storage, this.id);
+  }
+
   async read(): Promise<Ledger | undefined> {
     const saved = await this.readObject();
 
@@ -543,6 +547,22 @@ export class VaultLedger {
     return this.writeBatch(head, objects, cursor);
   }
 
+  async readPersonalSnapshot(): Promise<ImportSnapshot> {
+    const saved = await this.readObject();
+
+    if (saved) {
+      return { ledger: parseLedger(saved.value), revision: saved.revision };
+    }
+
+    const envelope = await this.storage.unit(this.id, this.objectId);
+
+    if (envelope) {
+      throw new Error('ledger_missing');
+    }
+
+    return { ledger: emptyLedger(), revision: 0 };
+  }
+
   private async writeBatch(
     head: MembershipHead,
     objects: readonly (Omit<SyncObjectWrite, 'expectedRevision'> & { expectedRevision?: number })[],
@@ -551,7 +571,7 @@ export class VaultLedger {
   ): Promise<void> {
     const { storage, custody, signal, id, replica } = this;
 
-    await requireNoPendingBatch(storage, id);
+    await this.requireNoPendingWrite();
 
     const pin = await this.replica.requireWriterAt(cursor);
 
@@ -597,21 +617,5 @@ export class VaultLedger {
     return readHouseholdObject(this.custody, this.binding, this.signal, (objectId) =>
       this.storage.unit(this.id, objectId),
     );
-  }
-
-  private async readPersonalSnapshot(): Promise<ImportSnapshot> {
-    const saved = await this.readObject();
-
-    if (saved) {
-      return { ledger: parseLedger(saved.value), revision: saved.revision };
-    }
-
-    const envelope = await this.storage.unit(this.id, this.objectId);
-
-    if (envelope) {
-      throw new Error('ledger_missing');
-    }
-
-    return { ledger: emptyLedger(), revision: 0 };
   }
 }

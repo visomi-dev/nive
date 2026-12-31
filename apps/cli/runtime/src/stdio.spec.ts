@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { bootstrapDigest, bootstrapPlanSchema } from '@nive/finance';
+import { bootstrapDigest, bootstrapPlanSchema, changePlanDigest, type ChangePlan } from '@nive/finance';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
@@ -82,6 +82,7 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_list_goals',
       'nive_list_shopping',
       'nive_list_transactions',
+      'nive_mark_household_withdrawal',
       'nive_prepare_import',
       'nive_preview_file',
       'nive_propose_carryovers',
@@ -92,6 +93,7 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_record_valuation',
       'nive_set_budget',
       'nive_set_owner_rfc',
+      'nive_share_household_expenses',
       'nive_summary',
       'nive_update_shopping_list',
     ]);
@@ -375,6 +377,101 @@ it('reviews bootstrap and then applies a daily expense without a second form', a
     });
 
     expect(elicit).toHaveBeenCalledTimes(3);
+  } finally {
+    invoke.mockRestore();
+    stop();
+
+    await client.close();
+
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('reviews a share batch and a Household withdrawal through the official MCP client', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-mcp-sharing-'));
+  const scopeId = crypto.randomUUID();
+  const movementId = crypto.randomUUID();
+  const requestId = crypto.randomUUID();
+  const share = { scopeId, movementIds: [movementId, crypto.randomUUID()], kind: 'expense' };
+  const plan: ChangePlan = { requestId, operations: [{ kind: 'mark_household_withdrawal', movementId }] };
+  const withdrawalDigest = await changePlanDigest(plan);
+  const shareDigest = 'b'.repeat(64);
+  const personal = { scopeId: crypto.randomUUID(), revision: 2 };
+  const invoke = vi
+    .spyOn(VaultAgent.prototype, 'invoke')
+    .mockImplementation(async (command, _notify, _confirm, signal, options) => {
+      if (vaultCommand.parse(command).kind === 'share-household') {
+        expect(command).toEqual({ kind: 'share-household', share });
+        const approved = await options?.approve?.(shareDigest, signal, {
+          scopeId,
+          revision: 4,
+          personal,
+          lines: ['Household members can see the entries.'],
+        });
+
+        return approved ? { status: 'applied', data: { results: [{ movementId }] } } : { status: 'declined' };
+      }
+
+      expect(command).toEqual({ kind: 'apply-plan', plan });
+
+      await expect(options?.approve?.(withdrawalDigest, signal)).resolves.toBe(withdrawalDigest);
+
+      return { status: 'applied', data: { results: [{ movementId }] } };
+    });
+  const stop = await startVaultSocket(directory, 'https://nive.example.test');
+  const client = new Client(
+    { name: 'nive-sharing-test', version: '1.0.0' },
+    { capabilities: { elicitation: { form: {} } } },
+  );
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [resolve(import.meta.dirname, '../../../../dist/apps/cli/runtime/main.mjs')],
+    env: { NIVE_RUNTIME_DIR: directory },
+    stderr: 'pipe',
+  });
+  let action: 'accept' | 'decline' = 'decline';
+  const elicit = vi.fn(({ params }: { params: { message: string } }) => {
+    if (params.message.includes(shareDigest)) {
+      expect(params.message).toContain('Household members can see the entries.');
+      expect(params.message).toContain(`Personal ${personal.scopeId} · Revision 2`);
+      expect(params.message).toContain(`Household ${scopeId} · Revision 4`);
+    } else {
+      expect(params.message).toContain(withdrawalDigest);
+      expect(params.message).toContain(movementId);
+    }
+
+    return { action };
+  });
+
+  client.setRequestHandler(ElicitRequestSchema, elicit);
+
+  try {
+    await client.connect(transport);
+
+    const callShare = () => client.callTool({ name: 'nive_share_household_expenses', arguments: share });
+    const callWithdrawal = () =>
+      client.callTool({
+        name: 'nive_mark_household_withdrawal',
+        arguments: { movementId, requestId },
+      });
+
+    await expect(callShare()).resolves.toMatchObject({ structuredContent: { status: 'declined' } });
+
+    await expect(callWithdrawal()).resolves.toMatchObject({ structuredContent: { status: 'decline' } });
+
+    expect(invoke).toHaveBeenCalledTimes(1);
+
+    action = 'accept';
+
+    await expect(callShare()).resolves.toMatchObject({ structuredContent: { status: 'applied' } });
+
+    await expect(callWithdrawal()).resolves.toMatchObject({ structuredContent: { status: 'applied' } });
+
+    await expect(client.callTool({ name: 'nive_apply_plan', arguments: { plan } })).resolves.toMatchObject({
+      structuredContent: { status: 'applied' },
+    });
+
+    expect(elicit).toHaveBeenCalledTimes(5);
   } finally {
     invoke.mockRestore();
     stop();

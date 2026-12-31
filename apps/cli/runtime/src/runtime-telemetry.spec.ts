@@ -104,6 +104,8 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
             !name.startsWith('nive_household_account_') &&
             !/^nive_household_recurring_(add|edit|pause|resume)$/.test(name) &&
             name !== 'nive_household_accounts' &&
+            name !== 'nive_share_household_expenses' &&
+            name !== 'nive_mark_household_withdrawal' &&
             name !== 'nive_item_history' &&
             name !== 'nive_household_item_history',
         )

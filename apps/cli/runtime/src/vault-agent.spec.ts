@@ -68,7 +68,14 @@ function setup(household = false) {
     membership: { ownerId, records: [] },
     devices: [],
   } satisfies membership.Roster;
-  const api = { origin, ownerId, csrf: 'synthetic', socket: async () => socket, roster: async () => roster };
+  const api = {
+    origin,
+    ownerId,
+    csrf: 'synthetic',
+    socket: async () => socket,
+    roster: async () => roster,
+    household: vi.fn(async () => scope),
+  };
   const head: MembershipHead = {
     key,
     ownerId,
@@ -109,8 +116,46 @@ function setup(household = false) {
     vi.restoreAllMocks();
   };
 
-  return { agent, cleanup, custody, unlock, invoke, socket, open, installGrants, head, storage };
+  return { agent, api, cleanup, custody, unlock, invoke, socket, open, installGrants, head, storage };
 }
+
+it.each(['personal', 'household', 'scope'] as const)('shares nothing when %s is unavailable', async (blocked) => {
+  const { agent, api, cleanup, storage, unlock } = setup();
+  const other = new VaultAgent({} as AccountCredentials, api.origin, storage as unknown as FileVaultStorage, true);
+  const save = vi.spyOn(VaultLedger.prototype, 'writeObject');
+  const approve = vi.fn();
+  const householdAgent = vi.fn(async () => other);
+  const share = { movementIds: [crypto.randomUUID()], kind: 'expense' };
+
+  try {
+    if (blocked !== 'personal') {
+      await unlock();
+    }
+
+    if (blocked === 'scope') {
+      api.household.mockRejectedValueOnce(new Error('household_scope_required'));
+    }
+
+    await expect(
+      agent.invoke(
+        { kind: 'share-household', share },
+        () => undefined,
+        async () => undefined,
+        new AbortController().signal,
+        { householdAgent, approve },
+      ),
+    ).rejects.toThrow(
+      { personal: 'locked', household: 'household_locked', scope: 'household_scope_required' }[blocked],
+    );
+
+    expect(householdAgent).toHaveBeenCalledTimes(blocked === 'household' ? 1 : 0);
+    expect(approve).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+  } finally {
+    other.lock();
+    cleanup();
+  }
+});
 
 it('reports revocation when the membership refresh aborts a waiting personal read', async () => {
   const realInstallGrants = membership.installGrants;
