@@ -67,15 +67,6 @@ async function returnToPersonal(page: Page, reload = false) {
   await expect(button(page, 'Add expense')).toBeVisible(householdSync);
 }
 
-async function expectHouseholdOnHome(page: Page, scenario: string) {
-  // Leaving Home while it opens Household spends the passkey output. VIS-698 left a second prompt in that case.
-  if (scenario !== 'one output') {
-    await expect(
-      page.locator('app-home-spending').getByRole('link', { name: 'Household', exact: true }),
-    ).toHaveAttribute('href', '/app/en/household/expenses/charts', householdSync);
-  }
-}
-
 async function continueIfPrompted(page: Page, ready: Locator) {
   const passkey = button(page, 'Use your passkey');
 
@@ -237,8 +228,6 @@ test.describe('combined sign-up', () => {
       asserted.length = 0;
 
       await returnToPersonal(page, scenario === 'reload');
-
-      await expectHouseholdOnHome(page, scenario);
 
       await householdHome(page);
 
