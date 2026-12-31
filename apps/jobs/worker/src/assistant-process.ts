@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import type { JobHandler, JobOutcome } from '@nive/backend-assistant';
 
-import { assistantIpcFd, childMessage, frame, readFrames, type JobRequest } from './assistant-ipc';
+import { assistantIpcFd, childMessage, frame, readFrames, startMessage, type JobRequest } from './assistant-ipc';
 
 const failed: JobOutcome = { state: 'permanent_failure' };
 const bootstrap = `
@@ -180,7 +180,9 @@ export async function runChildHandler(job: Parameters<JobHandler>[0], child: Chi
         },
         fail,
       );
-      stream.write(frame({ kind: 'start', id: job.id, nextStep: job.nextStep }));
+      const { id, resultId, change } = job;
+
+      stream.write(frame(startMessage.parse({ kind: 'start', id, resultId, change, nextStep: job.nextStep })));
     }
   } catch {
     fail();

@@ -36,16 +36,22 @@ it('ignores a delivery it cannot claim', async () => {
   expect(store.finish).not.toHaveBeenCalled();
 });
 
-it('passes the checkpoint and binds writes to the claim', async () => {
+it('passes the round and checkpoint and binds writes to the claim', async () => {
   const { lease, store } = fixture();
+  const change = { round: 1, requestId: randomUUID(), previousResultId: randomUUID() };
+  const claim = { ...lease, change };
   const callId = randomUUID();
   const maximum = { totalInputTokens: 10, outputTokens: 12 };
   const usage = { inputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 12 };
 
+  store.claim.mockResolvedValue(claim);
+
   await runAssistantJob(
     store,
-    async ({ id, nextStep, recordStep, authorizeModelCall, settleModelCall }) => {
-      expect(id).toBe(lease.id);
+    async ({ id, resultId, change: round, nextStep, recordStep, authorizeModelCall, settleModelCall }) => {
+      expect(id).toBe(claim.id);
+      expect(resultId).toBe(claim.token);
+      expect(round).toEqual(change);
       expect(nextStep).toBe(2);
 
       await expect(authorizeModelCall(callId, maximum)).resolves.toBe('authorized');
@@ -59,10 +65,10 @@ it('passes the checkpoint and binds writes to the claim', async () => {
     lease.id,
   );
 
-  expect(store.authorizeModelCall).toHaveBeenCalledWith(lease, callId, maximum);
-  expect(store.settleModelCall).toHaveBeenCalledWith(lease, callId, usage);
-  expect(store.recordStep).toHaveBeenCalledWith(lease, 2);
-  expect(store.finish).toHaveBeenCalledWith(lease, 'waiting_app');
+  expect(store.authorizeModelCall).toHaveBeenCalledWith(claim, callId, maximum);
+  expect(store.settleModelCall).toHaveBeenCalledWith(claim, callId, usage);
+  expect(store.recordStep).toHaveBeenCalledWith(claim, 2);
+  expect(store.finish).toHaveBeenCalledWith(claim, 'waiting_app');
 });
 
 it('uses only the explicit temporary classification and normalizes thrown errors', async () => {

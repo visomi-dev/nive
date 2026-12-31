@@ -48,13 +48,21 @@ RUN case "$APP_NAME" in \
       web-realtime) printf '%s\n' 'dist/apps/web/realtime/main.js' > app-entrypoint ;; \
       *) exit 1 ;; \
     esac \
+    && if [ "$APP_NAME" = "jobs-worker" ]; then \
+         apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev \
+           && rm -rf /var/lib/apt/lists/*; \
+       fi \
     && pnpm nx build "$APP_NAME" \
     && if [ "$APP_NAME" = web-gateway ]; then \
          test -f dist/apps/web/app/server/server.mjs \
            && test -f dist/apps/web/app/browser/en/ngsw.json \
            && test -f dist/apps/web/app/browser/es/ngsw.json; \
        elif [ "$APP_NAME" = jobs-worker ]; then \
-         test -f dist/apps/jobs/worker/assistant-child.js && test -x /bin/bash && test -x /usr/bin/setpriv; \
+         test -f dist/apps/jobs/worker/assistant-child.js \
+           && test -f dist/apps/jobs/worker/pdf-reader.js \
+           && test -f dist/apps/jobs/worker/pdf-child.js \
+           && test -x dist/apps/jobs/worker/pdf-isolate \
+           && test -x /bin/bash && test -x /usr/bin/setpriv; \
        fi
 
 # The isolated test context supplies the host build and the local preload's sources.

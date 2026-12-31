@@ -1,5 +1,6 @@
 import {
   AssistantJobStore,
+  assistantJobsEnabled,
   createAssistantConsumer,
   createAssistantQueue,
   runAssistantJob,
@@ -38,7 +39,7 @@ async function within<T>(work: Promise<T>, ms: number): Promise<T> {
 }
 
 export async function startWorker(assistantHandler: JobHandler = assistantProcessJob) {
-  const assistantEnabled = process.env.ASSISTANT_JOBS === 'on';
+  const assistantEnabled = assistantJobsEnabled(process.env);
   const paymentsEnabled = process.env.PAYMENT_REMINDERS === 'on';
 
   if (!assistantEnabled && !paymentsEnabled && !documentStorageEnabled(process.env)) {

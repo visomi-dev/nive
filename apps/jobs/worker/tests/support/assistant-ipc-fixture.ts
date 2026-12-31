@@ -5,8 +5,9 @@ const mode = process.argv[3];
 const ready = '{"kind":"outcome","outcome":{"state":"ready"}}\n';
 const record = '{"kind":"recordStep","seq":1,"step":1}\n';
 let receivedStart = false;
+let start = '';
 
-channel.on('data', () => {
+channel.on('data', (chunk: Buffer) => {
   if (receivedStart) {
     if (mode === 'replay') {
       channel.end(record);
@@ -15,13 +16,27 @@ channel.on('data', () => {
     return;
   }
 
-  receivedStart = true;
+  start += chunk.toString();
 
-  if (mode === 'crash') {
-    process.exit(1);
+  if (!start.endsWith('\n')) {
+    return;
   }
 
+  receivedStart = true;
+  handleStart(start);
+});
+
+function handleStart(message: string) {
   switch (mode) {
+    case 'crash':
+      return process.exit(1);
+    case 'change':
+      if (message !== `${process.argv[4]}\n`) {
+        process.exit(1);
+      }
+
+      channel.end('{"kind":"outcome","outcome":{"state":"change_off_topic"}}\n');
+      break;
     case 'environment':
       if (Object.keys(process.env).length > 0) {
         process.exit(1);
@@ -57,4 +72,4 @@ channel.on('data', () => {
       }
     }
   }
-});
+}

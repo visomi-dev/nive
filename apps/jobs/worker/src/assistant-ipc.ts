@@ -1,6 +1,7 @@
 import type { Duplex } from 'node:stream';
 import { TextDecoder } from 'node:util';
 
+import { maxChangeRounds } from '@visomi-stack/backend-db/assistant-job-policy';
 import { z } from 'zod';
 
 export const maxFrameBytes = 1024;
@@ -9,10 +10,10 @@ export const assistantIpcFd = 3;
 const count = z.int().min(0).max(2_147_483_647);
 const step = count.min(1);
 const sequence = z.int().positive();
-const callId = z.uuidv4().refine((value) => value === value.toLowerCase());
+const codeId = z.uuidv4().refine((value) => value === value.toLowerCase());
 const authorization = z.union([z.enum(['authorized', 'already_authorized']), z.literal(false)]);
 const outcome = z.union([
-  z.strictObject({ state: z.enum(['ready', 'waiting_app', 'permanent_failure']) }),
+  z.strictObject({ state: z.enum(['ready', 'waiting_app', 'change_off_topic', 'permanent_failure']) }),
   z.strictObject({ state: z.literal('temporary_failure'), code: z.enum(['temporary_network', 'temporary_provider']) }),
 ]);
 
@@ -21,20 +22,28 @@ export const childMessage = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('authorizeModelCall'),
     seq: sequence,
-    callId,
+    callId: codeId,
     maximum: z.strictObject({ totalInputTokens: count, outputTokens: count }),
   }),
   z.strictObject({
     kind: z.literal('settleModelCall'),
     seq: sequence,
-    callId,
+    callId: codeId,
     usage: z.strictObject({ inputTokens: count, cacheReadTokens: count, cacheWriteTokens: count, outputTokens: count }),
   }),
   z.strictObject({ kind: z.literal('outcome'), outcome }),
 ]);
 
+export const startMessage = z.strictObject({
+  kind: z.literal('start'),
+  id: codeId,
+  resultId: codeId,
+  change: z.strictObject({ round: step.max(maxChangeRounds), requestId: codeId, previousResultId: codeId }).optional(),
+  nextStep: step,
+});
+
 export const parentMessage = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('start'), id: callId, nextStep: step }),
+  startMessage,
   z.strictObject({ kind: z.literal('reply'), seq: sequence, accepted: z.union([authorization, z.literal(true)]) }),
 ]);
 
@@ -44,7 +53,13 @@ export type JobRequest = Exclude<ChildMessage, { kind: 'outcome' }>;
 export type Reply = Extract<ParentMessage, { kind: 'reply' }>['accepted'];
 
 export function frame(message: ChildMessage | ParentMessage) {
-  return `${JSON.stringify(message)}\n`;
+  const json = JSON.stringify(message);
+
+  if (Buffer.byteLength(json) > maxFrameBytes) {
+    throw new Error('assistant_ipc_frame_too_large');
+  }
+
+  return `${json}\n`;
 }
 
 // Bound the incomplete frame and reject it before decoding or parsing.

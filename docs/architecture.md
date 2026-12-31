@@ -218,17 +218,19 @@ A lease lasts 30 seconds and the worker renews it about every 10 seconds.
 The first claim records attempt one. An expired lease consumes an attempt
 and uses the same jittered backoff as an explicit temporary network or provider
 failure. Retries wait 10, 40 and 160 seconds respectively, plus up to 50%
-jitter. Scheduling a retry advances the attempt number. A fourth failed
-attempt ends the job in `failed`. Jobs resumed from `waiting_app` or
-`changes_requested` retain their retry allowance, checkpoints and usage.
+jitter. Scheduling a retry advances the attempt number. The fourth failed
+attempt ends the round. Resuming from `waiting_app`
+retains the round's retry allowance, checkpoints and usage.
 The proposal handoff checkpoint and next step number commit together. Every
 running write checks the lease token and expiry while holding the job row lock.
 
 Each job has 600,000 milliseconds of active time, 30 model calls and 100,000
-micro-USD of model cost. Queueing, backoff and time waiting for the app do not
-count as active time. The store charges a crashed run through the last lease
-expiry, bounded by the job expiry and remaining active time. The runner aborts
-at its active deadline even if the handler's promise is pending.
+micro-USD of model cost across the initial run and all change rounds. The
+store charges a crashed run through the last lease expiry, bounded by the job
+expiry and remaining active time. Queueing, backoff and waiting for the app
+do not count. The runner aborts at the deadline even if the handler is pending.
+
+See [Assistant job replies](architecture/assistant-job-replies.md) for the review protocol and content boundary.
 
 Before creating or enqueueing a job, the authenticated application caller can
 call `grantAssistantBalance(db, userId)` and then `readAssistantBalance(db, userId, budget)`.

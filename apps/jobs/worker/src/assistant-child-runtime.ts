@@ -51,6 +51,8 @@ export function runAssistantChild(handler: JobHandler) {
 
         void handler({
           id: message.id,
+          resultId: message.resultId,
+          change: message.change,
           nextStep: message.nextStep,
           signal,
           recordStep: async (step) => {

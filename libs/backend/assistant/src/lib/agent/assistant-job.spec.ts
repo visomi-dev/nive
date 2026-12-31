@@ -40,6 +40,7 @@ function fixture(script: readonly ScriptedStep[], contents = 'synthetic') {
   const controller = new AbortController();
   const job = {
     id: 'fixture-job',
+    resultId: 'fixture-result',
     nextStep: 1,
     signal: controller.signal,
     recordStep: vi.fn(async (_number: number) => true),

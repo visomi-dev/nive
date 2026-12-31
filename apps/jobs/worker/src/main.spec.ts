@@ -33,6 +33,7 @@ vi.mock('@nive/backend-assistant', () => ({
   AssistantJobStore: class {
     sweep = boundary.sweepJobs;
   },
+  assistantJobsEnabled: (env: NodeJS.ProcessEnv) => env['ASSISTANT_JOBS'] === 'on',
   createAssistantConsumer: (_connection: unknown, _concurrency: number, deliver: (id: string) => Promise<void>) => {
     boundary.registerDelivery(deliver);
 

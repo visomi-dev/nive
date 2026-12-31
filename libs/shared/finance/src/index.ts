@@ -12,6 +12,7 @@ export * from './lib/goal-contributions';
 export * from './lib/daily-summary';
 export * from './lib/shopping';
 export * from './lib/imports';
+export * from './lib/assistant-proposal';
 export * from './lib/import-reconciliation';
 export * from './lib/import-reconciliation-apply';
 export { ImportAccountAlreadyCreated, occurrenceKey, readRecordedOutcomes } from './lib/import-evidence';

@@ -1,9 +1,11 @@
 import type { ModelCallMaximum, ModelUsage } from './balance/prices';
 import { leaseMs, type JobOutcome } from './policy';
-import type { AssistantJobStore, Lease } from './store';
+import type { AssistantJobStore, ChangeRound, Lease } from './store';
 
 export type JobHandler = (job: {
   id: string;
+  resultId: string;
+  change?: ChangeRound;
   nextStep: number;
   signal: AbortSignal;
   recordStep: (number: number) => Promise<boolean>;
@@ -25,6 +27,7 @@ function resultOf(outcome: JobOutcome) {
   switch (outcome.state) {
     case 'ready':
     case 'waiting_app':
+    case 'change_off_topic':
       return outcome.state;
     case 'temporary_failure':
       return outcome.code === 'temporary_network' || outcome.code === 'temporary_provider'
@@ -127,6 +130,8 @@ async function runLease(
 
         return handler({
           id: lease.id,
+          resultId: lease.token,
+          change: lease.change,
           nextStep: lease.nextStep,
           signal,
           recordStep: (number) => bound(() => store.recordStep(lease, number, ...releaseHook)),

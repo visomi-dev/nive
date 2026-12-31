@@ -4,24 +4,27 @@ import { randomUUID } from 'node:crypto';
 import type { JobHandler } from '@nive/backend-assistant';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { childMessage, parentMessage } from './assistant-ipc';
+import { childMessage, frame, maxFrameBytes, parentMessage } from './assistant-ipc';
 import { assistantChildLaunch, runChildHandler } from './assistant-process';
 
 afterEach(() => vi.unstubAllEnvs());
 
-function launch(mode: string) {
+function launch(mode: string, overrides?: Partial<Pick<Parameters<JobHandler>[0], 'resultId' | 'change'>>) {
   const fixture = new URL('../tests/support/assistant-ipc-fixture.ts', import.meta.url);
   const { executable, args, options } = assistantChildLaunch(fixture);
-  const child = spawn(executable, [...args, mode], options);
   const controller = new AbortController();
   const job = {
     id: randomUUID(),
+    resultId: randomUUID(),
     nextStep: 1,
     signal: controller.signal,
     recordStep: vi.fn<Parameters<JobHandler>[0]['recordStep']>().mockResolvedValue(true),
     authorizeModelCall: vi.fn<Parameters<JobHandler>[0]['authorizeModelCall']>(),
     settleModelCall: vi.fn<Parameters<JobHandler>[0]['settleModelCall']>(),
+    ...overrides,
   };
+  const expected = { kind: 'start', id: job.id, resultId: job.resultId, change: job.change, nextStep: job.nextStep };
+  const child = spawn(executable, [...args, mode, JSON.stringify(expected)], options);
 
   return { child, job, result: runChildHandler(job, child), controller };
 }
@@ -37,7 +40,8 @@ it('validates every IPC shape and rejects lease metadata, unsafe numbers and ext
   const usage = { inputTokens: 1, outputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0 };
   const authorize = { kind: 'authorizeModelCall', seq: 1, callId, maximum };
   const settle = { kind: 'settleModelCall', seq: 2, callId, usage };
-  const start = { kind: 'start', id: randomUUID(), nextStep: 1 };
+  const change = { round: 5, requestId: randomUUID(), previousResultId: randomUUID() };
+  const start = { kind: 'start', id: randomUUID(), resultId: randomUUID(), nextStep: 2_147_483_647 } as const;
 
   for (const message of [authorize, settle, { kind: 'outcome', outcome: { state: 'permanent_failure' } }]) {
     expect(childMessage.safeParse(message).success).toBe(true);
@@ -58,8 +62,45 @@ it('validates every IPC shape and rejects lease metadata, unsafe numbers and ext
   }
 
   expect(parentMessage.safeParse(start).success).toBe(true);
-  expect(parentMessage.safeParse({ ...start, account: randomUUID() }).success).toBe(false);
+  expect(parentMessage.safeParse({ ...start, change }).success).toBe(true);
+  expect(Buffer.byteLength(frame({ ...start, change }))).toBeLessThan(maxFrameBytes);
+
+  for (const message of [
+    { ...start, account: randomUUID() },
+    { ...start, resultId: undefined },
+    { ...start, resultId: 'private text' },
+    { ...start, change: null },
+    { ...start, change: { ...change, round: 0 } },
+    { ...start, change: { ...change, round: 6 } },
+    { ...start, change: { ...change, round: 1.5 } },
+    { ...start, change: { ...change, requestId: 'private text' } },
+    { ...start, change: { ...change, previousResultId: randomUUID().replaceAll('-', '') } },
+    { ...start, change: { ...change, request: 'private text' } },
+  ]) {
+    expect(parentMessage.safeParse(message).success).toBe(false);
+  }
+
   expect(parentMessage.safeParse({ kind: 'reply', seq: 1, accepted: 'raw error' }).success).toBe(false);
+});
+
+it('sends only the round codes and accepts an off-topic outcome from the child', async () => {
+  const overrides = {
+    change: { round: 1, requestId: randomUUID(), previousResultId: randomUUID() },
+    content: 'synthetic parent-only text',
+  };
+  const { child, result } = launch('change', overrides);
+
+  await expect(result).resolves.toEqual({ state: 'change_off_topic' });
+
+  expectGone(child.pid);
+});
+
+it('reaps the child before returning when the parent supplies invalid round codes', async () => {
+  const { child, result } = launch('environment', { resultId: 'invalid' });
+
+  await expect(result).resolves.toEqual({ state: 'permanent_failure' });
+
+  expectGone(child.pid);
 });
 
 it('starts with the explicitly empty environment and fixed flags and reaps after the outcome', async () => {
