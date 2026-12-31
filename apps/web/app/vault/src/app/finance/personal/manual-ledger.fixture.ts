@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { signal, type Provider } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { addAccount, emptyLedger, postMovement, type Ledger } from '@nive/finance';
@@ -20,7 +20,7 @@ const ready = () => true;
 const guardReady = () => ready;
 const stopWatching = () => undefined;
 
-export function setup(component: typeof Accounts | typeof Movements, date: string) {
+export function setup(component: typeof Accounts | typeof Movements, date: string, providers: Provider[] = []) {
   const initial = addAccount(emptyLedger(), accountId, {
     name: 'Synthetic account',
     currency: 'MXN',
@@ -67,6 +67,7 @@ export function setup(component: typeof Accounts | typeof Movements, date: strin
       },
       { provide: LedgerStore, useValue: { ledger, revision, update, guardReady } },
       { provide: VaultWorkspace, useValue: { canWriteObject, privateResource: { pending, conflict } } },
+      ...providers,
     ],
   });
 

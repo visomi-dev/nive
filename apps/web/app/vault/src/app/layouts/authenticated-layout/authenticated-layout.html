@@ -93,6 +93,22 @@
         <router-outlet class="hidden" (activate)="activateView($event)" (deactivate)="activateView(null)" />
       }
 
+      @if (!frameHidden() && movementSaveNotice.message(); as message) {
+        <div appUI="alert" class="flex flex-wrap items-center justify-between gap-2">
+          <p role="alert">{{ message }}</p>
+
+          <button
+            appUI
+            type="button"
+            variant="secondary"
+            (click)="movementSaveNotice.dismiss()"
+            i18n="@@personalMovementSaveDismiss"
+          >
+            Dismiss
+          </button>
+        </div>
+      }
+
       @if (destination() === '/home' && !frameHidden()) {
         <div class="home-sync">
           <app-vault-sync-indicator class="[&_[appUI=alert]]:mx-0" [notice]="syncNotice()" />

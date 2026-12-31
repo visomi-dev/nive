@@ -274,6 +274,8 @@ test(
 
     await movements.getByRole('button', { name: 'Save movement' }).click();
 
+    await expect(movements.getByText('Movement saved.', { exact: true })).toBeVisible();
+
     await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await personalTopic(page, 'movements');
@@ -283,6 +285,8 @@ test(
       .getByRole('list', { name: 'Movement list' })
       .locator('[data-movement-row]')
       .filter({ hasText: movement });
+
+    await expect(row.getByRole('link')).toBeVisible();
 
     await openBackupWhileRosterLoads(page, () => navigate('Household'));
 

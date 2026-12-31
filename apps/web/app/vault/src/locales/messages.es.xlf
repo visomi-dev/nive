@@ -4835,6 +4835,18 @@
           <context context-type="linenumber">181,182</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="personalMovementSaveInterrupted" datatype="html">
+        <source>Your movement wasn’t saved. Add it again in Personal.</source>
+        <target state="translated">Tu movimiento no se guardó. Vuelve a agregarlo en Personal.</target>
+      </trans-unit>
+      <trans-unit id="personalMovementSaveUnconfirmed" datatype="html">
+        <source>We couldn’t confirm that your movement was saved. Check your movements before adding it again.</source>
+        <target state="translated">No pudimos confirmar si tu movimiento se guardó. Revisa tus movimientos antes de volver a agregarlo.</target>
+      </trans-unit>
+      <trans-unit id="personalMovementSaveDismiss" datatype="html">
+        <source> Dismiss </source>
+        <target state="translated">Cerrar</target>
+      </trans-unit>
       <trans-unit id="personalFilter" datatype="html">
         <source> Filter </source>
         <target state="translated">Filtrar</target>

@@ -3,14 +3,18 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { addAccount, emptyLedger, postMovement, type FinanceOperation, type Ledger } from '@nive/finance';
+import { Session } from '@nive/web-angular/auth/session/session';
+import { VaultError } from '@visomi-stack/shared-db';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { PersonalActivityState } from '../activity/personal-activity-state';
 import { LedgerChanges } from '../ledger-changes';
 import { LedgerStore } from '../ledger-store';
-import { accountId } from '../manual-ledger.fixture';
+import { localDate } from '../ledger-view';
+import { accountId, setup as setupManualLedger } from '../manual-ledger.fixture';
 import { topicMatcher } from '../personal-route';
 
+import { MovementSaveNotice } from './movement-save-notice';
 import { Movements } from './movements';
 
 const listPath = '/personal/movements';
@@ -208,3 +212,45 @@ it('focuses a newly added older movement when returning to the list URL', async 
   expect(rows().at(-1)?.id).toBe(saved?.id);
   expect(document.activeElement).toBe(rows().at(-1));
 });
+
+it.each([
+  [false, 'Your movement wasn’t saved. Add it again in Personal.'],
+  [true, 'We couldn’t confirm that your movement was saved. Check your movements before adding it again.'],
+])(
+  'reports an interrupted movement save after leaving its editor (write started: %s)',
+  async (writeStarted, message) => {
+    const operationVersion = signal(0);
+    const { fixture, fill, submit, update, ledger } = setupManualLedger(Movements, localDate(), [
+      MovementSaveNotice,
+      { provide: Session, useValue: { operationVersion } },
+    ]);
+    const notice = TestBed.inject(MovementSaveNotice);
+    let rejectWrite!: (error: VaultError) => void;
+    const write = new Promise<void>((_, reject) => {
+      rejectWrite = reject;
+    });
+
+    update.mockImplementationOnce((transform) => {
+      if (writeStarted) {
+        transform(ledger());
+      }
+
+      return write;
+    });
+
+    fill('personal-add-account', accountId);
+    fill('personal-add-amount', '12.00');
+    submit('personal-add-amount');
+
+    await vi.waitFor(() => expect(update).toHaveBeenCalledOnce());
+
+    fixture.destroy();
+    rejectWrite(new VaultError('stale-operation'));
+
+    await vi.waitFor(() => expect(notice.message()).toBe(message));
+
+    operationVersion.set(1);
+
+    expect(notice.message()).toBe('');
+  },
+);
