@@ -74,6 +74,83 @@ beforeEach(() => {
 });
 
 describe('API composition', () => {
+  it('hides assistant replies and their API contract when the assistant is disabled', async () => {
+    vi.stubEnv('ASSISTANT_JOBS', undefined);
+
+    try {
+      const app = createApp();
+
+      await expect(dispatch(app, '/assistant/jobs/synthetic/reply', undefined, 'POST')).resolves.toMatchObject({
+        status: 404,
+        body: { error: 'not_found' },
+      });
+
+      const { body } = await dispatch(app, '/openapi.json');
+
+      expect(JSON.stringify(body)).not.toContain('assistant_replyToJob');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('returns 404 for document routes before authentication when storage is off', async () => {
+    vi.stubEnv('DOCUMENT_STORAGE', undefined);
+
+    try {
+      const app = createApp();
+
+      await expect(dispatch(app, '/documents', undefined, 'POST')).resolves.toMatchObject({
+        status: 404,
+        body: { error: 'not_found' },
+      });
+
+      await expect(dispatch(app, '/documents/synthetic/parts/1', undefined, 'PUT')).resolves.toMatchObject({
+        status: 404,
+      });
+
+      const { body } = await dispatch(app, '/openapi.json');
+
+      expect(JSON.stringify(body)).not.toContain('documents_start');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('describes the enabled document API including binary upload parts', async () => {
+    vi.stubEnv('DOCUMENT_STORAGE', 'on');
+    vi.stubEnv('PRIVATE_S3_ENDPOINT', undefined);
+
+    try {
+      const pass = (_request: Request, _response: Response, next: () => void) => next();
+      const auth = {
+        middleware: [pass],
+        requireInitialized: pass,
+        requireVerifiedSession: pass,
+        config: {},
+        controllers: { passkeys: {} },
+        database: {},
+      } as unknown as AuthRuntime;
+      const { status, body } = await dispatch(createApp({ auth }), '/openapi.json');
+
+      expect(status).toBe(200);
+      expect(body).toMatchObject({
+        paths: {
+          '/documents/{id}/parts/{part}': {
+            put: {
+              requestBody: {
+                content: {
+                  'application/octet-stream': { schema: { type: 'string', format: 'binary' } },
+                },
+              },
+            },
+          },
+        },
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it.each(['/vault/policy', '/example/cloud/policy'])(
     'leaves %s absent when authentication is unconfigured',
     async (path) => {

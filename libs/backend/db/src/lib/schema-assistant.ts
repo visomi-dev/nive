@@ -1,7 +1,22 @@
 import { sql } from 'drizzle-orm';
-import { check, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import {
+  check,
+  index,
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+import { changeOffTopicCode, jobLimits, maxChangeRounds } from '../assistant-job-policy';
 
 import { users } from './schema-auth';
+
+export { changeOffTopicCode, jobLimits, maxChangeRounds } from '../assistant-job-policy';
 
 export const jobStates = [
   'queued',
@@ -24,8 +39,7 @@ export const jobFailureCodes = [
   'call_limit',
   'cost_limit',
 ] as const;
-
-export const jobLimits = { attempts: 4, activeMs: 600_000, modelCalls: 30, costMicroUsd: 100_000 } as const;
+export const changeRoundCodes = [...jobFailureCodes, changeOffTopicCode] as const;
 
 const timestampColumn = (name: string) => timestamp(name, { withTimezone: true });
 const allowed = (values: readonly string[]) =>
@@ -58,8 +72,17 @@ export const assistantJobs = pgTable(
     createdAt: timestampColumn('created_at').notNull().defaultNow(),
     updatedAt: timestampColumn('updated_at').notNull().defaultNow(),
     expiresAt: timestampColumn('expires_at').notNull(),
+    firstResultAt: timestampColumn('first_result_at'),
+    resultId: uuid('result_id'),
+    changeIds: uuid('change_ids')
+      .array()
+      .notNull()
+      .default(sql`ARRAY[]::uuid[]`),
+    decisionId: uuid('decision_id'),
+    changeCode: text('change_code', { enum: changeRoundCodes }),
   },
   (t) => [
+    unique('assistant_jobs_owner_id').on(t.userId, t.id),
     index('assistant_jobs_user_idx').on(t.userId, t.createdAt),
     index('assistant_jobs_due_idx')
       .on(t.nextRunAt)
@@ -77,6 +100,17 @@ export const assistantJobs = pgTable(
       .on(t.batchId, t.batchPart)
       .where(sql`${t.batchId} IS NOT NULL`),
     check('assistant_jobs_state', sql`${t.state} IN (${allowed(jobStates)})`),
+    check(
+      'assistant_jobs_review',
+      sql`cardinality(${t.changeIds}) <= ${sql.raw(String(maxChangeRounds))}
+        AND (cardinality(${t.changeIds}) = 0 OR ${t.resultId} IS NOT NULL)`,
+    ),
+    check(
+      'assistant_jobs_change_code',
+      sql`${t.changeCode} IS NULL OR (cardinality(${t.changeIds}) > 0
+        AND ${t.state} IN ('ready', 'confirmed', 'discarded')
+        AND ${t.changeCode} IN (${allowed(changeRoundCodes)}))`,
+    ),
     check(
       'assistant_jobs_failure',
       sql`(${t.state} = 'failed') = (${t.failureCode} IS NOT NULL) AND ${t.failureCode} IN (${allowed(jobFailureCodes)})`,

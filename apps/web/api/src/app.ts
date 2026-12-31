@@ -12,7 +12,10 @@ import {
   type RouteContract,
 } from '@visomi-stack/web-backend-shared';
 import express, { Router, type NextFunction, type Request, type Response } from 'express';
+import { assistantJobsEnabled } from '@nive/backend-assistant';
+import { documentStorageEnabled } from '@nive/backend-assistant/documents';
 import type { BackupObjects } from '@visomi-stack/backend-db';
+import { createPrivateObjects, type PrivateObjects } from '@visomi-stack/backend-shared';
 import { isSyncActivityRequest } from '@visomi-stack/shared-db';
 
 import {
@@ -33,6 +36,8 @@ import {
   passkeyRecoveryApiContracts,
 } from './openapi';
 import { createVaultRouter, vaultApiContracts, vaultPath } from './db/router';
+import { documentApiContracts, documentsPath } from './documents/contract';
+import { createDocumentRouter } from './documents/router';
 import { createObservabilityRouter, observabilityPath, privateObservability } from './observability/router';
 import { householdAccountsEnabled } from './household/accounts-switch';
 import { householdBlocksEnabled } from './household/blocks-switch';
@@ -41,6 +46,7 @@ import { pushContracts } from './notifications/contract';
 import { paymentContracts } from './notifications/payment-contract';
 import { createPushRouter } from './notifications/router';
 import { PushNotifications } from './notifications/service';
+import { assistantApiContracts, assistantJobsPath, createAssistantRepliesRouter } from './assistant/replies';
 
 export { createAuthentication } from './auth/runtime';
 export { anonymous } from './auth/shared/authorization';
@@ -60,15 +66,26 @@ export type AppOptions = {
   trustProxy?: string[] | 1;
   basePath?: string;
   backupObjects?: BackupObjects;
+  documentObjects?: PrivateObjects;
   webPush?: WebPushConfig;
   pushSender?: PushSender;
   paymentReminders?: boolean;
 };
 
+type ApiFeatures = {
+  household: { blocks: boolean; accounts: boolean };
+  documentStorage: boolean;
+  assistantJobs: boolean;
+};
+
 export function createApp(options: AppOptions = {}) {
-  const householdFeatures = { blocks: householdBlocksEnabled(), accounts: householdAccountsEnabled() };
   const app = express();
-  const vaultContracts = apiContracts(options);
+  const features: ApiFeatures = {
+    household: { blocks: householdBlocksEnabled(), accounts: householdAccountsEnabled() },
+    documentStorage: documentStorageEnabled(process.env),
+    assistantJobs: assistantJobsEnabled(process.env),
+  };
+  const vaultContracts = apiContracts(options, features);
   const document = createOpenApiDocument(options.basePath, vaultContracts);
   const observability = options.observability ?? currentObservability();
 
@@ -90,7 +107,19 @@ export function createApp(options: AppOptions = {}) {
   }
 
   app.use(passkeyRoutes());
-  registerSurface(app, options, householdFeatures, observability);
+
+  const disabledPaths = [
+    ...(features.documentStorage ? [] : [documentsPath]),
+    ...(features.assistantJobs ? [] : [assistantJobsPath]),
+  ];
+
+  if (disabledPaths.length) {
+    app.use(disabledPaths, (_request, response) =>
+      response.status(404).set('cache-control', 'no-store').json({ error: 'not_found' }),
+    );
+  }
+
+  registerSurface(app, options, features, observability);
 
   routes.register(app, [
     { contract: documentationContract, handler: (_request, response) => response.json(document) },
@@ -135,7 +164,7 @@ function passkeyRoutes() {
 function registerSurface(
   app: ReturnType<typeof express>,
   options: AppOptions,
-  householdFeatures: { blocks: boolean; accounts: boolean },
+  { household, documentStorage, assistantJobs }: ApiFeatures,
   observability?: Observability,
 ): void {
   app.use(createRuntimeIntake(observability));
@@ -156,7 +185,19 @@ function registerSurface(
     const paymentsEnabled = Boolean(options.paymentReminders && options.webPush);
 
     app.use(createPushRouter(options.auth, push, paymentsEnabled));
-    app.use(vaultPath, createVaultRouter(options.auth, options.backupObjects, householdFeatures, paymentsEnabled));
+
+    if (documentStorage) {
+      app.use(
+        documentsPath,
+        createDocumentRouter(options.auth, options.documentObjects ?? createPrivateObjects(process.env)),
+      );
+    }
+
+    if (assistantJobs) {
+      app.use(assistantJobsPath, createAssistantRepliesRouter(options.auth));
+    }
+
+    app.use(vaultPath, createVaultRouter(options.auth, options.backupObjects, household, paymentsEnabled));
   } else {
     app.use('/auth', (_request, _response, next) => next(new HttpError(503, 'authentication_unavailable')));
   }
@@ -216,7 +257,7 @@ function operationRoutes(contracts: readonly RouteContract[]) {
   return router;
 }
 
-function apiContracts({ auth }: AppOptions) {
+function apiContracts({ auth }: AppOptions, { documentStorage, assistantJobs }: ApiFeatures) {
   if (!auth) {
     return [];
   }
@@ -226,5 +267,7 @@ function apiContracts({ auth }: AppOptions) {
     ...passkeyRecoveryApiContracts,
     ...Object.values(pushContracts),
     ...Object.values(paymentContracts),
+    ...(documentStorage ? documentApiContracts : []),
+    ...(assistantJobs ? assistantApiContracts : []),
   ];
 }

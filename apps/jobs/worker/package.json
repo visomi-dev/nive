@@ -3,6 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "dependencies": {
+    "@bradenmacdonald/s3-lite-client": "1.0.1",
     "@opentelemetry/api": "1.10.0",
     "@opentelemetry/context-async-hooks": "3.0.0",
     "@opentelemetry/exporter-trace-otlp-proto": "0.300.0",
@@ -14,6 +15,7 @@
     "injection-js": "2.6.1",
     "ioredis": "6.0.0",
     "nodemailer": "10.2.1",
+    "pdfjs-dist": "6.5.438",
     "pg": "8.23.1",
     "pino": "10.4.0",
     "web-push": "4.0.0",

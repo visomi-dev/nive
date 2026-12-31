@@ -40,11 +40,27 @@ export function csrf(config: AuthConfig): RequestHandler {
   };
 }
 
-export function rateLimit(
-  store: RequestLimitStore,
-  config: AuthConfig,
-  scope: 'auth' | 'vault-address' | 'vault-account' | 'vault-activity' = 'auth',
-): Router {
+type RequestLimitScope = 'auth' | 'vault-activity' | `${'vault' | 'documents' | 'assistant'}-${'address' | 'account'}`;
+
+function limitSubject(scope: RequestLimitScope, config: AuthConfig, request: Request) {
+  const hmac = createHmac('sha256', config.secret);
+
+  if (scope.endsWith('-account') || scope === 'vault-activity') {
+    // Account budgets run after session, CSRF and browser guards.
+    const prefix = `${scope}:`;
+
+    return prefix + hmac.update(prefix).update(requireFull(request.user).id).digest('hex');
+  }
+
+  const prefix = scope === 'auth' ? '' : `${scope.split('-')[0]}:`;
+
+  return hmac
+    .update(prefix)
+    .update(request.ip ?? 'unknown')
+    .digest('hex');
+}
+
+export function rateLimit(store: RequestLimitStore, config: AuthConfig, scope: RequestLimitScope = 'auth'): Router {
   const router = Router();
   const options = {
     windowMs: 60_000,
@@ -66,24 +82,13 @@ export function rateLimit(
     expressRateLimit({
       ...options,
       limit: 60,
-      keyGenerator: (request: Request) => {
-        const hmac = createHmac('sha256', config.secret);
-
-        if (scope === 'vault-account' || scope === 'vault-activity') {
-          // Both account budgets run after the vault session and browser guards.
-          const prefix = `${scope}:`;
-
-          return prefix + hmac.update(prefix).update(requireFull(request.user).id).digest('hex');
-        }
-
-        return hmac
-          .update(scope === 'vault-address' ? 'vault:' : '')
-          .update(request.ip ?? 'unknown')
-          .digest('hex');
-      },
+      keyGenerator: (request: Request) => limitSubject(scope, config, request),
     }),
   );
-  router.use(expressRateLimit({ ...options, limit: 1000, keyGenerator: () => 'global' }));
+  const surface = scope.split('-')[0];
+  const globalKey = surface === 'documents' || surface === 'assistant' ? `${surface}:global` : 'global';
+
+  router.use(expressRateLimit({ ...options, limit: 1000, keyGenerator: () => globalKey }));
 
   return router;
 }

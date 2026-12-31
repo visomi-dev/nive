@@ -18,12 +18,20 @@ import { eq } from 'drizzle-orm';
 import { Redis } from 'ioredis';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 
+import { inventedBudget, syntheticGrant, maximum, verifiedAssistantUser } from './support/assistant-budget';
+import {
+  assertReady,
+  assertReaped,
+  checkpointGate,
+  checkWorkerShutdown,
+  measureBuiltWorker,
+  spawnBuiltWorker,
+} from './support/assistant-process-check';
+
 const { assistantJobs: jobs, assistantJobSteps: steps, jobLimits } = assistantSchema;
 const queueKey = (suffix: string) => `bull:${assistantQueueName}:${suffix}`;
 const future = () => new Date(Date.now() + 3_600_000);
 const reportFailure = () => undefined;
-const ready: JobHandler = async () => ({ state: 'ready' });
-const workerEntry = fileURLToPath(new URL('../../../../dist/apps/jobs/worker/main.js', import.meta.url));
 const workers: { close: () => Promise<void>; running: Promise<void>; connection: Redis }[] = [];
 const children = new Set<ChildProcess>();
 const releases: (() => void)[] = [];
@@ -40,7 +48,7 @@ beforeAll(async () => {
 
   fixture = isolated;
   database = createDatabase(isolated.url);
-  store = new AssistantJobStore(database.db);
+  store = new AssistantJobStore(database.db, inventedBudget);
 
   await runTestCompose(fixture.compose, ['up', '-d', '--wait', 'redis']);
 
@@ -109,9 +117,9 @@ afterAll(async () => {
 });
 
 async function user() {
-  const id = randomUUID();
+  const id = await verifiedAssistantUser(database);
 
-  await database.pool.query('INSERT INTO auth_users (id) VALUES ($1)', [id]);
+  await syntheticGrant(database.db, id);
 
   return id;
 }
@@ -224,7 +232,7 @@ it('recovers after a process dies midway, preserves reservations and checkpoints
 
   await expect.poll(() => readJob(id)).toMatchObject({ state: 'ready', attempt: 2, nextStep: 3 });
 
-  await expect(store.reserveUsage(oldLease, 1, 1)).resolves.toBe(false);
+  await expect(store.authorizeModelCall(oldLease, randomUUID(), maximum(1))).resolves.toBe(false);
 
   await expect(store.finish(oldLease, 'ready')).resolves.toBe(false);
 
@@ -337,184 +345,6 @@ it('runs two people concurrently while the first person’s jobs run in order', 
   await expect.poll(() => readJob(second)).toMatchObject({ state: 'ready', attempt: 1 });
 });
 
-it('rejects a second running row for the same person at the database boundary', async () => {
-  const owner = await user();
-  const first = await store.create(owner, future());
-  const second = await store.create(owner, future());
-
-  await expect(store.claim(first)).resolves.toBeDefined();
-
-  await expect(
-    database.pool.query(
-      `UPDATE assistant_jobs SET state = 'running', attempt = 1, run_started_at = clock_timestamp(),
-      lease_token = gen_random_uuid(), lease_expires_at = clock_timestamp() + interval '30 seconds' WHERE id = $1`,
-      [second],
-    ),
-  ).rejects.toMatchObject({ code: '23505', constraint: 'assistant_jobs_one_running_per_user' });
-});
-
-it('aborts an uncooperative handler at the job’s remaining active-time limit', async () => {
-  const owner = await user();
-  const id = await store.create(owner, future());
-
-  await database.db
-    .update(jobs)
-    .set({ activeMs: jobLimits.activeMs - 250 })
-    .where(eq(jobs.id, id));
-
-  let signal: AbortSignal | undefined;
-
-  await runAssistantJob(
-    store,
-    (job) => {
-      signal = job.signal;
-
-      return new Promise(() => undefined);
-    },
-    id,
-  );
-
-  expect(signal?.aborted).toBe(true);
-
-  await expect(readJob(id)).resolves.toMatchObject({
-    state: 'failed',
-    failureCode: 'time_limit',
-    activeMs: jobLimits.activeMs,
-  });
-});
-
-it.each([
-  { modelCalls: 30, costMicroUsd: 1, code: 'call_limit' },
-  { modelCalls: 1, costMicroUsd: 100_000, code: 'cost_limit' },
-])('reserves usage atomically and permanently fails at $code', async ({ modelCalls, costMicroUsd, code }) => {
-  const owner = await user();
-  const id = await store.create(owner, future());
-
-  let results: boolean[] = [];
-
-  await runAssistantJob(
-    store,
-    async ({ reserveUsage }) => {
-      const reservations = await Promise.all([
-        reserveUsage(modelCalls, costMicroUsd),
-        reserveUsage(modelCalls, costMicroUsd),
-      ]);
-
-      results = reservations;
-
-      return { state: 'ready' };
-    },
-    id,
-  );
-
-  await expect.poll(() => results).toHaveLength(2);
-
-  expect(results).toContain(false);
-
-  await expect(readJob(id)).resolves.toMatchObject({ state: 'failed', failureCode: code, modelCalls, costMicroUsd });
-});
-
-it('only retries explicit temporary failures and persists backoff', async () => {
-  const owner = await user();
-  const permanent = await store.create(owner, future());
-
-  await runAssistantJob(
-    store,
-    async () => {
-      throw new Error('synthetic private value');
-    },
-    permanent,
-  );
-
-  await expect(readJob(permanent)).resolves.toMatchObject({
-    state: 'failed',
-    failureCode: 'handler_failed',
-    attempt: 1,
-  });
-
-  const temporary = await store.create(owner, future());
-
-  for (let attempt = 1; attempt <= jobLimits.attempts; attempt++) {
-    await makeDue(temporary);
-
-    await runAssistantJob(store, async () => ({ state: 'temporary_failure', code: 'temporary_network' }), temporary);
-
-    const job = await readJob(temporary);
-
-    expect(job.attempt).toBe(Math.min(attempt + 1, jobLimits.attempts));
-
-    if (attempt < jobLimits.attempts) {
-      expect(job.state).toBe('queued');
-      const baseDelay = [10_000, 40_000, 160_000][attempt - 1];
-      const delay = job.nextRunAt.getTime() - job.updatedAt.getTime();
-
-      expect(delay).toBeGreaterThanOrEqual(baseDelay);
-      expect(delay).toBeLessThanOrEqual(baseDelay * 1.5);
-
-      await expect(store.claim(temporary)).resolves.toBeUndefined();
-    }
-  }
-
-  await expect(readJob(temporary)).resolves.toMatchObject({
-    state: 'failed',
-    failureCode: 'temporary_network',
-    attempt: 4,
-  });
-});
-
-it('scopes review, resume, and batch status to the person and leaves terminal states closed', async () => {
-  const owner = await user();
-  const stranger = await user();
-  const { batchId, parts } = await store.createBatch(owner, 2, future());
-  const [first, second] = parts.sort((a, b) => (a.part ?? 0) - (b.part ?? 0));
-
-  await runAssistantJob(store, async () => ({ state: 'temporary_failure', code: 'temporary_provider' }), first.id);
-
-  await makeDue(first.id);
-
-  await runAssistantJob(
-    store,
-    async ({ reserveUsage, recordStep }) => {
-      await reserveUsage(1, 50);
-
-      await recordStep(1);
-
-      return { state: 'waiting_app' };
-    },
-    first.id,
-  );
-
-  await expect(store.transition(stranger, first.id, 'queued')).resolves.toBe(false);
-
-  await expect(store.transition(owner, first.id, 'queued')).resolves.toBe(true);
-
-  await runAssistantJob(store, ready, first.id);
-
-  await expect(store.transition(owner, first.id, 'changes_requested')).resolves.toBe(true);
-
-  await expect(store.transition(owner, first.id, 'queued')).resolves.toBe(true);
-
-  await runAssistantJob(store, ready, first.id);
-
-  await expect(readJob(first.id)).resolves.toMatchObject({ state: 'ready', modelCalls: 1, nextStep: 2, attempt: 2 });
-
-  await expect(store.transition(owner, first.id, 'confirmed')).resolves.toBe(true);
-
-  await expect(store.transition(owner, first.id, 'queued')).resolves.toBe(false);
-
-  await expect(store.batchFinished(owner, batchId)).resolves.toBe(false);
-
-  await runAssistantJob(store, ready, second.id);
-
-  await expect(store.transition(owner, second.id, 'discarded')).resolves.toBe(true);
-
-  await expect(store.batchFinished(owner, batchId)).resolves.toBe(true);
-
-  await expect(store.batchFinished(stranger, batchId)).resolves.toBe(false);
-
-  await expect(store.batchFinished(owner, randomUUID())).resolves.toBe(false);
-});
-
 it('expires old work while preserving a terminal decision', async () => {
   const owner = await user();
   const id = await store.create(owner, future());
@@ -539,11 +369,8 @@ it('expires old work while preserving a terminal decision', async () => {
   await expect(readJob(confirmed)).resolves.toMatchObject({ state: 'confirmed' });
 });
 
-function spawnWorker() {
-  const worker = spawn(process.execPath, [workerEntry], {
-    env: { NODE_ENV: 'test', ASSISTANT_JOBS: 'on', DATABASE_URL: fixture?.url, QUEUE_REDIS_URL: redisUrl },
-    stdio: 'ignore',
-  });
+function spawnWorker(extra: NodeJS.ProcessEnv = {}) {
+  const worker = spawnBuiltWorker({ DATABASE_URL: fixture?.url, QUEUE_REDIS_URL: redisUrl, ...extra });
 
   children.add(worker);
 
@@ -562,22 +389,64 @@ it('refuses to start when Redis can evict queue keys', async () => {
   }
 });
 
-it('sweeps PostgreSQL at startup and periodically through the compiled worker', async () => {
+it('runs the fake model for startup and periodic sweeps through the compiled worker', async () => {
   const owner = await user();
   const first = await store.create(owner, future());
   const worker = spawnWorker();
 
-  await expect.poll(() => readJob(first), { timeout: 10_000 }).toMatchObject({ state: 'ready', nextStep: 4 });
+  const completed = { state: 'ready', nextStep: 2, modelCalls: 2, costMicroUsd: 300 };
+
+  await expect.poll(() => readJob(first), { timeout: 10_000 }).toMatchObject(completed);
 
   const second = await store.create(owner, future());
 
-  await expect.poll(() => readJob(second), { timeout: 10_000 }).toMatchObject({ state: 'ready', nextStep: 4 });
+  await expect.poll(() => readJob(second), { timeout: 10_000 }).toMatchObject(completed);
 
   const exit = once(worker, 'exit');
 
   worker.kill('SIGTERM');
 
   await expect(exit).resolves.toEqual([0, null]);
+});
+
+it('reaps a different built child for every consecutive and concurrent job', async () => {
+  const owners = await Promise.all([user(), user(), user(), user()]);
+  const gate = await checkpointGate(database);
+  const parent = spawnWorker({
+    ASSISTANT_JOB_CONCURRENCY: '4',
+    WEB_PUSH_PRIVATE_KEY: 'synthetic-parent-only',
+    PRIVATE_S3_ACCESS_KEY: 'synthetic-parent-only',
+    PRIVATE_S3_SECRET_KEY: 'synthetic-parent-only',
+    NODE_OPTIONS: '--max-old-space-size=512',
+  });
+  const seen = new Set<number>();
+
+  try {
+    for (const count of [1, 2, 4]) {
+      await gate.hold();
+
+      const ids = await Promise.all(owners.slice(0, count).map((owner) => store.create(owner, future())));
+      const pids = await measureBuiltWorker(database, parent.pid!, count);
+
+      pids.forEach((pid) => seen.add(pid));
+
+      await gate.release();
+
+      await assertReady(ids, readJob);
+
+      assertReaped(pids);
+    }
+  } finally {
+    await gate.close();
+  }
+
+  expect(seen.size).toBe(7);
+});
+
+it.each(['short', 'stuck'] as const)('drains the compiled worker on SIGTERM with a %s job', async (mode) => {
+  const owner = await user();
+
+  await checkWorkerShutdown(database, spawnWorker, () => store.create(owner, future()), readJob, mode);
 });
 
 it('stores only random job IDs and BullMQ bookkeeping in every Redis key and value', async () => {

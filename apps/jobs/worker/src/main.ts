@@ -1,9 +1,12 @@
 import {
   AssistantJobStore,
+  assistantJobsEnabled,
   createAssistantConsumer,
   createAssistantQueue,
   runAssistantJob,
+  type JobHandler,
 } from '@nive/backend-assistant';
+import { documentStorageEnabled } from '@nive/backend-assistant/documents';
 import { startPaymentReminderSender } from '@nive/backend-notifications';
 import { createDatabase, type DatabaseResource } from '@visomi-stack/backend-db';
 import { initializeObservability } from '@visomi-stack/web-backend-shared';
@@ -11,7 +14,12 @@ import { Redis } from 'ioredis';
 
 import packageJson from '../package.json' with { type: 'json' };
 
-import { workerConfig } from './config';
+import { assistantProcessJob } from './assistant-process';
+import { workerConfig, type AssistantWorkerConfig } from './config';
+import { workerSweep } from './sweep';
+
+const shutdownDeadlineMs = 15_000;
+const shutdownCleanupMs = 3_000;
 
 async function within<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -30,8 +38,11 @@ async function within<T>(work: Promise<T>, ms: number): Promise<T> {
   }
 }
 
-async function main() {
-  if (process.env.ASSISTANT_JOBS !== 'on' && process.env.PAYMENT_REMINDERS !== 'on') {
+export async function startWorker(assistantHandler: JobHandler = assistantProcessJob) {
+  const assistantEnabled = assistantJobsEnabled(process.env);
+  const paymentsEnabled = process.env.PAYMENT_REMINDERS === 'on';
+
+  if (!assistantEnabled && !paymentsEnabled && !documentStorageEnabled(process.env)) {
     return;
   }
 
@@ -44,8 +55,9 @@ async function main() {
   let database: DatabaseResource | undefined;
   let queue: ReturnType<typeof createAssistantQueue> | undefined;
   let consumer: ReturnType<typeof createAssistantConsumer> | undefined;
-  let sweepTimer: ReturnType<typeof setTimeout> | undefined;
-  let sweeping: Promise<void> | undefined;
+  const sweep = workerSweep(reportFailure);
+  const shutdown = new AbortController();
+  let sweepAssistant: (() => Promise<void>) | undefined;
   let stopReminders: (() => Promise<void>) | undefined;
   let stopping = false;
   const connections: Redis[] = [];
@@ -70,23 +82,29 @@ async function main() {
     }
 
     stopping = true;
-    clearTimeout(sweepTimer);
+    const forceStop =
+      exitCode === 0 ? setTimeout(() => shutdown.abort(), shutdownDeadlineMs - shutdownCleanupMs) : undefined;
+
+    if (exitCode !== 0) {
+      shutdown.abort();
+    }
 
     try {
       // Drain the consumer before closing Redis or PostgreSQL. A crash leaves the lease for the sweep.
       await within(
         (async () => {
-          const drain = await Promise.allSettled([sweeping, consumer?.close(), stopReminders?.()]);
+          const drain = await Promise.allSettled([...sweep.stop(), consumer?.close(), stopReminders?.()]);
           const close = await Promise.allSettled([queue?.close(), database?.close()]);
 
           requireSettled([...drain, ...close]);
         })(),
-        15_000,
+        shutdownDeadlineMs,
       );
     } catch {
       telemetry.event('runtime.failed', 'shutdown_failed');
       exitCode = 1;
     } finally {
+      clearTimeout(forceStop);
       connections.forEach((connection) => connection.disconnect());
     }
 
@@ -99,15 +117,15 @@ async function main() {
     process.exit(flushed ? exitCode : 1);
   }
 
-  async function prepareAssistant(db: DatabaseResource['db'], config: { redisUrl: string; concurrency: number }) {
-    const { redisUrl, concurrency } = config;
-    const { syntheticJob } = await import('./synthetic');
-
+  async function prepareAssistant(
+    db: DatabaseResource['db'],
+    { redisUrl, concurrency, budget }: AssistantWorkerConfig,
+  ) {
     if (stopping) {
       return;
     }
 
-    const store = new AssistantJobStore(db);
+    const store = new AssistantJobStore(db, budget, () => telemetry.event('assistant.monthly_model_cap'));
     const producerConnection = redis(redisUrl, false);
 
     await within(producerConnection.connect(), 5_000);
@@ -134,7 +152,14 @@ async function main() {
         telemetry.runJob(
           undefined,
           async () => {
-            const result = await runAssistantJob(store, syntheticJob, id);
+            if (stopping) {
+              return;
+            }
+
+            const result = await runAssistantJob(store, assistantHandler, id, {
+              shutdown: shutdown.signal,
+              waitForHandlerOnAbort: true,
+            });
 
             if (result === 'failed' || result === 'queued' || result === 'interrupted') {
               throw new Error('assistant_job_attempt_failed');
@@ -145,35 +170,15 @@ async function main() {
       reportFailure,
     ));
 
-    async function sweep() {
+    await within(worker.waitUntilReady(), 5_000);
+
+    sweepAssistant = async () => {
       const due = await store.sweep();
 
       if (!stopping) {
         await producer.enqueue(due.map(({ id }) => id));
       }
-    }
-
-    function scheduleSweep() {
-      if (stopping) {
-        return;
-      }
-
-      sweepTimer = setTimeout(() => {
-        sweeping = sweep().catch(reportFailure).finally(scheduleSweep);
-      }, 2_000);
-    }
-
-    await within(worker.waitUntilReady(), 5_000);
-
-    if (stopping) {
-      return;
-    }
-
-    sweeping = sweep();
-
-    await within(sweeping, 5_000);
-
-    scheduleSweep();
+    };
   }
 
   process.once('SIGTERM', () => void stop(0));
@@ -202,17 +207,25 @@ async function main() {
       await prepareAssistant(database.db, config.assistant);
     }
 
-    if (!stopping) {
-      if (config.payments) {
-        stopReminders = startPaymentReminderSender(database.db, config.payments, reportFailure, (deliver) =>
-          telemetry.runJob(undefined, deliver, { logCorrelation: false }),
-        );
-      }
-
-      telemetry.event('runtime.started');
-
-      await consumer?.run();
+    if (stopping) {
+      return;
     }
+
+    await within(sweep.start(database.db, config.documents, sweepAssistant), 5_000);
+
+    if (stopping) {
+      return;
+    }
+
+    if (config.payments) {
+      stopReminders = startPaymentReminderSender(database.db, config.payments, reportFailure, (deliver) =>
+        telemetry.runJob(undefined, deliver, { logCorrelation: false }),
+      );
+    }
+
+    telemetry.event('runtime.started');
+
+    await consumer?.run();
   } catch {
     if (!stopping) {
       telemetry.event('runtime.failed', 'startup_failed');
@@ -228,6 +241,8 @@ function requireSettled(results: PromiseSettledResult<unknown>[]) {
   }
 }
 
-void main().catch(() => {
-  process.exitCode = 1;
-});
+if (import.meta.main) {
+  void startWorker().catch(() => {
+    process.exitCode = 1;
+  });
+}

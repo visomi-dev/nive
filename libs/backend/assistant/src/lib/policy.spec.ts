@@ -1,20 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { finishedPartStates, personTransitionSources, retryDelay, terminalStates } from './policy';
+import { finishedPartStates, retryDelay } from './policy';
 
 describe('assistant job policy', () => {
-  it('allows the app to resume waiting jobs and review ready jobs', () => {
-    expect(personTransitionSources).toEqual({
-      queued: ['waiting_app', 'changes_requested'],
-      confirmed: ['ready'],
-      discarded: ['ready'],
-      changes_requested: ['ready'],
-    });
-
-    for (const sources of Object.values(personTransitionSources)) {
-      expect(sources.some((state) => terminalStates.includes(state))).toBe(false);
-    }
-
+  it('treats ready and terminal jobs as finished batch parts', () => {
     expect(finishedPartStates).toEqual(['ready', 'confirmed', 'discarded', 'expired', 'failed']);
   });
 

@@ -22,6 +22,9 @@
       "@nive/web-navigation": ["./libs/web/shared/navigation/src/index.ts"],
       "@nive/web-angular/*": ["./libs/web/frontend/angular/src/*"],
       "@nive/backend-assistant": ["./libs/backend/assistant/src/index.ts"],
+      "@nive/backend-assistant/agent": ["./libs/backend/assistant/src/agent.ts"],
+      "@nive/backend-assistant/documents": ["./libs/backend/assistant/src/lib/documents.ts"],
+      "@nive/backend-assistant-documents-reader": ["./libs/backend/assistant-documents-reader/src/index.ts"],
       "@nive/backend-assistant-import": ["./libs/backend/assistant-import/src/index.ts"],
       "@nive/assistant-job-format": ["./libs/shared/assistant-job-format/src/index.ts"],
       "@nive/finance": ["./libs/shared/finance/src/index.ts"],
@@ -51,6 +54,7 @@
       "@visomi-stack/web-frontend-db/pairing": ["./libs/web/frontend/db/src/pairing.ts"],
       "@visomi-stack/web-frontend-db/storage": ["./libs/web/frontend/db/src/storage.ts"],
       "@visomi-stack/backend-db": ["./libs/backend/db/src/index.ts"],
+      "@visomi-stack/backend-db/assistant-job-policy": ["./libs/backend/db/src/assistant-job-policy.ts"],
       "@nive/backend-notifications": ["./libs/backend/notifications/src/index.ts"]
     }
   },

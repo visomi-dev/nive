@@ -44,10 +44,14 @@ const linkedAuth = {
   vault_household_invites: 'invitee_id = $1 OR email = $2',
 };
 
-// Deleting the user cascades through its jobs and their checkpoints.
-const linkedJobs = {
+// Deleting the user cascades through jobs, documents and account-linked balance records.
+const linkedData = {
   assistant_jobs: 'user_id = $1',
   assistant_job_steps: 'job_id IN (SELECT id FROM assistant_jobs WHERE user_id = $1)',
+  documents: 'user_id = $1',
+  assistant_job_documents: 'user_id = $1',
+  assistant_balance_accounts: 'user_id = $1',
+  assistant_balance_ledger: 'user_id = $1',
 };
 
 // Review each new table and relationship before the operator command can use the revised schema.
@@ -78,10 +82,13 @@ const tenantData = [
     .filter((table) => table !== 'persistence_scopes' && table !== 'persistence_memberships')
     .map((table) => `SELECT 1 FROM ${table} WHERE tenant_id = m.tenant_id`),
 ].join(' UNION ALL ');
+// The grant fingerprint has no account link. The monthly counters contain global totals only.
+const retainedAssistantTables = ['assistant_grant_emails', 'assistant_balance_months'];
 const supportedTables = [
   ...Object.keys(tenantTables),
   ...Object.keys(linkedAuth),
-  ...Object.keys(linkedJobs),
+  ...Object.keys(linkedData),
+  ...retainedAssistantTables,
   'auth_users',
   'auth_sessions',
   'auth_rate_limits',
@@ -91,7 +98,7 @@ const supportedTables = [
   .map((table) => `public.${table}`)
   .toSorted();
 const expectedTables = [...keep, ...supportedTables].toSorted();
-const reviewedReferences = '208822e68dab90b62c9510fa3c9fd9878f4e2a38b9b54e619ae7a775290e2bbb';
+const reviewedReferences = '9957ebd46c454a01261b1bf869150507326f77a5612b7d1d3519b005987d3e0a';
 const schemaMatches =
   JSON.stringify(supportedTables) === JSON.stringify(wipeTables) &&
   createHash('sha256').update(JSON.stringify(expectedReferences)).digest('hex') === reviewedReferences;
@@ -319,7 +326,7 @@ export async function countAccountRows(db, id, email, { tenants }) {
 
   counts.push(['public.auth_users', count]);
 
-  for (const [table, condition] of Object.entries({ ...linkedAuth, ...linkedJobs })) {
+  for (const [table, condition] of Object.entries({ ...linkedAuth, ...linkedData })) {
     const invitations = table === 'vault_household_invites';
     const filter = invitations ? `(${condition}) OR tenant_id = ANY($3::uuid[])` : condition;
     const args = invitations ? [id, email, tenants] : authArgs(id, email, condition);
