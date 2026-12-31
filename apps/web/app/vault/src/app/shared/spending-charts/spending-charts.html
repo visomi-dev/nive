@@ -219,12 +219,18 @@
     </section>
   </div>
 } @else {
-  <p appUI tone="muted" i18n="@@chartsEmpty">No expenses yet.</p>
+  <div [class.workspace-empty]="personal" [class.contents]="!personal">
+    @if (personal) {
+      <app-welcome-art kind="spend" prefix="personal-charts-empty" class="w-full max-w-40" />
+    }
+
+    <p appUI tone="muted" i18n="@@chartsEmpty">No expenses yet.</p>
+  </div>
 
   @if (canAdd()) {
     <a
       appUI="button"
-      class="min-h-11 w-fit"
+      [class]="personal ? 'workspace-primary' : 'min-h-11 w-fit'"
       queryParamsHandling="preserve"
       [routerLink]="personal ? '/personal/movements/add/expense' : '/household/expenses/add'"
       i18n="@@personalAddExpense"

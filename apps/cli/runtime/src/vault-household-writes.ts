@@ -6,11 +6,12 @@ import {
   requireWritableHousehold,
   requireLegacyHouseholdWriteText,
   reuseStagedHouseholdBlocks,
+  parseHouseholdRoot,
   type HouseholdLedger,
   type HouseholdLedgerLayout,
 } from '@nive/household';
-import { VaultError, type DataEnvelope } from '@visomi-stack/shared-db';
-import type { SyncObjectWrite, SyncReplica } from '@visomi-stack/web-frontend-db';
+import { syncWriteMembers, VaultError, type DataEnvelope } from '@visomi-stack/shared-db';
+import type { PendingWrite, SyncObjectWrite, SyncReplica } from '@visomi-stack/web-frontend-db';
 
 import { VaultHttpError } from './vault-http';
 import { requireNoPendingBatch } from './vault-outbox';
@@ -135,4 +136,29 @@ export function legacyHouseholdWriteRevision(
   requireLegacyHouseholdWriteText(text);
 
   return revision ?? 0;
+}
+
+export async function pendingAddsFirstAccount(
+  pending: PendingWrite,
+  saved: WriteHousehold['saved'],
+  open: WriteHousehold['open'],
+) {
+  if (saved?.value.accounts?.length) {
+    return false;
+  }
+
+  const root = syncWriteMembers(pending).find(
+    ({ expectedRevision, envelope: { context } }) =>
+      context.objectId === householdLedgerObjectId &&
+      context.kind === 'record' &&
+      expectedRevision === (saved?.revision ?? 0),
+  );
+
+  if (!root) {
+    return false;
+  }
+
+  const text = await open(root.envelope);
+
+  return Boolean(parseHouseholdRoot(text).accounts?.length);
 }

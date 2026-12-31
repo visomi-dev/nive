@@ -17,6 +17,7 @@ import { Email } from '@nive/web-angular/auth/email/email';
 import { Journey } from '@nive/web-angular/auth/shared/journey';
 import type { Pending } from '@nive/web-angular/auth/session/models';
 import { Session } from '@nive/web-angular/auth/session/session';
+import { DocumentWork } from '@nive/web-angular/shared/document-work';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { Button, Heading, Link, Text } from '@nive/web-angular/ui';
@@ -60,6 +61,7 @@ const emailKey = vaultStorageKey('nive:combined-email:v1');
 export class CombinedCeremony {
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly documentWork = inject(DocumentWork);
   private readonly session = inject(Session);
   private readonly keys = inject(CombinedPasskey);
   private readonly email = inject(Email);
@@ -69,6 +71,17 @@ export class CombinedCeremony {
 
   private readonly view = this.document.defaultView;
   private readonly lifetime = new AbortController();
+
+  protected readonly opening = inject(HomeOpening);
+
+  protected readonly registered = signal<CombinedRegistration | null>(null);
+  protected readonly confirming = signal(false);
+
+  protected readonly pending = this.journey.challenge;
+  private readonly protectCeremony = this.documentWork.protect(
+    () => this.opening.pending() || this.confirming() || this.registered() !== null || Boolean(this.pending()),
+    this.destroyRef,
+  );
 
   private request?: AbortController;
   private evaluation?: CombinedEvaluation;
@@ -80,13 +93,10 @@ export class CombinedCeremony {
 
   protected readonly navigation = inject(AuthNavigation);
   protected readonly action = inject(Action);
-  protected readonly opening = inject(HomeOpening);
 
   protected readonly ready = signal(false);
-  protected readonly registered = signal<CombinedRegistration | null>(null);
   protected readonly usePin = signal(false);
   protected readonly restartAvailable = signal(false);
-  protected readonly confirming = signal(false);
 
   protected readonly google = computed(() => this.session.providers()?.google?.enabled === true);
   protected readonly address = computed(() => this.session.user()?.email);
@@ -104,7 +114,6 @@ export class CombinedCeremony {
 
   protected readonly googleFailed = this.route.snapshot.queryParamMap.get('google') === 'failed';
   protected readonly createLabel = $localize`:@@signupCreateAccount:Create my account`;
-  protected readonly pending = this.journey.challenge;
 
   protected register(email: string): void {
     this.run('register', async (view, abortSignal) => {

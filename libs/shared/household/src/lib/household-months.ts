@@ -8,7 +8,7 @@ function countedAmount({ amountMinor, voided }: { amountMinor: string; voided?: 
 
 function totalsByParticipant<Entry extends { amountMinor: string; voided?: boolean }>(
   entries: Entry[],
-  participant: (entry: Entry) => string,
+  participant: (entry: Entry) => string | undefined,
 ) {
   let total = BigInt(0);
   const byMember = new Map<string, bigint>();
@@ -19,7 +19,10 @@ function totalsByParticipant<Entry extends { amountMinor: string; voided?: boole
       const amount = countedAmount(entry);
 
       total += amount;
-      byMember.set(id, (byMember.get(id) ?? BigInt(0)) + amount);
+
+      if (id) {
+        byMember.set(id, (byMember.get(id) ?? 0n) + amount);
+      }
     }
   }
 
@@ -35,10 +38,19 @@ export function householdEntriesForMonth(ledger: HouseholdLedger, month: string)
 
 export function householdMonth(ledger: HouseholdLedger, month: string) {
   const entries = householdEntriesForMonth(ledger, month);
-  const expenses = totalsByParticipant(entries.expenses, ({ payerId }) => payerId);
+  const expenses = totalsByParticipant(entries.expenses, ({ payerId, accountId }) => (accountId ? undefined : payerId));
   const contributions = totalsByParticipant(entries.contributions, ({ memberId }) => memberId);
 
+  const accounts = ledger.accounts && totalsByParticipant(entries.expenses, ({ accountId }) => accountId);
+
   return {
+    ...(accounts && {
+      accounts: ledger.accounts?.map(({ id, name }) => ({
+        id,
+        name,
+        paidMinor: accounts.byMember.get(id)?.toString() ?? '0',
+      })),
+    }),
     spentMinor: expenses.total,
     contributedMinor: contributions.total,
     members: ledger.members.map((member) => ({

@@ -322,7 +322,7 @@ test(
 
       const movementList = page.getByRole('list', { name: 'Movement list' });
 
-      await expect(movementList.getByRole('listitem')).toHaveCount(1);
+      await expect(movementList.locator('[data-movement-row]')).toHaveCount(1);
 
       const historyPath = join(local.directory, 'history.csv');
       const oldestDate = '2000-01-01';
@@ -372,7 +372,7 @@ test(
       await expect(movementList.getByText('Synthetic history 3000', { exact: true })).toBeVisible();
 
       const more = page.getByRole('button', { name: 'Show more transactions' });
-      const visibleCount = await movementList.getByRole('listitem').count();
+      const visibleCount = await movementList.locator('[data-movement-row]').count();
       const firstNewRow = movementList.getByRole('link').nth(visibleCount);
 
       await more.focus();
@@ -423,7 +423,7 @@ test(
 
       await page.getByLabel('Month', { exact: true }).selectOption(oldestDate.slice(0, 7));
 
-      await expect(movementList.getByRole('listitem')).toHaveCount(1);
+      await expect(movementList.locator('[data-movement-row]')).toHaveCount(1);
 
       await expect(movementList.getByText('Synthetic history 0', { exact: true })).toBeVisible();
     } finally {

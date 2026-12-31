@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { workspaceRoot } from '@nx/devkit';
 import type { Page } from '@playwright/test';
 
+import { openMoreOptions } from './support/more-options';
 import {
   clickDuring,
   expect,
@@ -120,11 +121,9 @@ test(
 
     const importInNive = page.getByRole('link', { name: 'Import in Nive', exact: true });
 
-    await expectStackedActions(
-      importInNive,
-      page.getByRole('link', { name: 'Link your AI assistant', exact: true }),
-      page.getByRole('link', { name: 'Add transactions without a file', exact: true }),
-    );
+    await expectStackedActions([importInNive, page.getByRole('link', { name: 'Link your AI assistant', exact: true })]);
+
+    await expect(page.getByRole('link', { name: 'Add transactions without a file', exact: true })).toBeVisible();
 
     await page.goBack();
 
@@ -159,7 +158,7 @@ test(
 
     const reject = review.getByRole('button', { name: 'Reject plan' });
 
-    await expectStackedActions(review.getByRole('button', { name: 'Approve and save import' }), reject);
+    await expectStackedActions([review.getByRole('button', { name: 'Approve and save import' }), reject]);
 
     await reject.click();
 
@@ -228,7 +227,7 @@ test(
 
     await personalTopic(page, 'movements');
 
-    const movements = page.getByRole('list', { name: 'Movement list' }).getByRole('listitem');
+    const movements = page.getByRole('list', { name: 'Movement list' }).locator('[data-movement-row]');
 
     await expect(movements).toHaveCount(3);
 
@@ -243,7 +242,9 @@ test(
 
     await expect(source).toBeVisible();
 
-    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const movementOptions = await openMoreOptions(page);
+
+    await movementOptions.getByRole('button', { name: 'Edit', exact: true }).click();
 
     await expect(page.getByRole('heading', { name: 'Edit movement', level: 1 })).toBeFocused();
 
@@ -443,7 +444,7 @@ test(
 
     await expect(open).toBeVisible();
 
-    await expect(page.getByRole('link', { name: /Movements/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Add movement', exact: true })).toBeVisible();
 
     await trackPasskeyReturnAssertions(page, method);
 

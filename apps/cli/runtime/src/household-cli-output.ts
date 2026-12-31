@@ -1,0 +1,158 @@
+import { formatMoney, safeTerminalText } from '@nive/finance';
+import type { z } from 'zod';
+
+import { formatItemHistory } from './finance-cli-views';
+import { householdCapacityMessage } from './household-capacity-copy';
+import type { householdReply } from './household-protocol';
+
+function formatResult(result: z.infer<typeof householdReply> | { status: string }) {
+  if (!('data' in result)) {
+    return result.status === 'declined' ? 'Plan declined.' : result.status;
+  }
+
+  const { data } = result;
+
+  if ('added' in data) {
+    return `Added ${data.added} · Skipped ${data.skipped}`;
+  }
+
+  if ('entryIds' in data) {
+    return ['Applied.', ...data.entryIds].join('\n');
+  }
+
+  const money = (amount: string) => `${data.currency} ${formatMoney(amount, data.currency)}`;
+
+  if ('itemHistory' in data) {
+    return formatItemHistory(data.itemHistory, data.currency);
+  }
+
+  if ('period' in data) {
+    return [
+      `${data.period.start} – ${data.period.end}`,
+      `Estimate ${money(data.estimateMinor)} · Left ${money(data.leftMinor)}`,
+      ...data.groups.map(
+        ({ group, estimateMinor }) => `${safeTerminalText(group ?? 'No group')} · ${money(estimateMinor)}`,
+      ),
+      ...data.purchases.flatMap((purchase) => [
+        [
+          purchase.id,
+          purchase.date,
+          safeTerminalText(purchase.name),
+          purchase.group && safeTerminalText(purchase.group),
+          purchase.estimateMinor === undefined ? 'No estimate' : money(purchase.estimateMinor),
+          purchase.actualMinor && `Recorded ${money(purchase.actualMinor)}`,
+          purchase.archived && 'Archived',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        ...purchase.items.map((item) =>
+          [
+            item.done ? '  [x]' : '  [ ]',
+            item.quantity,
+            item.unit && safeTerminalText(item.unit),
+            safeTerminalText(item.name),
+            item.unitPriceMinor === undefined ? 'No price' : money(item.unitPriceMinor),
+          ]
+            .filter(Boolean)
+            .join(' '),
+        ),
+      ]),
+    ].join('\n');
+  }
+
+  if ('accounts' in data) {
+    return (
+      data.accounts
+        .map(({ id, name, balanceMinor, archived }) =>
+          [id, safeTerminalText(name), money(balanceMinor), archived && 'Archived'].filter(Boolean).join(' · '),
+        )
+        .join('\n') || 'No Household accounts.'
+    );
+  }
+
+  if ('recurring' in data) {
+    return (
+      data.recurring
+        .map((item) =>
+          [
+            item.id,
+            safeTerminalText(item.description),
+            money(item.amountMinor),
+            item.accountId ?? item.payerId,
+            item.date ?? `Day ${item.dayOfMonth}`,
+            item.active ? 'Active' : 'Paused',
+          ].join(' · '),
+        )
+        .join('\n') || 'No recurring expenses.'
+    );
+  }
+
+  return [
+    data.month,
+    `Spent ${money(data.totals.spentMinor)} · Contributed ${money(data.totals.contributedMinor)}`,
+    ...data.totals.members.map(({ id, name, active, paidMinor, contributedMinor }) =>
+      [
+        id,
+        safeTerminalText(name),
+        active ? 'Active' : 'Former',
+        `Paid ${money(paidMinor)}`,
+        `Contributed ${money(contributedMinor)}`,
+      ].join(' · '),
+    ),
+    ...(data.totals.accounts ?? []).map(({ id, name, paidMinor }) =>
+      [id, safeTerminalText(name), `Paid ${money(paidMinor)}`].join(' · '),
+    ),
+    ...data.expenses.map(({ id, date, amountMinor, payerId, description, group, account, accountId, voided }) =>
+      [
+        id,
+        date,
+        'Expense',
+        money(amountMinor),
+        accountId ?? payerId,
+        safeTerminalText(description),
+        group && safeTerminalText(group),
+        account && `Account: ${safeTerminalText(account)}`,
+        voided && 'Void',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    ),
+    ...data.contributions.map(({ id, date, amountMinor, memberId, note, accountId, voided }) =>
+      [
+        id,
+        date,
+        'Contribution',
+        money(amountMinor),
+        memberId,
+        accountId,
+        note && safeTerminalText(note),
+        voided && 'Void',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    ),
+    ...(data.transfers ?? []).map(({ id, date, amountMinor, fromAccountId, toAccountId, note, voided }) =>
+      [
+        id,
+        date,
+        'Transfer',
+        money(amountMinor),
+        `${fromAccountId} → ${toAccountId}`,
+        note && safeTerminalText(note),
+        voided && 'Void',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    ),
+  ].join('\n');
+}
+
+export function writeHouseholdResult(result: z.infer<typeof householdReply> | { status: string }, json: boolean): void {
+  if ('data' in result && 'capacity' in result.data) {
+    for (const capacity of result.data.capacity ?? []) {
+      process.stderr.write(`${householdCapacityMessage(capacity)}\n`);
+    }
+  }
+
+  process.stdout.write(`${json ? JSON.stringify(result) : formatResult(result)}\n`);
+}

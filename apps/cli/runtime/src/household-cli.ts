@@ -2,11 +2,9 @@ import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 
-import { formatMoney, localCalendarDate, safeTerminalText } from '@nive/finance';
-import type { z } from 'zod';
+import { localCalendarDate } from '@nive/finance';
 
 import { runtimeErrorOutcome, runtimeResultOutcome } from './runtime-telemetry';
-import { formatItemHistory } from './finance-cli-views';
 import {
   financeInput,
   historyMonths,
@@ -15,7 +13,14 @@ import {
   itemJson,
   stringOption,
 } from './finance-errors';
-import { householdCapacityMessage } from './household-capacity-copy';
+import {
+  accountCommand,
+  clearable,
+  householdWrite,
+  purchaseItemCommand,
+  recurringCommand,
+} from './household-cli-changes';
+import { writeHouseholdResult } from './household-cli-output';
 import {
   householdBatch,
   householdImportByteLimit,
@@ -26,8 +31,6 @@ import {
   HouseholdImportRowsError,
   householdScopeSelection,
   readHouseholdCommand,
-  writeHouseholdCommand,
-  type householdReply,
   type HouseholdImportIssue,
 } from './household-protocol';
 import { requireTerminal, reviewHouseholdInTerminal, reviewTerminal } from './terminal';
@@ -36,35 +39,61 @@ import { callVault, ReportedBatchNotice, type HouseholdCommand } from './vault-s
 
 import type { RuntimeOutcome } from '@visomi-stack/web-shared-observability';
 
-const expenseFields = ['id', 'payer', 'amount-minor', 'date', 'description', 'group', 'items', 'account'];
-const contributionFields = ['id', 'member', 'amount-minor', 'date', 'note'];
+const expenseFields = ['id', 'payer', 'amount-minor', 'date', 'description', 'group', 'items', 'account', 'account-id'];
+const contributionFields = ['id', 'member', 'amount-minor', 'date', 'note', 'account-id'];
+const accountOptions = ['id', 'name', 'opening-minor', 'opening-date'];
+const purchaseItemFields = ['id', 'item-id', 'name', 'quantity', 'unit', 'unit-price-minor'];
+const recurringFields = ['id', 'description', 'payer', 'amount-minor', 'day-of-month', 'account-id'];
 const fields = new Map([
   ['month', ['month']],
+  ['accounts', []],
+  ['accounts add', accountOptions],
+  ['accounts edit', accountOptions],
+  ['accounts archive', ['id']],
   ['history', ['name', 'months']],
   ['purchase plan', ['date']],
   ['purchase create', ['file']],
   ['purchase edit', ['id', 'name', 'date', 'group', 'manual-estimate-minor']],
   ['purchase repeat', ['id', 'new-id', 'date']],
   ['purchase delete', ['id']],
-  ['purchase record', ['id', 'expense-id', 'date', 'payer', 'amount-minor', 'account']],
+  ['purchase record', ['id', 'expense-id', 'date', 'payer', 'amount-minor', 'account', 'account-id']],
+  ['purchase archive', ['id']],
+  ['purchase restore', ['id']],
+  ['purchase item-add', purchaseItemFields],
+  ['purchase item-edit', purchaseItemFields],
+  ['purchase item-remove', ['id', 'item-id']],
+  ['purchase item-tick', ['id', 'item-id']],
+  ['purchase item-untick', ['id', 'item-id']],
   ['expense add', expenseFields],
   ['expense edit', expenseFields],
   ['expense void', ['id']],
   ['contribution add', contributionFields],
   ['contribution edit', contributionFields],
   ['contribution void', ['id']],
+  ['transfer add', ['id', 'from', 'to', 'amount-minor', 'date', 'note']],
+  ['transfer edit', ['id', 'from', 'to', 'amount-minor', 'date', 'note']],
+  ['transfer void', ['id']],
   ['recurring list', []],
   ['recurring due', ['month']],
   ['recurring record', ['id', 'month', 'expense-id']],
+  ['recurring add', recurringFields],
+  ['recurring edit', recurringFields],
+  ['recurring pause', ['id']],
+  ['recurring resume', ['id']],
   ['apply', ['changes']],
   ['import', ['file']],
 ]);
 
 export const householdUsage =
-  'Use nive household month [--month YYYY-MM], history --name <item> [--months N], expense|contribution add|edit|void, recurring list|due|record, purchase plan|create|edit|repeat|record|delete, apply --changes <file.json>, or import --file <file.json>.';
+  'Use nive household month [--month YYYY-MM], accounts [add|edit|archive], history --name <item> [--months N], expense|contribution|transfer add|edit|void, apply --changes <file.json>, or import --file <file.json>.\n' +
+  'Use accounts add --id <uuid> --name <name> [--opening-minor=<signed minor units>] [--opening-date YYYY-MM-DD], accounts edit --id <uuid> with at least one of those fields, or accounts archive --id <uuid>.\n' +
+  'Use purchase plan|create|edit|repeat|record|archive|restore|delete or purchase item-add|item-edit|item-remove|item-tick|item-untick with --id <purchase-id> --item-id <item-uuid>. Use --name, --quantity, --unit, and --unit-price-minor for item details.\n' +
+  'Use recurring list|due|record or recurring add|edit|pause|resume with --id <uuid>. Use --description, --payer, --amount-minor, --day-of-month, and optional --account-id for recurring expense details.';
 
 export const householdLedgerGroups = new Set([
   'month',
+  'accounts',
+  'transfer',
   'history',
   'expense',
   'contribution',
@@ -149,15 +178,7 @@ async function readHouseholdImport(path: string, requestedScope?: string) {
 
 export async function parseHouseholdArgs(args: string[], newId = () => crypto.randomUUID()) {
   const [group, action] = args;
-  const argStart = ['expense', 'contribution', 'recurring', 'purchase'].includes(group) ? 2 : 1;
-  const name = args.slice(0, argStart).join(' ');
-  const allowed = fields.get(name);
-
-  if (!allowed) {
-    throw new InvalidFinanceInput('command');
-  }
-
-  const values = householdOptions(args.slice(argStart), allowed);
+  const { name, values } = householdOptions(args);
   const option = stringOption(values);
   const { scopeId } = financeInput(householdScopeSelection, { scopeId: option('scope') });
   const month = option('month');
@@ -178,6 +199,14 @@ export async function parseHouseholdArgs(args: string[], newId = () => crypto.ra
     );
   const write = (operations: unknown) => wrap(householdWrite(operations));
 
+  if (group === 'accounts') {
+    return wrap(accountCommand(name, option));
+  }
+
+  if (group === 'recurring') {
+    return wrap(recurringCommand(action, option, newId));
+  }
+
   if (group === 'purchase') {
     const command = await purchaseCommand(action, option, newId);
 
@@ -189,19 +218,6 @@ export async function parseHouseholdArgs(args: string[], newId = () => crypto.ra
       return read({ query: 'item-history', name: option('name'), months: historyMonths(option('months')) });
     case 'month':
       return read({ query: 'month', month });
-    case 'recurring list':
-      return read({ query: 'recurring-list' });
-    case 'recurring due':
-      return read({ query: 'recurring-due', month });
-    case 'recurring record':
-      return write([
-        {
-          kind: 'post-recurring',
-          recurringId: option('id'),
-          expenseId: option('expense-id') ?? newId(),
-          month: month ?? localCalendarDate(new Date()).slice(0, 7),
-        },
-      ]);
     case 'apply': {
       const file = requiredFileOption(option('changes'), 'changes');
       const batch = await readPlan(file);
@@ -227,7 +243,16 @@ function requiredFileOption(value: string | undefined, field: string): string {
   return value;
 }
 
-function householdOptions(args: string[], allowed: string[]) {
+function householdOptions(args: string[]) {
+  const [group, action] = args;
+  const subcommand = `${group} ${action}`;
+  const name = fields.has(subcommand) ? subcommand : group;
+  const allowed = fields.get(name);
+
+  if (!allowed) {
+    throw new InvalidFinanceInput('command');
+  }
+
   const options: Record<string, { type: 'string' | 'boolean' }> = Object.fromEntries(
     [...allowed, 'scope'].map((key) => [key, { type: 'string' }]),
   );
@@ -235,14 +260,10 @@ function householdOptions(args: string[], allowed: string[]) {
   options['json'] = { type: 'boolean' };
 
   try {
-    return parseArgs({ args, options }).values;
+    return { name, values: parseArgs({ args: args.slice(name === group ? 1 : 2), options }).values };
   } catch {
     throw new InvalidFinanceInput('arguments');
   }
-}
-
-function householdWrite(operations: unknown) {
-  return financeInput(writeHouseholdCommand, { kind: 'household-write', operations });
 }
 
 async function purchaseCommand(
@@ -297,15 +318,12 @@ async function purchaseCommand(
           payerId: option('payer'),
           amountMinor: option('amount-minor'),
           account: option('account'),
+          accountId: option('account-id'),
         },
       ]);
     default:
-      throw new InvalidFinanceInput('command');
+      return purchaseItemCommand(action, option);
   }
-}
-
-function clearable(value: string | undefined) {
-  return value === '' ? null : value;
 }
 
 function entryOperation(
@@ -330,10 +348,24 @@ function entryOperation(
     group: action === 'edit' ? clearable(groupLabel) : groupLabel,
     account: action === 'edit' ? clearable(accountLabel) : accountLabel,
   };
+
+  function entryDetails() {
+    if (group === 'transfer') {
+      return { fromAccountId: option('from'), toAccountId: option('to'), note: option('note') };
+    }
+
+    const accountId = option('account-id');
+    const accountFields = { accountId: action === 'edit' ? clearable(accountId) : accountId };
+
+    return group === 'expense'
+      ? { ...payerFields, ...accountFields }
+      : { ...accountFields, memberId: option('member'), note: option('note') };
+  }
+
   const entryFields = {
     date: option('date'),
     amountMinor: option('amount-minor'),
-    ...(group === 'expense' ? payerFields : { memberId: option('member'), note: option('note') }),
+    ...entryDetails(),
   };
 
   if (action === 'add') {
@@ -347,123 +379,6 @@ function entryOperation(
   }
 
   return { kind, id, changes };
-}
-
-function formatResult(result: z.infer<typeof householdReply> | { status: string }) {
-  if (!('data' in result)) {
-    return result.status === 'declined' ? 'Plan declined.' : result.status;
-  }
-
-  const { data } = result;
-
-  if ('added' in data) {
-    return `Added ${data.added} · Skipped ${data.skipped}`;
-  }
-
-  if ('entryIds' in data) {
-    return ['Applied.', ...data.entryIds].join('\n');
-  }
-
-  const money = (amount: string) => `${data.currency} ${formatMoney(amount, data.currency)}`;
-
-  if ('itemHistory' in data) {
-    return formatItemHistory(data.itemHistory, data.currency);
-  }
-
-  if ('period' in data) {
-    return [
-      `${data.period.start} – ${data.period.end}`,
-      `Estimate ${money(data.estimateMinor)} · Left ${money(data.leftMinor)}`,
-      ...data.groups.map(
-        ({ group, estimateMinor }) => `${safeTerminalText(group ?? 'No group')} · ${money(estimateMinor)}`,
-      ),
-      ...data.purchases.flatMap((purchase) => [
-        [
-          purchase.id,
-          purchase.date,
-          safeTerminalText(purchase.name),
-          purchase.group && safeTerminalText(purchase.group),
-          purchase.estimateMinor === undefined ? 'No estimate' : money(purchase.estimateMinor),
-          purchase.actualMinor && `Recorded ${money(purchase.actualMinor)}`,
-          purchase.archived && 'Archived',
-        ]
-          .filter(Boolean)
-          .join(' · '),
-        ...purchase.items.map((item) =>
-          [
-            item.done ? '  [x]' : '  [ ]',
-            item.quantity,
-            item.unit && safeTerminalText(item.unit),
-            safeTerminalText(item.name),
-            item.unitPriceMinor === undefined ? 'No price' : money(item.unitPriceMinor),
-          ]
-            .filter(Boolean)
-            .join(' '),
-        ),
-      ]),
-    ].join('\n');
-  }
-
-  if ('recurring' in data) {
-    return (
-      data.recurring
-        .map((item) =>
-          [
-            item.id,
-            safeTerminalText(item.description),
-            money(item.amountMinor),
-            item.payerId,
-            item.date ?? `Day ${item.dayOfMonth}`,
-            item.active ? 'Active' : 'Paused',
-          ].join(' · '),
-        )
-        .join('\n') || 'No recurring expenses.'
-    );
-  }
-
-  return [
-    data.month,
-    `Spent ${money(data.totals.spentMinor)} · Contributed ${money(data.totals.contributedMinor)}`,
-    ...data.totals.members.map(({ id, name, active, paidMinor, contributedMinor }) =>
-      [
-        id,
-        safeTerminalText(name),
-        active ? 'Active' : 'Former',
-        `Paid ${money(paidMinor)}`,
-        `Contributed ${money(contributedMinor)}`,
-      ].join(' · '),
-    ),
-    ...data.expenses.map(({ id, date, amountMinor, payerId, description, group, account, voided }) =>
-      [
-        id,
-        date,
-        'Expense',
-        money(amountMinor),
-        payerId,
-        safeTerminalText(description),
-        group && safeTerminalText(group),
-        account && `Account: ${safeTerminalText(account)}`,
-        voided && 'Void',
-      ]
-        .filter(Boolean)
-        .join(' · '),
-    ),
-    ...data.contributions.map(({ id, date, amountMinor, memberId, note, voided }) =>
-      [id, date, 'Contribution', money(amountMinor), memberId, note && safeTerminalText(note), voided && 'Void']
-        .filter(Boolean)
-        .join(' · '),
-    ),
-  ].join('\n');
-}
-
-function writeHouseholdResult(result: z.infer<typeof householdReply> | { status: string }, json: boolean): void {
-  if ('data' in result && 'capacity' in result.data) {
-    for (const capacity of result.data.capacity ?? []) {
-      process.stderr.write(`${householdCapacityMessage(capacity)}\n`);
-    }
-  }
-
-  process.stdout.write(`${json ? JSON.stringify(result) : formatResult(result)}\n`);
 }
 
 export async function runHouseholdLedgerCommand(

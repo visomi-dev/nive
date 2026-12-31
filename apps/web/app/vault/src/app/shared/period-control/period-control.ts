@@ -33,6 +33,8 @@ export class PeriodControl {
   protected readonly open = linkedSignal(this.initiallyOpen);
 
   readonly label = input.required<string>();
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly accessibleLabel = input('', { alias: 'accessible-label' });
   readonly value = input('');
   readonly choices = input<readonly PeriodChoice[]>();
   readonly forest = input(false);
@@ -51,6 +53,14 @@ export class PeriodControl {
 
   protected monthLabel(label: string): string {
     return label.charAt(0).toLocaleUpperCase() + label.slice(1);
+  }
+
+  protected current(value: string): 'date' | 'true' | null {
+    if (this.value() !== value) {
+      return null;
+    }
+
+    return value ? 'date' : 'true';
   }
 
   protected choose(value: string): void {

@@ -23,6 +23,12 @@
 
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg>
     </button>
+  } @else if (accessibleLabel(); as full) {
+    <p class="period-label" aria-live="polite" aria-atomic="true">
+      <span aria-hidden="true">{{ monthLabel(label()) }}</span>
+
+      <span class="sr-only">{{ full }}</span>
+    </p>
   } @else {
     <p class="period-label" aria-live="polite" aria-atomic="true">{{ monthLabel(label()) }}</p>
   }
@@ -48,10 +54,14 @@
               <button
                 type="button"
                 class="workspace-entry-row period-choice ui-focus-ring"
-                [attr.aria-current]="value() === choice.value ? 'date' : null"
+                [attr.aria-current]="current(choice.value)"
                 (click)="choose(choice.value)"
               >
-                <time [attr.datetime]="choice.value">{{ monthLabel(choice.label) }}</time>
+                @if (choice.value) {
+                  <time [attr.datetime]="choice.value">{{ monthLabel(choice.label) }}</time>
+                } @else {
+                  <span>{{ choice.label }}</span>
+                }
 
                 <span class="workspace-entry-value">
                   {{ choice.total }}

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { localCalendarDate } from '@nive/finance';
 import type { Locator, Page } from '@playwright/test';
 
+import { openMoreOptions } from './support/more-options';
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import { createHousehold, householdHome, householdPin, householdSync } from './support/household';
 import { createLedgerAccount, personalTopic, setupPersonalVault, vaultSync } from './support/ledger';
@@ -81,18 +82,10 @@ async function expectViewportFits(page: Page, width: number) {
   expect(scrollWidth).toBeLessThanOrEqual(width);
 }
 
-async function unlockSpanish(page: Page, heading: Locator, code = pin) {
-  const unlock = page.getByLabel('Tu PIN', { exact: true });
+async function unlockSpanish(page: Page, ready: Locator, code = pin) {
+  await page.getByLabel('Tu PIN', { exact: true }).fill(code);
 
-  await expect(unlock.or(heading).first()).toBeVisible(householdSync);
-
-  const locked = await unlock.isVisible();
-
-  if (locked) {
-    await unlock.fill(code);
-  }
-
-  await expect(heading).toBeVisible(householdSync);
+  await expect(ready).toBeVisible(householdSync);
 }
 
 test(
@@ -192,7 +185,9 @@ test(
 
     await capture(page, 'not-itemized', detail.getByText('Sin desglosar', { exact: true }));
 
-    await page.getByRole('button', { name: 'Editar', exact: true }).click();
+    const editOptions = await openMoreOptions(page);
+
+    await editOptions.getByRole('button', { name: 'Editar', exact: true }).click();
 
     const editor = page.locator('app-expense-items-editor');
     const rows = editor.locator('details details');
@@ -302,10 +297,12 @@ test(
     await page.getByRole('button', { name: 'Compartir con el hogar', exact: true }).click();
 
     const copy = page.locator('app-household-copy-form');
+    const share = copy.getByRole('button', { name: 'Compartir este gasto', exact: true });
 
-    await unlockSpanish(page, copy.getByRole('heading'), householdPin);
+    // Both vaults use the same PIN. Wait for the share action after the combined unlock.
+    await expect(share).toBeEnabled(householdSync);
 
-    await copy.getByRole('button', { name: 'Compartir este gasto', exact: true }).click();
+    await share.click();
 
     await expect(page).toHaveURL(movementDetail, householdSync);
 
@@ -380,7 +377,9 @@ test(
 
     await page.getByRole('link', { name: new RegExp(longName) }).click();
 
-    await page.getByRole('button', { name: 'Editar', exact: true }).click();
+    const sharedExpenseOptions = await openMoreOptions(page);
+
+    await sharedExpenseOptions.getByRole('button', { name: 'Editar', exact: true }).click();
 
     await expect(summaries).toHaveCount(40);
 

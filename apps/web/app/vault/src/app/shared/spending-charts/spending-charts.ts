@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, LOCALE_ID, computed, inject, input, linkedSignal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { compareSpending, shiftSpendingMonth, spendingMonthSeries, type SpendingSeries } from '@nive/finance';
+import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Button, Heading, Link, LinkButton, Select, Text } from '@nive/web-angular/ui';
 
@@ -28,6 +29,7 @@ const groupLimit = 8;
     Select,
     Text,
     WorkspaceBackLink,
+    WelcomeArt,
   ],
   templateUrl: './spending-charts.html',
   styleUrl: './spending-charts.css',

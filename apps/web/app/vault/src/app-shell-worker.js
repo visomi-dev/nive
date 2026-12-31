@@ -63,8 +63,8 @@ const noticeText = {
     payment: 'You have a payment to review.',
   },
   es: {
-    'job-finished': 'Tu asistente terminó. Toca para ver el resultado.',
-    'job-waiting': 'Tu asistente necesita que abras Nive para continuar.',
+    'job-finished': 'Tu asistente de IA terminó. Toca para ver el resultado.',
+    'job-waiting': 'Abre Nive para que tu asistente de IA siga con la tarea.',
     test: 'Los avisos funcionan en este dispositivo.',
     generic: 'Tienes un aviso nuevo.',
     payment: 'Tienes un pago por revisar.',

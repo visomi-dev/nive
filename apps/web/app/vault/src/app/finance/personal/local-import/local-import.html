@@ -9,7 +9,7 @@
 }
 
 <ng-template #importer>
-  <div class="grid gap-3">
+  <div class="grid gap-3" [class.workspace-form-card]="standalone()">
     @if (skipped()) {
       <p role="status" i18n="@@importSkippedTransferInvoice">This transfer invoice has no movement to add.</p>
     }

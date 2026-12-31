@@ -1,4 +1,5 @@
 import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { MoreOptions } from '@nive/web-angular/shared/more-options/more-options';
 import { DOCUMENT, Location, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
@@ -57,6 +58,7 @@ const roleLabel: Record<HouseholdRole, () => string> = {
   selector: 'app-household-members',
   imports: [
     ActionRow,
+    MoreOptions,
     NgTemplateOutlet,
     LoadingSkeleton,
     Button,
@@ -106,10 +108,22 @@ export class HouseholdMembers {
       : undefined,
   );
 
+  protected readonly removal = stateSignal<Member | null>(null);
+  protected readonly manageableMembers = computed(() => {
+    const directory = this.roster.directory();
+
+    return (
+      directory?.members.filter((member) => {
+        const canChangeRole = directory.role === 'owner' && member.role !== 'owner';
+
+        return this.removal()?.id !== member.id && (canChangeRole || this.canRemove(directory.role, member));
+      }) ?? []
+    );
+  });
+
   protected readonly error = stateSignal('');
   protected readonly status = stateSignal('');
   protected readonly newLink = stateSignal<{ url: string; name: string } | null>(null);
-  protected readonly removal = stateSignal<Member | null>(null);
   protected readonly review = stateSignal<Review | null>(null);
   protected readonly pin = stateSignal('');
   protected readonly passkeyAction = this.passkey.action;
