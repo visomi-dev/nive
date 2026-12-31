@@ -32,7 +32,11 @@ import type { FileVaultStorage } from './vault-storage';
 const noticeSchema = z.union([
   z.strictObject({ pairingCode: z.string().regex(/^\d{8}$/), reviewUrl: z.url() }),
   z.strictObject({ recoverySaved: z.literal(true), passphrase: z.string().regex(/^[a-z-]+(?: [a-z-]+){11}$/) }),
-  z.strictObject({ approvalDigest: z.hash('sha256'), householdReview: householdReview.optional() }),
+  z.strictObject({
+    approvalDigest: z.hash('sha256'),
+    householdReview: householdReview.optional(),
+    financeReview: z.array(z.string()).min(1).optional(),
+  }),
 ]);
 
 export const vaultStatusReply = z.strictObject({
@@ -143,8 +147,13 @@ export function isHouseholdLedgerCommand(value: VaultCommand): value is Househol
 export type Notice =
   | PairingNotice
   | { recoverySaved: true; passphrase: string }
-  | { approvalDigest: string; householdReview?: HouseholdReview };
-export type Approve = (digest: string, signal: AbortSignal, review?: HouseholdReview) => Promise<string | undefined>;
+  | { approvalDigest: string; householdReview?: HouseholdReview; financeReview?: string[] };
+export type Approve = (
+  digest: string,
+  signal: AbortSignal,
+  householdReview?: HouseholdReview,
+  financeReview?: string[],
+) => Promise<string | undefined>;
 
 export function legacyVaultReply(result: object): object {
   if ('data' in result && result.data && typeof result.data === 'object' && 'capacity' in result.data) {

@@ -65,6 +65,7 @@ export const financeErrors = new Map([
   ['account_duplicate', 'This accountId is already in use. Choose a new UUID.'],
   ['movement_conflict', 'This movementId is already in use. Choose a new UUID.'],
   ['account_archived', 'This operation requires an active account.'],
+  ['account_debt', 'Choose an account without a debt profile.'],
   ['account_missing', 'Invalid accountId. List accounts and use an existing account ID.'],
   ['account_currency_mismatch', 'Invalid accountId. Choose an account with the original currency.'],
   ['transfer_invalid', 'Invalid destinationId. Choose a different account with the source currency.'],

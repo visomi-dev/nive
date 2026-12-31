@@ -357,11 +357,11 @@ async function handle(socket: Socket, invoke: VaultAgent['invoke'], connectionId
               notices = value;
             }
           : undefined,
-        approve: (digest, signal, review) =>
+        approve: (digest, signal, householdReview, financeReview) =>
           waitForApproval(
             socket,
             iterator,
-            { approvalDigest: digest, householdReview: review },
+            { approvalDigest: digest, householdReview, financeReview },
             {
               signal,
               connectionSignal: controller.signal,

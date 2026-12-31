@@ -32,6 +32,7 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_add_goal',
       'nive_add_transaction',
       'nive_apply_plan',
+      'nive_archive_account',
       'nive_bootstrap',
       'nive_categorize_transaction',
       'nive_create_shopping_list',
@@ -95,12 +96,16 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_record_purchase',
       'nive_record_valuation',
       'nive_remove_payment_reminder',
+      'nive_rename_account',
       'nive_save_payment_reminder',
+      'nive_set_account_balance',
+      'nive_set_account_profile',
       'nive_set_budget',
       'nive_set_owner_rfc',
       'nive_share_household_expenses',
       'nive_summary',
       'nive_update_shopping_list',
+      'nive_void_transaction',
     ]);
 
     const linkedApps = {
