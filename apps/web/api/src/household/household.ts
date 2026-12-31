@@ -5,6 +5,7 @@ import {
   householdLedgerObjectId,
   householdParticipantsBody,
   householdParticipantsSchema,
+  householdSelfSchema,
 } from '@nive/household/access';
 import { persistenceSchema, vaultSchema } from '@visomi-stack/backend-db';
 import {
@@ -179,6 +180,12 @@ export class HouseholdVault {
       // Existing runtimes expect a label field in the participant response.
       return householdParticipantsSchema.parse(rows.map(({ id }) => ({ id, label: null })));
     });
+  }
+
+  self(actor: SessionActor, target: AccessTarget) {
+    return this.access.withScope(actor, target, 'read', async (context) =>
+      householdSelfSchema.parse({ role: householdRole(context), self: context.membership.householdId }),
+    );
   }
 
   directory(actor: SessionActor, target: AccessTarget) {

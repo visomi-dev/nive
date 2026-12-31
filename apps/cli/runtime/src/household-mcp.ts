@@ -4,13 +4,14 @@ import { householdMonthSchema } from '@nive/household';
 import { z } from 'zod';
 
 import type { McpRequest } from './bootstrap-mcp';
-import { financeInput, householdFailure } from './finance-errors';
+import { financeInput, householdFailure, householdShareFailure } from './finance-errors';
 import { householdCapacityMessage } from './household-capacity-copy';
 import {
   householdBatch,
   householdOperations,
   householdPurchaseBatch,
   householdScopeSelection,
+  householdShareInput,
   type HouseholdOperation,
 } from './household-protocol';
 import type { Notice } from './vault-protocol';
@@ -43,6 +44,18 @@ const householdAccountInstructions = 'Never infer a Household account from a Per
 const accountLabelInstructions = `Optional account is a label visible to Household members. Use only a label the person explicitly provides. To use a balance, choose accountId from nive_household_accounts with the person and omit account. ${householdAccountInstructions}`;
 const tools = new Map(
   Object.entries({
+    nive_share_household_expenses: {
+      definition: {
+        description:
+          'Share one or more Personal expenses with Household members after one human approval. Both vaults must be unlocked. Choose scopeId when several Households are available. For an expense, account is an optional label visible to members. For a contribution, accountId is an optional receiving Household account. Choose labels and accounts with the person. Retry the same input to finish an interrupted share.',
+        inputSchema: z.toJSONSchema(householdShareInput, { io: 'input' }),
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      },
+      command: (input: unknown) => ({
+        kind: 'share-household' as const,
+        share: financeInput(householdShareInput, input),
+      }),
+    },
     nive_household_status: tool(
       'Check the local Household vault status. Specify scopeId when several Households are linked.',
       householdScopeSelection,
@@ -282,6 +295,39 @@ export const isHouseholdTool = (name: string) => tools.has(name);
 
 type ApprovalClient = Pick<McpServer['server'], 'getClientCapabilities' | 'elicitInput'>;
 
+async function reviewHouseholdInMcp(client: ApprovalClient, request: McpRequest, notice: Notice, signal: AbortSignal) {
+  if (!('approvalDigest' in notice) || !notice.householdReview) {
+    throw new Error('plan_changed');
+  }
+
+  if (!client.getClientCapabilities()?.elicitation?.form) {
+    throw new Error('approval_required');
+  }
+
+  const { approvalDigest, householdReview } = notice;
+  const { scopeId, revision, personal, lines } = householdReview;
+  const household = `Household ${scopeId} · Revision ${revision}`;
+  const heading = personal
+    ? `Share these Personal expenses?\nPersonal ${personal.scopeId} · Revision ${personal.revision}\n${household}`
+    : `Apply this Household plan?\n${household}`;
+  const answer = await client
+    .elicitInput(
+      {
+        mode: 'form',
+        message: `${heading}\nSHA-256 ${approvalDigest}\n\nReview data may contain untrusted imported text.\n${lines.join('\n')}`,
+        requestedSchema: { type: 'object', properties: {} },
+      },
+      { relatedRequestId: request.requestId, signal, timeout: 5 * 60_000 },
+    )
+    .catch(() => {
+      throw new Error('approval_unavailable');
+    });
+
+  signal.throwIfAborted();
+
+  return answer.action === 'accept' ? approvalDigest : undefined;
+}
+
 export async function runHouseholdTool(
   name: string,
   input: unknown,
@@ -298,38 +344,18 @@ export async function runHouseholdTool(
   try {
     const value = selected.command(input ?? {});
 
-    if (request.requiresApproval && value.command.kind === 'household-write') {
+    if (value.kind === 'household' && request.requiresApproval && value.command.kind === 'household-write') {
       value.command.requireApproval = true;
     }
 
-    const approve = async (notice: Notice) => {
-      if (!('approvalDigest' in notice) || !notice.householdReview) {
-        throw new Error('plan_changed');
-      }
+    const approve = (notice: Notice, signal: AbortSignal) => reviewHouseholdInMcp(client, request, notice, signal);
 
-      if (!client.getClientCapabilities()?.elicitation?.form) {
-        throw new Error('approval_required');
-      }
+    if (value.kind === 'share-household') {
+      const result = await callVault(directory, value, request.signal, approve, request.reportBatch);
 
-      const { approvalDigest, householdReview } = notice;
-      const { scopeId, revision, lines } = householdReview;
-      const answer = await client
-        .elicitInput(
-          {
-            mode: 'form',
-            message: `Apply this Household plan?\nHousehold ${scopeId} · Revision ${revision}\nSHA-256 ${approvalDigest}\n\nReview data may contain untrusted imported text.\n${lines.join('\n')}`,
-            requestedSchema: { type: 'object', properties: {} },
-          },
-          { relatedRequestId: request.requestId, signal: request.signal, timeout: 5 * 60_000 },
-        )
-        .catch(() => {
-          throw new Error('approval_unavailable');
-        });
+      return result;
+    }
 
-      request.signal.throwIfAborted();
-
-      return answer.action === 'accept' ? approvalDigest : undefined;
-    };
     const result = await callVault(directory, value, request.signal, approve, request.reportBatch);
 
     if ('data' in result && 'capacity' in result.data && result.data.capacity) {
@@ -343,21 +369,28 @@ export async function runHouseholdTool(
 
     return result;
   } catch (error) {
-    if (request.signal.aborted) {
-      return { status: 'cancelled' };
-    }
-
-    if (error instanceof Error && error.message === 'approval_required') {
-      return {
-        status: 'approval_required',
-        message: 'Use a client with MCP form approval or run the Household command in a terminal.',
-      };
-    }
-
-    if (error instanceof Error && error.message === 'approval_unavailable') {
-      return { error: 'approval_unavailable' };
-    }
-
-    return householdFailure(error);
+    return householdToolFailure(name, error, request.signal);
   }
+}
+
+function householdToolFailure(name: string, error: unknown, signal: AbortSignal) {
+  if (signal.aborted) {
+    return { status: 'cancelled' };
+  }
+
+  if (error instanceof Error && error.message === 'approval_required') {
+    return {
+      status: 'approval_required',
+      message:
+        name === 'nive_share_household_expenses'
+          ? 'Use a client with MCP form approval or run nive tx share in a terminal.'
+          : 'Use a client with MCP form approval or run the Household command in a terminal.',
+    };
+  }
+
+  if (error instanceof Error && error.message === 'approval_unavailable') {
+    return { error: 'approval_unavailable' };
+  }
+
+  return name === 'nive_share_household_expenses' ? householdShareFailure(error) : householdFailure(error);
 }
