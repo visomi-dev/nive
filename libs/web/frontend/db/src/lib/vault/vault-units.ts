@@ -16,7 +16,7 @@ export async function openVaultUnit(
   context: DataContext,
   envelope: DataEnvelope,
   current: () => void,
-): Promise<Uint8Array> {
+): Promise<Uint8Array<ArrayBuffer>> {
   const plaintext = await crypto.open(key, context, envelope);
 
   try {

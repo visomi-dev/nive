@@ -240,8 +240,7 @@ export const sourceTags = {
   'apps/web/app/src/app/shared/vault/{vault-sync-*.ts,vault-sync-indicator/**}': ['@sync'],
   'apps/web/app/src/app/shared/vault/{local-unlock*,vault-messages*,vault-panel/**,vault-session*}': vaultTags,
   'apps/web/app/src/app/shared/vault/pairing-request-details/**': ['@pairing', '@household'],
-  'apps/web/app/src/app/shared/vault/vault-pin-help-link/**': vaultTags,
-  'apps/web/app/src/app/shared/realtime/**': vaultTags,
+  'apps/web/app/src/app/shared/{vault/vault-pin-help-link,realtime}/**': vaultTags,
   'apps/web/app/src/app/vault/unlock/**': ['@vault-unlock', '@unlock-methods'],
   'apps/web/app/src/app/observability/**': ['@consent', '@telemetry'],
   'apps/web/app/src/app/observability/dashboard/**': ['@observability'],
@@ -285,8 +284,7 @@ export const sourceTags = {
   'apps/web/app/vault/src/app/finance/**': ['@personal', '@personal-import'],
   'apps/web/app/vault/src/app/db/deferred-recovery*.ts': ['@welcome', '@recovery', '@personal', '@personal-import'],
   'apps/web/app/vault/src/app/vault/ceremony/recovery-reminder.*': ['@welcome', '@recovery', '@personal'],
-  'apps/web/app/vault/src/app/db/**': vaultTags,
-  'apps/web/app/vault/src/app/shared/**': vaultTags,
+  'apps/web/app/vault/src/app/{db,shared}/**': vaultTags,
   'apps/web/app/vault/src/app/shared/workspace-*': ['@household', '@shell', '@personal', '@i18n'],
   'apps/web/app/vault/src/app/vault/**': vaultTags,
   'apps/web/app/vault/src/app/vault/{devices/**,vault-page.*,vault-routes.ts,vault-selection.ts}': [
@@ -405,7 +403,9 @@ export const sourceTags = {
   'libs/web/frontend/db/src/lib/{db/replica-{outbox,storage}.ts,sync/**}': ['@sync', '@backup'],
   'libs/web/frontend/db/src/lib/db/{vault-key-row,vault-storage,pin-replacement}.ts': vaultTags,
   'libs/web/frontend/db/src/{pairing.ts,lib/vault/pairing-code.ts}': ['@pairing', '@runtime'],
-  'libs/web/frontend/db/src/lib/vault/validate-envelope.ts': vaultTags,
+  // The vault bundle imports the shared assistant job format.
+  'libs/{shared/assistant-job-format/**,web/frontend/db/src/lib/vault/{assistant-job-key,validate-envelope}.ts}':
+    vaultTags,
   'libs/web/frontend/db/src/lib/vault/{backup,recovery,recovery-text,eff-large-wordlist}.ts': [
     '@recovery',
     '@backup',
@@ -435,7 +435,7 @@ export const sourceTags = {
   'libs/shared/db/src/lib/backup-contract.ts': ['@backup'],
   'libs/shared/db/src/lib/payment-reminders.ts': ['@shell', '@personal', '@runtime'],
   'libs/shared/db/src/lib/sync-activity*.ts': ['@runtime', '@personal', '@sync'],
-  'libs/shared/db/src/lib/{crypto-contract,device-contract,membership*,recovery-copy,sync-contract,vault-contract,vault-workspace}.ts':
+  'libs/shared/db/src/lib/{assistant-job-key-kind,crypto-contract,device-contract,membership*,recovery-copy,sync-contract,vault-contract,vault-workspace}.ts':
     vaultTags,
   'libs/shared/db/src/{index.ts,lib/{example,operations*,policy*}.ts}': [...vaultTags],
   'libs/shared/db/fixtures/**': vaultTags,

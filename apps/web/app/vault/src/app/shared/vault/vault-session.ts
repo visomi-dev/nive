@@ -741,11 +741,17 @@ export class VaultSession {
   async readEnvelope(envelope: DataEnvelope, display = true, mode?: 'candidate'): Promise<void> {
     const { vault, isCurrent } = this.active();
 
-    await consumeVaultBytes(vault.decrypt(envelope.context, envelope, mode), isCurrent, (clear) => {
-      if (display) {
-        this.cleartext.set(decodeVaultText(clear));
-      }
-    });
+    if (!display) {
+      await vault.authenticateEnvelope(envelope, mode);
+
+      assertVaultCurrent(isCurrent);
+
+      return;
+    }
+
+    await consumeVaultBytes(vault.decrypt(envelope.context, envelope, mode), isCurrent, (clear) =>
+      this.cleartext.set(decodeVaultText(clear)),
+    );
   }
 
   async readTextEnvelope(envelope: DataEnvelope, mode?: 'candidate'): Promise<string> {

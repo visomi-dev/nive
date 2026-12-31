@@ -23,6 +23,22 @@ Use one 32-byte random root per job, including one per batch member. The phone g
 
 Account IDs, opaque job and document IDs, saved-document relationships, lengths, timing, states, usage and storage references are visible to the relevant infrastructure. Document names, instructions, checkpoint content, prompts and results stay inside ciphertext at rest. Use a fake model in the pilot. A future model provider sees whatever the enclave sends and has its own retention boundary. Enclave attestation does not cover that provider. Only approved inputs may leave the enclave over TLS terminated inside it. [Persistence privacy](../persistence.md#privacy-limits), [VIS-679](https://linear.app/visomi/issue/VIS-679), [VIS-681](https://linear.app/visomi/issue/VIS-681).
 
+### Personal vault record version 1
+
+The existing `visomi.data` envelope version 2 carries a live job-key record with
+`kind: "assistant-job-key"` and `schemaVersion: 1`. Both fields are authenticated
+by the existing data AAD. The envelope uses the Personal resource key and its
+matching target, the standard revision, generation and predecessor checkpoint.
+See the [persistence contract](contracts/persistence-v1.md#personal-assistant-job-key-record)
+for the object ID and plaintext bytes. The ordinary sync tombstone uses that
+same object ID and the next revision. Its plaintext is empty.
+
+Release the compatible API and browser readers and publish the compatible
+CLI/MCP runtime to npm before any writer is approved. A later release must
+verify that the vault's active readers support the record before admitting the
+first write. Reader releases can validate and preserve ciphertext. Admission of
+the job-key kind in a sync push stays disabled until separate writer approval.
+
 ## Encrypted format and file limits
 
 Version 1 uses Web Crypto on the phone and in Node, with separate assistant formats from the existing vault formats. Use strict UTF-8 JSON arrays for canonical context, following the vault convention. Validate field order and type, canonical lowercase UUIDs, unpadded base64url for binary context values, bounded integers and exact lengths. For each seal, derive an AES-256-GCM key by HKDF-SHA-256 from the root, a fresh random 16-byte salt and an info tuple containing the assistant derivation label, version, purpose, account, job and the expected artifact coordinates. Use a fresh random 12-byte GCM nonce and a 16-byte tag. The salt and nonce are public. Fresh salts separate encryption calls even across restarts and devices, and a retry sends identical sealed bytes. Re-encrypting an unfinished upload after losing those bytes requires a fresh reservation and document ID. The transport wrap uses a separate RSA-OAEP label. [Vault encoding](contracts/persistence-v1.md#canonical-encoding), [Node 24.15.0 Web Crypto](https://nodejs.org/download/docs/v24.15.0/api/webcrypto.html).

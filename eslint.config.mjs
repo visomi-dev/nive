@@ -88,10 +88,7 @@ export const moduleBoundaryOptions = {
       sourceTag: 'scope:web-backend',
       notDependOnLibsWithTags: ['scope:web-frontend'],
     },
-    {
-      sourceTag: '*',
-      onlyDependOnLibsWithTags: ['*'],
-    },
+    { sourceTag: '*', onlyDependOnLibsWithTags: ['*'] },
   ],
 };
 
@@ -232,7 +229,8 @@ export default [
           // Classify workspace source aliases consistently from root hooks and project-level Nx tasks.
           pathGroups: [
             {
-              pattern: '@nive/{finance,household,web-angular,web-auth,web-navigation,web-vault}{,/**}',
+              pattern:
+                '@nive/{assistant-job-format,finance,household,web-angular,web-auth,web-navigation,web-vault}{,/**}',
               group: 'external',
             },
             { pattern: '@visomi-stack/dev-testing{,/**}', group: 'external' },

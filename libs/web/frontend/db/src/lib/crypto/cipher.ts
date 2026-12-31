@@ -4,6 +4,7 @@ import {
   dataAad,
   dataContextSchema,
   encodedBytes,
+  isAssistantJobKeyRecord,
   maxVaultPlaintextBytes,
   parseDataEnvelope,
   wrappedKeySchema,
@@ -104,7 +105,7 @@ export class WebCryptoCipher implements VaultCrypto<CryptoKey> {
     this.assertKey(key);
     const parsed = dataContextSchema.safeParse(context);
 
-    if (!parsed.success) {
+    if (!parsed.success || isAssistantJobKeyRecord(parsed.data)) {
       throw new CryptoContractError('malformed');
     }
 

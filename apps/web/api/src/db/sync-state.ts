@@ -1,6 +1,7 @@
 import { vaultSchema } from '@visomi-stack/backend-db';
 import {
   encodedBytes,
+  isAssistantJobKeyRecord,
   retentionDayMs,
   syncStateBody,
   syncStateDigest,
@@ -13,6 +14,7 @@ import {
   type SyncHead,
   type SyncStateProof,
   type SyncStateUnit,
+  type VaultWorkspaceKind,
 } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
 import { and, eq, isNull, lte } from 'drizzle-orm';
@@ -155,7 +157,13 @@ export class SyncStateCheckpoints {
           throw new HttpError(409, 'sync_checkpoint_conflict');
         }
 
-        return { scope: context.scope, key, target, units: snapshot.data };
+        return {
+          scope: context.scope,
+          key,
+          target,
+          units: snapshot.data,
+          personal: context.tenant.vaultKind === 'personal',
+        };
       }
 
       const snapshot = syncStateUnitsSchema.safeParse(
@@ -167,7 +175,7 @@ export class SyncStateCheckpoints {
 
       const matches = await (snapshot.success && matchesState(snapshot.data, proof, key, target));
 
-      if (!snapshot.success || !matches) {
+      if (!snapshot.success || !matches || !permitsJobKeys(context.tenant.vaultKind, snapshot.data)) {
         throw new HttpError(409, 'sync_checkpoint_conflict');
       }
 
@@ -175,7 +183,7 @@ export class SyncStateCheckpoints {
     });
 
     if (selected) {
-      const units = await this.open(selected.scope, selected.units);
+      const units = await this.open(selected.scope, selected.units, selected.personal);
       const matches = await matchesState(units, proof, selected.key, selected.target);
 
       if (!matches) {
@@ -235,7 +243,7 @@ export class SyncStateCheckpoints {
     return { floor: { cursor: stream.floorCursor, checkpoint: stream.floorCheckpoint }, proof, ...snapshot };
   }
 
-  async open(scope: ScopeAccess['scope'], units: ObjectUnits): Promise<SyncStateUnit[]> {
+  async open(scope: ScopeAccess['scope'], units: ObjectUnits, personal: boolean): Promise<SyncStateUnit[]> {
     this.payloads.requireObjects();
 
     if (units.reduce((bytes, unit) => bytes + unit.bytes, 0) > 67_108_864) {
@@ -248,7 +256,7 @@ export class SyncStateCheckpoints {
     for (let index = 0; index < units.length; index += 25) {
       const batch = await Promise.all(
         units.slice(index, index + 25).map(async ({ envelope, bytes, ...unit }) => {
-          const openedEnvelope = await (envelope && this.payloads.read(scope, envelope, bytes));
+          const openedEnvelope = await (envelope && this.payloads.read(scope, envelope, bytes, personal));
 
           return { ...unit, envelope: openedEnvelope };
         }),
@@ -378,7 +386,7 @@ export class SyncStateCheckpoints {
 
     const units = syncStateUnitsSchema.safeParse(row?.units).data;
 
-    return units ? { units } : undefined;
+    return units && permitsJobKeys(context.tenant.vaultKind, units) ? { units } : undefined;
   }
 }
 
@@ -399,4 +407,10 @@ async function matchesState(
   } catch {
     return false;
   }
+}
+
+export function permitsJobKeys(workspace: VaultWorkspaceKind, units: readonly SyncStateUnit[]): boolean {
+  return (
+    workspace === 'personal' || units.every(({ envelope }) => !(envelope && isAssistantJobKeyRecord(envelope.context)))
+  );
 }

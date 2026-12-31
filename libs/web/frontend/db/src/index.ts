@@ -34,3 +34,4 @@ export {
 } from './lib/sync/pending-write';
 export * from './lib/vault/recovery-copy';
 export { checkRecoveryWords } from './lib/vault/recovery-phrase';
+export type { PullCommittedJobKey } from './lib/vault/assistant-job-key';

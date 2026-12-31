@@ -75,6 +75,7 @@ export class OpaqueSync {
 
     const selection = await this.access.withScope(actor, target, 'read', async (context) => {
       const { registry, writer, key, target: authorizedTarget } = await authorize(context);
+      const personal = context.tenant.vaultKind === 'personal';
 
       if (context.scope.objectBackup) {
         this.payloads.requireObjects();
@@ -97,7 +98,7 @@ export class OpaqueSync {
       if (value.signedState && stream && value.head.cursor < stream.floorCursor) {
         const recovery = await this.checkpoints.read(context, key, authorizedTarget, stream, writer.id);
 
-        return { recovery, scope: context.scope };
+        return { recovery, scope: context.scope, personal };
       }
 
       await this.anchor(context, domain, value.head, head, stream);
@@ -127,18 +128,18 @@ export class OpaqueSync {
         this.checkpoints.wanted(context, policy, registry.epoch, stream);
       const checkpointRequested = await checkpointRequest;
 
-      return { scope: context.scope, registry, head, selected, writer, checkpointRequested };
+      return { scope: context.scope, registry, head, selected, writer, checkpointRequested, personal };
     });
 
     if (selection.recovery) {
-      const { scope, recovery } = selection;
+      const { scope, recovery, personal } = selection;
       const { proof, objectUnits } = recovery;
 
       if (!objectUnits) {
         return { protocol, floor: recovery.floor, proof, units: recovery.units };
       }
 
-      const recoveredUnits = await this.checkpoints.open(scope, objectUnits);
+      const recoveredUnits = await this.checkpoints.open(scope, objectUnits, personal);
       const floor = await this.access.withScope(actor, target, 'read', async (context) => {
         const { key, writer, target: authorizedTarget } = await authorize(context);
 
@@ -148,11 +149,11 @@ export class OpaqueSync {
       return { protocol, floor, proof, units: recoveredUnits };
     }
 
-    const { scope, registry, head, selected, writer, checkpointRequested } = selection;
+    const { scope, registry, head, selected, writer, checkpointRequested, personal } = selection;
 
     const page = await Promise.all(
       selected.map(async ({ bytes: eventBytes, envelope, ...event }) => {
-        const opened = await this.payloads.read(scope, envelope, eventBytes);
+        const opened = await this.payloads.read(scope, envelope, eventBytes, personal);
 
         return { ...event, envelope: opened };
       }),

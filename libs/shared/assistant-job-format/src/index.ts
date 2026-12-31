@@ -18,3 +18,9 @@ export {
   sealInputManifest,
   type InputManifestContext,
 } from './lib/input-manifest';
+export {
+  assistantJobKeyObjectId,
+  decodeAssistantJobVaultRecord,
+  type AssistantJobVaultCoordinates,
+  type AssistantJobVaultRecord,
+} from './lib/vault-record';

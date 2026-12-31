@@ -134,10 +134,10 @@ export class VaultLedger {
       },
       authenticate: async (envelope) => {
         current();
-        validateVaultEnvelope(binding, envelope);
-        const bytes = await custody.vault.decrypt(envelope.context, envelope);
+        validateVaultEnvelope(binding, envelope, !storage.household);
 
-        bytes.fill(0);
+        await custody.vault.authenticateEnvelope(envelope);
+
         current();
       },
       transport: {

@@ -1,5 +1,6 @@
 import { emptyLedger, splitPersonalLedger } from '@nive/finance';
 import {
+  assistantJobKeyKind,
   createOperationId,
   dataEnvelopeSchema,
   syncCheckpointMessage,
@@ -15,7 +16,7 @@ import type { VaultSession } from '../shared/vault/vault-session';
 
 import { vaultLocalKey } from './vault-contracts';
 import type { VaultRoster } from './example-membership';
-import { sameReplicaObject, vaultReplica } from './vault-transport';
+import { openReplicaObject, sameReplicaObject, vaultReplica } from './vault-transport';
 
 async function fixture(objectBackup?: true, signedState = false) {
   const tenantId = crypto.randomUUID();
@@ -129,7 +130,7 @@ async function fixture(objectBackup?: true, signedState = false) {
     more: false,
   };
 
-  return { replica, storage, vault, sign, readEnvelope, pending, page, head };
+  return { binding, replica, storage, vault, sign, readEnvelope, pending, page, head };
 }
 
 it('offers v2 on a backed pull and binds the offer to the device proof', async () => {
@@ -248,4 +249,19 @@ it('installs the block layout when a synchronized index has the same contents as
 
   expect(sameReplicaObject(local, synced)).toBe(false);
   expect(sameReplicaObject(synced, structuredClone(synced))).toBe(true);
+});
+
+it('keeps a selectable job object out of the browser vault view without opening it as text', async () => {
+  const { binding, pending } = await fixture(true);
+  const [write] = pending.writes;
+  const objectId = '33333333-3333-8333-8333-333333333333';
+  const envelope = dataEnvelopeSchema.parse({
+    ...write.envelope,
+    context: { ...write.envelope.context, objectId, kind: assistantJobKeyKind },
+  });
+  const readTextEnvelope = vi.fn<VaultSession['readTextEnvelope']>();
+  const result = await openReplicaObject(binding, { readTextEnvelope }, objectId, envelope);
+
+  expect(result).toEqual({ text: null, revision: 0 });
+  expect(readTextEnvelope).not.toHaveBeenCalled();
 });

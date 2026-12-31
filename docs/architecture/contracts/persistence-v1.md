@@ -86,7 +86,7 @@ when they share the DEK. [`cryptoScopeSchema`, `scopeTuple`, `scopeContains` and
 - Context order is `key, target, objectId, schemaVersion, revision, kind, previousCheckpoint`.
   `key` has fields `product, domain, scope, generation`. `target` is a scope and
   `objectId` is a protocol UUID. `kind` is `record`, `event`, `snapshot` or
-  `tombstone`. `previousCheckpoint` is a 32-byte hash encoded as base64url or `null`.
+  `tombstone`, or the Personal-only `assistant-job-key`. `previousCheckpoint` is a 32-byte hash encoded as base64url or `null`.
 - AES-256-GCM uses a 32-byte scope/generation DEK, a fresh random 12-byte nonce
   per seal, the UTF-8 bytes of the array below as AAD, and a 16-byte tag appended
   to the ciphertext. The encrypted bytes start with a four-byte big-endian plaintext length,
@@ -100,6 +100,39 @@ when they share the DEK. [`cryptoScopeSchema`, `scopeTuple`, `scopeContains` and
 ["visomi.data",2,"A256GCM",product,domain,scopeTuple(key.scope),scopeTuple(target),
  generation,objectId,schemaVersion,revision,kind,previousCheckpoint]
 ```
+
+### Personal assistant job key record
+
+The live record uses `kind = "assistant-job-key"` and `schemaVersion = 1`.
+It uses the `synthetic-example/private-resources` key domain with a resource
+scope, null `groupId`, and the same scope for the target. The current vault
+must be Personal. Keep the standard envelope version, AAD tuple, revision,
+generation and checkpoint. A signed tombstone uses the same object ID with
+`kind = "tombstone"`, `schemaVersion = 1`, the next revision and zero payload
+bytes. Signed state stores its usual null-envelope revision fence.
+
+Derive the object ID from the first 16 bytes of SHA-256 over this canonical
+UTF-8 JSON array. Set the high nibble of byte 6 to `8` and the high two bits of
+byte 8 to `10` (zero-based offsets), then write the bytes as a lowercase UUID.
+
+```text
+["visomi.assistant-job-key-object",1,accountId,tenantId,vaultId,jobId]
+```
+
+The payload is the 32 raw root bytes followed by a canonical UTF-8 JSON array
+`[manifestDigestOrNull, originals]` of at most 65,536 JSON bytes. An original is
+`[1,documentId,fileBytes,nameBytes,partCount,sealedFileDigest]`. The first
+element is the saved file's format version. Document IDs are unique within
+the array. File bytes are 0–10,000,000 and name bytes are 0–1,024. Part count
+is the ceiling of `(6 + fileBytes + nameBytes) / 1048531`. Both digests are
+32-byte SHA-256 values in canonical unpadded base64url. The manifest digest is
+`null` until pinned. See the [synthetic byte vector](../../../libs/shared/assistant-job-format/fixtures/vault-record-v1.json).
+
+Deploy the API and browser readers and publish the matching CLI/MCP runtime
+to npm first. Enabling a writer requires separate approval and a minimum
+reader gate for that vault. Older readers stop at the new kind and cannot
+commit later events in that stream. The reader release rejects this kind in
+sync pushes.
 
 ## Local DEK wrapping and HKDF
 

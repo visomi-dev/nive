@@ -1,5 +1,6 @@
 import {
   dataAad,
+  isAssistantJobKeyRecord,
   keyDomainId,
   vaultUnitId,
   vaultBackupSchema,
@@ -8,6 +9,7 @@ import {
   type DataContext,
   type VaultStorage,
   type WrappingContext,
+  type VaultWorkspaceKind,
 } from '@visomi-stack/shared-db';
 
 /** Bounded encrypted export batches, not an eager decrypt/load of an entire vault. */
@@ -15,6 +17,7 @@ export async function exportEncryptedBackup(
   storage: VaultStorage,
   binding: WrappingContext,
   contexts: readonly DataContext[],
+  workspace?: VaultWorkspaceKind,
 ): Promise<string> {
   if (contexts.length > 100) {
     throw new VaultError('quota');
@@ -26,13 +29,18 @@ export async function exportEncryptedBackup(
     throw new VaultError('recovery-required');
   }
 
+  const personal = workspace === 'personal' && binding.use !== 'household';
   const units = [];
   let bytes = 0;
 
   for (const context of contexts) {
     const envelope = await storage.getUnit(vaultUnitId(binding.ownerId, context));
 
-    if (!envelope || dataAad(context) !== dataAad(envelope.context)) {
+    if (
+      !envelope ||
+      dataAad(context) !== dataAad(envelope.context) ||
+      (!personal && isAssistantJobKeyRecord(context))
+    ) {
       throw new VaultError('corrupt');
     }
 
@@ -65,6 +73,7 @@ export async function restoreEncryptedBackup(
   expected: WrappingContext,
   minimumGeneration: number,
   serialized: string,
+  workspace?: VaultWorkspaceKind,
 ): Promise<void> {
   if (serialized.length > 16_777_216) {
     throw new VaultError('quota');
@@ -78,13 +87,15 @@ export async function restoreEncryptedBackup(
     throw new VaultError('corrupt');
   }
   const parsed = vaultBackupSchema.safeParse(raw);
+  const personal = workspace === 'personal' && expected.use !== 'household';
 
   if (
     !parsed.success ||
     !Number.isInteger(minimumGeneration) ||
     minimumGeneration < 1 ||
     expected.key.generation < minimumGeneration ||
-    wrappingAad(parsed.data.key.context) !== wrappingAad(expected)
+    wrappingAad(parsed.data.key.context) !== wrappingAad(expected) ||
+    (!personal && parsed.data.units.some(({ context }) => isAssistantJobKeyRecord(context)))
   ) {
     throw new VaultError('corrupt');
   }
