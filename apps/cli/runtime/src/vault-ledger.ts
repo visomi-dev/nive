@@ -60,7 +60,7 @@ import {
   readLedgerUnit,
   readPersonalLedgerLayout,
 } from './vault-ledger-objects';
-import { writeHousehold, legacyHouseholdWriteRevision } from './vault-household-writes';
+import { writeHousehold, legacyHouseholdWriteRevision, pendingAddsFirstAccount } from './vault-household-writes';
 import { queryPersonal } from './vault-ledger-queries';
 import { pushRuntimeWrite, vaultPath, VaultHttpError, type VaultHttp } from './vault-http';
 import { importAccountReview, prepareVaultImport, reconcileVaultImport, type ImportSnapshot } from './vault-import';
@@ -79,11 +79,12 @@ export class VaultLedger {
   private readonly objectId: string;
   private readonly binding: WrappingContext;
   private readonly householdBlocksEnabled: boolean;
+  private readonly householdAccountsEnabled: boolean;
 
   constructor(
     private readonly storage: FileVaultStorage,
     private readonly custody: RuntimeCustody,
-    membership: SyncStateMembership & { roster?: { householdBlocks?: boolean } },
+    membership: SyncStateMembership & { roster?: { householdBlocks?: boolean; householdAccounts?: true } },
     api: VaultHttp,
     private readonly signal: AbortSignal,
   ) {
@@ -93,6 +94,7 @@ export class VaultLedger {
 
     this.binding = binding;
     this.householdBlocksEnabled = storage.household && membership.roster?.householdBlocks === true;
+    this.householdAccountsEnabled = membership.roster?.householdAccounts === true;
     const path = vaultPath(key);
     const current = () => signal.throwIfAborted();
 
@@ -194,15 +196,23 @@ export class VaultLedger {
       return;
     }
 
-    const saved = await (storage.household && this.readCachedHousehold());
+    const saved = await (storage.household ? this.readCachedHousehold() : undefined);
 
-    if (
-      storage.household &&
-      (pending.householdBlocks ? !this.householdBlocksEnabled : saved && saved.value.version === 3)
-    ) {
+    if (storage.household && (pending.householdBlocks ? !this.householdBlocksEnabled : saved?.value.version === 3)) {
       await acknowledgePending(storage, id, pending.operationId);
 
       return;
+    }
+
+    // A retry of an approved write must still respect the current roster before publishing the first account.
+    if (storage.household && !this.householdAccountsEnabled) {
+      const blocked = await pendingAddsFirstAccount(pending, saved, (envelope) =>
+        openLedgerEnvelope(this.custody, signal, envelope),
+      );
+
+      if (blocked) {
+        return;
+      }
     }
 
     try {

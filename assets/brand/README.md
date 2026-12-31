@@ -15,9 +15,9 @@ to the still SVG for reduced-motion preferences. The surface supplies its
 existing color.
 
 `public.json` allowlists versioned email and BIMI artwork under `/static/brand/`.
-The current email PNG has an opaque white background. The current BIMI artwork
-has a forest background and is an unsigned candidate. Previously published
-versions keep their original URLs and bytes.
+The current email PNG uses the Quincena logotype in green on a transparent
+canvas. The current BIMI artwork has a forest background and is an unsigned
+candidate. Previously published versions keep their original URLs and bytes.
 
 The locally served fonts are Manrope and JetBrains Mono. Their SIL Open Font
 License notices are in [licenses](../../licenses).

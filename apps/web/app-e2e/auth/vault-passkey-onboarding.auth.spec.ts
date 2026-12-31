@@ -232,7 +232,11 @@ test(
 
     await openPersonal(page).click();
 
-    await expect(page.locator('app-personal-index').getByRole('listitem')).toHaveCount(7);
+    const index = page.locator('app-personal-index');
+
+    await expect(index.locator('a[app-workspace-shortcut]')).toHaveCount(6);
+
+    await expect(index.getByRole('link', { name: 'Add movement', exact: true })).toBeVisible();
 
     const menu = await openVaultSecurity(page);
 

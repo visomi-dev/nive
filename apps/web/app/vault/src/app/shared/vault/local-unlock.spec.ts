@@ -3,9 +3,11 @@ import { VaultError, type WrappingContext } from '@visomi-stack/shared-db';
 
 import type { ClientDatabase } from '../db/database';
 import { VaultUnlockPaused } from '../db/vault-retry';
+import { retainCombinedPrf } from '../passkey/combined-prf';
 
 import type { VaultSession } from './vault-session';
 import { browserPrfUnlock, openLocalVault } from './local-unlock';
+import { WaitingPinFailed } from './waiting-pin';
 
 const target = {
   tenantId: '11111111-1111-4111-8111-111111111111',
@@ -45,6 +47,7 @@ function fixture() {
     completeAlternate: vi.fn(),
     localAlternate: vi.fn<(binding: WrappingContext) => Promise<WrappingContext | undefined>>(),
     openAlternate: vi.fn(async () => custody),
+    takeWaitingPin: vi.fn(),
   };
   const database = { replica: vi.fn(async () => storage) };
   const options = {
@@ -222,4 +225,86 @@ it('keeps the passkey wait through the PRF error boundary without prompting the 
   ).rejects.toBeInstanceOf(VaultUnlockPaused);
 
   expect(get).not.toHaveBeenCalled();
+});
+
+it('silently consumes a mismatched waiting PIN and never locks the source vault', async () => {
+  const f = fixture();
+  const unlock = { secret: vi.fn(), cancel: vi.fn() };
+
+  f.vault.takeWaitingPin.mockReturnValueOnce(unlock);
+  f.vault.connect.mockRejectedValueOnce(new VaultError('pin-retry'));
+  const options = { ...f.options, pin: undefined, waitingPin: true };
+
+  await expect(openLocalVault(options)).rejects.toBeInstanceOf(WaitingPinFailed);
+
+  await expect(openLocalVault(options)).rejects.toBeInstanceOf(WaitingPinFailed);
+
+  expect(f.vault.connect).toHaveBeenCalledOnce();
+  expect(unlock.cancel).toHaveBeenCalled();
+  expect(f.vault.lock).not.toHaveBeenCalled();
+  expect(f.vault.lockContext).toHaveBeenCalledWith(binding);
+});
+
+it('uses a waiting PIN for the existing alternate and never requests an authenticator', async () => {
+  const f = fixture();
+  const primary = { ...binding, method: 'passkey-prf' as const, use: 'household' as const, methodId: 'AQ' };
+  const unlock = { secret: vi.fn(), cancel: vi.fn() };
+
+  f.vault.localLatestBinding.mockResolvedValue(primary);
+  f.vault.localAlternate.mockResolvedValue(binding);
+  f.vault.takeWaitingPin.mockReturnValueOnce(unlock);
+
+  await expect(
+    openLocalVault({ ...f.options, pin: undefined, method: binding.method, waitingPin: true }),
+  ).resolves.toHaveProperty('binding', primary);
+
+  expect(f.vault.openAlternate).toHaveBeenCalledWith(primary, binding, f.options.rpId, f.options.signal, {
+    credentials: undefined,
+    evaluated: unlock,
+    pin: undefined,
+  });
+});
+
+it('opens with a binding-specific waiting passkey and stops when the result is gone', async () => {
+  const f = fixture();
+  const primary: WrappingContext = { ...binding, method: 'passkey-prf', use: 'household', methodId: 'AQ' };
+  const get = vi.fn();
+  const view = Object.assign(new EventTarget(), {
+    location: new URL(binding.origin),
+    navigator: { credentials: { get } },
+    setTimeout: window.setTimeout.bind(window),
+    clearTimeout: window.clearTimeout.bind(window),
+  }) as unknown as Window;
+
+  f.vault.localLatestBinding.mockResolvedValue(primary);
+
+  const key = await crypto.subtle.importKey('raw', new Uint8Array(32), 'HKDF', false, ['deriveKey']);
+
+  retainCombinedPrf(
+    view,
+    primary.ownerId,
+    primary.methodId,
+    {
+      keys: { household: key },
+      expiresAt: Date.now() + 60_000,
+      householdUnavailable: false,
+      personalUnavailable: false,
+      discard: vi.fn(),
+      bindings: [primary],
+    },
+    f.options.signal,
+  );
+
+  const options = { ...f.options, view, pin: undefined, allowPasskey: true, heldPasskeyOnly: true };
+
+  try {
+    await expect(openLocalVault(options)).resolves.toHaveProperty('binding', primary);
+
+    await expect(openLocalVault(options)).rejects.toMatchObject({ code: 'unavailable' });
+
+    expect(f.vault.connect).toHaveBeenCalledOnce();
+    expect(get).not.toHaveBeenCalled();
+  } finally {
+    f.controller.abort();
+  }
 });

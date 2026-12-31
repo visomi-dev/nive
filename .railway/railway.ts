@@ -171,6 +171,7 @@ export default defineRailway((context) => {
       OTEL_EXPORTER_OTLP_HEADERS: context.shared.OTLP_AUTH_HEADER,
       JAEGER_QUERY_URL: 'http://${{jaeger.RAILWAY_PRIVATE_DOMAIN}}:16686',
       HOUSEHOLD_BLOCKS: 'on',
+      HOUSEHOLD_ACCOUNTS: 'on',
     },
   });
 

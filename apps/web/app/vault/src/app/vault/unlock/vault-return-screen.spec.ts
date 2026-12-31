@@ -43,6 +43,8 @@ async function screen({
     canUnlockPasskey: () => workspace.showPrf() && workspace.available(),
     pinUnlockError: signal(''),
     canUnlockPin: () => true,
+    pinUnlockBusy: signal(false),
+    canUseWaitingPin: signal(false),
     canPair: signal(true),
     pairingParams: () => ({
       tenantId: 'synthetic',
@@ -52,6 +54,7 @@ async function screen({
     }),
     clearPinUnlockError: vi.fn(),
     unlockWithPin: vi.fn(async () => undefined),
+    unlockWaitingPin: vi.fn(async (_request: AbortSignal) => undefined),
     unlock: vi.fn(async (_initialize: boolean, _quiet: boolean, _signal: AbortSignal): Promise<void> => undefined),
   };
 
@@ -87,6 +90,33 @@ async function screen({
 function button(root: HTMLElement, label: string): HTMLButtonElement | undefined {
   return [...root.querySelectorAll('button')].find((control) => control.textContent?.trim() === label);
 }
+
+it('tries a late waiting PIN without disturbing the visible PIN draft or focus', async () => {
+  const { workspace, root, render } = await screen({ passkey: false, pin: true });
+
+  workspace.bindingLoaded.set(true);
+  workspace.pinDraft.set('12');
+
+  await render();
+
+  const pin = root.querySelector<HTMLInputElement>('input')!;
+
+  pin.focus();
+  workspace.unlockWaitingPin.mockImplementationOnce(async () => {
+    workspace.busy.set(true);
+    workspace.canUseWaitingPin.set(false);
+  });
+
+  workspace.canUseWaitingPin.set(true);
+
+  await render();
+
+  expect(workspace.unlockWaitingPin).toHaveBeenCalledOnce();
+  expect(root.querySelector('input')).toBe(pin);
+  expect(pin.disabled).toBe(false);
+  expect(pin.value).toBe('12');
+  expect(document.activeElement).toBe(pin);
+});
 
 it('waits for the binding and tries once per visible return, without looping after a cancellation', async () => {
   const { workspace, root, render, setVisibility } = await screen({ visible: false });

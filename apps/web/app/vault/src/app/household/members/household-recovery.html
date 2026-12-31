@@ -1,5 +1,5 @@
 <section class="grid gap-3" aria-labelledby="household-recovery-heading">
-  <div class="grid grid-cols-[1fr_6rem] items-center gap-2">
+  <div class="grid grid-cols-[minmax(0,1fr)_6rem_auto] items-center gap-2">
     <h1
       class="workspace-title"
       appUI
@@ -12,6 +12,22 @@
     </h1>
 
     <app-welcome-art kind="words" />
+
+    @if (canRetire() && oldBackups().length) {
+      <app-more-options>
+        <button
+          app-action-row
+          icon="archive"
+          type="button"
+          [disabled]="busy() || workspace.busy()"
+          [attr.aria-expanded]="retiring()"
+          (click)="retiring.set(!retiring())"
+          i18n="@@householdBackupRetire"
+        >
+          Remove a member’s old backup
+        </button>
+      </app-more-options>
+    }
   </div>
 
   <ng-content />
@@ -153,10 +169,8 @@
     </button>
   }
 
-  @if (canRetire() && oldBackups().length) {
-    <details>
-      <summary app-action-row icon="archive" i18n="@@householdBackupRetire">Remove a member’s old backup</summary>
-
+  @if (retiring() && canRetire() && oldBackups().length) {
+    <div class="grid gap-3">
       <p i18n="@@householdSelectBackupHelp">Ask the member for the date and time on their old backup.</p>
 
       <form class="workspace-form-card grid gap-3" (submit)="retire($event)">
@@ -189,7 +203,7 @@
           Remove backup
         </button>
       </form>
-    </details>
+    </div>
   }
 
   @if (error()) {
