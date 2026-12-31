@@ -57,6 +57,17 @@ function apiFixture(handler: RequestHandler = (request, response) => response.js
 }
 
 describe('gateway composition', () => {
+  it.each([false, true])('passes Web Push configuration and paymentReminders=%s to the compiled API', (optIn) => {
+    const api = apiFixture();
+    const webPush = { subject: 'https://example.test', publicKey: 'synthetic-public', privateKey: 'synthetic-private' };
+
+    createGatewayApp({ api, webPush, paymentReminders: optIn });
+
+    expect(api.createApp).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ webPush, paymentReminders: optIn }),
+    );
+  });
+
   it('serves disabled visitor configuration and mounts its optional gateway router', async () => {
     const api = apiFixture();
     const disabled = await dispatch(createGatewayApp({ api }), '/telemetry/visits/config');
@@ -104,7 +115,7 @@ describe('gateway composition', () => {
     expect(api.createApp).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ basePath: '/api', webPush }));
   });
 
-  it('serves packaged public branding without authentication, cookies or website fallbacks', async () => {
+  it.each(['v3', 'v4'])('serves public branding %s without auth, cookies or website fallback', async (version) => {
     const authenticate = vi.fn<RequestHandler>((_request, _response, next) =>
       next(new Error('synthetic_auth_unavailable')),
     );
@@ -121,7 +132,7 @@ describe('gateway composition', () => {
     await once(server, 'listening');
 
     const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-    const logo = `${origin}/static/brand/email/v3/nive.png`;
+    const logo = `${origin}/static/brand/email/${version}/nive.png`;
 
     try {
       const response = await fetch(logo);

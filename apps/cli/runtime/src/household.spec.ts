@@ -338,7 +338,7 @@ it('retries exact v2 writes and atomically opens a read-only Household index', a
       await storage.setEnrollment({ binding, anchor: head.pin });
 
       const replica = () => new VaultLedger(storage, custody, { head, records: [] }, api, signal);
-      const load = () => loadHousehold(replica(), head, api, custody, signal);
+      const load = () => loadHousehold(replica(), { head }, api, custody, signal);
       const approve = vi.fn(async (digest: string) => digest);
 
       const initial = replica();
@@ -381,11 +381,17 @@ it('retries exact v2 writes and atomically opens a read-only Household index', a
 
       await expect(storage.pending(replicaKey)).resolves.toBeUndefined();
 
+      const saved = pushes[2].writes[0].envelope;
+      const plaintext = await custody.vault.decrypt(saved.context, saved);
+      const legacyUpdate = changeHouseholdLedger(mergeHouseholdParticipants(original, [member]), post);
+
+      expect(new TextDecoder().decode(plaintext)).toBe(JSON.stringify(legacyUpdate));
+      expect(legacyUpdate).not.toHaveProperty('accounts');
+      plaintext.fill(0);
+
       const { ledger } = await load();
 
-      expect(ledger.expenses.filter(({ recurringId }) => recurringId === recurring.id)).toEqual([
-        expect.objectContaining({ id: post.expenseId, date: '2026-12-11' }),
-      ]);
+      expect(ledger.expenses).toContainEqual(expect.objectContaining({ id: post.expenseId, date: '2026-12-11' }));
 
       // Synthetic stream events exercise the reader without going through a v3 writer.
       const seal = (objectId: string, revision: number, text: string) =>

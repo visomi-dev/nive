@@ -4,6 +4,7 @@ import {
   createAssistantQueue,
   runAssistantJob,
 } from '@nive/backend-assistant';
+import { startPaymentReminderSender } from '@nive/backend-notifications';
 import { createDatabase, type DatabaseResource } from '@visomi-stack/backend-db';
 import { initializeObservability } from '@visomi-stack/web-backend-shared';
 import { Redis } from 'ioredis';
@@ -11,7 +12,6 @@ import { Redis } from 'ioredis';
 import packageJson from '../package.json' with { type: 'json' };
 
 import { workerConfig } from './config';
-import { syntheticJob } from './synthetic';
 
 async function within<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -31,7 +31,7 @@ async function within<T>(work: Promise<T>, ms: number): Promise<T> {
 }
 
 async function main() {
-  if (process.env.ASSISTANT_JOBS !== 'on') {
+  if (process.env.ASSISTANT_JOBS !== 'on' && process.env.PAYMENT_REMINDERS !== 'on') {
     return;
   }
 
@@ -46,6 +46,7 @@ async function main() {
   let consumer: ReturnType<typeof createAssistantConsumer> | undefined;
   let sweepTimer: ReturnType<typeof setTimeout> | undefined;
   let sweeping: Promise<void> | undefined;
+  let stopReminders: (() => Promise<void>) | undefined;
   let stopping = false;
   const connections: Redis[] = [];
 
@@ -75,7 +76,7 @@ async function main() {
       // Drain the consumer before closing Redis or PostgreSQL. A crash leaves the lease for the sweep.
       await within(
         (async () => {
-          const drain = await Promise.allSettled([sweeping, consumer?.close()]);
+          const drain = await Promise.allSettled([sweeping, consumer?.close(), stopReminders?.()]);
           const close = await Promise.allSettled([queue?.close(), database?.close()]);
 
           requireSettled([...drain, ...close]);
@@ -98,21 +99,16 @@ async function main() {
     process.exit(flushed ? exitCode : 1);
   }
 
-  process.once('SIGTERM', () => void stop(0));
-  process.once('SIGINT', () => void stop(0));
+  async function prepareAssistant(db: DatabaseResource['db'], config: { redisUrl: string; concurrency: number }) {
+    const { redisUrl, concurrency } = config;
+    const { syntheticJob } = await import('./synthetic');
 
-  try {
-    const config = workerConfig(process.env);
-
-    if (!config) {
-      await telemetry.shutdown();
-
+    if (stopping) {
       return;
     }
 
-    database = createDatabase(config.databaseUrl, reportFailure);
-    const store = new AssistantJobStore(database.db);
-    const producerConnection = redis(config.redisUrl, false);
+    const store = new AssistantJobStore(db);
+    const producerConnection = redis(redisUrl, false);
 
     await within(producerConnection.connect(), 5_000);
 
@@ -132,8 +128,8 @@ async function main() {
 
     const producer = (queue = createAssistantQueue(producerConnection, reportFailure));
     const worker = (consumer = createAssistantConsumer(
-      redis(config.redisUrl, true),
-      config.concurrency,
+      redis(redisUrl, true),
+      concurrency,
       (id) =>
         telemetry.runJob(
           undefined,
@@ -177,11 +173,45 @@ async function main() {
 
     await within(sweeping, 5_000);
 
-    if (!stopping) {
-      telemetry.event('runtime.started');
-      scheduleSweep();
+    scheduleSweep();
+  }
 
-      await worker.run();
+  process.once('SIGTERM', () => void stop(0));
+  process.once('SIGINT', () => void stop(0));
+
+  try {
+    const config = workerConfig(process.env);
+
+    if (!config) {
+      await telemetry.shutdown();
+
+      return;
+    }
+
+    database = createDatabase(config.databaseUrl, reportFailure);
+
+    if (config.payments) {
+      await within(database.pool.query('SELECT 1'), 5_000);
+    }
+
+    if (stopping) {
+      return;
+    }
+
+    if (config.assistant) {
+      await prepareAssistant(database.db, config.assistant);
+    }
+
+    if (!stopping) {
+      if (config.payments) {
+        stopReminders = startPaymentReminderSender(database.db, config.payments, reportFailure, (deliver) =>
+          telemetry.runJob(undefined, deliver, { logCorrelation: false }),
+        );
+      }
+
+      telemetry.event('runtime.started');
+
+      await consumer?.run();
     }
   } catch {
     if (!stopping) {

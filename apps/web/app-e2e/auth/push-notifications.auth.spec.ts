@@ -1,90 +1,24 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
-import type { BrowserContext, Page, Worker } from '@playwright/test';
-import { generateVAPIDKeys } from 'web-push';
+import type { Page } from '@playwright/test';
 
 import { ensureAppWorkerControlsPage } from '../support/app-worker';
 
 import { expect, isolatedPool, signup, surfacePath, test } from './support/fixtures';
+import {
+  clickSystemNotification,
+  fakePush,
+  scopedWindowVisibility,
+  systemNotifications,
+  trackAppPush,
+  waitForAppWorker,
+} from './support/push';
 
 const api = '/api/notifications/push';
 const preferenceName = 'Notifications on this device';
 
-type NotificationWorkerScope = EventTarget & {
-  registration: ServiceWorkerRegistration;
-  clients: {
-    matchAll: (options: {
-      type: 'window';
-      includeUncontrolled?: boolean;
-    }) => Promise<{ url: string; visibilityState: DocumentVisibilityState }[]>;
-  };
-  WindowClient: { prototype: { focus: () => Promise<unknown> } };
-  NotificationEvent: new (type: string, init: { notification: Notification }) => Event;
-};
-
 // Chromium headless shell denies native notifications even after Playwright grants permission.
 test.use({ channel: 'chromium', serviceWorkers: 'allow' });
-
-async function fakePush(context: BrowserContext, permission: NotificationPermission) {
-  await context.addInitScript(
-    ({ initial, endpoint, keys }) => {
-      const permissionKey = 'synthetic-push-permission';
-      const prompts = 'synthetic-push-prompts';
-      const makeSubscription = (storageKey: string, url: string) => ({
-        endpoint: url,
-        options: { applicationServerKey: null },
-        toJSON: () => ({ endpoint: url, keys }),
-        unsubscribe: async () => {
-          localStorage.removeItem(storageKey);
-
-          return true;
-        },
-      });
-
-      Object.defineProperty(Notification, 'permission', {
-        configurable: true,
-        get: () => localStorage.getItem(permissionKey) ?? initial,
-      });
-      Object.defineProperty(Notification, 'requestPermission', {
-        configurable: true,
-        value: async () => {
-          localStorage.setItem(prompts, String(Number(localStorage.getItem(prompts)) + 1));
-          localStorage.setItem(permissionKey, 'granted');
-
-          return 'granted';
-        },
-      });
-      Object.defineProperty(ServiceWorkerRegistration.prototype, 'pushManager', {
-        configurable: true,
-        get(this: ServiceWorkerRegistration) {
-          const { scope } = this;
-          const storageKey = `synthetic-push:${new URL(scope).pathname}`;
-
-          return {
-            getSubscription: async () => {
-              const url = localStorage.getItem(storageKey);
-
-              return url ? makeSubscription(storageKey, url) : null;
-            },
-            subscribe: async () => {
-              const serial = localStorage.getItem('synthetic-push-serial') ?? '0';
-              const url = `${endpoint}${new URL(scope).pathname}${serial}`;
-
-              localStorage.setItem(storageKey, url);
-
-              return makeSubscription(storageKey, url);
-            },
-          };
-        },
-      });
-    },
-    {
-      initial: permission,
-      endpoint: `https://fcm.googleapis.com/push/${randomUUID()}`,
-      keys: { p256dh: generateVAPIDKeys().publicKey, auth: randomBytes(16).toString('base64url') },
-    },
-  );
-}
 
 async function preferences(page: Page) {
   await page.goto(surfacePath('vault', '/en/menu/preferences'));
@@ -101,62 +35,6 @@ async function subscription(page: Page): Promise<{ endpoint: string; locale: str
   const status = await response.json();
 
   return status.subscription;
-}
-
-async function waitForAppWorker(context: BrowserContext, url: string): Promise<Worker> {
-  let worker: Worker | undefined;
-
-  await expect
-    .poll(() => {
-      worker = context.serviceWorkers().find((candidate) => candidate.url() === url);
-
-      return worker?.url();
-    })
-    .toBe(url);
-
-  if (!worker) {
-    throw new Error(`Playwright did not attach to ${url}`);
-  }
-
-  return worker;
-}
-
-async function clickSystemNotification(worker: Worker, tag: string): Promise<void> {
-  await worker.evaluate(async (notificationTag) => {
-    const scope = globalThis as unknown as NotificationWorkerScope;
-    const [notification] = await scope.registration.getNotifications({ tag: notificationTag });
-
-    if (!notification) {
-      throw new Error(`Expected a system notification tagged ${notificationTag}`);
-    }
-
-    const prototype = scope.WindowClient.prototype;
-    const focus = prototype.focus;
-
-    try {
-      prototype.focus = async () => {
-        throw new Error('Synthetic notification click has no browser activation');
-      };
-      const event = new scope.NotificationEvent('notificationclick', { notification });
-      let completion: Promise<void> | undefined;
-
-      // A synthetic event cannot extend the worker lifetime through native waitUntil().
-      Object.defineProperty(event, 'waitUntil', {
-        value: (work: Promise<void>) => {
-          completion = work;
-        },
-      });
-      scope.dispatchEvent(event);
-
-      if (!completion) {
-        throw new Error('Expected the notification click handler to call waitUntil()');
-      }
-
-      await completion;
-    } finally {
-      prototype.focus = focus;
-    }
-  }, tag);
 }
 
 test(
@@ -343,17 +221,7 @@ test(
     // Keep CDP attached to a page outside the worker scope while app pages close.
     const cdp = await context.newCDPSession(publicPage);
     const workerScope = `${origin}/app/en/`;
-    let registrationId = '';
-
-    cdp.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
-      const registration = registrations.find(({ scopeURL }) => scopeURL === workerScope);
-
-      if (registration) {
-        registrationId = registration.isDeleted ? '' : registration.registrationId;
-      }
-    });
-
-    await cdp.send('ServiceWorker.enable');
+    const push = await trackAppPush(cdp, workerScope);
 
     await signup(page);
 
@@ -365,38 +233,21 @@ test(
 
     await page.bringToFront();
 
-    await expect.poll(() => registrationId).not.toBe('');
+    await expect.poll(() => push.registrationId()).not.toBe('');
 
     const appWorker = () => waitForAppWorker(context, `${workerScope}app-shell-worker.js`);
     const job = randomUUID();
     const tag = `job-finished:${job}`;
-    const deliver = () =>
-      cdp.send('ServiceWorker.deliverPushMessage', {
-        origin,
-        registrationId,
-        data: JSON.stringify({ v: 1, kind: 'job-finished', job }),
-      });
-    const systemNotifications = async () => {
+    const deliver = () => push.deliver(JSON.stringify({ v: 1, kind: 'job-finished', job }));
+    const notifications = async () => {
       const worker = await appWorker();
 
-      return worker.evaluate(async () => {
-        const scope = globalThis as unknown as NotificationWorkerScope;
-        const notifications = await scope.registration.getNotifications();
-
-        return notifications.map(({ title, body }) => ({ title, body }));
-      });
+      return systemNotifications(worker);
     };
     const scopedWindows = async () => {
       const worker = await appWorker();
 
-      return worker.evaluate(async () => {
-        const { clients, registration } = globalThis as unknown as NotificationWorkerScope;
-        const windows = await clients.matchAll({ type: 'window', includeUncontrolled: true });
-
-        return windows
-          .filter(({ url }) => url.startsWith(registration.scope))
-          .map(({ visibilityState }) => visibilityState);
-      });
+      return scopedWindowVisibility(worker);
     };
 
     await expect.poll(scopedWindows).toEqual(['visible']);
@@ -412,7 +263,7 @@ test(
 
     await expect(view).toHaveAttribute('href', new URL(target).pathname);
 
-    const foregroundNotifications = await systemNotifications();
+    const foregroundNotifications = await notifications();
 
     expect(foregroundNotifications).toEqual([]);
 
@@ -432,7 +283,7 @@ test(
 
     await deliver();
 
-    await expect.poll(systemNotifications).toEqual([{ title: 'Nive', body: text }]);
+    await expect.poll(notifications).toEqual([{ title: 'Nive', body: text }]);
 
     const reopened = await context.newPage();
     const reopenedToggle = await preferences(reopened);
@@ -453,7 +304,7 @@ test(
 
     await expect(reopened.locator('html')).toHaveAttribute('data-push-document', 'background');
 
-    await expect.poll(systemNotifications).toEqual([]);
+    await expect.poll(notifications).toEqual([]);
 
     await reopened.close();
 
@@ -461,7 +312,7 @@ test(
 
     await deliver();
 
-    await expect.poll(systemNotifications).toEqual([{ title: 'Nive', body: text }]);
+    await expect.poll(notifications).toEqual([{ title: 'Nive', body: text }]);
 
     const unresponsive = await context.newPage();
 
@@ -491,7 +342,7 @@ test(
 
     await expect(unresponsive.locator('html')).not.toHaveAttribute('data-push-document', 'fallback');
 
-    await expect.poll(systemNotifications).toEqual([]);
+    await expect.poll(notifications).toEqual([]);
 
     await cdp.detach();
   },

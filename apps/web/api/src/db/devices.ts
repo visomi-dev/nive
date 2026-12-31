@@ -400,7 +400,7 @@ export class KeyDevices {
           ...(copies.has(device.id) ? { recoveryCopyAvailable: true as const } : {}),
         })),
         ...(context.scope.objectBackup ? { objectBackup: true } : {}),
-        ...householdRosterFlags(context.tenant.vaultKind === 'family', this.access.householdBlocks),
+        ...householdRosterFlags(context.tenant.vaultKind === 'family', this.access),
       };
     });
   }

@@ -3,6 +3,7 @@ export type PushWindow = Window & typeof globalThis;
 export type PushLocale = 'en' | 'es';
 export type PushStatus = {
   publicKey: string | null;
+  paymentReminders?: true;
   subscription: { endpoint: string; locale: PushLocale } | null;
 };
 

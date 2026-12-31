@@ -132,6 +132,16 @@ it('selects Personal and Household independently across directory pages', async 
     objectId: personalLedgerObjectId,
   });
 
+  vault.mockClear();
+
+  await expect(directory.discoverPersonal(signal)).resolves.toEqual({
+    target: { tenantId: personal.tenantId, scopeId: personal.scopeId, objectId: personalLedgerObjectId },
+    pendingSetup: false,
+    hasHousehold: true,
+  });
+
+  expect(vault).toHaveBeenCalledTimes(2);
+
   const defaultHousehold = {
     target: {
       tenantId: family.tenantId,

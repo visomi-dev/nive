@@ -1,0 +1,21 @@
+{
+  "name": "backend-notifications",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/backend/notifications/src",
+  "projectType": "library",
+  "tags": ["scope:backend"],
+  "// targets": "to see all targets run: nx show project backend-notifications --web",
+  "targets": {
+    "typecheck-tests": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "libs/backend/notifications",
+        "command": "tsc -p tsconfig.spec.json --noEmit"
+      }
+    },
+    "test-ci": {
+      "executor": "nx:noop",
+      "dependsOn": ["test"]
+    }
+  }
+}

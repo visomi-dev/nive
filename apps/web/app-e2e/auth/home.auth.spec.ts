@@ -3,7 +3,9 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 
 import { authClientHeaders, expect, expectNoVaultFrame, test, waitForRequestWindow } from './support/fixtures';
+import { expectStackedActions } from './support/action-layout';
 import { personalTopic, vaultSync } from './support/ledger';
+import { openMoreOptions } from './support/more-options';
 import { saveShortExpense, saveShortPlan, shortSignup, useDeferredRecoveryFixture } from './support/short-signup';
 import { button, heading, pin } from './support/welcome';
 
@@ -99,7 +101,7 @@ const homeLabels = {
     budgetCount: 'Across 3 budgets',
     overspent: 'You went over by $320',
     lastDay: 'for today',
-    setPlan: 'Set your plan',
+    setPlan: 'Make your next budget',
     retry: 'Try loading again',
     synced: 'Your data is synced',
     syncing: 'Syncing your data…',
@@ -131,7 +133,7 @@ const homeLabels = {
     budgetCount: 'En 3 presupuestos',
     overspent: 'Te pasaste por $320',
     lastDay: 'para hoy',
-    setPlan: 'Haz tu plan',
+    setPlan: 'Haz tu próximo presupuesto',
     retry: 'Volver a cargar',
     synced: 'Tus datos están sincronizados',
     syncing: 'Sincronizando tus datos…',
@@ -207,6 +209,8 @@ for (const locale of ['en', 'es'] as const) {
       await expect(amount).toBeFocused();
 
       await expect(amount).toHaveAttribute('inputmode', 'decimal');
+
+      await expectStackedActions([save, button(page, copy.cancel)]);
 
       await expect(page.getByText(labels.context, { exact: true })).toBeVisible();
 
@@ -388,25 +392,15 @@ for (const locale of ['en', 'es'] as const) {
 
       await goHome();
 
-      await expect(resume).toBeVisible();
+      await expect(recovery).toBeVisible();
 
-      await expect(resume).toHaveAttribute('href', `/app/${locale}/welcome`);
+      await expect(resume).toHaveCount(0);
+
+      await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), checkpoint)).toBeNull();
 
       await expect(add).toHaveClass(/\bbg-blue-600\b/);
 
-      await expect(recovery).toBeHidden();
-
       await expect(assistant).toHaveCount(0);
-
-      await capture('attention-resume');
-
-      await page.evaluate((key) => localStorage.removeItem(key), checkpoint);
-
-      await goPersonal();
-
-      await goHome();
-
-      await expect(recovery).toBeVisible();
 
       await recovery.click();
 
@@ -550,9 +544,11 @@ for (const locale of ['en', 'es'] as const) {
       const budgetCategory = budgets.getByLabel(labels.budgetCategory, { exact: true });
       const planned = budgets.getByLabel(labels.planned, { exact: true });
 
-      await budgets.getByText(labels.frequency, { exact: true }).click();
+      const frequency = await openMoreOptions(budgets);
 
-      await budgets.getByLabel(labels.schedule, { exact: true }).selectOption('biweekly');
+      await frequency.getByText(labels.frequency, { exact: true }).click();
+
+      await frequency.getByLabel(labels.schedule, { exact: true }).selectOption('biweekly');
 
       for (const [category, value] of [
         [labels.mainCategory, '6000'],
@@ -655,15 +651,18 @@ test('adds today’s balance after the first expense and keeps it on reload', { 
 
   await page.getByRole('navigation').getByRole('link', { name: 'Personal', exact: true }).click();
 
-  const indexAccount = page.getByRole('link', { name: 'Cuentas Agrega cuánto tienes' });
+  const personal = page.locator('app-personal-index');
+  const indexAccount = personal.getByRole('link', { name: 'Cuentas', exact: true });
 
   await expect(indexAccount).toBeVisible();
 
-  await expect(indexAccount).not.toContainText(/Tienes|-\$85/);
+  await expect(personal.getByText('Tienes', { exact: true })).toHaveCount(0);
 
   await indexAccount.click();
 
   const accounts = page.getByRole('region', { name: 'Cuentas', exact: true });
+
+  await expect(accounts.getByText('Agrega cuánto tienes', { exact: true })).toBeVisible();
 
   await expect(accounts.getByRole('link', { name: /Cuenta principal.*Sin saldo/ })).toBeVisible();
 
