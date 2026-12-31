@@ -44,6 +44,11 @@ Use `nive household accounts add|edit|archive` in a terminal or the MCP tools
 For an add, provide a stable UUID and choose the account name and opening balance with
 the person. Before adding the first account, everyone should update the Nive app and agent.
 
+Use `nive household to-pay [--date YYYY-MM-DD]` or `nive_household_to_pay` to read
+pending Household payments for this half-month and the next. The date defaults
+to local today. Totals cover known amounts and each period counts any payments
+without an amount.
+
 Use `nive household purchase item-add|item-edit|item-remove|item-tick|item-untick`
 or the `nive_household_purchase_item_*` tools to manage purchase items. Use
 `nive household purchase archive|restore` or `nive_household_purchase_archive` and

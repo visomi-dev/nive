@@ -71,6 +71,7 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_household_recurring_record',
       'nive_household_recurring_resume',
       'nive_household_status',
+      'nive_household_to_pay',
       'nive_household_transfer_add',
       'nive_household_transfer_edit',
       'nive_household_transfer_void',
@@ -151,6 +152,14 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       isError: true,
       structuredContent: { error: 'not_enrolled' },
     });
+
+    const toPay = available.tools.find(({ name }) => name === 'nive_household_to_pay');
+
+    expect(toPay?.annotations?.readOnlyHint).toBe(true);
+
+    await expect(
+      client.callTool({ name: 'nive_household_to_pay', arguments: { date: '2026-02-30' } }),
+    ).resolves.toMatchObject({ isError: true, structuredContent: { error: 'invalid_input' } });
 
     await expect(
       client.callTool({

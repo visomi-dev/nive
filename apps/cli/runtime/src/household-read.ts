@@ -6,6 +6,7 @@ import {
   householdEntriesForMonth,
   householdMonth,
   householdPurchasePlan,
+  householdToPay,
   recurringExpenseDate,
 } from '@nive/household';
 
@@ -30,6 +31,13 @@ export function queryHousehold({ ledger, active }: HouseholdSnapshot, query: Hou
     return householdReply.parse({
       status: 'ok',
       data: { currency, ...householdPurchasePlan(ledger, query.date ?? localCalendarDate()) },
+    });
+  }
+
+  if (query.query === 'to-pay') {
+    return householdReply.parse({
+      status: 'ok',
+      data: { currency, ...householdToPay(ledger, query.date ?? localCalendarDate()) },
     });
   }
 

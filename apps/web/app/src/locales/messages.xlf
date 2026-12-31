@@ -7910,7 +7910,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">628,631</context>
+          <context context-type="linenumber">713,716</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalOverviewMonthEmpty" datatype="html">
@@ -8973,11 +8973,11 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">385,388</context>
+          <context context-type="linenumber">470,473</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">1114,1116</context>
+          <context context-type="linenumber">1199,1201</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAccountNone" datatype="html">
@@ -9007,7 +9007,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">554,556</context>
+          <context context-type="linenumber">639,641</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/purchases/household-purchases.html</context>
@@ -9103,7 +9103,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.ts</context>
-          <context context-type="linenumber">235</context>
+          <context context-type="linenumber">274</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
@@ -9184,15 +9184,15 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">772</context>
+          <context context-type="linenumber">857</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">955</context>
+          <context context-type="linenumber">1040</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">1099,1101</context>
+          <context context-type="linenumber">1184,1186</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdDate" datatype="html">
@@ -9203,15 +9203,15 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">424,427</context>
+          <context context-type="linenumber">509,512</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">756</context>
+          <context context-type="linenumber">841</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">1105,1108</context>
+          <context context-type="linenumber">1190,1193</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/purchases/household-purchases.html</context>
@@ -9230,7 +9230,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.ts</context>
-          <context context-type="linenumber">237</context>
+          <context context-type="linenumber">276</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdTransferSave" datatype="html">
@@ -9294,11 +9294,11 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">467,470</context>
+          <context context-type="linenumber">552,555</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">702,703</context>
+          <context context-type="linenumber">787,788</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAccountEmpty" datatype="html">
@@ -9555,11 +9555,11 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">522,524</context>
+          <context context-type="linenumber">607,609</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">626,628</context>
+          <context context-type="linenumber">711,713</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdPurchases" datatype="html">
@@ -9643,7 +9643,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">732,735</context>
+          <context context-type="linenumber">817,820</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedHouseholdName" datatype="html">
@@ -9888,7 +9888,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">548,550</context>
+          <context context-type="linenumber">633,635</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRoleOwner" datatype="html">
@@ -10418,7 +10418,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">258,260</context>
+          <context context-type="linenumber">343,345</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAccountsHeading" datatype="html">
@@ -10435,237 +10435,279 @@
           <context context-type="linenumber">118,119</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="householdToPay" datatype="html">
+        <source>To pay</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">153,156</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdToPayKnownAmount" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ money(group.totalMinor) }}"/> known </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">165,166</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdToPayWithoutAmount" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ group.withoutAmount }}"/> without an amount </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">169,170</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdToPayNoAmount" datatype="html">
+        <source> No amount </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">203,204</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdToPayShowFewer" datatype="html">
+        <source>Show fewer payments</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">226,227</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdToPayShowAll" datatype="html">
+        <source>Show all payments</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">228,230</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="householdWhoPaid" datatype="html">
         <source>Who paid</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">168,170</context>
+          <context context-type="linenumber">253,255</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdPutIn" datatype="html">
         <source> Contributed <x id="INTERPOLATION" equiv-text="{{ money(member.contributedMinor) }}"/> </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">200,201</context>
+          <context context-type="linenumber">285,286</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRecentExpenses" datatype="html">
         <source>Recent expenses</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">213,215</context>
+          <context context-type="linenumber">298,300</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdEmptyOverview" datatype="html">
         <source>See what you spend together.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">227,229</context>
+          <context context-type="linenumber">312,314</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdInviteSomeone" datatype="html">
         <source> Invite someone </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">241,243</context>
+          <context context-type="linenumber">326,328</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdContributed" datatype="html">
         <source>Contributed</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">264,266</context>
+          <context context-type="linenumber">349,351</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdNoEntriesInMonth" datatype="html">
         <source>No expenses in <x id="INTERPOLATION" equiv-text="{{ monthName() }}"/> yet.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">275,276</context>
+          <context context-type="linenumber">360,361</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAddContribution" datatype="html">
         <source> Add contribution </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">299,302</context>
+          <context context-type="linenumber">384,387</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdPreviousPage" datatype="html">
         <source> Previous </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">333,334</context>
+          <context context-type="linenumber">418,419</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdEntryPage" datatype="html">
         <source>Page <x id="INTERPOLATION" equiv-text="{{ entryPage() }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ pageCount() }}"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">336,338</context>
+          <context context-type="linenumber">421,423</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdNextPage" datatype="html">
         <source> Next </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">346,347</context>
+          <context context-type="linenumber">431,432</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRecurring" datatype="html">
         <source> Recurring expenses </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">361,363</context>
+          <context context-type="linenumber">446,448</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">525,527</context>
+          <context context-type="linenumber">610,612</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdDetailAmount" datatype="html">
         <source>Amount</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">370,372</context>
+          <context context-type="linenumber">455,457</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAccountLabel" datatype="html">
         <source>Account label</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">401,403</context>
+          <context context-type="linenumber">486,488</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdGroup" datatype="html">
         <source>Group</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">409,411</context>
+          <context context-type="linenumber">494,496</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdVoidHelp" datatype="html">
         <source> Void this transaction? It stays in the list and comes out of your totals. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">443,446</context>
+          <context context-type="linenumber">528,531</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdConfirmVoid" datatype="html">
         <source> Void transaction </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">459,462</context>
+          <context context-type="linenumber">544,547</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdName" datatype="html">
         <source>Display name</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">476</context>
+          <context context-type="linenumber">561</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdSaveName" datatype="html">
         <source> Save name </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">489,491</context>
+          <context context-type="linenumber">574,576</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdNewExpense" datatype="html">
         <source>New expense</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">528,530</context>
+          <context context-type="linenumber">613,615</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdNewContribution" datatype="html">
         <source>New contribution</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">531,533</context>
+          <context context-type="linenumber">616,618</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdEditContribution" datatype="html">
         <source>Edit contribution</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">535,537</context>
+          <context context-type="linenumber">620,622</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdEditExpense" datatype="html">
         <source>Edit expense</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">537,539</context>
+          <context context-type="linenumber">622,624</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdContribution" datatype="html">
         <source>Contribution</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">542,544</context>
+          <context context-type="linenumber">627,629</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">678,679</context>
+          <context context-type="linenumber">763,764</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdExpense" datatype="html">
         <source>Expense</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">544,546</context>
+          <context context-type="linenumber">629,631</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">680,681</context>
+          <context context-type="linenumber">765,766</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdEdit" datatype="html">
         <source> Edit </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">572,573</context>
+          <context context-type="linenumber">657,658</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">595,596</context>
+          <context context-type="linenumber">680,681</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdVoid" datatype="html">
         <source> Void transaction </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">576,577</context>
+          <context context-type="linenumber">661,662</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdPauseRecurring" datatype="html">
         <source>Pause recurring expense</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">611,612</context>
+          <context context-type="linenumber">696,697</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdResumeRecurring" datatype="html">
         <source>Resume recurring expense</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">613,615</context>
+          <context context-type="linenumber">698,700</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAddExpense" datatype="html">
         <source>Add expense</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">644,646</context>
+          <context context-type="linenumber">729,731</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdGroupOptional" datatype="html">
         <source>Group (optional)</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">825</context>
+          <context context-type="linenumber">910</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/purchases/household-purchases.html</context>
@@ -10676,112 +10718,112 @@
         <source> Update your connected AI assistants before saving a group. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">859,864</context>
+          <context context-type="linenumber">944,949</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdSaveEntry" datatype="html">
         <source> Save transaction </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">883,886</context>
+          <context context-type="linenumber">968,971</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdNoRecurring" datatype="html">
         <source>Keep track of expenses that come up every month.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">907,911</context>
+          <context context-type="linenumber">992,996</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAddRecurring" datatype="html">
         <source> Add recurring expense </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">919,923</context>
+          <context context-type="linenumber">1004,1008</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdEditRecurring" datatype="html">
         <source>Edit recurring expense</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">933,935</context>
+          <context context-type="linenumber">1018,1020</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdNewRecurring" datatype="html">
         <source>New recurring expense</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">935,937</context>
+          <context context-type="linenumber">1020,1022</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRecurringDay" datatype="html">
         <source>Day of month (1–28)</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">973,974</context>
+          <context context-type="linenumber">1058,1059</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdSaveRecurring" datatype="html">
         <source> Save recurring expense </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">1016,1019</context>
+          <context context-type="linenumber">1101,1104</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRecurringOnDay" datatype="html">
         <source>Day <x id="INTERPOLATION" equiv-text="{{ item.dayOfMonth }}"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">1044,1046</context>
+          <context context-type="linenumber">1129,1131</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRecurringPaused" datatype="html">
         <source>Paused</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">1048,1050</context>
+          <context context-type="linenumber">1133,1135</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRecurringDue" datatype="html">
         <source>Due this month</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">1057,1059</context>
+          <context context-type="linenumber">1142,1144</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdReviewRecurring" datatype="html">
         <source> Review expense </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">1076,1077</context>
+          <context context-type="linenumber">1161,1162</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdNoRecurringDue" datatype="html">
         <source>No recurring expenses due this month.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">1081,1085</context>
+          <context context-type="linenumber">1166,1170</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdConfirmRecurring" datatype="html">
         <source> Record recurring expense? </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">1092,1095</context>
+          <context context-type="linenumber">1177,1180</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRecordRecurring" datatype="html">
         <source> Record expense </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
-          <context context-type="linenumber">1143,1146</context>
+          <context context-type="linenumber">1228,1231</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdPayer" datatype="html">
         <source>Paid by</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.ts</context>
-          <context context-type="linenumber">232</context>
+          <context context-type="linenumber">271</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/purchases/household-purchases.html</context>
@@ -10792,28 +10834,28 @@
         <source>Contributed by</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.ts</context>
-          <context context-type="linenumber">233</context>
+          <context context-type="linenumber">272</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdDescription" datatype="html">
         <source>Description</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.ts</context>
-          <context context-type="linenumber">234</context>
+          <context context-type="linenumber">273</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdDetailNote" datatype="html">
         <source>Note</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.ts</context>
-          <context context-type="linenumber">236</context>
+          <context context-type="linenumber">275</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdSaved" datatype="html">
         <source>Your household change was saved.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.ts</context>
-          <context context-type="linenumber">451</context>
+          <context context-type="linenumber">490</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAppointCoAdmin" datatype="html">

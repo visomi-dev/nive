@@ -104,6 +104,7 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
             !name.startsWith('nive_household_account_') &&
             !/^nive_household_recurring_(add|edit|pause|resume)$/.test(name) &&
             name !== 'nive_household_accounts' &&
+            name !== 'nive_household_to_pay' &&
             name !== 'nive_item_history' &&
             name !== 'nive_household_item_history',
         )
@@ -139,6 +140,10 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
     await active.callTool({ name: 'nive_household_purchase_plan', arguments: { date: marker } });
 
     await cli(['household', 'purchase', 'plan', '--date', marker]).catch(() => undefined);
+
+    await active.callTool({ name: 'nive_household_to_pay', arguments: { date: marker } });
+
+    await cli(['household', 'to-pay', '--date', marker]).catch(() => undefined);
 
     await active.callTool({ name: 'nive_household_accounts', arguments: { scopeId: marker } });
 

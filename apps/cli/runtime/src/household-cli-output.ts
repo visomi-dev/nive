@@ -26,6 +26,24 @@ function formatResult(result: z.infer<typeof householdReply> | { status: string 
     return formatItemHistory(data.itemHistory, data.currency);
   }
 
+  if ('current' in data) {
+    return [data.current, data.next]
+      .map(({ period, totalMinor, withoutAmount, items }) => {
+        const total = money(totalMinor);
+        const summary = withoutAmount ? `${total} known · ${withoutAmount} without an amount` : total;
+
+        return [
+          `${period.start} – ${period.end} · ${summary}`,
+          ...items.map(({ id, kind, date, name, amountMinor }) =>
+            [id, date, kind, safeTerminalText(name), amountMinor === undefined ? 'No amount' : money(amountMinor)].join(
+              ' · ',
+            ),
+          ),
+        ].join('\n');
+      })
+      .join('\n\n');
+  }
+
   if ('period' in data) {
     return [
       `${data.period.start} – ${data.period.end}`,

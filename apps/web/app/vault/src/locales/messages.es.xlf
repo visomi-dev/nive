@@ -11067,6 +11067,54 @@
           <context context-type="linenumber">118,119</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="householdToPay" datatype="html">
+        <source>To pay</source>
+        <target state="translated">Por pagar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">153,156</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdToPayKnownAmount" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ money(group.totalMinor) }}"/> known </source>
+        <target state="translated">Suman <x id="INTERPOLATION" equiv-text="{{ money(group.totalMinor) }}"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">165,166</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdToPayWithoutAmount" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ group.withoutAmount }}"/> without an amount </source>
+        <target state="translated"><x id="INTERPOLATION" equiv-text="{{ group.withoutAmount }}"/> sin monto</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">169,170</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdToPayNoAmount" datatype="html">
+        <source> No amount </source>
+        <target state="translated">Sin monto</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">203,204</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdToPayShowFewer" datatype="html">
+        <source>Show fewer payments</source>
+        <target state="translated">Ver menos pagos</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">226,227</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdToPayShowAll" datatype="html">
+        <source>Show all payments</source>
+        <target state="translated">Ver todos los pagos</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">228,230</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="householdWhoPaid" datatype="html">
         <source>Who paid</source>
         <target>Quién pagó</target>

@@ -10,7 +10,7 @@ import {
   type Currency,
   type Ledger,
 } from '@nive/finance';
-import { dueRecurring, purchaseEstimate, type HouseholdLedger } from '@nive/household';
+import { pendingHouseholdPayments, type HouseholdLedger } from '@nive/household';
 
 export type ExpenseSource = 'personal' | 'household';
 
@@ -93,39 +93,22 @@ function upcomingPersonal(ledger: Ledger, months: string[], today: string): Upco
 
 function upcomingHousehold(ledger: HouseholdLedger, months: string[], today: string): UpcomingExpense[] {
   const { currency } = ledger;
-  const recurring = months.flatMap((month) =>
-    dueRecurring(ledger, month).map(({ id, description, dayOfMonth, amountMinor }): UpcomingExpense => ({
-      id: `${id}/${month}`,
-      source: 'household',
-      kind: 'recurring',
-      name: description,
-      date: monthlyDueDate(month, dayOfMonth),
-      currency,
-      amountMinor,
-    })),
-  );
-  const purchases = (ledger.plannedPurchases ?? []).flatMap((purchase): UpcomingExpense[] =>
-    purchase.archived || purchase.expenseId
-      ? []
-      : [
-          {
-            id: purchase.id,
-            source: 'household',
-            kind: 'purchase',
-            name: purchase.name,
-            date: purchase.date,
-            currency,
-            amountMinor: purchaseEstimate(purchase)?.toString(),
-          },
-        ],
-  );
+  const pending = pendingHouseholdPayments(ledger, months).map((item): UpcomingExpense => ({
+    id: item.kind === 'recurring' ? `${item.id}/${item.month}` : item.id,
+    source: 'household',
+    kind: item.kind,
+    name: item.name,
+    date: item.date,
+    currency,
+    amountMinor: item.amountMinor,
+  }));
   const saved = ledger.expenses.flatMap(({ id, description, date, amountMinor, voided }): UpcomingExpense[] =>
     voided || date <= today
       ? []
       : [{ id, source: 'household', kind: 'saved', name: description, date, currency, amountMinor }],
   );
 
-  return [...recurring, ...purchases, ...saved];
+  return [...pending, ...saved];
 }
 
 export function upcomingExpenses(ledger: Ledger, household: HouseholdLedger | null, today: string): UpcomingExpense[] {

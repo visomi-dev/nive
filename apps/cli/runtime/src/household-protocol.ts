@@ -1,4 +1,10 @@
-import { currency, expenseItemHistoryResult, expenseItems, itemHistorySelection } from '@nive/finance';
+import {
+  budgetPeriodSchema,
+  currency,
+  expenseItemHistoryResult,
+  expenseItems,
+  itemHistorySelection,
+} from '@nive/finance';
 import {
   householdContributionSchema,
   householdSharedAccountSchema,
@@ -192,6 +198,7 @@ export const householdQuery = z.discriminatedUnion('query', [
   z.strictObject({ query: z.literal('recurring-list') }),
   z.strictObject({ query: z.literal('accounts') }),
   z.strictObject({ query: z.literal('purchase-plan'), date: z.iso.date().optional() }),
+  z.strictObject({ query: z.literal('to-pay'), date: z.iso.date().optional() }),
   z.strictObject({ query: z.literal('recurring-due'), month: householdMonthSchema.optional() }),
 ]);
 export const readHouseholdCommand = z.strictObject({ kind: z.literal('household-read'), read: householdQuery });
@@ -226,10 +233,23 @@ export const householdCapacityFailure = z.strictObject({
 });
 const planMinor = z.string().regex(/^(0|-?[1-9][0-9]*)$/);
 const estimateSummary = { estimateMinor: planMinor, leftMinor: planMinor };
+const paymentDetails = z.strictObject({ id: z.uuid(), name: z.string(), date: z.iso.date() });
+const toPayGroup = z.strictObject({
+  period: budgetPeriodSchema.extend({ kind: z.literal('biweekly') }),
+  items: z.array(
+    z.discriminatedUnion('kind', [
+      paymentDetails.extend({ kind: z.literal('purchase'), amountMinor: planMinor.optional() }),
+      paymentDetails.extend({ kind: z.literal('recurring'), month: householdMonthSchema, amountMinor: planMinor }),
+    ]),
+  ),
+  totalMinor: planMinor,
+  withoutAmount: z.int().nonnegative(),
+});
 
 export const householdReadData = z.union([
   z.strictObject({ currency, accounts: z.array(householdSharedAccountSchema.extend({ balanceMinor: planMinor })) }),
   z.strictObject({ currency, itemHistory: expenseItemHistoryResult.nullable() }),
+  z.strictObject({ currency, current: toPayGroup, next: toPayGroup }),
   z.strictObject({
     currency,
     period: z.strictObject({ kind: z.literal('biweekly'), start: z.iso.date(), end: z.iso.date() }),

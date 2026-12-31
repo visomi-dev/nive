@@ -479,6 +479,21 @@ Clear or change an archived account before resuming a template that uses it. Reu
 same UUID and fields to retry an add. Use `add-recurring`, `edit-recurring`,
 `pause-recurring`, and `resume-recurring` in apply batches.
 
+### See what the Household has to pay
+
+```sh
+nive household to-pay --date 2026-12-30
+```
+
+The read shows pending purchases and recurring expenses in the half-month containing the date and the following
+half-month. It includes earlier unpaid items in the current half-month. The date defaults to local today.
+Use `nive_household_to_pay` in MCP with an optional `date` in `YYYY-MM-DD` format. Include `scopeId` or
+`--scope` when several Households are linked.
+
+MCP and CLI `--json` return the currency and the `current` and `next` groups. Each group includes its period, items in
+date order, the known total as a minor-unit string (`totalMinor`), and the number of items without an amount
+(`withoutAmount`). Recurring items include their month. Recorded expenses count as spent.
+
 ### Plan Household purchases
 
 ```sh
