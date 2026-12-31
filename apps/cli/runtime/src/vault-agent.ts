@@ -6,6 +6,7 @@ import { type z } from 'zod';
 import type { AccountCredentials } from './account-credential';
 import { financeInput } from './finance-errors';
 import { financePlanDigest } from './finance-protocol';
+import { requestPaymentReminder, runPaymentReminder } from './vault-payment-reminders';
 import { loadHousehold, runHouseholdLedger } from './household-ledger';
 import { newBinding, RuntimeCustody } from './vault-custody';
 import { signedOut, VaultHttp, VaultHttpError, vaultPath, type Target } from './vault-http';
@@ -28,6 +29,7 @@ import {
   defaultUnlockIdle,
   maxUnlockDuration,
   isHouseholdLedgerCommand,
+  localVaultLockState,
   reportsVaultRevocation,
   revokedVaultReply,
   vaultCommand,
@@ -112,7 +114,7 @@ export class VaultAgent {
       lifetime.throwIfAborted();
 
       if (value.kind === 'vault-status' && !this.custody) {
-        return { status: this.lockedState(), ...this.pinWrapping() };
+        return { status: localVaultLockState(this.storage), ...this.pinWrapping() };
       }
 
       if (isHouseholdLedgerCommand(value)) {
@@ -225,6 +227,12 @@ export class VaultAgent {
       return ledger.query(value.read);
     }
 
+    if (value.kind === 'payment-reminders') {
+      const saved = await ledger.read();
+
+      return runPaymentReminder(value.command, saved, requestPaymentReminder(api, custody, head, signal));
+    }
+
     if (value.kind === 'finance-write') {
       return ledger.change(
         head,
@@ -245,7 +253,7 @@ export class VaultAgent {
 
   private async runHouseholdLedger(value: HouseholdLedgerCommand, signal: AbortSignal, approve?: Approve) {
     if (!this.household || !this.custody) {
-      throw new Error(this.household ? this.lockedState() : 'invalid');
+      throw new Error(this.household ? localVaultLockState(this.storage) : 'invalid');
     }
 
     const api = await VaultHttp.open(this.credentials, this.origin, signal);
@@ -501,7 +509,7 @@ export class VaultAgent {
     const saved = this.storage.enrollment;
 
     if (!saved) {
-      throw new Error(this.lockedState());
+      throw new Error(localVaultLockState(this.storage));
     }
 
     if (saved.binding.ownerId !== api.ownerId || saved.binding.origin !== api.origin) {
@@ -528,14 +536,6 @@ export class VaultAgent {
     }
 
     return undefined;
-  }
-
-  private lockedState() {
-    if (this.storage.revoked) {
-      return 'revoked';
-    }
-
-    return this.storage.enrollment ? 'locked' : 'not_enrolled';
   }
 
   private activate(api: VaultHttp, custody: RuntimeCustody, epoch: number, milliseconds: number, signal: AbortSignal) {

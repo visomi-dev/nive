@@ -431,6 +431,7 @@ export const sourceTags = {
 
   'libs/shared/db/src/lib/pairing-code-contract.ts': ['@pairing'],
   'libs/shared/db/src/lib/backup-contract.ts': ['@backup'],
+  'libs/shared/db/src/lib/payment-reminders.ts': ['@shell', '@personal', '@runtime'],
   'libs/shared/db/src/lib/sync-activity*.ts': ['@runtime', '@personal', '@sync'],
   'libs/shared/db/src/lib/{crypto-contract,device-contract,membership*,recovery-copy,sync-contract,vault-contract,vault-workspace}.ts':
     vaultTags,

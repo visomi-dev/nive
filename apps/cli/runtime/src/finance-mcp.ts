@@ -20,7 +20,7 @@ function financeTool<T>(
   description: string,
   schema: z.ZodType<T>,
   readOnlyHint: boolean,
-  toCommand: (input: T) => VaultCommand,
+  toCommand: (input: T) => Extract<VaultCommand, { kind: 'finance-read' | 'finance-write' }>,
 ) {
   return {
     definition: {
@@ -32,7 +32,7 @@ function financeTool<T>(
   };
 }
 
-const write = (requestId: string, operation: FinanceOperation): VaultCommand => ({
+const write = (requestId: string, operation: FinanceOperation): Extract<VaultCommand, { kind: 'finance-write' }> => ({
   kind: 'finance-write',
   requestId,
   operation,

@@ -733,6 +733,52 @@ increase progress, and withdrawals decrease it. Progress counts tagged transfers
 date through the viewed date. Use `nive tx edit --id <movement-id> --clear-goal` or set
 `changes.goalId` to `null` to clear attribution.
 
+### Payment reminders
+
+Run these commands with your Personal vault unlocked. Use an active debt's ID from
+`nive debt list`. The ID must be a lowercase version 4 UUID.
+
+```sh
+debt_id=22222222-2222-4222-8222-222222222222
+nive reminders list
+nive reminders save --account "$debt_id" --day 2099-01-28 --time 09:00 --time-zone America/Mexico_City --repeat monthly
+nive reminders paid --account "$debt_id"
+nive reminders tomorrow --account "$debt_id"
+nive reminders remove --account "$debt_id"
+```
+
+| MCP tool                          | Example input                                                                                                                                |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nive_list_payment_reminders`     | `{}`                                                                                                                                         |
+| `nive_save_payment_reminder`      | `{"accountId":"22222222-2222-4222-8222-222222222222","day":"2099-01-28","time":"09:00","timeZone":"America/Mexico_City","repeat":"monthly"}` |
+| `nive_mark_payment_reminder_paid` | `{"accountId":"22222222-2222-4222-8222-222222222222"}`                                                                                       |
+| `nive_postpone_payment_reminder`  | `{"accountId":"22222222-2222-4222-8222-222222222222"}`                                                                                       |
+| `nive_remove_payment_reminder`    | `{"accountId":"22222222-2222-4222-8222-222222222222"}`                                                                                       |
+
+Add `--json` to any command for structured output. The runtime gets debt names from
+your local vault. If a debt is unavailable there, use the saved reference to remove
+its reminder. The server receives the opaque reference and schedule with the usual
+signed vault authorization.
+
+Each debt can have one reminder, with up to 100 per account. For a new reminder,
+omitting the day suggests two days before the next payment day, adjusted to an
+available date. The default time is 09:00 and the default repeat setting is monthly.
+When replacing a reminder, omitted day, time and repeat settings reuse the current
+schedule where available. The time zone defaults to this computer's zone on every
+save. Use `once` for a one-time reminder. Monthly reminders use the last day in a
+shorter month.
+
+Marking paid dismisses the occurrence. No movement is recorded. Tomorrow uses the
+saved time and time zone. Use either action after the reminder has a payment to
+review. Saving or removing a single reminder follows the approval rules for routine
+changes. MCP still asks for approval if the session has shown potentially imported text.
+
+When reminders are turned off on the server, you can still list or remove them.
+If there is no active notification subscription on the account, no device will
+receive reminders. Open Nive in the browser on a device where you want reminders
+and turn on notifications there. If a save or removal loses its connection, list
+reminders to check the current schedule before trying again.
+
 ### Approved debt payoff plans
 
 Use `nive debt list` or `nive_list_debts` to read active debts and the amount owed from

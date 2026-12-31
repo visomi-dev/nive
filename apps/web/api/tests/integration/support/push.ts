@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 
 import type { PushSender } from '@nive/backend-notifications';
 import { InMemorySpanExporter } from '@opentelemetry/sdk-trace';
-import { authSchema } from '@visomi-stack/backend-db';
+import { authSchema, type BackupObjects } from '@visomi-stack/backend-db';
 import { initializeObservability } from '@visomi-stack/web-backend-shared';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeEach, vi } from 'vitest';
@@ -20,7 +20,7 @@ export function pushRegistration() {
   };
 }
 
-export function pushFixture() {
+export function pushFixture(backupObjects?: BackupObjects) {
   const { sessions } = authSchema;
   const webPush = { ...generateVAPIDKeys(), subject: 'https://example.test' };
   const sender = vi.fn<PushSender>();
@@ -34,7 +34,7 @@ export function pushFixture() {
     spanExporter: spans,
   });
   const fixture = authenticationFixture({
-    appOptions: { webPush, pushSender: sender, observability, paymentReminders: true },
+    appOptions: { webPush, pushSender: sender, observability, paymentReminders: true, backupObjects },
   });
 
   afterAll(async () => {

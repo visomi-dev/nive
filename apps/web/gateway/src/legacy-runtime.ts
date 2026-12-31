@@ -22,7 +22,7 @@ export function runtimeApi(method: string, path: string): boolean {
     case 'POST':
       return (
         writes.has(path) ||
-        /^\/(?:sync\/(?:pull|push|checkpoint)|devices\/(?:request|bootstrap|approve|household\/participants)|devices\/pairing(?:\/[a-f0-9-]{36}\/code)?)$/.test(
+        /^\/(?:payment-reminders|sync\/(?:pull|push|checkpoint)|devices\/(?:request|bootstrap|approve|household\/participants)|devices\/pairing(?:\/[a-f0-9-]{36}\/code)?)$/.test(
           operation,
         )
       );

@@ -23,11 +23,13 @@ import { householdToolDefinitions, isHouseholdTool, runHouseholdTool } from './h
 import { mcpAppToolMetadata, registerMcpApps } from './mcp-apps';
 import { importedTextGuidance, McpSession } from './mcp-session';
 import { NoticeTransport } from './notice-transport';
+import { isPaymentReminderTool, paymentReminderTools, runPaymentReminderTool } from './payment-reminder-mcp';
 import { runtimeErrorOutcome, runtimeResultOutcome, toolActivity } from './runtime-telemetry';
 import type { BatchNoticeCode } from './vault-outbox';
 import { callVault, type CallPersonalVault, type ReportBatch } from './vault-socket';
 
 const tools = [
+  ...paymentReminderTools,
   ...financeToolDefinitions,
   ...fileImportToolDefinitions,
   ...householdToolDefinitions,
@@ -70,13 +72,9 @@ async function runTool(
   };
 
   if (name === 'nive_bootstrap') {
-    try {
-      const result = await reviewMcpBootstrap(input, server, directory, request, invoke);
-
-      return result;
-    } catch {
-      return { error: 'approval_unavailable' };
-    }
+    return reviewMcpBootstrap(input, server, directory, request, invoke).catch(() => ({
+      error: 'approval_unavailable',
+    }));
   }
 
   if (name === 'nive_apply_plan') {
@@ -101,6 +99,15 @@ async function runTool(
 
   if (isHouseholdTool(name)) {
     return runHouseholdTool(name, input, server, directory, request);
+  }
+
+  if (isPaymentReminderTool(name)) {
+    return runPaymentReminderTool(name, input, {
+      client: server,
+      directory,
+      request,
+      invoke: (path, command, signal) => callVault(path, command, signal, undefined, request.reportBatch),
+    });
   }
 
   if (name === 'nive_preview_file') {
