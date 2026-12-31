@@ -147,6 +147,10 @@
             />
           }
 
+          @if (toPay().length) {
+            <app-to-pay id-prefix="household-to-pay" [groups]="toPay()" />
+          }
+
           <div class="household-shortcuts">
             @for (shortcut of shortcuts; track shortcut.path) {
               <a

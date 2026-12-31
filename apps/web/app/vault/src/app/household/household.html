@@ -258,8 +258,9 @@
               [ledger]="ledger"
               [screen]="screen"
               [fragment]="fragment()"
-              [(month)]="month"
+              [month]="recurringMonth() ?? month()"
               [can-invite]="roster.canManage()"
+              (monthChange)="selectLedgerMonth($event)"
             >
               <ng-container [ngTemplateOutlet]="workspaceFeedback" />
             </app-household-ledger-view>

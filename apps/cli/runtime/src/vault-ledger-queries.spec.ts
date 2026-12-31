@@ -8,6 +8,44 @@ import type { callVault } from './vault-socket';
 
 const signal = new AbortController().signal;
 
+it('exposes the same Personal to-pay groups in the CLI and MCP', async () => {
+  const accountId = crypto.randomUUID();
+  const ledger = addAccount(emptyLedger(), accountId, {
+    name: 'Synthetic card',
+    currency: 'MXN',
+    openingMinor: '-40000',
+    profile: {
+      kind: 'debt',
+      subtype: 'credit_card',
+      annualRateBps: 0,
+      paymentDay: 30,
+      statementCutDay: 20,
+      minimumPaymentMinor: '9500',
+    },
+  });
+  const date = '2026-12-31';
+  const read = { query: 'to-pay', date } as const;
+  const reply = await queryPersonal(ledger, read);
+  const invoke = vi.fn<typeof callVault>().mockResolvedValue(reply);
+
+  expect(parseFinanceArgs(['to-pay', '--date', date])).toMatchObject({ read });
+  expect(parseFinanceArgs(['to-pay'])).toMatchObject({ read: { query: 'to-pay' } });
+  expect(() => parseFinanceArgs(['to-pay', '--date', '2026-02-30'])).toThrow();
+  expect(reply).toMatchObject({
+    status: 'ok',
+    data: {
+      current: { items: [{ accountId, date: '2026-12-30' }], totals: [{ currency: 'MXN', totalMinor: '9500' }] },
+      next: { items: [] },
+      shopping: [],
+    },
+  });
+  expect(formatFinanceResult(reply, false)).toContain('2026-12-16 – 2026-12-31 · MXN 95.00');
+
+  await expect(runFinanceTool('nive_to_pay', { date }, '/synthetic', signal, invoke)).resolves.toEqual(reply);
+
+  expect(invoke.mock.calls[0][1]).toEqual({ kind: 'finance-read', read });
+});
+
 it('reports linked Household spending by Personal account and currency through both summaries', async () => {
   const today = localCalendarDate();
   const month = today.slice(0, 7);

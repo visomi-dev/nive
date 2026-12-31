@@ -521,6 +521,21 @@ Clear or change an archived account before resuming a template that uses it. Reu
 same UUID and fields to retry an add. Use `add-recurring`, `edit-recurring`,
 `pause-recurring`, and `resume-recurring` in apply batches.
 
+### See what the Household has to pay
+
+```sh
+nive household to-pay --date 2026-12-30
+```
+
+The read shows pending purchases and recurring expenses in the half-month containing the date and the following
+half-month. It includes earlier unpaid items in the current half-month. The date defaults to local today.
+Use `nive_household_to_pay` in MCP with an optional `date` in `YYYY-MM-DD` format. Include `scopeId` or
+`--scope` when several Households are linked.
+
+MCP and CLI `--json` return the currency and the `current` and `next` groups. Each group includes its period, items in
+date order, the known total as a minor-unit string (`totalMinor`), and the number of items without an amount
+(`withoutAmount`). Recurring items include their month. Recorded expenses count as spent.
+
 ### Plan Household purchases
 
 ```sh
@@ -1037,6 +1052,21 @@ returns the current transaction facts and saved revisions, newest first. `earlie
 indicates a gap before the oldest saved revision. Author labels and recent assistant activity
 are available in the app. These reads require an unlocked vault and run without approval.
 
+### See what you have to pay in Personal
+
+```sh
+nive to-pay --date 2026-12-30
+```
+
+Use `nive_to_pay` in MCP with an optional `date` in `YYYY-MM-DD` format. The date defaults to local today.
+MCP and CLI `--json` return `current` and `next` half-month groups with unpaid debt payments in date order
+and exact minor-unit totals by currency. The read uses the approved plan amount or the account's usual minimum or
+fixed payment and subtracts transfers already made that month. It includes earlier unpaid payments in the current
+half-month.
+
+The separate `shopping` list contains active lists that still have items to buy. Its rows have no date and contribute
+no amount to either half-month. A list includes an estimate only when all its pending items have one.
+
 ### CLI reference
 
 Use `--json` on any finance command. A successful read returns `{"status":"ok","data":{…}}`,
@@ -1067,6 +1097,7 @@ Schema errors also return `field`. Prompts and review text go to stderr when usi
 | `nive shopping purchase`    | `--id <list-id> --item <id> --amount-minor <total> --date YYYY-MM-DD [--note <text>] [--plan-out <file.json>]`. Repeat `--item` once per selected item.                                                                                                                           |
 | `nive summary`              | `[--month YYYY-MM]`. Defaults to the current local month and returns month-end balances and the chosen month's income and expenses by currency                                                                                                                                    |
 | `nive summary --today`      | Active account balances through today and current budget amounts by currency, pending carryover count, and up to five recent movements through today.                                                                                                                             |
+| `nive to-pay`               | `[--date YYYY-MM-DD]`. Pending Personal debt payments and shopping lists.                                                                                                                                                                                                         |
 | `nive import`               | `--batch <file.json>` with optional `--plan-out <file.json>`. See [Personal finance imports](personal-import.md).                                                                                                                                                                 |
 | `nive apply`                | `--plan <file.json>`. Displays the ordered changes and digest, then asks `[y/N]` on the TTY. Redirected stdin cannot approve                                                                                                                                                      |
 
@@ -1156,6 +1187,7 @@ write a private plaintext file for later review.
 | `nive_void_transaction`       | `requestId` and `movementId`. Requires approval.                                                                                                  |
 | `nive_summary`                | Optional `month`                                                                                                                                  |
 | `nive_daily_summary`          | Empty input. Returns the same view as `nive summary --today`.                                                                                     |
+| `nive_to_pay`                 | Optional `date`. Returns the same view as `nive to-pay`.                                                                                          |
 | `nive_list_budgets`           | Optional `periodKind` and `date`, or legacy monthly selector `month`.                                                                             |
 | `nive_set_budget`             | `requestId` and a `budget` with account, category, period, exact limit and basis.                                                                 |
 | `nive_propose_carryovers`     | Empty input. Returns the calculations and unapplied plan.                                                                                         |

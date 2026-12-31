@@ -93,6 +93,7 @@ const commands = {
   summary: ['month', 'today'],
   spending: ['month', 'currency'],
   months: [],
+  'to-pay': ['date'],
   apply: ['plan'],
   import: ['batch', 'plan-out'],
 } as const;
@@ -108,6 +109,7 @@ export const financeCommands = new Set([
   'summary',
   'spending',
   'months',
+  'to-pay',
   'import',
   'apply',
 ]);
@@ -118,7 +120,8 @@ export const financeUsage =
   'Use nive spending [--month YYYY-MM] [--currency CODE] to compare spending, or nive months to list months with activity.\n' +
   'Use nive tx source --id <movement-id> for import sources, or nive tx revisions --id <movement-id> for revision history.\n' +
   'Use nive tx share --id <movement-id> [--id <movement-id>] --kind expense|contribution [--scope <id>] [--account-label <label> | --receiving-account <id>] to share Personal expenses.\n' +
-  'Use nive tx mark-household-withdrawal --id <movement-id> to mark Personal income.';
+  'Use nive tx mark-household-withdrawal --id <movement-id> to mark Personal income.\n' +
+  'Use nive to-pay [--date YYYY-MM-DD] to see pending Personal payments for this half-month and the next.';
 
 function parseOptions(args: string[], allowed: string[], multiple: string[]) {
   const options: Record<string, { type: 'boolean' | 'string'; multiple?: boolean }> = {};
@@ -178,6 +181,7 @@ function commandOptions(args: string[]) {
     'summary',
     'spending',
     'months',
+    'to-pay',
     'apply',
     'import',
   ].includes(command);

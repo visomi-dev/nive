@@ -71,6 +71,15 @@ Use `nive household accounts add|edit|archive` in a terminal or the MCP tools
 For an add, provide a stable UUID and choose the account name and opening balance with
 the person. Before adding the first account, everyone should update the Nive app and agent.
 
+Use `nive household to-pay [--date YYYY-MM-DD]` or `nive_household_to_pay` to read
+pending Household payments for this half-month and the next. The date defaults
+to local today. Totals cover known amounts and each period counts any payments
+without an amount.
+
+Use `nive to-pay [--date YYYY-MM-DD]` or `nive_to_pay` to see pending Personal debt
+payments for the same two half-months. The date defaults to local today. Totals
+are by currency. Shopping lists are included separately without dates.
+
 Use `nive tx share --id <movement-id> --kind expense` or `nive_share_household_expenses`
 to share Personal expenses with a Household. Unlock both vaults and identify the Household
 when you have several. You can select multiple expenses and approve the Household entries

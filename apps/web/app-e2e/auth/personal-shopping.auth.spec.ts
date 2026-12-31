@@ -72,6 +72,24 @@ test('records a partial shopping purchase as one budget expense', { tag: '@perso
 
   await expect(list.getByText(/\$100 available/)).toBeVisible();
 
+  await page
+    .getByRole('navigation', { name: 'Primary navigation' })
+    .getByRole('link', { name: 'Personal', exact: true })
+    .click();
+
+  const toPay = page.getByRole('region', { name: 'To pay' });
+  const pending = toPay.getByRole('link', { name: /Synthetic reading list/ });
+
+  await expect(pending).toContainText('$25');
+
+  await expect(pending.locator('time')).toHaveCount(0);
+
+  await expect(pending).toHaveCSS('border-bottom-width', '0px');
+
+  await pending.click();
+
+  await expect(list).toBeVisible();
+
   const notebook = list
     .getByRole('list', { name: 'Pending items' })
     .getByRole('listitem')

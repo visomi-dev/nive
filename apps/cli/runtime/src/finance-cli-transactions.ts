@@ -23,6 +23,8 @@ function transactionReadQuery(command: string, option: (key: string) => string |
           kind: option('kind'),
         },
       };
+    case 'to-pay':
+      return { query: 'to-pay', date: option('date') };
     default:
       return undefined;
   }

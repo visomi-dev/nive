@@ -118,6 +118,12 @@ const tools = new Map(
       true,
       () => ({ kind: 'household-read', read: { query: 'members' } }),
     ),
+    nive_household_to_pay: tool(
+      'Read pending Household payments for the half-month containing date and the next half-month. Defaults to local today. Totals sum known amounts in minor units and each period reports how many payments have no amount.',
+      householdScopeSelection.extend({ date: z.iso.date().optional() }),
+      true,
+      ({ date }) => ({ kind: 'household-read', read: { query: 'to-pay', date } }),
+    ),
     nive_household_purchase_plan: tool(
       'Read the Household shopping plan for the half-month containing date. The default is today.',
       householdScopeSelection.extend({ date: z.iso.date().optional() }),

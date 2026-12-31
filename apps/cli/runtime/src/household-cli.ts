@@ -49,6 +49,7 @@ const fields = new Map([
   ['months', []],
   ['spending', ['month']],
   ['members', []],
+  ['to-pay', ['date']],
   ['accounts', []],
   ['accounts add', accountOptions],
   ['accounts edit', accountOptions],
@@ -90,6 +91,7 @@ const fields = new Map([
 export const householdUsage =
   'Use nive household month [--month YYYY-MM], accounts [add|edit|archive], history --name <item> [--months N], expense|contribution|transfer add|edit|void, apply --changes <file.json>, or import --file <file.json>.\n' +
   'Use nive household spending [--month YYYY-MM] to compare spending, months for activity totals, or members for active participants and available roles. Add --scope <id> to choose a Household.\n' +
+  'Use nive household to-pay [--date YYYY-MM-DD] to see pending payments for this half-month and the next.\n' +
   'Use accounts add --id <uuid> --name <name> [--opening-minor=<signed minor units>] [--opening-date YYYY-MM-DD], accounts edit --id <uuid> with at least one of those fields, or accounts archive --id <uuid>.\n' +
   'Use purchase plan|create|edit|repeat|record|archive|restore|delete or purchase item-add|item-edit|item-remove|item-tick|item-untick with --id <purchase-id> --item-id <item-uuid>. Use --name, --quantity, --unit, and --unit-price-minor for item details.\n' +
   'Use recurring list|due|record or recurring add|edit|pause|resume with --id <uuid>. Use --description, --payer, --amount-minor, --day-of-month, and optional --account-id for recurring expense details.';
@@ -99,6 +101,7 @@ export const householdLedgerGroups = new Set([
   'months',
   'spending',
   'members',
+  'to-pay',
   'accounts',
   'transfer',
   'history',
@@ -230,6 +233,8 @@ export async function parseHouseholdArgs(args: string[], newId = () => crypto.ra
     case 'months':
     case 'members':
       return read({ query: name });
+    case 'to-pay':
+      return read({ query: 'to-pay', date: option('date') });
     case 'apply': {
       const file = requiredFileOption(option('changes'), 'changes');
       const batch = await readPlan(file);

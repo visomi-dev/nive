@@ -8,6 +8,7 @@ import {
   householdMonths,
   householdPurchasePlan,
   householdSpending,
+  householdToPay,
   recurringExpenseDate,
 } from '@nive/household';
 
@@ -16,7 +17,7 @@ import { householdReply, type HouseholdQuery } from './household-protocol';
 import { spendingReport } from './spending-report';
 
 export function queryHousehold(snapshot: HouseholdSnapshot, query: HouseholdQuery) {
-  const { ledger, active } = snapshot;
+  const { ledger } = snapshot;
   const { currency } = ledger;
 
   if (query.query === 'accounts') {
@@ -37,6 +38,13 @@ export function queryHousehold(snapshot: HouseholdSnapshot, query: HouseholdQuer
     });
   }
 
+  if (query.query === 'to-pay') {
+    return householdReply.parse({
+      status: 'ok',
+      data: { currency, ...householdToPay(ledger, query.date ?? localCalendarDate()) },
+    });
+  }
+
   if (query.query === 'recurring-list') {
     return householdReply.parse({ status: 'ok', data: { currency, recurring: ledger.recurring ?? [] } });
   }
@@ -49,6 +57,14 @@ export function queryHousehold(snapshot: HouseholdSnapshot, query: HouseholdQuer
     return queryMembers(snapshot);
   }
 
+  return queryHouseholdMonth(snapshot, query);
+}
+
+function queryHouseholdMonth(
+  { ledger, active }: HouseholdSnapshot,
+  query: Extract<HouseholdQuery, { query: 'month' | 'spending' | 'recurring-due' }>,
+) {
+  const { currency } = ledger;
   const today = localCalendarDate();
   const month = query.month ?? today.slice(0, 7);
 

@@ -73,6 +73,7 @@ export const financeQuery = z.discriminatedUnion('query', [
   budgetSelection.safeExtend({ query: z.literal('budgets') }),
   z.strictObject({ query: z.literal('carryovers') }),
   z.strictObject({ query: z.literal('summary'), month: period.optional() }),
+  z.strictObject({ query: z.literal('to-pay'), date: z.iso.date().optional() }),
   z.strictObject({ query: z.literal('daily-summary') }),
   shoppingSelection.extend({ query: z.literal('shopping') }),
   itemHistorySelection.extend({ query: z.literal('item-history') }),
@@ -134,6 +135,23 @@ const transactionFacts = z.strictObject({
   goalName: z.string().optional(),
 });
 
+const paymentAmount = z.string().regex(/^(0|[1-9][0-9]*)$/);
+const paymentGroup = z.strictObject({
+  period: budgetPeriodSchema.extend({ kind: z.literal('biweekly') }),
+  items: z.array(
+    z.strictObject({
+      accountId: z.uuid(),
+      kind: z.enum(['plan', 'minimum', 'payment']),
+      name: z.string(),
+      date: z.iso.date(),
+      currency,
+      amountMinor: paymentAmount,
+    }),
+  ),
+  totals: z.array(z.strictObject({ currency, totalMinor: paymentAmount })),
+  withoutAmount: z.literal(0),
+});
+
 export const financeData = z.union([
   z.strictObject({ itemHistory: z.array(expenseItemHistoryResult.extend({ currency })).max(5) }),
   z.strictObject({
@@ -173,6 +191,19 @@ export const financeData = z.union([
     plan: changePlanSchema.nullable(),
   }),
   z.strictObject({ summary: summarySchema }),
+  z.strictObject({
+    current: paymentGroup,
+    next: paymentGroup,
+    shopping: z.array(
+      z.strictObject({
+        id: z.uuid(),
+        kind: z.literal('shopping'),
+        name: z.string(),
+        currency,
+        amountMinor: paymentAmount.optional(),
+      }),
+    ),
+  }),
   z.strictObject({ dailySummary: dailySummarySchema }),
   z.strictObject({ shoppingLists: z.array(shoppingListViewSchema), suggestions: z.array(shoppingSuggestionSchema) }),
   z.strictObject({ results: z.array(writeReference) }),

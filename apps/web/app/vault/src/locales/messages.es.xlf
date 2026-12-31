@@ -5392,7 +5392,11 @@
         <target>Listas de compras</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
-          <context context-type="linenumber">104,107</context>
+          <context context-type="linenumber">126,128</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/to-pay/to-pay.html</context>
+          <context context-type="linenumber">32,34</context>
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingListName" datatype="html">
@@ -11065,6 +11069,54 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
           <context context-type="linenumber">118,119</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdToPay" datatype="html">
+        <source>To pay</source>
+        <target state="translated">Por pagar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/to-pay/to-pay.html</context>
+          <context context-type="linenumber">4,7</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdToPayKnownAmount" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ amount }}"/> known</source>
+        <target state="translated">Suman <x id="INTERPOLATION" equiv-text="{{ amount }}"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/to-pay/to-pay.html</context>
+          <context context-type="linenumber">19,20</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdToPayWithoutAmount" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ group.withoutAmount }}"/> without an amount </source>
+        <target state="translated"><x id="INTERPOLATION" equiv-text="{{ group.withoutAmount }}"/> sin monto</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/to-pay/to-pay.html</context>
+          <context context-type="linenumber">27,28</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdToPayNoAmount" datatype="html">
+        <source>No amount</source>
+        <target state="translated">Sin monto</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/to-pay/to-pay.html</context>
+          <context context-type="linenumber">59,61</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdToPayShowFewer" datatype="html">
+        <source>Show fewer payments</source>
+        <target state="translated">Ver menos pagos</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/to-pay/to-pay.html</context>
+          <context context-type="linenumber">81,83</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdToPayShowAll" datatype="html">
+        <source>Show all payments</source>
+        <target state="translated">Ver todos los pagos</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/to-pay/to-pay.html</context>
+          <context context-type="linenumber">83,85</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdWhoPaid" datatype="html">

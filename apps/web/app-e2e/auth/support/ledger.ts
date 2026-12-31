@@ -130,7 +130,7 @@ export async function personalTopic(page: Page, topic: string) {
   await expect(page).toHaveURL(/\/personal(?:[?#]|$)/);
 
   const index = page.locator('app-personal-index');
-  const topicLink = index.locator(`a[href*="${target}"]`);
+  const topicLink = index.locator(`a[app-workspace-shortcut][href*="${target}"]`);
   const emptyMovementHistory = index.getByRole('link', { name: /^(Add movement|Agregar movimiento)$/ });
 
   if (topic === 'movements') {
