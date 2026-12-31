@@ -420,6 +420,33 @@ link. Keep the legacy label field `account` empty when using an account ID. Recu
 expenses use the account already set on their template.
 
 ```sh
+nive household accounts add --id <uuid> --name "Joint cash" --opening-minor=-2500 --opening-date 2026-12-08
+nive household accounts edit --id <account-id> --name "Groceries" --opening-minor=3500 --opening-date 2026-12-01
+nive household accounts archive --id <account-id>
+```
+
+Use `nive_household_account_add`, `nive_household_account_edit`, and
+`nive_household_account_archive` for the same operations in MCP. Add takes
+`value: { id, name, openingMinor?, openingDate? }`. Edit takes `id` and a `changes`
+object with at least one of `name`, `openingMinor`, or `openingDate`.
+Archive takes `id`. Choose account names and opening amounts with the person. Never
+infer a Household account from a Personal account. Use a signed minor-unit string in the
+Household currency. The opening balance defaults to zero and the opening date defaults to
+today in the agent's local time zone. An add retry with the same ID and values keeps the
+existing account. If you omit the opening date on a retry, the runtime uses the saved date.
+
+Add, edit, and archive require human approval. The edit review shows the old and new opening
+values and the resulting balance change. The opening date must be on or before every linked
+entry date. Archive keeps the account's history. Move or pause any active recurring expenses
+on the account before archiving it. Use `add-account`, `edit-account`, or `archive-account`
+in an apply batch. Later operations in the batch can use the new account ID. The entire
+batch applies in one revision after approval.
+
+Everyone should update the Nive app and agent before adding the first account. Older
+versions cannot open this Household afterwards. The server must enable Household accounts
+for the first add. See [the activation order](deployment.md#activate-household-accounts).
+
+```sh
 nive household transfer add --from <account-id> --to <account-id> --amount-minor 7500 --date 2026-12-08
 nive household transfer edit --id <transfer-id> --amount-minor 8000
 nive household transfer void --id <transfer-id>
@@ -428,8 +455,29 @@ nive household transfer void --id <transfer-id>
 Use `nive_household_transfer_add`, `nive_household_transfer_edit`, and
 `nive_household_transfer_void` for the same operations in MCP. The month read gives transfer
 IDs. Transfers and account-linked writes require approval. The review shows the account
-names. Create, edit and archive accounts in the web app. Update agents older than
-0.6.0 before adding the first account. See [the activation order](deployment.md#activate-household-accounts).
+names.
+
+### Manage recurring Household expenses
+
+```sh
+nive household recurring add --id <uuid> --description "Synthetic rent" --payer <participant-id> --amount-minor 8000 --day-of-month 10 --account-id <account-id>
+nive household recurring edit --id <template-id> --amount-minor 8500 --account-id=
+nive household recurring pause --id <template-id>
+nive household recurring resume --id <template-id>
+```
+
+Use `nive_household_recurring_add`, `nive_household_recurring_edit`,
+`nive_household_recurring_pause`, and `nive_household_recurring_resume` in MCP. Add
+takes `value` with a stable `id`, `description`, `payerId`, `amountMinor`,
+`dayOfMonth` from 1 to 28, and optional `accountId`. Edit takes `id` and at least
+one change. Pass `changes.accountId: null` in MCP or an empty `--account-id=` in the
+CLI to clear the account. Pause and resume take `id`. Choose the payer, amount and
+account with the person. Each change requires human approval.
+
+Pausing keeps prior expenses and prevents posting from the template until it is resumed.
+Clear or change an archived account before resuming a template that uses it. Reuse the
+same UUID and fields to retry an add. Use `add-recurring`, `edit-recurring`,
+`pause-recurring`, and `resume-recurring` in apply batches.
 
 ### Plan Household purchases
 
@@ -439,13 +487,16 @@ nive household purchase create --file purchases.json
 nive household purchase edit --id <purchase-id> --group "Groceries" --manual-estimate-minor 12500
 nive household purchase repeat --id <purchase-id> --date 2026-12-17
 nive household purchase record --id <purchase-id> --expense-id <uuid> --payer <participant-id> --amount-minor 13000 --date 2026-12-08
+nive household purchase archive --id <purchase-id>
+nive household purchase restore --id <purchase-id>
 nive household purchase delete --id <purchase-id>
 ```
 
 The plan read selects the half-month containing the date and defaults to today. The create file
 contains a JSON array of purchases and uses one approval for the whole array. Use stable UUIDs for
-purchases and their items. Recording creates one linked expense. Use the same expense UUID for
-a retry. Here is a synthetic purchase in that array.
+purchases and their items. Recording creates one linked expense. Nive includes the ticked
+items with unit prices as the expense breakdown when their combined cost fits within the
+actual total. Use the same expense UUID for a retry. Here is a synthetic purchase in that array.
 
 ```json
 [
@@ -470,12 +521,36 @@ a retry. Here is a synthetic purchase in that array.
 
 The MCP equivalents are `nive_household_purchase_plan`, `nive_household_purchase_create`,
 `nive_household_purchase_edit`, `nive_household_purchase_repeat`,
-`nive_household_purchase_record`, and `nive_household_purchase_delete`. Use `purchases` for the
+`nive_household_purchase_record`, `nive_household_purchase_archive`,
+`nive_household_purchase_restore`, and `nive_household_purchase_delete`. Use `purchases` for the
 create array and `changes` for
 purchase edits. Use `null` to clear a group or manual estimate via MCP, or an empty CLI flag
 value. Include `scopeId` or `--scope` when several Households are linked. All changes to
 a plan use the existing approval flow. A concurrent change after review calls for a fresh approval.
-Deleting a purchase requires review and keeps its recorded expense.
+Archiving and restoring keep the purchase and any recorded expense. Deleting a purchase
+requires review and keeps its recorded expense.
+
+```sh
+nive household purchase item-add --id <purchase-id> --item-id <uuid> --name Beans --quantity 1.5 --unit kg --unit-price-minor 8800
+nive household purchase item-edit --id <purchase-id> --item-id <item-id> --quantity 2 --unit-price-minor=
+nive household purchase item-tick --id <purchase-id> --item-id <item-id>
+nive household purchase item-untick --id <purchase-id> --item-id <item-id>
+nive household purchase item-remove --id <purchase-id> --item-id <item-id>
+```
+
+Use `nive_household_purchase_item_add`, `nive_household_purchase_item_edit`,
+`nive_household_purchase_item_remove`, `nive_household_purchase_item_tick`, and
+`nive_household_purchase_item_untick` in MCP. Add takes the purchase `id` and `item`
+with a stable `id`, `name`, optional decimal-string `quantity` (default `"1"`),
+optional `unit`, and optional minor-unit `unitPriceMinor`. Edit takes the purchase
+`id`, `itemId`, and at least one change. Pass `null` or an empty CLI flag value to
+clear the unit or price. Removal, tick and untick take the purchase `id` and `itemId`.
+Only open, unrecorded purchases accept item changes. Each change requires approval.
+
+Use `add-purchase-item`, `edit-purchase-item`, `remove-purchase-item`,
+`tick-purchase-item` with `done: true` or `false`, and `archive-purchase` with
+`archived: true` or `false` in apply batches. An item added earlier in a batch can
+be ticked and included when a later operation records the purchase.
 
 Expense add and edit accept `--group` (MCP `group`), and expense imports accept `value.group`.
 Update connected assistants before saving the first purchase or expense group. Runtime 0.4.1

@@ -1,5 +1,5 @@
 import { expenseItemsTotalError, maxLedgerMovements, maxShoppingItems, maxShoppingLists } from '@nive/finance';
-import { householdBlockEntryLimit, HouseholdCapacityError } from '@nive/household';
+import { householdBlockEntryLimit, HouseholdCapacityError, maxHouseholdAccounts } from '@nive/household';
 import { type z } from 'zod';
 
 import { householdCapacityErrorMessage } from './household-capacity-copy';
@@ -148,17 +148,27 @@ export const householdOperationErrors = new Map([
   ['household_purchase_items_limit', 'Delete an old purchase to make room for more items.'],
   ['household_purchase_unavailable', 'Choose an open Household purchase.'],
   ['household_purchase_item_unavailable', 'This item is no longer on the purchase.'],
+  ['household_purchase_item_conflict', 'This purchase item ID is already in use with different values.'],
   ['household_purchase_repeat_period', 'Choose a date in another half-month.'],
   ['expense_items_kind', 'Items can only be saved on expenses.'],
   ['expense_items_total', 'Enter an amount that covers the expense items.'],
   ['household_account_conflict', 'Choose either a Household account or an account label.'],
+  [
+    'household_accounts_disabled',
+    'Adding the first Household account is unavailable. Try again when your server enables Household accounts.',
+  ],
+  ['household_account_id_conflict', 'This Household account ID is already in use with different values.'],
+  ['household_account_duplicate', 'Choose a name that another active Household account does not use.'],
+  ['household_account_limit', `This Household already has the limit of ${maxHouseholdAccounts} accounts.`],
+  ['household_account_recurring', 'Active recurring expenses must use an available Household account.'],
   ['household_account_unavailable', 'Choose an available Household account.'],
-  ['household_account_before_opening', 'Choose a date on or after the account opening date.'],
+  ['household_account_before_opening', 'The account opening date must be on or before every linked entry date.'],
   ['household_transfer_same_account', 'Choose two different Household accounts.'],
   ['household_entry_unavailable', 'This Household entry is missing, voided or inactive.'],
   ['household_entry_conflict', 'This Household entry ID is already in use.'],
   ['household_participant_unavailable', 'Choose an active Household participant from the month view.'],
   ['household_recurring_posted', 'This recurring expense has already been recorded.'],
+  ['household_recurring_id_conflict', 'This recurring expense ID is already in use with different values.'],
   ['household_recurring_month', 'Choose a date in the original month for this recurring expense.'],
 ]);
 
