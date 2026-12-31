@@ -476,7 +476,9 @@ test(
 
         await expect(todo.getByRole('button', { name: /^Frijol/ })).toHaveCount(0);
 
-        await expect(cart.getByRole('button', { name: /^Frijol/ })).toBeFocused();
+        await expect(cart.getByRole('button', { name: /^Frijol/ })).toHaveAttribute('aria-pressed', 'true');
+
+        await expect(todo.getByRole('button', { name: /^Manzanas/ })).toBeFocused();
 
         await owner.getByRole('button', { name: /^Manzanas/ }).tap();
 

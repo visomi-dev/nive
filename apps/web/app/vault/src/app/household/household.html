@@ -167,6 +167,7 @@
       [screen]="screen"
       [fragment]="fragment()"
       [(day)]="purchaseDay"
+      [upload-pending]="workspace.pendingHouseholdUpload()"
     >
       <ng-container [ngTemplateOutlet]="workspaceFeedback" />
     </app-household-purchases>
@@ -452,7 +453,7 @@
         <p role="status" class="rounded-xl border border-amber-500/45 p-3">{{ notice }}</p>
       }
 
-      @if (workspace.pendingHouseholdUpload()) {
+      @if (workspace.pendingHouseholdUpload() && screen !== 'purchases/detail') {
         <p role="status" class="rounded-xl border border-amber-500/45 p-3" i18n="@@householdUploadPending">
           A Household upload is waiting to sync.
         </p>
