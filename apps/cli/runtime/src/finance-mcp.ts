@@ -8,9 +8,10 @@ import {
   period,
   type FinanceOperation,
 } from '@nive/finance';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-import { applyPlanInput } from './bootstrap-mcp';
+import { applyPlanInput, reviewMcpChanges, type McpRequest } from './bootstrap-mcp';
 import { financeFailure, financeInput } from './finance-errors';
 import { budgetSelection, currencyDateSelection, shoppingSelection } from './finance-protocol';
 import type { VaultCommand } from './vault-protocol';
@@ -184,8 +185,48 @@ const tools = new Map(
   }),
 );
 
+const markHouseholdWithdrawalInput = financeOperations.mark_household_withdrawal
+  .omit({ kind: true })
+  .extend({ requestId: z.uuid() });
+
+export function reviewFinanceTool(
+  name: string,
+  input: unknown,
+  {
+    client,
+    directory,
+    request,
+    invoke,
+  }: {
+    client: McpServer['server'];
+    directory: string;
+    request: McpRequest;
+    invoke: CallPersonalVault;
+  },
+) {
+  if (name === 'nive_apply_plan') {
+    return reviewMcpChanges(input, client, directory, request, invoke);
+  }
+
+  try {
+    const { requestId, movementId } = financeInput(markHouseholdWithdrawalInput, input);
+    const plan = { requestId, operations: [{ kind: 'mark_household_withdrawal', movementId }] };
+
+    return reviewMcpChanges({ plan }, client, directory, request, invoke);
+  } catch (error) {
+    return financeFailure(error);
+  }
+}
+
 export const financeToolDefinitions = [
   ...[...tools].map(([name, tool]) => ({ name, ...tool.definition })),
+  {
+    name: 'nive_mark_household_withdrawal',
+    description:
+      'Mark one Personal income transaction as a Household withdrawal after human approval. Use a stable UUID requestId and reuse it with the same movementId on retry.',
+    inputSchema: z.toJSONSchema(markHouseholdWithdrawalInput),
+    annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
   {
     name: 'nive_apply_plan',
     description:

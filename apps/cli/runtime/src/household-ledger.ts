@@ -44,12 +44,19 @@ import {
 import type { RuntimeCustody } from './vault-custody';
 import { vaultPath, workspaceTarget, type VaultHttp } from './vault-http';
 import type { VaultLedger } from './vault-ledger';
+import type { VaultLedgerSession } from './vault-ledger-session';
 import type { Roster } from './vault-membership';
 import type { Approve, HouseholdLedgerCommand } from './vault-protocol';
 
 export { queryHousehold } from './household-read';
 
 export type HouseholdSnapshot = Awaited<ReturnType<typeof loadHousehold>>;
+
+export async function readHouseholdSession({ api, custody, signal, load }: VaultLedgerSession) {
+  const { membership, replica } = await load();
+
+  return loadHousehold(replica, membership, api, custody, signal);
+}
 
 const firstAccountWarning =
   'Everyone should update the Nive app and agent first. Older versions cannot open this Household after you add its first account.';

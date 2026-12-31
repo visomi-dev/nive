@@ -21,6 +21,7 @@ import {
   editMovement,
   ledgerLabel,
   ledgerMovement,
+  markHouseholdWithdrawal,
   movementChanges,
   movementInput,
   periodBudget,
@@ -72,6 +73,7 @@ export const financeOperations = {
     category: ledgerLabel.nullable(),
   }),
   void_transaction: z.strictObject({ kind: z.literal('void_transaction'), movementId: z.uuid() }),
+  mark_household_withdrawal: z.strictObject({ kind: z.literal('mark_household_withdrawal'), movementId: z.uuid() }),
   set_budget: z.strictObject({ kind: z.literal('set_budget'), budget: periodBudget }),
   apply_carryover: z.strictObject({ kind: z.literal('apply_carryover'), proposal: carryoverProposal }),
   approve_debt_plan: z.strictObject({ kind: z.literal('approve_debt_plan'), proposal: debtPlanProposal }),
@@ -95,6 +97,7 @@ export const financeOperation = z.discriminatedUnion('kind', [
   financeOperations.edit_transaction,
   financeOperations.categorize_transaction,
   financeOperations.void_transaction,
+  financeOperations.mark_household_withdrawal,
   financeOperations.set_budget,
   financeOperations.apply_carryover,
   financeOperations.approve_debt_plan,
@@ -133,6 +136,7 @@ const labels: Record<FinanceOperation['kind'], string> = {
   edit_transaction: 'Edit transaction',
   categorize_transaction: 'Categorize transaction',
   void_transaction: 'Void transaction',
+  mark_household_withdrawal: 'Mark as Household withdrawal',
   set_budget: 'Set budget',
   apply_carryover: 'Apply carryover',
   approve_debt_plan: 'Approve debt payoff',
@@ -263,6 +267,7 @@ function classifySingleChange(ledger: Ledger, operation: FinanceOperation, today
     case 'record_valuation':
     case 'add_goal':
     case 'void_transaction':
+    case 'mark_household_withdrawal':
     case 'apply_carryover':
     case 'approve_debt_plan':
     case 'cancel_debt_plan':
@@ -359,6 +364,11 @@ export async function applyFinanceOperation(
       };
     case 'void_transaction':
       return { ledger: voidMovement(ledger, operation.movementId), reference: { movementId: operation.movementId } };
+    case 'mark_household_withdrawal':
+      return {
+        ledger: markHouseholdWithdrawal(ledger, operation.movementId),
+        reference: { movementId: operation.movementId },
+      };
     default:
       return applyPlanningOperation(ledger, operation, newId, today);
   }

@@ -81,6 +81,7 @@ export const financeErrors = new Map([
   ['goal_transfer_invalid', 'Choose a goal for one of the transfer accounts in the transfer currency.'],
   ['movement_missing', 'Invalid movementId. List transactions and use an existing movement ID.'],
   ['movement_voided', 'The movement is void. Choose an active movement.'],
+  ['household_withdrawal_invalid', 'Choose an income transaction without a Household link.'],
   [
     'request_conflict',
     'This requestId was used for a different write. Retry with the original payload or use a new UUID.',
@@ -156,6 +157,21 @@ export const financeErrors = new Map([
 ]);
 
 export const householdOperationErrors = new Map([
+  ['household_storage_limit', 'This change would exceed your Household storage limit.'],
+  ['household_locked', 'Household vault locked. Run nive household unlock in a terminal.'],
+  ['household_not_enrolled', 'Link this Household with nive household link before sharing.'],
+  ['household_share_locked', 'Unlock both vaults and run the same share command again.'],
+  [
+    'household_copy_unavailable',
+    'Choose active Personal expenses that have not been shared. Expenses with items can only be shared as expenses.',
+  ],
+  ['household_copy_currency', 'Choose Personal expenses in the Household currency.'],
+  [
+    'household_copy_already_shared',
+    'A selected transaction already has a Household link. Check nive tx list before sharing again.',
+  ],
+  ['household_copy_pending', 'Finish sharing with the Household and entry kind already reserved for this transaction.'],
+  ['household_copy_kind', 'The reserved Household ID is in use by a different kind of entry.'],
   ['household_import_scope', 'Choose the Household scope specified in the import file.'],
   ['household_read_only', 'Update Nive to save changes to your Household.'],
   ['household_ledger_missing', 'Start the Household ledger in the web app first.'],
@@ -189,7 +205,6 @@ export const householdOperationErrors = new Map([
 
 const householdErrors = new Map([
   ...householdOperationErrors,
-  ['household_storage_limit', 'This change would exceed your Household storage limit.'],
   ['household_import_file', `Choose a readable UTF-8 JSON file up to ${householdImportByteLimit / 1024 ** 2} MiB.`],
   [
     'household_import_format',
@@ -201,6 +216,7 @@ const householdErrors = new Map([
   ],
   ['household_ledger_unreadable', 'The Household ledger could not be verified.'],
   ['household_scope_required', 'Several Household vaults match. Specify a Household scope ID.'],
+  ['household_missing', 'Choose a Household you belong to.'],
   ['device_approval_required', 'This device needs Household approval. Check its membership in the web app.'],
   ['vault_relink_required', vaultRelinkMessage],
   ['locked', 'Household vault locked. Run nive household unlock in a terminal.'],
@@ -244,6 +260,14 @@ export function householdFailure(error: unknown, locale = Intl.DateTimeFormat().
   const message = householdErrors.get(code);
 
   return message ? { error: code, message } : financeFailure(error);
+}
+
+export function householdShareFailure(error: unknown) {
+  if (error instanceof Error && ['locked', 'not_enrolled', 'revoked'].includes(error.message)) {
+    return financeFailure(error);
+  }
+
+  return householdFailure(error);
 }
 
 export class InvalidFinanceInput extends Error {
