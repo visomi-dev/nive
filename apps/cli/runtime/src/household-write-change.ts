@@ -1,4 +1,4 @@
-import { canonicalFinanceInput } from '@nive/finance';
+import { applyShoppingCategory, canonicalFinanceInput } from '@nive/finance';
 import {
   createPurchaseInput,
   purchaseItemInputSchema,
@@ -48,7 +48,11 @@ export function resolvePurchase(
     case 'create-purchase': {
       if (purchase) {
         const fields = createPurchaseInput.parse(operation.value);
-        const expected = { ...fields, archived: false, items: fields.items.map((item) => ({ ...item, done: false })) };
+        const expected = {
+          ...fields,
+          archived: false,
+          items: fields.items.map((item) => ({ ...applyShoppingCategory(item), done: false })),
+        };
 
         if (canonicalFinanceInput(expected) !== canonicalFinanceInput(purchase)) {
           throw new Error('household_entry_conflict');
@@ -100,7 +104,7 @@ function resolvePurchaseItemAdd(
   if (existing) {
     const { done: _done, ...previous } = existing;
 
-    if (canonicalFinanceInput(previous) !== canonicalFinanceInput(item)) {
+    if (canonicalFinanceInput(previous) !== canonicalFinanceInput(applyShoppingCategory(item))) {
       throw new Error('household_purchase_item_conflict');
     }
 

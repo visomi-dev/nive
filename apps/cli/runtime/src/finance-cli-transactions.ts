@@ -9,6 +9,10 @@ function transactionReadQuery(command: string, option: (key: string) => string |
   switch (command) {
     case 'tx history':
       return { query: 'item-history', name: option('name'), months: historyMonths(option('months')) };
+    case 'tx source':
+      return { query: 'transaction-source', movementId: option('id') };
+    case 'tx revisions':
+      return { query: 'transaction-history', movementId: option('id') };
     case 'tx list':
       return {
         query: 'transactions',
@@ -19,6 +23,8 @@ function transactionReadQuery(command: string, option: (key: string) => string |
           kind: option('kind'),
         },
       };
+    case 'to-pay':
+      return { query: 'to-pay', date: option('date') };
     default:
       return undefined;
   }

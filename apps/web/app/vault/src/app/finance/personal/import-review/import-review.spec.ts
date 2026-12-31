@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import {
@@ -8,12 +9,19 @@ import {
   type ImportBatch,
   type ImportRow,
 } from '@nive/finance';
+import { Session } from '@nive/web-angular/auth/session/session';
 
+import { FinanceSaveNotice } from '../../finance-save-notice';
 import { ImportAccount } from '../import-account/import-account';
 
 import { ImportReview } from './import-review';
 
-it('validates competing selections across the approved batch and only emits a valid plan', async () => {
+it.each(['open', 'closed'])('validates batch approval when the editor is %s', async (view) => {
+  TestBed.configureTestingModule({
+    providers: [FinanceSaveNotice, { provide: Session, useValue: { operationVersion: signal(0) } }],
+  });
+
+  const notice = TestBed.inject(FinanceSaveNotice);
   const accountId = '10000000-0000-4000-8000-000000000001';
   const targetId = '10000000-0000-4000-8000-000000000002';
   const account = addAccount(emptyLedger(), accountId, {
@@ -81,9 +89,20 @@ it('validates competing selections across the approved batch and only emits a va
 
   submit();
 
+  if (view === 'closed') {
+    fixture.destroy();
+
+    await vi.waitFor(() => expect(notice.message()).toBe('Your change wasn’t saved. Try again in Personal.'));
+
+    expect(approved).not.toHaveBeenCalled();
+
+    return;
+  }
+
   await vi.waitFor(() => expect(approved).toHaveBeenCalledOnce());
 
   expect(approved).toHaveBeenCalledWith(expect.objectContaining({ accountIds: [accountId] }));
+  expect(notice.message()).toBe('');
 });
 
 it('shows a planned transfer in the opposite statement group and validates both choices together', async () => {

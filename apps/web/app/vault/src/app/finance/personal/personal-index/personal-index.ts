@@ -9,6 +9,7 @@ import {
   listMovements,
   movementReportKind,
   personalSpending,
+  personalToPay,
   shiftSpendingMonth,
   type Currency,
   type SpendingSeries,
@@ -17,6 +18,7 @@ import {
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { PeriodControl } from '../../../shared/period-control/period-control';
 import { spendingComparisonText } from '../../../shared/spending-charts/spending-presentation';
+import { ToPay, type ToPayGroup } from '../../../shared/to-pay/to-pay';
 import { WorkspaceShortcut } from '../../../shared/workspace-shortcut/workspace-shortcut';
 import { LedgerDay } from '../ledger-day';
 import { LedgerStore } from '../ledger-store';
@@ -38,6 +40,7 @@ import { personalSummary } from '../personal-summary';
     PeriodControl,
     RouterLink,
     Text,
+    ToPay,
     WelcomeArt,
     WorkspaceShortcut,
   ],
@@ -126,6 +129,34 @@ export class PersonalIndex {
     const ledger = this.ledger();
 
     return ledger ? personalSummary(ledger, this.today()) : undefined;
+  });
+  protected readonly toPay = computed<ToPayGroup[]>(() => {
+    const ledger = this.ledger();
+
+    if (!ledger || this.month() !== this.currentMonth()) {
+      return [];
+    }
+
+    const { current, next, shopping } = personalToPay(ledger, this.today());
+    const groups: ToPayGroup[] = [current, next]
+      .filter(({ items }) => items.length > 0)
+      .map((group) => ({
+        ...group,
+        items: group.items.map((item) => ({
+          ...item,
+          id: item.accountId,
+          path: '/personal/debts/detail',
+          fragment: item.accountId,
+        })),
+      }));
+
+    if (shopping.length) {
+      groups.push({
+        items: shopping.map((list) => ({ ...list, path: '/personal/shopping/detail', fragment: list.id })),
+      });
+    }
+
+    return groups;
   });
 
   protected readonly shortcuts = [

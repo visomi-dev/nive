@@ -16,6 +16,7 @@ import {
   type PlannedPurchase,
   householdParticipantsBody,
   householdParticipantsSchema,
+  householdSelfSchema,
   mergeHouseholdParticipants,
   type HouseholdAccount,
   type HouseholdChange,
@@ -50,12 +51,30 @@ import type { Approve, HouseholdLedgerCommand } from './vault-protocol';
 
 export { queryHousehold } from './household-read';
 
-export type HouseholdSnapshot = Awaited<ReturnType<typeof loadHousehold>>;
+export type HouseholdSnapshot = Awaited<ReturnType<typeof loadHousehold>> & {
+  identity?: Awaited<ReturnType<typeof readHouseholdIdentity>>;
+};
 
-export async function readHouseholdSession({ api, custody, signal, load }: VaultLedgerSession) {
+export async function readHouseholdSession(
+  { api, custody, signal, load }: VaultLedgerSession,
+  includeIdentity = false,
+): Promise<HouseholdSnapshot> {
   const { membership, replica } = await load();
+  const snapshot = await loadHousehold(replica, membership, api, custody, signal);
 
-  return loadHousehold(replica, membership, api, custody, signal);
+  if (!includeIdentity) {
+    return snapshot;
+  }
+
+  const identity = await readHouseholdIdentity(api, membership.head, signal);
+
+  return { ...snapshot, identity };
+}
+
+export async function readHouseholdIdentity(api: VaultHttp, { key }: MembershipHead, signal: AbortSignal) {
+  const response = await api.request(`${vaultPath(key)}/devices/household/self`, signal);
+
+  return householdSelfSchema.parse(response);
 }
 
 const firstAccountWarning =

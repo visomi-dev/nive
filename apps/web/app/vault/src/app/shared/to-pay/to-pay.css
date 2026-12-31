@@ -1,0 +1,3 @@
+li:last-child > .workspace-entry-row {
+  border-block-end: 0;
+}

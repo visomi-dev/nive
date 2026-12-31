@@ -1,0 +1,88 @@
+@if (shownGroups().length) {
+  <section class="grid min-w-0 gap-3" [attr.aria-labelledby]="idPrefix() + '-heading'">
+    <div class="workspace-section-heading">
+      <h2 appUI uiSize="sm" [id]="idPrefix() + '-heading'" i18n="@@householdToPay">To pay</h2>
+    </div>
+
+    <div class="grid min-w-0 gap-3" [id]="idPrefix() + '-periods'">
+      @for (group of shownGroups(); track group.period?.start ?? '') {
+        <div class="workspace-list-card grid gap-1 py-2! wrap-anywhere">
+          <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 py-1">
+            @if (group.period; as period) {
+              <h3 class="font-semibold">{{ periodLabel(period) }}</h3>
+
+              <div class="text-end">
+                @for (total of group.totals; track total.currency) {
+                  @let amount = total.totalMinor | ledgerMoney: total.currency : currencyDisplay() : true;
+
+                  @if (group.withoutAmount) {
+                    <p class="font-semibold tabular-nums" i18n="@@householdToPayKnownAmount">{{ amount }} known</p>
+                  } @else {
+                    <p class="font-semibold tabular-nums">{{ amount }}</p>
+                  }
+                }
+
+                @if (group.withoutAmount) {
+                  <p class="workspace-entry-context" i18n="@@householdToPayWithoutAmount">
+                    {{ group.withoutAmount }} without an amount
+                  </p>
+                }
+              </div>
+            } @else {
+              <h3 class="font-semibold" i18n="@@shoppingHeading">Shopping lists</h3>
+            }
+          </div>
+
+          @if (group.items.length) {
+            <ul>
+              @for (item of group.items; track item.path + item.id) {
+                <li>
+                  <a
+                    class="workspace-entry-row no-underline ui-focus-ring"
+                    [routerLink]="item.path"
+                    [fragment]="item.fragment"
+                    queryParamsHandling="preserve"
+                  >
+                    <span>
+                      <strong class="block font-medium">{{ item.name }}</strong>
+
+                      @if (item.date; as date) {
+                        <time class="workspace-entry-context block" [attr.datetime]="date">{{ dayLabel(date) }}</time>
+                      }
+                    </span>
+
+                    @if (item.amountMinor !== undefined) {
+                      <strong class="workspace-entry-value">
+                        {{ item.amountMinor | ledgerMoney: item.currency : currencyDisplay() : true }}
+                      </strong>
+                    } @else {
+                      <span class="workspace-entry-context text-end" i18n="@@householdToPayNoAmount">No amount</span>
+                    }
+                  </a>
+                </li>
+              }
+            </ul>
+          }
+        </div>
+      }
+    </div>
+
+    @if (canExpand()) {
+      <button
+        appUI
+        type="button"
+        variant="secondary"
+        class="min-h-11 justify-self-start"
+        [attr.aria-controls]="idPrefix() + '-periods'"
+        [attr.aria-expanded]="expanded()"
+        (click)="expanded.set(!expanded())"
+      >
+        @if (expanded()) {
+          <ng-container i18n="@@householdToPayShowFewer">Show fewer payments</ng-container>
+        } @else {
+          <ng-container i18n="@@householdToPayShowAll">Show all payments</ng-container>
+        }
+      </button>
+    }
+  </section>
+}

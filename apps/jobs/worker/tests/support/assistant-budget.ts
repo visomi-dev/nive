@@ -12,6 +12,8 @@ export const inventedBudgetEnvironment = {
 };
 export const inventedBudget = assistantBudgetConfig(inventedBudgetEnvironment);
 
+export const maximum = (totalInputTokens: number) => ({ totalInputTokens, outputTokens: 0 });
+
 export const usage = (inputTokens: number) => ({
   inputTokens,
   outputTokens: 0,

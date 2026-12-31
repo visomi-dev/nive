@@ -31,6 +31,7 @@ import { VaultError } from '@visomi-stack/shared-db';
 import { Button, Loader, Disclosure, Field, Input, Select, Text } from '@nive/web-angular/ui';
 import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
 
+import { injectFinanceSaveFeedback } from '../../finance-save-notice';
 import { ImportReview, type ApprovedImport } from '../import-review/import-review';
 import { importCapacityMessage, ledgerChangeError } from '../ledger-changes';
 import { LedgerStore } from '../ledger-store';
@@ -61,6 +62,10 @@ export class LocalImport {
 
   private readonly invoice = signal<File | null>(null);
 
+  protected readonly ready = this.store.ready;
+
+  private readonly saveFeedback = injectFinanceSaveFeedback('personal', () => this.ready());
+
   private fileDigest: string | null = null;
   private queuedFile?: File;
 
@@ -81,7 +86,6 @@ export class LocalImport {
 
   protected readonly dateFormats = importDateFormat.options;
   protected readonly currencies = currency.options;
-  protected readonly ready = this.store.ready;
   protected readonly fields = columns;
   protected readonly fieldLabels = {
     date: $localize`:@@personalMovementDate:Date`,
@@ -232,20 +236,21 @@ export class LocalImport {
     this.busy.set(true);
     this.savingRfc.set(true);
     this.rfcStatus.set(null);
+    const feedback = this.saveFeedback(() => this.invoice() === invoice);
 
     try {
       await this.store.update(
         (ledger) => ({ ...ledger, ownerRfc: parsed.data }),
         () => !this.destroyRef.destroyed,
+        undefined,
+        feedback.beforeWrite,
       );
 
       if (this.invoice() === invoice) {
         await this.refreshInvoice(invoice);
       }
     } catch {
-      if (this.invoice() === invoice) {
-        this.rfcStatus.set('error');
-      }
+      feedback.reportFailure(() => this.rfcStatus.set('error'));
     } finally {
       this.savingRfc.set(false);
       this.busy.set(false);
@@ -269,6 +274,7 @@ export class LocalImport {
 
     this.busy.set(true);
     this.error.set(null);
+    const feedback = this.saveFeedback(() => this.proposal() === active);
 
     try {
       const { before, revision } = active;
@@ -294,29 +300,32 @@ export class LocalImport {
         },
         () => !this.destroyRef.destroyed && this.proposal() === active && active.current(),
         revision,
+        feedback.beforeWrite,
       );
 
       this.clear();
       this.saved.set(true);
       this.applied.emit({ before, after });
     } catch (error) {
-      if (error instanceof VaultError && error.code === 'revision-conflict' && active.current()) {
-        const { batch, rowOptions } = active;
+      feedback.reportFailure(() => {
+        if (error instanceof VaultError && error.code === 'revision-conflict' && active.current()) {
+          const { batch, rowOptions } = active;
 
-        if (batch.groups[0].rows.some(({ source }) => source.format === 'cfdi')) {
-          this.clear();
-          this.error.set(readCfdiAgain);
+          if (batch.groups[0].rows.some(({ source }) => source.format === 'cfdi')) {
+            this.clear();
+            this.error.set(readCfdiAgain);
+          } else {
+            this.setProposal({ ...batch, groups: batch.groups.map((group) => ({ ...group })) }, rowOptions);
+            this.error.set(reviewChanged);
+          }
+        } else if (error instanceof LedgerMovementLimit) {
+          this.error.set(importCapacityMessage(active.before));
+        } else if (error instanceof LedgerStorageLimit) {
+          this.error.set(ledgerChangeError(error));
         } else {
-          this.setProposal({ ...batch, groups: batch.groups.map((group) => ({ ...group })) }, rowOptions);
-          this.error.set(reviewChanged);
+          this.error.set(saveImportError(error));
         }
-      } else if (error instanceof LedgerMovementLimit) {
-        this.error.set(importCapacityMessage(active.before));
-      } else if (error instanceof LedgerStorageLimit) {
-        this.error.set(ledgerChangeError(error));
-      } else {
-        this.error.set(saveImportError(error));
-      }
+      });
     } finally {
       this.busy.set(false);
     }

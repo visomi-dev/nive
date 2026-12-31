@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 
 import type { Locator, Page } from '@playwright/test';
-import { budgetPeriodContaining, localCalendarDate, previousBudgetPeriod } from '@nive/finance';
+import { budgetPeriodContaining, localCalendarDate, nextBudgetPeriod, previousBudgetPeriod } from '@nive/finance';
 import { z } from 'zod';
 
 import { openMoreOptions } from './support/more-options';
@@ -254,6 +254,7 @@ test(
       await capture(owner, '01-empty');
 
       const period = budgetPeriodContaining('biweekly', localCalendarDate());
+      const nextPeriod = nextBudgetPeriod(period);
       const month = period.start.slice(0, 7);
       const prior = previousBudgetPeriod(budgetPeriodContaining('monthly', period.start)).start;
       const secondDate = `${month}-${String(Number(period.start.slice(8)) + 4).padStart(2, '0')}`;
@@ -319,6 +320,17 @@ test(
               group: 'Limpieza',
               manualEstimateMinor: '12000',
             },
+            {
+              id: crypto.randomUUID(),
+              date: nextPeriod.start,
+              name: 'Verduras de temporada',
+            },
+            {
+              id: crypto.randomUUID(),
+              date: nextPeriod.end,
+              name: 'Suministros de limpieza',
+              manualEstimateMinor: '18550',
+            },
           ],
         });
 
@@ -328,7 +340,24 @@ test(
         expect(reviews.at(-1)).toContain('Mercado');
         expect(reviews.at(-1)).toContain('Update your connected AI assistants');
 
-        await waitForRequestWindow(24);
+        const pending = await mcp.call('nive_household_to_pay', { scopeId, date: period.end });
+        const payload = z
+          .object({ status: z.literal('ok'), data: z.record(z.string(), z.unknown()) })
+          .parse(pending.structuredContent);
+        const cli = local.command(['household', 'to-pay', '--scope', scopeId, '--date', period.end, '--json']);
+
+        await cli.success();
+
+        expect(payload).toMatchObject({
+          status: 'ok',
+          data: { next: { period: nextPeriod, totalMinor: '18550', withoutAmount: 1 } },
+        });
+
+        expect(JSON.parse(cli.output().trimEnd().split('\n').at(-1)!)).toEqual(payload);
+
+        expect(reviews).toHaveLength(priorApprovals + 1);
+
+        await waitForRequestWindow();
 
         await expect(vaultSync(owner)).toHaveText('Tus datos están sincronizados', householdSync);
 
@@ -348,7 +377,31 @@ test(
 
         await expect(owner.getByRole('region', { name: 'Estimado por grupo' }).getByText('Limpieza')).toBeVisible();
 
-        await supermarket.click();
+        await owner.getByRole('main').getByRole('link', { name: 'Hogar', exact: true }).click();
+
+        const toPay = owner.getByRole('region', { name: 'Por pagar' });
+        const payments = toPay.getByRole('link');
+        const showAll = toPay.getByRole('button', { name: 'Ver todos los pagos' });
+
+        await expect(payments).toHaveCount(4);
+
+        await expect(payments.last()).toContainText('Sin monto');
+
+        await expect(payments.last().locator('time')).toHaveAttribute('datetime', nextPeriod.start);
+
+        await showAll.focus();
+
+        await showAll.press('Enter');
+
+        const showFewer = toPay.getByRole('button', { name: 'Ver menos pagos' });
+
+        await expect(showFewer).toHaveAttribute('aria-expanded', 'true');
+
+        await expect(showFewer).toBeFocused();
+
+        await expect(payments).toHaveCount(5);
+
+        await toPay.getByRole('link', { name: /^Supermercado/ }).click();
 
         await expect(owner.getByRole('heading', { name: 'Supermercado' })).toBeVisible();
 
@@ -415,7 +468,7 @@ test(
 
         await openSharedPurchase(member, memberHome);
 
-        await waitForRequestWindow(25);
+        await waitForRequestWindow();
 
         await owner.context().setOffline(true);
 
@@ -454,6 +507,8 @@ test(
         await expect(cart.getByRole('listitem').last()).toContainText('Tortillas');
 
         await capture(owner, '04-partly-checked');
+
+        await waitForRequestWindow();
 
         await owner.getByRole('button', { name: /^Limones/ }).tap();
 
@@ -516,7 +571,7 @@ test(
 
         await expect(member.getByText('Despensa', { exact: true })).toBeVisible();
 
-        await waitForRequestWindow(20);
+        await waitForRequestWindow();
 
         const recordedPurchaseOptions = await openMoreOptions(owner);
 

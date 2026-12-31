@@ -1,9 +1,9 @@
-import { assistantBudgetConfig } from '@nive/backend-assistant';
+import { assistantBudgetConfig, assistantJobsEnabled } from '@nive/backend-assistant';
 import { documentStorageEnabled } from '@nive/backend-assistant/documents';
 import { webPushConfig } from '@nive/backend-notifications';
 
 export function workerConfig(environment: NodeJS.ProcessEnv) {
-  const assistantEnabled = environment['ASSISTANT_JOBS'] === 'on';
+  const assistantEnabled = assistantJobsEnabled(environment);
   const paymentsEnabled = environment['PAYMENT_REMINDERS'] === 'on';
   const documents = documentStorageEnabled(environment);
 
@@ -11,8 +11,10 @@ export function workerConfig(environment: NodeJS.ProcessEnv) {
     return undefined;
   }
 
-  if (assistantEnabled && environment['NODE_ENV'] === 'production') {
-    throw new Error('assistant_synthetic_in_production');
+  const nodeEnv = environment['NODE_ENV'];
+
+  if (assistantEnabled && nodeEnv !== 'development' && nodeEnv !== 'test') {
+    throw new Error('assistant_worker_environment_unsupported');
   }
 
   const databaseUrl = environment['DATABASE_URL'] ?? '';

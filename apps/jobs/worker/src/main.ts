@@ -1,8 +1,10 @@
 import {
   AssistantJobStore,
+  assistantJobsEnabled,
   createAssistantConsumer,
   createAssistantQueue,
   runAssistantJob,
+  type JobHandler,
 } from '@nive/backend-assistant';
 import { documentStorageEnabled } from '@nive/backend-assistant/documents';
 import { startPaymentReminderSender } from '@nive/backend-notifications';
@@ -12,8 +14,12 @@ import { Redis } from 'ioredis';
 
 import packageJson from '../package.json' with { type: 'json' };
 
+import { assistantProcessJob } from './assistant-process';
 import { workerConfig, type AssistantWorkerConfig } from './config';
 import { workerSweep } from './sweep';
+
+const shutdownDeadlineMs = 15_000;
+const shutdownCleanupMs = 3_000;
 
 async function within<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -32,8 +38,8 @@ async function within<T>(work: Promise<T>, ms: number): Promise<T> {
   }
 }
 
-async function main() {
-  const assistantEnabled = process.env.ASSISTANT_JOBS === 'on';
+export async function startWorker(assistantHandler: JobHandler = assistantProcessJob) {
+  const assistantEnabled = assistantJobsEnabled(process.env);
   const paymentsEnabled = process.env.PAYMENT_REMINDERS === 'on';
 
   if (!assistantEnabled && !paymentsEnabled && !documentStorageEnabled(process.env)) {
@@ -50,6 +56,7 @@ async function main() {
   let queue: ReturnType<typeof createAssistantQueue> | undefined;
   let consumer: ReturnType<typeof createAssistantConsumer> | undefined;
   const sweep = workerSweep(reportFailure);
+  const shutdown = new AbortController();
   let sweepAssistant: (() => Promise<void>) | undefined;
   let stopReminders: (() => Promise<void>) | undefined;
   let stopping = false;
@@ -75,6 +82,12 @@ async function main() {
     }
 
     stopping = true;
+    const forceStop =
+      exitCode === 0 ? setTimeout(() => shutdown.abort(), shutdownDeadlineMs - shutdownCleanupMs) : undefined;
+
+    if (exitCode !== 0) {
+      shutdown.abort();
+    }
 
     try {
       // Drain the consumer before closing Redis or PostgreSQL. A crash leaves the lease for the sweep.
@@ -85,12 +98,13 @@ async function main() {
 
           requireSettled([...drain, ...close]);
         })(),
-        15_000,
+        shutdownDeadlineMs,
       );
     } catch {
       telemetry.event('runtime.failed', 'shutdown_failed');
       exitCode = 1;
     } finally {
+      clearTimeout(forceStop);
       connections.forEach((connection) => connection.disconnect());
     }
 
@@ -107,8 +121,6 @@ async function main() {
     db: DatabaseResource['db'],
     { redisUrl, concurrency, budget }: AssistantWorkerConfig,
   ) {
-    const { syntheticJob } = await import('./synthetic');
-
     if (stopping) {
       return;
     }
@@ -140,7 +152,14 @@ async function main() {
         telemetry.runJob(
           undefined,
           async () => {
-            const result = await runAssistantJob(store, syntheticJob, id);
+            if (stopping) {
+              return;
+            }
+
+            const result = await runAssistantJob(store, assistantHandler, id, {
+              shutdown: shutdown.signal,
+              waitForHandlerOnAbort: true,
+            });
 
             if (result === 'failed' || result === 'queued' || result === 'interrupted') {
               throw new Error('assistant_job_attempt_failed');
@@ -222,6 +241,8 @@ function requireSettled(results: PromiseSettledResult<unknown>[]) {
   }
 }
 
-void main().catch(() => {
-  process.exitCode = 1;
-});
+if (import.meta.main) {
+  void startWorker().catch(() => {
+    process.exitCode = 1;
+  });
+}

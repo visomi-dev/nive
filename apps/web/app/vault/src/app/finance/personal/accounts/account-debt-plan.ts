@@ -10,6 +10,7 @@ import {
 import { Button, Field, Heading, Input, Select, Text } from '@nive/web-angular/ui';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 
+import { injectFinanceSaveFeedback } from '../../finance-save-notice';
 import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerConfirmation } from '../ledger-confirmation';
 import { LedgerDay } from '../ledger-day';
@@ -39,6 +40,8 @@ export class AccountDebtPlan {
   private readonly today = inject(LedgerDay).today;
 
   private readonly confirmation = viewChild.required(LedgerConfirmation);
+
+  private readonly saveFeedback = injectFinanceSaveFeedback('personal', () => Boolean(this.store.ledger()));
 
   protected readonly reviewing = signal(false);
   protected readonly feedback = signal('');
@@ -107,6 +110,7 @@ export class AccountDebtPlan {
 
     this.feedback.set('');
     const { snapshot } = result.proposal;
+    const feedback = this.saveFeedback();
 
     try {
       const saved = await this.changes.save(
@@ -122,6 +126,7 @@ export class AccountDebtPlan {
             },
             commit,
           ),
+        feedback.beforeWrite,
       );
 
       if (saved) {
@@ -129,8 +134,10 @@ export class AccountDebtPlan {
         this.approved.set(true);
       }
     } catch (error) {
-      this.feedback.set(ledgerChangeError(error));
-      this.preview.set(null);
+      feedback.reportFailure(() => {
+        this.feedback.set(ledgerChangeError(error));
+        this.preview.set(null);
+      });
     }
   }
 }

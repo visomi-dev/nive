@@ -46,6 +46,7 @@ export function purchaseItemCommand(action: string, option: Option) {
   const quantity = option('quantity');
   const unit = clearable(option('unit'));
   const unitPriceMinor = clearable(option('unit-price-minor'));
+  const category = option('category');
 
   switch (action) {
     case 'archive':
@@ -56,12 +57,24 @@ export function purchaseItemCommand(action: string, option: Option) {
         {
           kind: 'add-purchase-item',
           id,
-          item: { id: itemId, name, quantity, unit: unit ?? undefined, unitPriceMinor: unitPriceMinor ?? undefined },
+          item: {
+            id: itemId,
+            name,
+            quantity,
+            unit: unit ?? undefined,
+            unitPriceMinor: unitPriceMinor ?? undefined,
+            category,
+          },
         },
       ]);
     case 'item-edit':
       return householdWrite([
-        { kind: 'edit-purchase-item', id, itemId, changes: provided({ name, quantity, unit, unitPriceMinor }) },
+        {
+          kind: 'edit-purchase-item',
+          id,
+          itemId,
+          changes: provided({ name, quantity, unit, unitPriceMinor, category }),
+        },
       ]);
     case 'item-remove':
       return householdWrite([{ kind: 'remove-purchase-item', id, itemId }]);

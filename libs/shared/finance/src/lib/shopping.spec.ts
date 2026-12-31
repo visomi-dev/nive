@@ -17,6 +17,7 @@ import {
   voidMovement,
   type Ledger,
 } from './ledger';
+import { personalLedgerIndexText, splitPersonalLedger } from './personal-ledger-codec';
 import { shoppingListsView, shoppingSuggestions } from './shopping';
 
 const accountId = '10000000-0000-4000-8000-000000000001';
@@ -161,7 +162,13 @@ describe('shopping lists', () => {
 
     expect(boughtAgain.movements).toHaveLength(2);
     expect(shoppingListsView(boughtAgain, today)[0].pendingItems).toEqual([
-      { id: secondId, name: 'Pencil', estimateMinor: '500' },
+      {
+        id: secondId,
+        name: 'Pencil',
+        estimateMinor: '500',
+        effectiveCategory: 'uncategorized',
+        categoryExplicit: false,
+      },
     ]);
   });
 
@@ -196,7 +203,9 @@ describe('shopping lists', () => {
 
     const edited = await update(substitute);
 
-    expect(shoppingListsView(edited, today)[0].pendingItems).toEqual([{ id: secondId, name: 'Pen' }]);
+    expect(shoppingListsView(edited, today)[0].pendingItems).toEqual([
+      { id: secondId, name: 'Pen', effectiveCategory: 'uncategorized', categoryExplicit: false },
+    ]);
 
     const removed = await update(remove, edited);
     const renamed = await update({ action: 'rename', name: 'Updated list' }, removed);
@@ -289,5 +298,49 @@ describe('shopping lists', () => {
       expect(classifyFinanceChange(ledger, [add], today)).toBe('daily');
       expect(classifyFinanceChange(ledger, [{ ...purchase, date }], today)).toBe('daily');
     }
+  });
+});
+
+it('keeps old item bytes with and without an automatic choice', async () => {
+  const ledger = await withList();
+  const automatic = await apply(ledger, {
+    kind: 'update_shopping_list',
+    listId,
+    change: { action: 'edit_item', itemId: firstId, item: { category: 'automatic' } },
+  });
+  const oldList = `"shoppingLists":[{"id":"${listId}","name":"Synthetic shop","accountId":"${accountId}","category":"Books","archived":false,"items":[{"id":"${firstId}","name":"Notebook","estimateMinor":"2100"},{"id":"${secondId}","name":"Pencil","estimateMinor":"500"}]}]`;
+  const before = personalLedgerIndexText(splitPersonalLedger(ledger, newId).index);
+
+  expect(before).toContain(oldList);
+  expect(personalLedgerIndexText(splitPersonalLedger(automatic, newId).index)).toBe(before);
+  expect(automatic.shoppingLists?.[0].items[0]).not.toHaveProperty('category');
+});
+
+it('keeps an unfamiliar choice through an edit and purchase, until automatic is chosen', async () => {
+  const ledger = await withList();
+  const edit = (before: Ledger, item: { name?: string; estimateMinor?: string; category?: string }) =>
+    apply(before, { kind: 'update_shopping_list', listId, change: { action: 'edit_item', itemId: firstId, item } });
+  const categorized = await edit(ledger, { category: 'future-goods' });
+  const renamed = await edit(categorized, { name: 'Rice', estimateMinor: '2100' });
+  const [list] = shoppingListsView(renamed, today);
+
+  expect(list.pendingItems[0]).toMatchObject({
+    category: 'future-goods',
+    effectiveCategory: 'uncategorized',
+    categoryExplicit: true,
+    estimateMinor: '2100',
+  });
+
+  const bought = await apply(renamed, purchase);
+
+  expect(shoppingListsView(bought, today)[0].purchases[0].items[0]).toEqual(list.pendingItems[0]);
+
+  const automatic = await edit(renamed, { category: 'automatic' });
+
+  expect(automatic.shoppingLists?.[0].items[0]).not.toHaveProperty('category');
+  expect(shoppingListsView(automatic, today)[0].pendingItems[0]).toMatchObject({
+    effectiveCategory: 'pantry',
+    categoryExplicit: false,
+    estimateMinor: '2100',
   });
 });

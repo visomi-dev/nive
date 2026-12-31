@@ -15,13 +15,18 @@ export function shoppingWriteOperation(command: string, option: (key: string) =>
       const action = option('action')?.replaceAll('-', '_');
       const name = option('name');
       const estimateMinor = option('estimate-minor');
+      const category = option('category');
       const itemId = option('item');
       const change = {
         action,
         ...(itemId !== undefined && { itemId }),
         ...(action === 'add_item' || action === 'edit_item'
-          ? { item: { name, estimateMinor } }
-          : { ...(name !== undefined && { name }), ...(estimateMinor !== undefined && { estimateMinor }) }),
+          ? { item: { name, estimateMinor, category } }
+          : {
+              ...(name !== undefined && { name }),
+              ...(estimateMinor !== undefined && { estimateMinor }),
+              ...(category !== undefined && { category }),
+            }),
       };
 
       return { kind: 'update_shopping_list', listId: option('id'), change };
@@ -38,6 +43,16 @@ export function shoppingWriteOperation(command: string, option: (key: string) =>
     default:
       throw new InvalidFinanceInput('command');
   }
+}
+
+export function formatItemCategory({
+  effectiveCategory,
+  categoryExplicit,
+}: {
+  effectiveCategory: string;
+  categoryExplicit: boolean;
+}) {
+  return `${effectiveCategory} (${categoryExplicit ? 'set' : 'automatic'})`;
 }
 
 export function formatShopping({
@@ -63,8 +78,15 @@ export function formatShopping({
       }
 
       const items = (entries: typeof list.pendingItems) =>
-        entries.map(({ id, name, estimateMinor }) =>
-          [id, safeTerminalText(name), estimateMinor && money(estimateMinor)].filter(Boolean).join(' · '),
+        entries.map((item) =>
+          [
+            item.id,
+            safeTerminalText(item.name),
+            item.estimateMinor && money(item.estimateMinor),
+            formatItemCategory(item),
+          ]
+            .filter(Boolean)
+            .join(' · '),
         );
       let comparison = '';
 

@@ -1,4 +1,12 @@
-import { currency, expenseItemHistoryResult, expenseItems, itemHistorySelection } from '@nive/finance';
+import {
+  budgetPeriodSchema,
+  currency,
+  expenseItemHistoryResult,
+  expenseItems,
+  itemHistorySelection,
+  shoppingCategoryChoice,
+  shoppingCategoryReadFields,
+} from '@nive/finance';
 import {
   householdAccountSchema,
   householdContributionSchema,
@@ -18,9 +26,12 @@ import {
   recordPurchaseInput,
   repeatPurchaseInput,
   householdMonthSchema,
+  householdRoleSchema,
   householdRecurringExpenseSchema,
 } from '@nive/household';
 import { z } from 'zod';
+
+import { spendingMonthSelection, spendingReportSchema } from './spending-report';
 
 const expense = householdExpenseFields.omit({ voided: true, recurringId: true });
 const contribution = householdContributionSchema.omit({ voided: true });
@@ -85,6 +96,7 @@ export const householdOperations = {
     itemId: z.uuid(),
     changes: item
       .extend({
+        category: shoppingCategoryChoice.optional(),
         unit: item.shape.unit.unwrap().nullable(),
         unitPriceMinor: item.shape.unitPriceMinor.unwrap().nullable(),
       })
@@ -190,9 +202,13 @@ export class HouseholdImportRowsError extends Error {
 export const householdQuery = z.discriminatedUnion('query', [
   itemHistorySelection.extend({ query: z.literal('item-history') }),
   z.strictObject({ query: z.literal('month'), month: householdMonthSchema.optional() }),
+  spendingMonthSelection.extend({ query: z.literal('spending') }),
+  z.strictObject({ query: z.literal('months') }),
+  z.strictObject({ query: z.literal('members') }),
   z.strictObject({ query: z.literal('recurring-list') }),
   z.strictObject({ query: z.literal('accounts') }),
   z.strictObject({ query: z.literal('purchase-plan'), date: z.iso.date().optional() }),
+  z.strictObject({ query: z.literal('to-pay'), date: z.iso.date().optional() }),
   z.strictObject({ query: z.literal('recurring-due'), month: householdMonthSchema.optional() }),
 ]);
 export const readHouseholdCommand = z.strictObject({ kind: z.literal('household-read'), read: householdQuery });
@@ -227,10 +243,35 @@ export const householdCapacityFailure = z.strictObject({
 });
 const planMinor = z.string().regex(/^(0|-?[1-9][0-9]*)$/);
 const estimateSummary = { estimateMinor: planMinor, leftMinor: planMinor };
+const paymentDetails = z.strictObject({ id: z.uuid(), name: z.string(), date: z.iso.date() });
+const toPayGroup = z.strictObject({
+  period: budgetPeriodSchema.extend({ kind: z.literal('biweekly') }),
+  items: z.array(
+    z.discriminatedUnion('kind', [
+      paymentDetails.extend({ kind: z.literal('purchase'), amountMinor: planMinor.optional() }),
+      paymentDetails.extend({ kind: z.literal('recurring'), month: householdMonthSchema, amountMinor: planMinor }),
+    ]),
+  ),
+  totalMinor: planMinor,
+  withoutAmount: z.int().nonnegative(),
+});
 
 export const householdReadData = z.union([
+  spendingReportSchema,
+  z.strictObject({
+    currency,
+    months: z.array(
+      z.strictObject({ month: householdMonthSchema, spentMinor: planMinor, contributedMinor: planMinor }),
+    ),
+  }),
+  z.strictObject({
+    members: z.array(
+      z.strictObject({ id: z.uuid(), name: z.string(), role: householdRoleSchema.nullable(), self: z.boolean() }),
+    ),
+  }),
   z.strictObject({ currency, accounts: z.array(householdSharedAccountSchema.extend({ balanceMinor: planMinor })) }),
   z.strictObject({ currency, itemHistory: expenseItemHistoryResult.nullable() }),
+  z.strictObject({ currency, current: toPayGroup, next: toPayGroup }),
   z.strictObject({
     currency,
     period: z.strictObject({ kind: z.literal('biweekly'), start: z.iso.date(), end: z.iso.date() }),
@@ -238,6 +279,7 @@ export const householdReadData = z.union([
     groups: z.array(z.strictObject({ group: z.string().optional(), ...estimateSummary })),
     purchases: z.array(
       plannedPurchaseSchema.extend({
+        items: z.array(plannedPurchaseSchema.shape.items.element.extend(shoppingCategoryReadFields)),
         estimateMinor: planMinor.optional(),
         actualMinor: planMinor.optional(),
         differenceMinor: planMinor.optional(),

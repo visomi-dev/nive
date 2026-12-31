@@ -36,6 +36,7 @@ import { Alert, Button, Heading, Link, LinkButton, Text } from '@nive/web-angula
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 
+import { injectFinanceSaveFeedback } from '../../finance-save-notice';
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { PersonalActivityDisclosure } from '../activity/personal-activity-disclosure';
 import { PersonalActivityPanel } from '../activity/personal-activity-panel';
@@ -135,9 +136,11 @@ export class Movements {
   });
 
   readonly month = model('');
+
   protected readonly currentMonth = computed(() => this.state?.month() ?? this.month());
 
   protected readonly selection = this.state?.selection ?? signal<MovementSelection>({});
+
   private readonly filters = computed(() => ({ ...this.selection(), month: this.currentMonth() || undefined }));
 
   protected readonly navigationRow = linkedSignal({
@@ -154,6 +157,7 @@ export class Movements {
   });
 
   protected readonly ledger = this.store.ledger;
+
   protected readonly rowsInView = computed(() => {
     const ledger = this.ledger();
 
@@ -194,6 +198,7 @@ export class Movements {
     return Math.max(this.shownCount(), Math.ceil((index + 1) / movementStep) * movementStep);
   });
 
+  private readonly saveFeedback = injectFinanceSaveFeedback('personal', () => Boolean(this.ledger()));
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   private readonly rows = viewChildren<unknown, ElementRef<HTMLElement>>('row', { read: ElementRef });
   private readonly moreButton = viewChild<ElementRef<HTMLButtonElement>>('moreButton');
@@ -325,6 +330,8 @@ export class Movements {
 
     this.error.set('');
 
+    const feedback = this.saveFeedback();
+
     try {
       await this.confirmation().request(
         {
@@ -334,7 +341,12 @@ export class Movements {
           action: $localize`:@@personalHouseholdWithdrawalAction:Mark household withdrawal`,
         },
         async () => {
-          await this.store.update((ledger) => markHouseholdWithdrawal(ledger, entry.id));
+          await this.store.update(
+            (ledger) => markHouseholdWithdrawal(ledger, entry.id),
+            undefined,
+            undefined,
+            feedback.beforeWrite,
+          );
 
           return { ledger: this.store.ledger()!, revision: this.store.revision()! };
         },
@@ -342,7 +354,7 @@ export class Movements {
 
       this.focus.set(entry.id);
     } catch (error) {
-      this.error.set(ledgerChangeError(error));
+      feedback.reportFailure(() => this.error.set(ledgerChangeError(error)));
     }
   }
 
@@ -447,9 +459,13 @@ export class Movements {
     this.error.set('');
     this.saved.set(null);
 
+    const feedback = this.saveFeedback();
+
     try {
-      const result = await this.changes.save(operation, (before, after, commit) =>
-        this.confirm(operation, before, after, commit),
+      const result = await this.changes.save(
+        operation,
+        (before, after, commit) => this.confirm(operation, before, after, commit),
+        feedback.beforeWrite,
       );
 
       this.saved.set(result ? operation.kind : null);
@@ -464,7 +480,7 @@ export class Movements {
 
       return Boolean(result);
     } catch (error) {
-      this.error.set(ledgerChangeError(error));
+      feedback.reportFailure(() => this.error.set(ledgerChangeError(error)));
 
       return false;
     }
