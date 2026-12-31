@@ -11,6 +11,7 @@ import {
   type MovementInput,
 } from '@nive/finance';
 import {
+  isAssistantJobKeyRecord,
   maxSyncBatchWrites,
   syncActivityBody,
   syncActivityPageSchema,
@@ -295,6 +296,10 @@ class ActivityProjection {
 
     if (this.batch.length > maxSyncBatchWrites) {
       this.publishes.delete(this.batch.shift()!.cursor);
+    }
+
+    if (isAssistantJobKeyRecord(event.envelope.context)) {
+      return;
     }
 
     const { objectId, revision, kind } = event.envelope.context;

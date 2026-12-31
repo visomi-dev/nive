@@ -1,8 +1,7 @@
-import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { execFile, execFileSync } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { promisify } from 'node:util';
 
 import {
   addAccount,
@@ -16,18 +15,8 @@ import {
   personalLedgerObjectId,
   postMovement,
 } from '@nive/finance';
-import {
-  syncCheckpointMessage,
-  type dataEnvelopeSchema,
-  type wrappingContextSchema,
-  syncPendingWriteSchema,
-  syncReadSchema,
-  syncWriteMembers,
-  vaultLocalKey,
-  type MembershipHead,
-  type SyncEvent,
-} from '@visomi-stack/shared-db';
-import { replicaId, type PendingWrite } from '@visomi-stack/web-frontend-db';
+import { type dataEnvelopeSchema, type wrappingContextSchema, syncWriteMembers } from '@visomi-stack/shared-db';
+import { replicaId } from '@visomi-stack/web-frontend-db';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
@@ -38,101 +27,14 @@ import { expect, it, vi } from 'vitest';
 import { financePlanDigest } from './finance-protocol';
 import { VaultAgent } from './vault-agent';
 import { newBinding, RuntimeCustody } from './vault-custody';
-import { VaultHttpError, type VaultHttp } from './vault-http';
+import { excludesJobRoot, installJobKeyFixture } from './vault-job-key.fixture';
 import { VaultLedger } from './vault-ledger';
+import { personalLedgerFixture } from './vault-personal-ledger.fixture';
 import { vaultCommand } from './vault-protocol';
 import { startVaultSocket } from './vault-socket';
 import { FileVaultStorage } from './vault-storage';
 
 const syntheticPin = () => new TextEncoder().encode('024681');
-
-async function fixture() {
-  const directory = await mkdtemp(join(tmpdir(), 'nive-batch-'));
-  const scope = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() };
-  const head: MembershipHead = {
-    ownerId: crypto.randomUUID(),
-    key: { ...vaultLocalKey(scope), generation: 1 },
-    pin: { epoch: 1, checkpoint: 'A'.repeat(43) },
-    members: new Map(),
-    previouslyEnrolled: new Set(),
-    rotating: false,
-  };
-  const signal = new AbortController().signal;
-  const events: SyncEvent[] = [];
-  const requests: PendingWrite[] = [];
-  let rejectSingle = false;
-  const position = () => ({ cursor: events.length, checkpoint: events.at(-1)?.checkpoint ?? null });
-  const api = {
-    ownerId: head.ownerId,
-    origin: 'http://localhost:8080',
-    csrf: 'synthetic-csrf',
-    async request(path: string, _signal: AbortSignal, body: unknown) {
-      if (path.endsWith('/sync/checkpoint')) {
-        return;
-      }
-
-      if (path.endsWith('/sync/pull')) {
-        const request = syncReadSchema.parse(body);
-
-        expect(request).toMatchObject({ protocols: [2] });
-
-        if (request.capacity && request.capacity.bytes * 2 > 64 * 1024 * 1024) {
-          throw new VaultHttpError(413, 'quota_exceeded');
-        }
-
-        return {
-          protocol: 2,
-          generation: 1,
-          epoch: 1,
-          phase: 'ready',
-          writerAccepted: events.length,
-          more: false,
-          head: position(),
-          events: events.slice(request.head.cursor),
-        };
-      }
-
-      expect(path).toMatch(/\/sync\/push$/);
-      const { protocols, ...payload } = body as PendingWrite & { protocols?: number[] };
-      const write = syncPendingWriteSchema.parse(payload);
-
-      requests.push(write);
-
-      if (rejectSingle && write.writes.length === 1) {
-        throw new VaultHttpError(413, 'quota_exceeded');
-      }
-
-      if (write.protocol === 2) {
-        expect(protocols).toEqual([2]);
-      }
-
-      for (const { envelope } of syncWriteMembers(write)) {
-        const before = position();
-        const cursor = before.cursor + 1;
-
-        expect(envelope.context.previousCheckpoint).toBe(before.checkpoint);
-        const checkpoint = createHash('sha256')
-          .update(syncCheckpointMessage(cursor, before.checkpoint, envelope))
-          .digest('base64url');
-
-        events.push({ cursor, checkpoint, previousCheckpoint: before.checkpoint, envelope });
-      }
-
-      return { ...position(), protocol: write.protocol };
-    },
-  } as unknown as VaultHttp;
-
-  return {
-    directory,
-    head,
-    signal,
-    api,
-    requests,
-    rejectSingleWrites: (value: boolean) => {
-      rejectSingle = value;
-    },
-  };
-}
 
 it.each([
   { scenario: 'an atomic indexed save', months: 1, exceedsQuota: false },
@@ -141,7 +43,8 @@ it.each([
 ])(
   'keeps the Personal ledger readable after $scenario',
   async ({ months, exceedsQuota }) => {
-    const { directory, head, signal, api, requests, rejectSingleWrites } = await fixture();
+    const fixture = await personalLedgerFixture();
+    const { directory, head, signal, api, requests, rejectSingleWrites, append, position } = fixture;
     const binding = newBinding(api, head.key);
     const storage = await FileVaultStorage.open(directory);
     const custody = await RuntimeCustody.open(storage, binding, new TextEncoder().encode('024681'), signal);
@@ -149,7 +52,19 @@ it.each([
     try {
       await custody.device.unlock(true);
 
-      await custody.vault.initialize(binding);
+      if (months === 80) {
+        const jobRoot = crypto.getRandomValues(new Uint8Array(32));
+
+        try {
+          const envelope = await installJobKeyFixture(custody.vault, binding, jobRoot, position().checkpoint);
+
+          append(envelope);
+        } finally {
+          jobRoot.fill(0);
+        }
+      } else {
+        await custody.vault.initialize(binding);
+      }
 
       await storage.setEnrollment({ binding, anchor: head.pin });
 
@@ -260,7 +175,7 @@ it.each([
 );
 
 it('imports 3,001 rows over MCP and IPC, reopens the synced vault, and replays without duplicates', async () => {
-  const { directory, head, signal, api, requests } = await fixture();
+  const { directory, head, signal, api, requests, append, position } = await personalLedgerFixture();
   const binding = newBinding(api, head.key);
   const storage = await FileVaultStorage.open(directory);
   const custody = await RuntimeCustody.open(storage, binding, syntheticPin(), signal);
@@ -295,6 +210,10 @@ it('imports 3,001 rows over MCP and IPC, reopens the synced vault, and replays w
     .mockImplementation(async (raw, _notify, _confirm, ipcSignal, options) => {
       const command = vaultCommand.parse(raw);
 
+      if (command.kind === 'finance-read') {
+        return store.query(command.read);
+      }
+
       if (command.kind === 'prepare-import') {
         return store.prepareImport(head, command.batch, command.readOnly);
       }
@@ -326,13 +245,28 @@ it('imports 3,001 rows over MCP and IPC, reopens the synced vault, and replays w
 
     return { action: part === 2 && declineSecond ? 'decline' : 'accept' };
   });
-  const call = (requestId = input.requestId) =>
-    client.callTool({ name: 'nive_import_file', arguments: { ...input, requestId } }, undefined, { timeout: 25_000 });
+  const jobRoot = crypto.getRandomValues(new Uint8Array(32));
+  const diagnostics: Buffer[] = [];
+  const call = async (requestId = input.requestId, exportPlan = false) => {
+    const output = await client.callTool(
+      { name: 'nive_import_file', arguments: { ...input, requestId, exportPlan } },
+      undefined,
+      {
+        timeout: 25_000,
+      },
+    );
+
+    expect(excludesJobRoot(Buffer.from(JSON.stringify(output)), jobRoot)).toBe(true);
+
+    return output;
+  };
 
   try {
     await custody.device.unlock(true);
 
-    await custody.vault.initialize(binding);
+    const jobKey = await installJobKeyFixture(custody.vault, binding, jobRoot, position().checkpoint);
+
+    append(jobKey);
 
     await storage.setEnrollment({ binding, anchor: head.pin });
 
@@ -360,6 +294,35 @@ it('imports 3,001 rows over MCP and IPC, reopens the synced vault, and replays w
     stop = closeSocket;
 
     await client.connect(transport);
+
+    transport.stderr?.on('data', (chunk: Buffer) => diagnostics.push(chunk));
+
+    const cli = await promisify(execFile)(
+      process.execPath,
+      [join(root, 'dist/apps/cli/runtime/cli.mjs'), 'accounts', 'list', '--json'],
+      { env: { NIVE_RUNTIME_DIR: directory, NIVE_WEB_ORIGIN: origin }, timeout: 7_500 },
+    );
+
+    expect(cli.stdout.includes('Synthetic statement account')).toBe(true);
+    expect(excludesJobRoot(Buffer.from(cli.stdout + cli.stderr), jobRoot)).toBe(true);
+
+    const exported = await call(crypto.randomUUID(), true);
+    const planResult = exported.structuredContent;
+
+    if (
+      typeof planResult !== 'object' ||
+      planResult === null ||
+      !('path' in planResult) ||
+      typeof planResult.path !== 'string'
+    ) {
+      throw new Error('expected-plan-export');
+    }
+
+    expect(planResult).toMatchObject({ status: 'exported' });
+
+    const plan = await readFile(planResult.path);
+
+    expect(excludesJobRoot(plan, jobRoot)).toBe(true);
 
     await expect(call()).resolves.toMatchObject({
       structuredContent: { status: 'decline', completedParts: 1, totalParts: 2 },
@@ -408,6 +371,8 @@ it('imports 3,001 rows over MCP and IPC, reopens the synced vault, and replays w
       reopenedCustody.close();
     }
   } finally {
+    jobRoot.fill(0);
+
     await client.close();
 
     stop?.();

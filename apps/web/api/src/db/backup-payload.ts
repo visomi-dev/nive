@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
 import { vaultSchema, type BackupObjects } from '@visomi-stack/backend-db';
-import { dataEnvelopeSchema, deserializeDataEnvelope, encodedBytes, type DataEnvelope } from '@visomi-stack/shared-db';
+import {
+  dataEnvelopeSchema,
+  deserializeDataEnvelope,
+  encodedBytes,
+  isAssistantJobKeyRecord,
+  type DataEnvelope,
+} from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
 import { and, asc, eq, inArray, notExists, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -186,9 +192,12 @@ export class BackupPayloads {
     scope: Pick<ScopeAccess['scope'], 'id' | 'objectBackup'>,
     value: StoredEnvelope,
     bytes: number,
+    personal = false,
   ): Promise<DataEnvelope> {
     if (!scope.objectBackup) {
-      return dataEnvelopeSchema.parse(value);
+      const envelope = dataEnvelopeSchema.parse(value);
+
+      return requireEnvelopeWorkspace(envelope, personal);
     }
 
     const objects = this.requireObjects();
@@ -212,7 +221,7 @@ export class BackupPayloads {
         throw new Error();
       }
 
-      return envelope;
+      return requireEnvelopeWorkspace(envelope, personal);
     } catch {
       throw new HttpError(503, 'vault_backup_unavailable');
     }
@@ -373,4 +382,12 @@ export class BackupPayloads {
 
     return staged;
   }
+}
+
+function requireEnvelopeWorkspace(envelope: DataEnvelope, personal: boolean): DataEnvelope {
+  if (!personal && isAssistantJobKeyRecord(envelope.context)) {
+    throw new HttpError(409, 'envelope_context_invalid');
+  }
+
+  return envelope;
 }

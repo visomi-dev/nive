@@ -5,7 +5,12 @@ import {
   parsePersonalLedgerIndex,
 } from '@nive/finance';
 import { householdLedgerObjectId, readHouseholdLayout } from '@nive/household';
-import type { DataContext, DataEnvelope, WrappingContext } from '@visomi-stack/shared-db';
+import {
+  isAssistantJobKeyRecord,
+  type DataContext,
+  type DataEnvelope,
+  type WrappingContext,
+} from '@visomi-stack/shared-db';
 import {
   prepareSyncWrites,
   validateVaultEnvelope,
@@ -25,7 +30,7 @@ export async function readLedgerUnit(
 ) {
   const envelope = await storage.unit(replicaId, objectId);
 
-  if (!envelope || envelope.context.kind === 'tombstone') {
+  if (!envelope || envelope.context.kind === 'tombstone' || isAssistantJobKeyRecord(envelope.context)) {
     return undefined;
   }
 

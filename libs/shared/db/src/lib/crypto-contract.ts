@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { assistantJobKeyKind, isAssistantJobKeyRecord } from './assistant-job-key-kind';
+
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
 export const protocolIdSchema = z.uuid().refine((value) => value === value.toLowerCase());
@@ -86,10 +88,22 @@ export const dataContextSchema = z
     objectId: protocolIdSchema,
     schemaVersion: counter,
     revision: counter,
-    kind: z.enum(['record', 'event', 'snapshot', 'tombstone']),
+    kind: z.enum(['record', 'event', 'snapshot', 'tombstone', assistantJobKeyKind]),
     previousCheckpoint: encodedBytes(32).nullable(),
   })
-  .refine((context) => scopeContains(context.key.scope, context.target));
+  .refine((context) => scopeContains(context.key.scope, context.target))
+  .refine(
+    ({ kind, key, target, schemaVersion, objectId }) =>
+      !isAssistantJobKeyRecord({ kind }) ||
+      (schemaVersion === 1 &&
+        objectId[14] === '8' &&
+        key.product === 'synthetic-example' &&
+        key.domain === 'private-resources' &&
+        key.scope.kind === 'resource' &&
+        key.scope.groupId === null &&
+        target.kind === 'resource' &&
+        target.resourceId === key.scope.resourceId),
+  );
 export const maxVaultPlaintextBytes = 1_048_576;
 
 export const dataEnvelopeSchema = z.strictObject({

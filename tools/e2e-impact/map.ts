@@ -403,7 +403,7 @@ export const sourceTags = {
   'libs/web/frontend/db/src/lib/{db/replica-{outbox,storage}.ts,sync/**}': ['@sync', '@backup'],
   'libs/web/frontend/db/src/lib/db/{vault-key-row,vault-storage,pin-replacement}.ts': vaultTags,
   'libs/web/frontend/db/src/{pairing.ts,lib/vault/pairing-code.ts}': ['@pairing', '@runtime'],
-  'libs/web/frontend/db/src/lib/vault/validate-envelope.ts': vaultTags,
+  'libs/web/frontend/db/src/lib/vault/{assistant-job-key,validate-envelope}.ts': vaultTags,
   'libs/web/frontend/db/src/lib/vault/{backup,recovery,recovery-text,eff-large-wordlist}.ts': [
     '@recovery',
     '@backup',
@@ -433,7 +433,7 @@ export const sourceTags = {
   'libs/shared/db/src/lib/backup-contract.ts': ['@backup'],
   'libs/shared/db/src/lib/payment-reminders.ts': ['@shell', '@personal', '@runtime'],
   'libs/shared/db/src/lib/sync-activity*.ts': ['@runtime', '@personal', '@sync'],
-  'libs/shared/db/src/lib/{crypto-contract,device-contract,membership*,recovery-copy,sync-contract,vault-contract,vault-workspace}.ts':
+  'libs/shared/db/src/lib/{assistant-job-key-kind,crypto-contract,device-contract,membership*,recovery-copy,sync-contract,vault-contract,vault-workspace}.ts':
     vaultTags,
   'libs/shared/db/src/{index.ts,lib/{example,operations*,policy*}.ts}': [...vaultTags],
   'libs/shared/db/fixtures/**': vaultTags,
