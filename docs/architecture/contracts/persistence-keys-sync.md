@@ -362,6 +362,10 @@ device proof and an offer containing version 2. It signs
 `["pull", offer, cursor, checkpoint, limit, csrf]` with the ordered extensions
 for writer state, signed checkpoints and capacity. A numeric pull version, if
 used, must be 2. The response identifies protocol 2 on pages and floor recovery.
+Personal readers add `1001` to the signed offer to report support for job-key
+record version 1. The server stores the last verified report on that scoped
+device, clearing it when a verified pull omits `1001`. See the
+[reader gate](../assistant-job-keys.md#signed-reader-reporting) for compatibility and retention.
 
 A push signs the ordered v2 batch body, including when it writes one object.
 The receipt always carries protocol 2, cursor and checkpoint. The replica

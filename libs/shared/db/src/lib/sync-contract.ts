@@ -23,6 +23,9 @@ import { operationIdSchema } from './operations';
 import { keyDomainId } from './vault-contract';
 
 export const syncProtocol = 2;
+export const assistantJobKeyReaderVersion = 1;
+// Reserved pull offer entry for reading assistant job keys v1. Protocol 2 still selects the response format.
+export const assistantJobKeyReaderOffer = 1001;
 export const maxSyncBatchWrites = 64;
 // Leave room for request metadata within the vault router's 2 MiB limit.
 export const maxSyncBatchBytes = 2_000_000;
@@ -71,6 +74,12 @@ export const syncReadSchema = z.union([
   syncReadFields.extend({ protocol: z.literal(syncProtocol) }),
   syncReadFields.extend({ protocols: syncProtocolOfferSchema }),
 ]);
+
+export function reportedJobKeyReaderVersion(input: z.output<typeof syncReadSchema>): number | null {
+  return 'protocols' in input && input.protocols.includes(assistantJobKeyReaderOffer)
+    ? assistantJobKeyReaderVersion
+    : null;
+}
 
 /** Distinguishes a pull from a write and binds the existing signed sync action to the verified session. */
 export function syncReadBody(

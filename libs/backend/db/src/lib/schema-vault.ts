@@ -125,6 +125,7 @@ export const keyDevices = pgTable(
     removalRequested: boolean('removal_requested').notNull().default(false),
     writeGeneration: integer('write_generation').notNull().default(1),
     acceptedWrites: integer('accepted_writes').notNull().default(0),
+    jobKeyReaderVersion: integer('job_key_reader_version'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.scopeId, t.domain, t.id] }),

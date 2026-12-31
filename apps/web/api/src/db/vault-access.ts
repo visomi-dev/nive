@@ -156,6 +156,7 @@ export class VaultAccess {
         localAgent: keyDevices.localAgent,
         writeGeneration: keyDevices.writeGeneration,
         acceptedWrites: keyDevices.acceptedWrites,
+        jobKeyReaderVersion: keyDevices.jobKeyReaderVersion,
       })
       .from(keyDevices)
       .where(

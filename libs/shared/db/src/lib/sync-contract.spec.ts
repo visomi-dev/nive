@@ -4,15 +4,31 @@ import vector from '../../fixtures/crypto-v1.json';
 
 import { dataEnvelopeSchema, serializeDataEnvelope } from './crypto-contract';
 import {
+  assistantJobKeyReaderOffer,
+  reportedJobKeyReaderVersion,
   maxSyncBatchWrites,
   syncBatchBody,
   syncCheckpointMessage,
   syncProtocolOfferSchema,
   syncPushRequestSchema,
+  syncReadBody,
+  syncReadSchema,
   verifySyncPage,
 } from './sync-contract';
 
 describe('sync protocol selection', () => {
+  it('recognizes only the assigned reader offer and signs it in place', () => {
+    const head = { cursor: 0, checkpoint: null };
+    const read = (protocols: number[]) => syncReadSchema.parse({ head, protocols });
+    const supported = read([2, assistantJobKeyReaderOffer]);
+
+    expect(reportedJobKeyReaderVersion(supported)).toBe(1);
+    expect(syncReadBody(supported, 'synthetic-csrf')).toEqual(['pull', [2, 1001], 0, null, 25, 'synthetic-csrf']);
+    expect(reportedJobKeyReaderVersion(read([2, 1000, 1002]))).toBeNull();
+    expect(reportedJobKeyReaderVersion(syncReadSchema.parse({ head, protocol: 2 }))).toBeNull();
+    expect(syncReadSchema.safeParse({ head, protocols: [2], readerVersion: 1 }).success).toBe(false);
+  });
+
   it.each(
     [undefined, null, '1', [], [0], [1.5], ['1'], Array.from({ length: 17 }, () => 1)].map((offer) => ({ offer })),
   )('rejects the malformed offer $offer', ({ offer }) => {

@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "4e0115dc-d454-49e0-9a5d-a16b8500e0c0",
+  "prevIds": ["b4fdc594-84ab-4649-8f06-be1ccb11cf67"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "vault_key_devices", "job_key_reader_version"],
+      "writes": [
+        "s|col|public.vault_key_devices.job_key_reader_version",
+        "n|col|public.vault_key_devices.job_key_reader_version",
+        "e|col|public.vault_key_devices.job_key_reader_version"
+      ],
+      "reads": ["n|tbl|public.vault_key_devices", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_key_devices",
+        "name": "job_key_reader_version",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

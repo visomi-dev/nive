@@ -6,7 +6,6 @@ import {
   type KeyDomain,
   type SigningPin,
   type MembershipHead,
-  type MembershipMember,
   type MembershipPayload,
   type MembershipRecord,
   type RecoveryCopy,
@@ -18,10 +17,13 @@ import type { Access, ScopeAccess } from '../access/service';
 import { requireFullBrowser } from '../auth/shared/identity';
 import { requireRecoveryAuthentication } from '../auth/shared/security';
 
+import { committedMembership } from './committed-membership';
 import { membershipCrypto } from './device-proof';
 import { requireHistory, requireHouseholdHistoryCapacity } from './device-history';
 import { saveRecoveryCopy } from './recovery-copies';
 import { keyPredicate, VaultAccess, type PrivatePolicy } from './vault-access';
+
+export { committedMembership } from './committed-membership';
 
 const { keyDevices, keyMembership, keyScopes } = vaultSchema;
 
@@ -81,51 +83,6 @@ async function verified(record: MembershipRecord, prior?: MembershipHead) {
   } catch {
     throw new HttpError(400, 'device_proof_invalid');
   }
-}
-
-/** Replay the projection of the records already verified and committed by appendMembership. */
-export function committedMembership(log: readonly { record: MembershipRecord }[]): MembershipHead | undefined {
-  const first = log[0]?.record;
-
-  if (first?.payload.change.kind !== 'bootstrap') {
-    return;
-  }
-
-  const members = new Map<string, MembershipMember>();
-  const previouslyEnrolled = new Set<string>();
-  const add = ({ challenge, memberKind }: MembershipMember) => {
-    previouslyEnrolled.add(challenge.deviceId);
-    members.set(challenge.deviceId, { challenge, memberKind });
-  };
-  let rotating = false;
-
-  for (const {
-    record: {
-      payload: { change },
-    },
-  } of log) {
-    switch (change.kind) {
-      case 'bootstrap':
-      case 'approve': {
-        const { proof: _proof, ...challenge } = change.proof;
-
-        add({ challenge, memberKind: change.memberKind });
-        break;
-      }
-      case 'revoke':
-        change.deviceIds.forEach((id) => members.delete(id));
-        rotating = true;
-        break;
-      case 'rotate':
-        rotating = false;
-        break;
-    }
-  }
-
-  const last = log.at(-1)!.record;
-  const { ownerId, key, epoch } = last.payload;
-
-  return { ownerId, key, pin: { epoch, checkpoint: last.next }, members, previouslyEnrolled, rotating };
 }
 
 export async function appendMembership(
@@ -340,7 +297,7 @@ async function applyMembershipChange(
 
       await tx
         .update(keyDevices)
-        .set({ revokedAt: new Date(), removalRequested: false })
+        .set({ revokedAt: new Date(), removalRequested: false, jobKeyReaderVersion: null })
         .where(and(devices(context, key.domain), inArray(keyDevices.id, change.deviceIds)));
 
       phase = 'rotating';
