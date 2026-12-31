@@ -54,6 +54,7 @@
       "@visomi-stack/web-frontend-db/pairing": ["./libs/web/frontend/db/src/pairing.ts"],
       "@visomi-stack/web-frontend-db/storage": ["./libs/web/frontend/db/src/storage.ts"],
       "@visomi-stack/backend-db": ["./libs/backend/db/src/index.ts"],
+      "@visomi-stack/backend-db/assistant-job-policy": ["./libs/backend/db/src/assistant-job-policy.ts"],
       "@nive/backend-notifications": ["./libs/backend/notifications/src/index.ts"]
     }
   },

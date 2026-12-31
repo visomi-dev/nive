@@ -12,7 +12,11 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
+import { changeOffTopicCode, jobLimits, maxChangeRounds } from '../assistant-job-policy';
+
 import { users } from './schema-auth';
+
+export { changeOffTopicCode, jobLimits, maxChangeRounds } from '../assistant-job-policy';
 
 export const jobStates = [
   'queued',
@@ -35,11 +39,7 @@ export const jobFailureCodes = [
   'call_limit',
   'cost_limit',
 ] as const;
-export const changeOffTopicCode = 'assistant_change_off_topic';
 export const changeRoundCodes = [...jobFailureCodes, changeOffTopicCode] as const;
-
-export const jobLimits = { attempts: 4, activeMs: 600_000, modelCalls: 30, costMicroUsd: 100_000 } as const;
-export const maxChangeRounds = 5;
 
 const timestampColumn = (name: string) => timestamp(name, { withTimezone: true });
 const allowed = (values: readonly string[]) =>

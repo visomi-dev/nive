@@ -68,8 +68,7 @@ describe('selection rules for startup specs and lint configuration', () => {
     'tools/deployment/data-operation-storage.mjs',
     'tools/deployment/jaeger-check.mjs',
     'tools/deployment/telemetry-report.mjs',
-    'libs/shared/assistant-job-format/src/index.ts',
-    'libs/shared/assistant-job-format/fixtures/format-v1.json',
+    'libs/backend/db/src/assistant-job-policy.ts',
   ])('leaves %s to its own checks', (file) => {
     const plan = planSelection([file]);
 
@@ -210,6 +209,18 @@ describe('compiled API import in the inherited authentication spec', () => {
 });
 
 describe('Nive auth suite inputs', () => {
+  test.each([
+    'libs/shared/assistant-job-format/src/index.ts',
+    'libs/shared/assistant-job-format/src/lib/vault-record.ts',
+    'libs/shared/assistant-job-format/fixtures/format-v1.json',
+  ])('selects the same vault E2E areas as the consumer for %s', (file) => {
+    const plan = planSelection([file]);
+    const consumer = planSelection(['libs/web/frontend/db/src/lib/vault/assistant-job-key.ts']);
+
+    expect(plan.full).toBe(false);
+    expect(plan.tags).toEqual(consumer.tags);
+  });
+
   test.each([
     'apps/web/api/src/db/recovery-copies.ts',
     'apps/web/api/src/db/recovery-replacement.ts',

@@ -321,6 +321,8 @@ export const sourceTags = {
   'libs/web/frontend/db/src/lib/{db/replica-{outbox,storage}.ts,sync/**}': ['@sync', '@backup'],
   'libs/web/frontend/db/src/lib/db/{vault-key-row,vault-storage,pin-replacement}.ts': vaultTags,
   'libs/web/frontend/db/src/{pairing.ts,lib/vault/pairing-code.ts}': ['@pairing', '@runtime'],
+  // The vault bundle imports the shared assistant job format.
+  'libs/shared/assistant-job-format/**': vaultTags,
   'libs/web/frontend/db/src/lib/vault/{assistant-job-key,validate-envelope}.ts': vaultTags,
   'libs/web/frontend/db/src/lib/vault/{backup,recovery,recovery-text,eff-large-wordlist}.ts': [
     '@recovery',

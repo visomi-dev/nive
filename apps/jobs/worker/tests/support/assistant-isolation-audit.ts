@@ -43,7 +43,18 @@ export function markerAudit(people: readonly FixtureDocument[]) {
     requireIsolation(!containsLeak(content, allowed), `Private marker found in ${surface}`);
   }
 
-  return { containsLeak, inspect };
+  function checkOutputControl(worker: { stdout: readonly string[]; stderr: readonly string[] }, marker: string) {
+    for (const surface of ['stdout', 'stderr'] as const) {
+      const output = worker[surface].join('');
+
+      requireIsolation(output.includes(marker), `Child output control did not reach ${surface}`);
+      expect(() => inspect(surface, output)).toThrow(`Private marker found in ${surface}`);
+    }
+
+    process.stdout.write('Rejected child output markers on stdout and stderr.\n');
+  }
+
+  return { containsLeak, inspect, checkOutputControl };
 }
 
 export async function inspectWorker(

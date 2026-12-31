@@ -201,8 +201,10 @@ a one-shot database initializer. The HTTP executables own startup and shutdown.
 
 ## Assistant jobs
 
-`jobs-worker` owns its PostgreSQL pool, Redis connections, sweep and telemetry.
-Only the assistant mode loads the scripted fake model in development or test.
+`jobs-worker` owns PostgreSQL, Redis, leases, limits, balance writes and telemetry.
+Each assistant lease gets a fresh Linux child process for the scripted model.
+A bounded IPC channel carries only the job start, checkpoint, model accounting
+and outcome messages. The worker reaps the child before releasing its lease.
 
 PostgreSQL persists job state, attempt, usage and numbered checkpoints. The
 partial unique index permits one running job per person. Among a person's

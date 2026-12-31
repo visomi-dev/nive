@@ -1,8 +1,6 @@
-import { fork } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { AssistantJobStore, documentPartKey, documentsForJob } from '@nive/backend-assistant';
 import { type assistantSchema, createDatabase, documentSchema, type DatabaseResource } from '@visomi-stack/backend-db';
@@ -13,12 +11,7 @@ import { eq } from 'drizzle-orm';
 import { Redis } from 'ioredis';
 import { it, vi } from 'vitest';
 
-import {
-  inventedBudget,
-  inventedBudgetEnvironment,
-  syntheticGrant,
-  verifiedAssistantUser,
-} from './support/assistant-budget';
+import { inventedBudget, syntheticGrant, verifiedAssistantUser } from './support/assistant-budget';
 import {
   inspectPostgres,
   inspectRedis,
@@ -28,12 +21,18 @@ import {
   proveDetector,
   requireIsolation,
 } from './support/assistant-isolation-audit';
+import {
+  buildIsolationChild,
+  startWorker,
+  stopWorker,
+  waitForExit,
+  waitForHeld,
+  type Worker,
+} from './support/assistant-isolation-processes';
 import { waitForRecovery } from './support/assistant-isolation-recovery';
-import type { Fault, WorkerMessage } from './support/assistant-isolation-worker';
+import type { Fault } from './support/assistant-isolation-worker';
 
 const { documents, assistantJobDocuments } = documentSchema;
-const workerEntry = fileURLToPath(new URL('./support/assistant-isolation-worker.ts', import.meta.url));
-const tsconfig = fileURLToPath(new URL('../../../../tsconfig.base.json', import.meta.url));
 const sizes = [
   { size: 'small', people: 2, jobsPerPerson: 3 },
   { size: 'large', people: 50, jobsPerPerson: 40 },
@@ -153,45 +152,6 @@ async function checkDocumentBoundary(
     .values({ userId: owner.userId, jobId, documentId: owner.document.id });
 }
 
-function startWorker(telemetryDir: string, environment: NodeJS.ProcessEnv) {
-  const child = fork(workerEntry, [], {
-    env: {
-      ...environment,
-      ...inventedBudgetEnvironment,
-      NODE_ENV: 'test',
-      ASSISTANT_JOBS: 'on',
-      ISOLATION_TELEMETRY_DIR: telemetryDir,
-      TSX_TSCONFIG_PATH: tsconfig,
-      TSX_DISABLE_CACHE: '1',
-    },
-    execArgv: ['--import', 'tsx'],
-    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-  });
-  const stdout: string[] = [];
-  const stderr: string[] = [];
-  const messages: WorkerMessage[] = [];
-  const closed = new Promise<{ code: number | null; signal: string | null }>((resolve) => {
-    child.on('error', () => undefined);
-    child.once('close', (code, signal) => resolve({ code, signal }));
-  });
-
-  child.stdout!.setEncoding('utf8').on('data', (chunk: string) => stdout.push(chunk));
-  child.stderr!.setEncoding('utf8').on('data', (chunk: string) => stderr.push(chunk));
-  child.on('message', (message: WorkerMessage) => messages.push(message));
-
-  return { child, stdout, stderr, messages, closed, telemetryDir };
-}
-
-type Worker = ReturnType<typeof startWorker>;
-
-async function stopWorker(worker: Worker, signal: NodeJS.Signals) {
-  worker.child.kill(signal);
-  const timeout = setTimeout(() => worker.child.kill('SIGKILL'), 16_000);
-  const status = await worker.closed.finally(() => clearTimeout(timeout));
-
-  requireIsolation(signal === 'SIGKILL' ? status.signal === 'SIGKILL' : status.code === 0, 'Unexpected worker exit');
-}
-
 function checkResults(people: readonly Person[], workers: readonly Worker[], audit: Audit) {
   const byJob = new Map(people.flatMap((person) => person.jobIds.map((id) => [id, person] as const)));
   const delivered = new Set();
@@ -237,7 +197,7 @@ function checkOutcomes(
     for (const id of jobIds) {
       const outcome = outcomes.get(id);
       const failure = faults.get(id) === 'error';
-      const attempt = faults.get(id) === 'hold' || faults.get(id) === 'retry' ? 2 : 1;
+      const attempt = ['hold', 'crash', 'retry'].includes(faults.get(id) ?? '') ? 2 : 1;
 
       requireIsolation(outcome?.state === (failure ? 'failed' : 'ready'), 'Unexpected final job state');
       requireIsolation(outcome.failureCode === (failure ? 'handler_failed' : null), 'Unexpected durable failure code');
@@ -302,7 +262,7 @@ it.for(sizes.filter((scenario) => scenario.size === size))(
       const crash = owner.jobIds[0];
       const lost = other.jobIds[0];
       const faults = new Map<string, Fault>([
-        [crash, 'hold'],
+        [crash, 'crash'],
         [lost, 'hold'],
       ]);
 
@@ -327,18 +287,26 @@ it.for(sizes.filter((scenario) => scenario.size === size))(
         redisLeak ||= args.some((arg) => audit.containsLeak(arg));
       });
 
+      phase = 'building the scripted child fixture';
+      const childEntry = await buildIsolationChild(fixture.directory);
       const environment = {
         ...s3.environment,
+        ISOLATION_CHILD_ENTRY: childEntry,
         DATABASE_URL: fixture.url,
         QUEUE_REDIS_URL: redisUrl,
-        ISOLATION_FAULTS: JSON.stringify([...faults]),
+        WEB_PUSH_PRIVATE_KEY: 'synthetic-parent-only',
       };
-      const launch = async (concurrency: string) => {
+      const launch = async (concurrency: string, extra: NodeJS.ProcessEnv = {}) => {
         const directory = join(fixture!.directory, `worker-${workers.length + 1}`);
 
         await mkdir(directory);
 
-        const worker = startWorker(directory, { ...environment, ASSISTANT_JOB_CONCURRENCY: concurrency });
+        const worker = startWorker(directory, {
+          ...environment,
+          ISOLATION_FAULTS: JSON.stringify([...faults]),
+          ASSISTANT_JOB_CONCURRENCY: concurrency,
+          ...extra,
+        });
 
         workers.push(worker);
 
@@ -346,15 +314,6 @@ it.for(sizes.filter((scenario) => scenario.size === size))(
       };
       const makeDue = (id: string) =>
         database!.pool.query('UPDATE assistant_jobs SET next_run_at = statement_timestamp() WHERE id = $1', [id]);
-      const held = (worker: Worker, id: string) =>
-        vi.waitFor(
-          () =>
-            requireIsolation(
-              worker.messages.some(({ kind, jobId }) => kind === 'held' && jobId === id),
-              'Worker did not hold the expected job',
-            ),
-          { timeout: 15_000 },
-        );
 
       phase = 'holding two jobs in separate workers';
 
@@ -362,15 +321,15 @@ it.for(sizes.filter((scenario) => scenario.size === size))(
 
       const first = await launch('1');
 
-      await held(first, crash);
+      const crashedChild = await waitForHeld(first, crash);
 
       await makeDue(lost);
 
       const second = await launch('2');
 
-      await held(second, lost);
+      const lostChild = await waitForHeld(second, lost);
 
-      requireIsolation(first.child.pid !== second.child.pid, 'Jobs did not reach distinct worker processes');
+      requireIsolation(crashedChild.pid !== lostChild.pid, 'Jobs did not reach distinct assistant processes');
       const { rowCount: bothRunning } = await database.pool.query(
         "SELECT id FROM assistant_jobs WHERE id IN ($1, $2) AND state = 'running'",
         [crash, lost],
@@ -382,6 +341,8 @@ it.for(sizes.filter((scenario) => scenario.size === size))(
 
       await stopWorker(first, 'SIGKILL');
 
+      await waitForExit(crashedChild.pid);
+
       phase = 'expiring leases and completing retries';
 
       // The surviving worker loses its database lease while the crashed worker's leases expire naturally.
@@ -392,6 +353,8 @@ it.for(sizes.filter((scenario) => scenario.size === size))(
       );
 
       second.child.send(lost);
+
+      await waitForExit(lostChild.pid);
 
       await database.pool.query(
         "UPDATE assistant_jobs SET next_run_at = statement_timestamp() WHERE attempt = 0 AND state = 'queued'",
@@ -433,13 +396,46 @@ it.for(sizes.filter((scenario) => scenario.size === size))(
 
       await proveDetector(database, redis, second, records, audit);
 
-      const workerRss = workers.flatMap(({ messages }) =>
-        messages.flatMap((message) => (message.kind === 'held' ? [message.rssMiB] : [])),
+      const attempts = workers.flatMap(({ messages }) => messages.filter((message) => message.kind === 'started'));
+
+      requireIsolation(attempts.length === people * jobsPerPerson + people + 2, 'Missing assistant process starts');
+      requireIsolation(
+        new Set(attempts.map(({ pid }) => pid)).size === attempts.length,
+        'An assistant process was reused',
+      );
+      requireIsolation(
+        attempts.every(({ cleanEnv }) => cleanEnv),
+        'An assistant process inherited parent environment',
       );
 
-      process.stdout.write(
-        `Held worker RSS (MiB) ${workerRss.join(', ')}. Test process peak RSS (MiB) ${Math.round(process.resourceUsage().maxRSS / 1024)}.\n`,
+      await Promise.all(attempts.map(({ pid }) => waitForExit(pid)));
+
+      phase = 'checking child stdout and stderr controls';
+      const control = await new AssistantJobStore(database.db, inventedBudget).create(
+        owner.userId,
+        new Date(Date.now() + 60_000),
       );
+
+      await database.db
+        .insert(assistantJobDocuments)
+        .values({ userId: owner.userId, jobId: control, documentId: owner.document.id });
+
+      faults.set(control, 'error');
+
+      const leaky = await launch('1', { ISOLATION_CAPTURE_CHILD_OUTPUT: 'yes' });
+
+      await vi.waitFor(
+        () =>
+          requireIsolation(
+            leaky.messages.some(({ kind }) => kind === 'error-injected'),
+            'Missing child output control',
+          ),
+        { timeout: 15_000 },
+      );
+
+      await stopWorker(leaky, 'SIGTERM');
+
+      audit.checkOutputControl(leaky, owner.source.error);
     } catch (error) {
       if (error instanceof IsolationFailure) {
         throw error;
