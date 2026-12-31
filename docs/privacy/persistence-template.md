@@ -107,7 +107,7 @@ configuration and evidence at the time of publication.
 Recovery of a data key does not itself grant cloud device-administration authority.
 If every authorized signing identity is lost, a surviving independently encrypted
 custody backup or a product-defined, reviewed recovery authority is required. The
-current synthetic profile chooses neither implicitly. Do not promise full cloud
+current vault profile chooses neither implicitly. Do not promise full cloud
 write/enrollment recovery from a resource recovery wrapper alone.
 
 ## Adapter retention wording for product review

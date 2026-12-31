@@ -42,7 +42,7 @@ rather than the persistence example. It does not initialize or convert vaults. A
 resource screen owns its contextual prompt, avoiding duplicate forms in the shell.
 The global lock action remains available in the authenticated shell.
 
-The synthetic example offers PIN setup with confirmation and an English/Spanish
+Nive Vault offers PIN setup with confirmation and an English/Spanish
 explanation only when no local binding exists and PRF is unavailable. WebAuthn client
 capabilities are advisory: `extension:prf` permits trying PRF, not assuming the chosen
 authenticator supports it. Older clients with no capability API try PRF first; an

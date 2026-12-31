@@ -85,11 +85,9 @@
 
     @if (snapshot()?.state !== 'denied') {
       <section appUI="card" padding="sm" layout="plain" class="space-y-3" aria-labelledby="observability-example">
-        <h2 appUI uiSize="sm" id="observability-example" i18n="@@observabilityExampleTitle">Telemetry example</h2>
+        <h2 appUI uiSize="sm" id="observability-example" i18n="@@observabilityExampleTitle">Check server telemetry</h2>
 
-        <p appUI tone="muted" i18n="@@observabilityExampleDescription">
-          Run a synthetic operation to check server telemetry.
-        </p>
+        <p appUI tone="muted" i18n="@@observabilityExampleDescription">Send a test request to the server.</p>
 
         <button
           appUI
@@ -100,14 +98,14 @@
           (click)="runExample()"
           i18n="@@observabilityExampleRun"
         >
-          Run example
+          Run check
         </button>
 
         <div role="status">
           @if (example() === 'done') {
-            <p appUI i18n="@@observabilityExampleDone">Example completed.</p>
+            <p appUI i18n="@@observabilityExampleDone">The server handled the test request.</p>
           } @else if (example() === 'error') {
-            <p appUI i18n="@@observabilityExampleError">The example could not complete.</p>
+            <p appUI i18n="@@observabilityExampleError">The check failed. Try again.</p>
           }
         </div>
       </section>

@@ -390,8 +390,8 @@ roles are `null` in JSON. Open Household settings in the app to see the full rol
 directory and, as the owner or a co-admin, pending invitations.
 
 ```sh
-nive household expense add --payer <participant-id> --date 2026-12-08 --amount-minor 850 --description "Synthetic books"
-nive household contribution add --member <participant-id> --date 2026-12-08 --amount-minor 2500 --note "Synthetic contribution"
+nive household expense add --payer <participant-id> --date 2026-12-08 --amount-minor 850 --description "Demo books"
+nive household contribution add --member <participant-id> --date 2026-12-08 --amount-minor 2500 --note "Demo contribution"
 nive household expense edit --id <entry-id> --amount-minor 900
 nive household contribution void --id <entry-id>
 nive household recurring list
@@ -427,7 +427,7 @@ Unlock both vaults with `nive unlock` and `nive household unlock`. Choose a Hous
 as your own Household member.
 
 ```sh
-nive tx share --id <movement-id> --id <movement-id> --kind expense --account-label "Synthetic card"
+nive tx share --id <movement-id> --id <movement-id> --kind expense --account-label "Demo card"
 nive tx share --id <movement-id> --kind contribution --receiving-account <household-account-id>
 nive tx mark-household-withdrawal --id <income-movement-id>
 ```
@@ -502,7 +502,7 @@ names.
 ### Manage recurring Household expenses
 
 ```sh
-nive household recurring add --id <uuid> --description "Synthetic rent" --payer <participant-id> --amount-minor 8000 --day-of-month 10 --account-id <account-id>
+nive household recurring add --id <uuid> --description "Demo rent" --payer <participant-id> --amount-minor 8000 --day-of-month 10 --account-id <account-id>
 nive household recurring edit --id <template-id> --amount-minor 8500 --account-id=
 nive household recurring pause --id <template-id>
 nive household recurring resume --id <template-id>
@@ -553,7 +553,7 @@ The plan read selects the half-month containing the date and defaults to today. 
 contains a JSON array of purchases and uses one approval for the whole array. Use stable UUIDs for
 purchases and their items. Recording creates one linked expense. Nive includes the ticked
 items with unit prices as the expense breakdown when their combined cost fits within the
-actual total. Use the same expense UUID for a retry. Here is a synthetic purchase in that array.
+actual total. Use the same expense UUID for a retry. The array below shows a sample purchase.
 
 ```json
 [
@@ -634,7 +634,7 @@ means 8.50 pesos. Use `YYYY-MM-DD` dates. Contributions may omit `note`.
         "date": "2026-12-08",
         "amountMinor": "850",
         "payerId": "2ba21ded-cedc-4d1c-8353-2492991902c7",
-        "description": "Synthetic books"
+        "description": "Demo books"
       }
     },
     {
@@ -645,7 +645,7 @@ means 8.50 pesos. Use `YYYY-MM-DD` dates. Contributions may omit `note`.
         "date": "2026-12-09",
         "amountMinor": "2500",
         "memberId": "2ba21ded-cedc-4d1c-8353-2492991902c7",
-        "note": "Synthetic contribution"
+        "note": "Demo contribution"
       }
     }
   ]
@@ -680,23 +680,23 @@ is already present, the command reports the skips and leaves the revision as it 
 
 ## Approve the initial ledger
 
-Save this synthetic plan as `plan.json` and run `nive bootstrap --plan plan.json` in a terminal.
+Save this sample plan as `plan.json` and run `nive bootstrap --plan plan.json` in a terminal.
 
 ```json
 {
-  "accounts": [{ "name": "Synthetic cash", "currency": "MXN", "openingMinor": "10000" }],
+  "accounts": [{ "name": "Demo cash", "currency": "MXN", "openingMinor": "10000" }],
   "transactions": [
     {
-      "account": "Synthetic cash",
+      "account": "Demo cash",
       "kind": "expense",
       "date": "2026-10-20",
       "amountMinor": "2450",
-      "note": "Synthetic books"
+      "note": "Demo books"
     }
   ],
   "budgets": [
     {
-      "account": "Synthetic cash",
+      "account": "Demo cash",
       "month": "2026-10",
       "category": "Books",
       "limitMinor": "5000",
@@ -1174,7 +1174,7 @@ supply and persist a UUID before the first call, then repeat the same command an
 ledger commits the result reference together with the change. Identical retries return the original
 result, and reusing the UUID for different input returns `request_conflict`.
 
-Example output from `nive accounts list --json` with synthetic data.
+Output from `nive accounts list --json` with sample data.
 
 ```json
 {
@@ -1183,7 +1183,7 @@ Example output from `nive accounts list --json` with synthetic data.
     "accounts": [
       {
         "id": "10000000-0000-4000-8000-000000000001",
-        "name": "Synthetic cash",
+        "name": "Demo cash",
         "currency": "MXN",
         "openingMinor": "10000",
         "balanceMinor": "9275"
@@ -1193,7 +1193,7 @@ Example output from `nive accounts list --json` with synthetic data.
 }
 ```
 
-Example output from `nive tx add --json` with synthetic data.
+Output from `nive tx add --json` with sample data.
 
 ```json
 {
@@ -1203,7 +1203,7 @@ Example output from `nive tx add --json` with synthetic data.
 ```
 
 A generic plan contains a UUID `requestId` and ordered `operations`. For example, save this
-synthetic plan and run `nive apply --plan change.json`.
+sample plan and run `nive apply --plan change.json`.
 
 ```json
 {
@@ -1292,7 +1292,7 @@ column. Text dates support `yyyy-mm-dd`, `dd/mm/yyyy`, `dd-mm-yyyy`, and `d/m/yy
 
 ```json
 {
-  "path": "/absolute/path/to/synthetic-statement.csv",
+  "path": "/absolute/path/to/sample-statement.csv",
   "delimiter": ";",
   "mapping": {
     "date": 0,

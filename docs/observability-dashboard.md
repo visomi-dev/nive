@@ -138,8 +138,9 @@ snapshot is excluded from Angular's HTTP transfer cache.
 
 ## Instrument an operation end to end
 
-The dashboard’s **Run example** action calls a synthetic, read-only endpoint
-with no inputs. The endpoint returns HTTP 204. It works with Jaeger querying disabled.
+The dashboard’s **Run check** button under **Check server telemetry** sends a
+test request to a read-only endpoint with no inputs. The endpoint returns HTTP 204.
+The check works with Jaeger querying disabled.
 
 1. **Name the server operation.** The API's [example route contract](../apps/web/api/src/observability/router.ts)
    uses `observability_example` as its static operation ID. Register

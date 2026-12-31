@@ -210,7 +210,7 @@ report both dismissal and a missing credential as `NotAllowedError`, so that
 response does not establish that PRF is unavailable. Vault setup uses the
 existing credential without registering a new entry in the sign-in picker.
 
-The synthetic note is encrypted on first open and stays in the account-scoped
+The sample note is encrypted on first open and stays in the account-scoped
 example database in this browser. Reloading requires local unlock. The example
 opens existing PIN vaults with their original binding and ciphertext. After
 unlocking with the PIN, **Add passkey** runs a separate local PRF ceremony. A

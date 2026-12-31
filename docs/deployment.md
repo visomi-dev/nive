@@ -45,7 +45,7 @@ to PostgreSQL over the private network and references the gateway's Web Push key
 pair. Delivery traces go to the private OTLP receiver. The worker has no HTTP
 listener, public domain or HTTP health check. Its 17-second drain allows up to
 15 seconds for draining and closing dependencies and one second for telemetry.
-The synthetic assistant handler is restricted to development and test.
+The test assistant handler is restricted to development and test.
 
 For the first rollout and any release that changes the schema used by the worker,
 hold the worker deployment and release the gateway first. Wait for its pre-deploy
@@ -60,7 +60,7 @@ rows or deliver a push. The worker reports the failure and stays running, pollin
 again after 30 seconds. If the startup connection check fails, the worker exits
 with an error and Railway can restart it up to three times.
 
-For synthetic local development on a free port block, use the checkout's
+To develop locally with test data on a free port block, use the checkout's
 rootless Podman Compose launcher. The local profile uses Redis database 1 for
 wake-ups and publishes no worker port. Supply invented prices in
 `ASSISTANT_MODEL_PRICES` and a positive whole-minute
@@ -236,8 +236,8 @@ query Jaeger set it in their own environment.
    Google credentials in Railway variables. Outbound SMTP needs
    [Railway Pro or above](https://docs.railway.com/networking/outbound-networking#email-delivery).
    Verify PostgreSQL, Redis and Jaeger have private endpoints and no public
-   domain or TCP proxy. Check the Redis subscription, an authenticated synthetic
-   backup round trip and a synthetic server trace through the private collector.
+   domain or TCP proxy. Check the Redis subscription, an authenticated test
+   backup round trip and a test server trace through the private collector.
 5. Railway's IaC planner does not register a new custom domain. After the
    gateway exists, register it once with
    `railway domain www.gonive.com --port 8080 --service web-gateway`.
@@ -261,7 +261,7 @@ node tools/deployment/smoke.mjs https://www.gonive.com https://vault.gonive.com 
 ```
 
 Check that a fresh browser can reach sign-in from the app entry point, read an
-anonymous session and see the expected providers. Use a synthetic account and
+anonymous session and see the expected providers. Use a test account and
 approved mailbox to verify registration and sign-in when SMTP is configured.
 Record which capabilities were exercised together with the CI run, deployment
 ID, SHA and smoke result. Avoid publishing raw HTTP logs, headers, exceptions,
@@ -275,7 +275,7 @@ invalid path encoding. The optional edge Worker includes
 a confirmed edge rejection only once that response also meets the full
 HTTP 400 JSON contract. The smoke also accepts a non-JSON HTTP 400 with
 `server: cloudflare` and reports that Cloudflare rejected the request before it
-reached the origin. Both responses must omit the synthetic query marker. Use a
+reached the origin. Both responses must omit the test query marker. Use a
 direct gateway run to check the application's malformed path handling.
 
 During the initial public smoke on November 25, 2026, the operator observed a
@@ -556,7 +556,7 @@ For the approved cutover, disable gateway autodeploy, close signup and writes,
 and drain the previous replicas. Review the reset dry run and get the owner's
 confirmation before clearing the database, sessions, and vault objects. Apply
 the forward migration to the cleared database, then bring up the new image and
-matching browser assets. Verify on a synthetic account before reopening.
+matching browser assets. Verify with a test account before reopening.
 
 The migration rejects multiple active credentials for one account. It also
 rejects retired credential or challenge purposes and pre-cohort NULL values.

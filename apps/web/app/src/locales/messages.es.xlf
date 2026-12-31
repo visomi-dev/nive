@@ -1091,40 +1091,40 @@
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityExampleTitle" datatype="html">
-        <source>Telemetry example</source>
-      <target>Ejemplo de telemetría</target>
+        <source>Check server telemetry</source>
+      <target>Comprobar la telemetría del servidor</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">82,84</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityExampleDescription" datatype="html">
-        <source> Run a synthetic operation to check server telemetry. </source>
-      <target>Ejecuta una operación de prueba para comprobar la telemetría del servidor.</target>
+        <source>Send a test request to the server.</source>
+      <target>Envía una solicitud de prueba al servidor.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">85,89</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityExampleRun" datatype="html">
-        <source> Run example </source>
-      <target>Ejecutar ejemplo</target>
+        <source> Run check </source>
+      <target>Hacer la comprobación</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">97,100</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityExampleDone" datatype="html">
-        <source>Example completed.</source>
-      <target>El ejemplo se completó.</target>
+        <source>The server handled the test request.</source>
+      <target>El servidor procesó la solicitud de prueba.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">102,103</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityExampleError" datatype="html">
-        <source>The example could not complete.</source>
-      <target>No se pudo completar el ejemplo.</target>
+        <source>The check failed. Try again.</source>
+      <target>No pudimos completar la comprobación. Vuelve a intentarlo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">104,107</context>

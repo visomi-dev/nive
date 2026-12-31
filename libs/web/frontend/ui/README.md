@@ -111,7 +111,7 @@ import their siblings directly rather than importing the public barrel.
   #emailField="appField"
   control-id="email"
   label="Email"
-  description="Use a synthetic address."
+  description="Use a demo address such as demo@nive.invalid."
   error="Enter a valid email address."
 >
   <input

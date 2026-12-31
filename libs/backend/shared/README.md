@@ -49,7 +49,7 @@ class Greeting {
   }
 }
 
-const injector = createInjector([{ provide: SETTINGS, useValue: { name: 'Synthetic example' } }, Greeting]);
+const injector = createInjector([{ provide: SETTINGS, useValue: { name: 'Demo settings' } }, Greeting]);
 const greeting = injector.get<Greeting>(Greeting);
 ```
 
