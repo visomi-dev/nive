@@ -129,7 +129,7 @@ export const sourceTags = {
   'apps/web/app-e2e/auth/support/household.ts': ['@household'],
   'apps/web/app-e2e/auth/support/short-signup.ts': ['@welcome', '@passkeys'],
   [personalImportFixtures]: ['@personal-import', '@pairing'],
-  'apps/cli/runtime/**': ['@runtime', '@onboarding-agent', '@personal-import'],
+  '{apps/cli/runtime,libs/backend/assistant-import}/**': ['@runtime', '@onboarding-agent', '@personal-import'],
   'apps/cli/runtime/src/household{-*.ts,.spec.ts}': ['@household', '@runtime'],
   'apps/cli/runtime/src/vault-protocol.ts': ['@household', '@runtime'],
   'apps/cli/runtime/src/vault-keychain.ts': ['@runtime'],
