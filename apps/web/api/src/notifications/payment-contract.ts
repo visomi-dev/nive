@@ -1,41 +1,16 @@
-import { validPaymentZone } from '@nive/backend-notifications';
+import { paymentReferenceSchema, paymentReminderSchema, paymentScheduleSchema } from '@visomi-stack/shared-db';
 import { defineRoute } from '@visomi-stack/web-backend-shared';
 import { z } from 'zod';
 
-import {
-  commonErrors,
-  cookieSecurity,
-  csrfSecurity,
-  emptyBody,
-  identifierSchema,
-  mutationDescription,
-} from '../auth/shared/contracts';
+import { commonErrors, cookieSecurity, csrfSecurity, emptyBody, mutationDescription } from '../auth/shared/contracts';
 
-export const paymentReference = identifierSchema.length(36);
 const path = '/notifications/payment-reminders';
-const params = z.strictObject({ reference: paymentReference });
-const schedule = z.strictObject({
-  localDate: z.iso.date().refine((date) => date >= '0001-01-02' && date < '9999-01-01'),
-  localTime: z
-    .string()
-    .length(5)
-    .regex(/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/),
-  timeZone: z.string().max(64).refine(validPaymentZone),
-  repeat: z.enum(['none', 'monthly']),
-});
-
-export type PaymentSchedule = z.output<typeof schedule>;
-const reminder = schedule.extend({
-  reference: paymentReference,
-  originalDay: z.number().int().min(1).max(31),
-  nextSendAt: z.iso.datetime().nullable(),
-  awaitingReview: z.boolean(),
-});
+const params = z.strictObject({ reference: paymentReferenceSchema });
 const reminderResponse = {
   ...commonErrors,
   200: {
     description: 'Current payment reminder.',
-    content: { 'application/json': { schema: reminder } },
+    content: { 'application/json': { schema: paymentReminderSchema } },
   },
 };
 const tags = ['notifications'];
@@ -55,7 +30,7 @@ export const paymentContracts = {
       ...commonErrors,
       200: {
         description: 'The signed-in account’s reminders.',
-        content: { 'application/json': { schema: z.array(reminder) } },
+        content: { 'application/json': { schema: z.array(paymentReminderSchema) } },
       },
     },
   }),
@@ -65,7 +40,7 @@ export const paymentContracts = {
     path: `${path}/:reference`,
     operationId: 'notifications_savePaymentReminder',
     summary: 'Create or replace a payment reminder',
-    request: z.object({ params, body: schedule }),
+    request: z.object({ params, body: paymentScheduleSchema }),
     responses: { ...reminderResponse, 409: { ...commonErrors[400], description: 'Reminder limit reached.' } },
   }),
   remove: defineRoute({

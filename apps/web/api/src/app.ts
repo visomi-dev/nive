@@ -182,7 +182,9 @@ function registerSurface(
     app.use('/vault/agent', localAgentRouter(options.auth), authErrorHandler);
     const push = new PushNotifications(options.auth.database, options.webPush, options.pushSender);
 
-    app.use(createPushRouter(options.auth, push, Boolean(options.paymentReminders && options.webPush)));
+    const paymentsEnabled = Boolean(options.paymentReminders && options.webPush);
+
+    app.use(createPushRouter(options.auth, push, paymentsEnabled));
 
     if (documentStorage) {
       app.use(
@@ -195,7 +197,7 @@ function registerSurface(
       app.use(assistantJobsPath, createAssistantRepliesRouter(options.auth));
     }
 
-    app.use(vaultPath, createVaultRouter(options.auth, options.backupObjects, household));
+    app.use(vaultPath, createVaultRouter(options.auth, options.backupObjects, household, paymentsEnabled));
   } else {
     app.use('/auth', (_request, _response, next) => next(new HttpError(503, 'authentication_unavailable')));
   }

@@ -9,5 +9,5 @@ export {
   validPaymentZone,
 } from './lib/payment-schedule';
 export { sendDuePaymentReminders, startPaymentReminderSender } from './lib/payment-sender';
-export { PushDelivery, type PushOutcome } from './lib/push-delivery';
+export { hasPushRecipient, PushDelivery, type PushOutcome } from './lib/push-delivery';
 export type { PushSender } from './lib/sender';
