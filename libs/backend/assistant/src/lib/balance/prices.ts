@@ -11,8 +11,10 @@ const usageSchema = z.object({
   cacheWriteTokens: count,
   outputTokens: count,
 });
+const maximumSchema = z.object({ totalInputTokens: count, outputTokens: count });
 
 export type ModelUsage = z.infer<typeof usageSchema>;
+export type ModelCallMaximum = z.infer<typeof maximumSchema>;
 
 const buckets = ['inputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'outputTokens'] as const;
 const rateSchema = usageSchema.extend({ inputTokens: count.positive(), outputTokens: count.positive() }).strict();
@@ -52,6 +54,18 @@ export function assistantBudgetConfig(environment: NodeJS.ProcessEnv) {
   return { prices: prices.data, monthlyServerMs };
 }
 
+function totalInput(usage: ModelUsage) {
+  return usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
+}
+
+function ratesFor(prices: Prices, inputTokens: number) {
+  return inputTokens > inputTierThreshold ? prices.high : prices.standard;
+}
+
+function roundedCharge(numerator: bigint) {
+  return (numerator + tokensPerMillion - BigInt(1)) / tokensPerMillion;
+}
+
 export function modelCharge(prices: Prices, input: ModelUsage) {
   const parsed = usageSchema.safeParse(input);
 
@@ -60,13 +74,27 @@ export function modelCharge(prices: Prices, input: ModelUsage) {
   }
 
   const usage = parsed.data;
-  const inputTokens = usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
-  const rates = inputTokens > inputTierThreshold ? prices.high : prices.standard;
+  const rates = ratesFor(prices, totalInput(usage));
   const numerator = buckets.reduce((sum, key) => sum + BigInt(usage[key]) * BigInt(rates[key]), BigInt(0));
 
-  return { usage, cost: (numerator + tokensPerMillion - BigInt(1)) / tokensPerMillion };
+  return { usage, cost: roundedCharge(numerator) };
 }
 
-export function withinModelBounds(actual: ModelUsage, maximum: ModelUsage) {
-  return buckets.every((key) => actual[key] <= maximum[key]);
+export function maximumModelCharge(prices: Prices, input: ModelCallMaximum) {
+  const parsed = maximumSchema.safeParse(input);
+
+  if (!parsed.success) {
+    throw new Error('assistant_model_usage_invalid');
+  }
+
+  const { totalInputTokens, outputTokens } = parsed.data;
+  const rates = ratesFor(prices, totalInputTokens);
+  const inputRate = Math.max(rates.inputTokens, rates.cacheReadTokens, rates.cacheWriteTokens);
+  const numerator = BigInt(totalInputTokens) * BigInt(inputRate) + BigInt(outputTokens) * BigInt(rates.outputTokens);
+
+  return { maximum: parsed.data, cost: roundedCharge(numerator) };
+}
+
+export function withinModelBounds(actual: ModelUsage, maximum: ModelCallMaximum) {
+  return totalInput(actual) <= maximum.totalInputTokens && actual.outputTokens <= maximum.outputTokens;
 }

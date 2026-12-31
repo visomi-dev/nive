@@ -5,12 +5,14 @@ import { defineConfig } from 'rolldown';
 
 import metadata from './package.json' with { type: 'json' };
 
-const dependencies = Object.keys(metadata.dependencies);
+// Bundle the child schemas so the process only needs read access to the build directory.
+const dependencies = Object.keys(metadata.dependencies).filter((name) => name !== 'zod');
 const outputDir = '../../../dist/apps/jobs/worker';
 
 export default defineConfig({
   input: {
     main: 'src/main.ts',
+    'assistant-child': 'src/assistant-child.ts',
     'pdf-reader': 'src/pdf-reader.ts',
     'pdf-child': '../../../libs/backend/assistant-documents-reader/src/child.ts',
   },

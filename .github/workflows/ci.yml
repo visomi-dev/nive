@@ -107,6 +107,10 @@ jobs:
           exit 1
       - name: Build applications, verify package contents and run tests
         run: pnpm nx "$NX_TASK_COMMAND" -t build pack test --parallel=2
+      - name: Verify assistant isolation
+        env:
+          ASSISTANT_ISOLATION_SIZE: small
+        run: pnpm nx run jobs-worker:assistant-isolation
 
   e2e:
     needs: verify

@@ -10,6 +10,7 @@ const redisUrl = 'redis://127.0.0.1:6379/1';
 const assistant = {
   ...inventedBudgetEnvironment,
   ASSISTANT_JOBS: 'on',
+  NODE_ENV: 'development',
   DATABASE_URL: databaseUrl,
   QUEUE_REDIS_URL: redisUrl,
   REALTIME_REDIS_URL: 'redis://127.0.0.1:6379/0',
@@ -38,8 +39,12 @@ it('requires an explicit opt-in for each mode', () => {
   });
 });
 
+it.each(['production', 'staging', undefined])('refuses to run the fake model in %s', (NODE_ENV) => {
+  expect(() => workerConfig({ ...assistant, NODE_ENV })).toThrow('assistant_worker_environment_unsupported');
+});
+
 it('enables documents independently of the consumer and payment delivery', () => {
-  expect(workerConfig({ DATABASE_URL: databaseUrl, DOCUMENT_STORAGE: 'on' })).toEqual({
+  expect(workerConfig({ DATABASE_URL: databaseUrl, DOCUMENT_STORAGE: 'on', NODE_ENV: 'production' })).toEqual({
     databaseUrl,
     assistant: undefined,
     payments: undefined,
@@ -61,9 +66,9 @@ it('allows reminders in production with only the database and VAPID keys', () =>
   });
 });
 
-it('refuses the synthetic handler in production even when reminders are enabled', () => {
-  expect(() => workerConfig({ ...assistant, ...payments, NODE_ENV: 'production' })).toThrow(
-    'assistant_synthetic_in_production',
+it('refuses the fake model in production even when the other modes are enabled', () => {
+  expect(() => workerConfig({ ...assistant, ...payments, DOCUMENT_STORAGE: 'on', NODE_ENV: 'production' })).toThrow(
+    'assistant_worker_environment_unsupported',
   );
 });
 

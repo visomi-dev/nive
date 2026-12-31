@@ -36,20 +36,27 @@ it('ignores a delivery it cannot claim', async () => {
   expect(store.finish).not.toHaveBeenCalled();
 });
 
-it('passes the checkpoint and binds writes to the claim', async () => {
+it('passes the round and checkpoint and binds writes to the claim', async () => {
   const { lease, store } = fixture();
+  const change = { round: 1, requestId: randomUUID(), previousResultId: randomUUID() };
+  const claim = { ...lease, change };
   const callId = randomUUID();
-  const maximum = { inputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 12 };
+  const maximum = { totalInputTokens: 10, outputTokens: 12 };
+  const usage = { inputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 12 };
+
+  store.claim.mockResolvedValue(claim);
 
   await runAssistantJob(
     store,
-    async ({ id, nextStep, recordStep, authorizeModelCall, settleModelCall }) => {
-      expect(id).toBe(lease.id);
+    async ({ id, resultId, change: round, nextStep, recordStep, authorizeModelCall, settleModelCall }) => {
+      expect(id).toBe(claim.id);
+      expect(resultId).toBe(claim.token);
+      expect(round).toEqual(change);
       expect(nextStep).toBe(2);
 
       await expect(authorizeModelCall(callId, maximum)).resolves.toBe('authorized');
 
-      await expect(settleModelCall(callId, maximum)).resolves.toBe(true);
+      await expect(settleModelCall(callId, usage)).resolves.toBe(true);
 
       await expect(recordStep(nextStep)).resolves.toBe(true);
 
@@ -58,10 +65,10 @@ it('passes the checkpoint and binds writes to the claim', async () => {
     lease.id,
   );
 
-  expect(store.authorizeModelCall).toHaveBeenCalledWith(lease, callId, maximum);
-  expect(store.settleModelCall).toHaveBeenCalledWith(lease, callId, maximum);
-  expect(store.recordStep).toHaveBeenCalledWith(lease, 2);
-  expect(store.finish).toHaveBeenCalledWith(lease, 'waiting_app');
+  expect(store.authorizeModelCall).toHaveBeenCalledWith(claim, callId, maximum);
+  expect(store.settleModelCall).toHaveBeenCalledWith(claim, callId, usage);
+  expect(store.recordStep).toHaveBeenCalledWith(claim, 2);
+  expect(store.finish).toHaveBeenCalledWith(claim, 'waiting_app');
 });
 
 it('uses only the explicit temporary classification and normalizes thrown errors', async () => {
@@ -138,3 +145,51 @@ it('finishes at the budget deadline even when the handler never resolves', async
   expect(signal?.aborted).toBe(true);
   expect(store.finish).toHaveBeenCalledWith(lease, 'time_limit');
 });
+
+it.each(['deadline', 'lease loss', 'shutdown'])(
+  'waits for process teardown on %s before releasing the run',
+  async (cause) => {
+    vi.useFakeTimers();
+    const { lease, store } = fixture(cause === 'deadline' ? 200 : 60_000);
+    const shutdown = new AbortController();
+    let stopped!: () => void;
+    const exiting = new Promise<void>((resolve) => {
+      stopped = resolve;
+    });
+    const handler = vi.fn<JobHandler>(async () => {
+      await exiting;
+
+      return { state: 'permanent_failure' };
+    });
+
+    store.renew.mockResolvedValue(false);
+    const released = vi.fn();
+    const run = runAssistantJob(store, handler, lease.id, {
+      shutdown: shutdown.signal,
+      waitForHandlerOnAbort: true,
+    }).then(released);
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    if (cause === 'shutdown') {
+      shutdown.abort();
+    } else {
+      await vi.advanceTimersByTimeAsync(cause === 'deadline' ? 200 : leaseMs / 3);
+    }
+
+    expect(handler.mock.calls[0][0].signal.aborted).toBe(true);
+    expect(released).not.toHaveBeenCalled();
+    expect(store.finish).not.toHaveBeenCalled();
+
+    stopped();
+
+    await run;
+
+    if (cause === 'deadline') {
+      expect(store.finish).toHaveBeenCalledExactlyOnceWith(lease, 'time_limit');
+    } else {
+      expect(released).toHaveBeenCalledExactlyOnceWith('interrupted');
+      expect(store.finish).not.toHaveBeenCalled();
+    }
+  },
+);
