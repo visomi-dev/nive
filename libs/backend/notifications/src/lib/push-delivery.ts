@@ -20,6 +20,21 @@ const liveSession = and(
 
 export type PushOutcome = { sent: number; expired: number; failed: number };
 
+function recipients(db: Pick<Database, 'select'>, userId: string, target?: SQL) {
+  return db
+    .select({ id: subscriptions.id })
+    .from(subscriptions)
+    .innerJoin(sessions, eq(sessions.sid, subscriptions.sessionId))
+    .innerJoin(users, eq(users.id, subscriptions.userId))
+    .where(and(eq(subscriptions.userId, userId), target, liveSession));
+}
+
+export async function hasPushRecipient(db: Pick<Database, 'select'>, userId: string): Promise<boolean> {
+  const [recipient] = await recipients(db, userId).limit(1);
+
+  return Boolean(recipient);
+}
+
 export class PushDelivery {
   constructor(
     private readonly database: Database,
@@ -35,13 +50,6 @@ export class PushDelivery {
     signal?: AbortSignal,
   ): Promise<PushOutcome> {
     const recipient = and(eq(subscriptions.userId, userId), target);
-    const recipients = (db: Pick<Database, 'select'>) =>
-      db
-        .select({ id: subscriptions.id })
-        .from(subscriptions)
-        .innerJoin(sessions, eq(sessions.sid, subscriptions.sessionId))
-        .innerJoin(users, eq(users.id, subscriptions.userId))
-        .where(and(recipient, liveSession));
     const rows = await (signal
       ? this.database.transaction(async (tx) => {
           signal.throwIfAborted();
@@ -50,9 +58,9 @@ export class PushDelivery {
 
           signal.throwIfAborted();
 
-          return recipients(tx);
+          return recipients(tx, userId, target);
         })
-      : recipients(this.database));
+      : recipients(this.database, userId, target));
     const result: PushOutcome = { sent: 0, expired: 0, failed: 0 };
 
     for (const { id } of rows) {

@@ -37,14 +37,28 @@ activation requirements.
 
 ## Jobs worker
 
-The Railway jobs worker service is not declared in the production project. The
-synthetic assistant handler refuses to run with `NODE_ENV=production`. The
-payment-reminder mode can run in production with assistant processing off.
-
-The image build selects the standalone worker with `APP_NAME=jobs-worker`.
-It owns no HTTP listener and needs no public ingress. Apply the PostgreSQL
-migration before starting it. Allow 17 seconds for shutdown, including up to
+The production Railway definition declares `payment-reminders-worker` as a
+private service with one replica and a 256 MiB memory limit. Railway passes
+`APP_NAME=jobs-worker` to the shared Dockerfile to select the worker entrypoint.
+Both the gateway and the worker set `PAYMENT_REMINDERS=on`. The worker connects
+to PostgreSQL over the private network and references the gateway's Web Push key
+pair. Delivery traces go to the private OTLP receiver. The worker has no HTTP
+listener, public domain or HTTP health check. Its 17-second drain allows up to
 15 seconds for draining and closing dependencies and one second for telemetry.
+The synthetic assistant handler is restricted to development and test.
+
+For the first rollout and any release that changes the schema used by the worker,
+hold the worker deployment and release the gateway first. Wait for its pre-deploy
+migration to succeed and for the gateway to become healthy before deploying the
+worker from the same approved revision. On the first rollout, complete the
+gateway deployment before applying any infrastructure change that starts the
+worker.
+
+The worker checks database connectivity at startup. If PostgreSQL is reachable
+but the reminder table is missing, the poll fails before it can change reminder
+rows or deliver a push. The worker reports the failure and stays running, polling
+again after 30 seconds. If the startup connection check fails, the worker exits
+with an error and Railway can restart it up to three times.
 
 For synthetic local development on a free port block, use the checkout's
 rootless Podman Compose launcher. The local profile uses Redis database 1 for
@@ -69,8 +83,10 @@ and [assistant job recovery and limits](architecture.md#assistant-jobs).
 
 ## Web Push
 
-Set both VAPID variables on the Railway gateway to enable notification settings.
-Keep the pair across deploys. Replacing it invalidates subscriptions. See
+Set `WEB_PUSH_PUBLIC_KEY` and `WEB_PUSH_PRIVATE_KEY` on `web-gateway` to enable
+notification settings. The Railway definition preserves both values across
+deploys and the worker references them from the gateway. Replacing the pair
+invalidates subscriptions. See
 [configuration and secrets](configuration.md#application-settings) for key generation.
 
 ## Continuous integration
@@ -91,7 +107,7 @@ Keep the pair across deploys. Replacing it invalidates subscriptions. See
    its unprivileged user and absence of build tools, and checks SIGTERM exit.
 
 The GitHub Actions workflow ends with verification. Railway handles the
-[gateway deployment trigger](#railway-production).
+[gateway and worker deployment triggers](#railway-production).
 Manual `workflow_dispatch` runs use `run-many` for a full workspace check and
 select every E2E project and the container. Actions are pinned to verified
 upstream commit SHAs; update those SHAs deliberately with their version comments.
@@ -154,15 +170,14 @@ configuration, outside the public documentation.
 
 ### Railway production
 
-[The Railway definition](../.railway/railway.ts) manages one gateway, private
-PostgreSQL, authenticated private Redis, private Jaeger and the private
-`private-files` S3 bucket. PostgreSQL stores authentication and application
-state. Redis carries transient realtime messages over Pub/Sub. The bucket
-stores Vault backup objects and files. Jaeger receives authenticated traces
-from the gateway and stores them in Badger with the configured 48-hour
-retention. The declared services have one instance each and keep their
-attached volumes and inherited capacities. The bucket uses an authenticated
-HTTPS endpoint.
+[The Railway definition](../.railway/railway.ts) manages one gateway, the private
+payment reminders worker, private PostgreSQL, authenticated private Redis,
+private Jaeger and the private `private-files` S3 bucket. PostgreSQL stores
+authentication and application state. Redis carries transient realtime messages
+over Pub/Sub. The bucket stores Vault backup objects and files and uses an
+authenticated HTTPS endpoint. Jaeger receives authenticated traces from the
+gateway and worker and stores them in Badger with 48-hour retention. Each
+service has one replica. PostgreSQL, Redis and Jaeger retain their attached volumes.
 
 Redis starts as UID 999 through the image's entrypoint in `/tmp`, with AOF
 and RDB snapshots disabled. The attached `/data` volume is retained. On the
@@ -173,11 +188,12 @@ service now uses `/tmp` and sets `SKIP_FIX_PERMS=1`.
 The root Dockerfile builds the gateway, website, app and API together. Astro
 uses the canonical origin in its [site configuration](../apps/web/site/astro.config.mjs)
 for canonical URLs and social metadata.
-The checked-in gateway source tracks GitHub `main` with `checkSuites: true`.
-When autodeploy is enabled for the service, a push to `main`, including a PR
-merge, triggers Railway's deployment pipeline if the changes match
-`watchPatterns`. Those patterns cover runtime apps and libraries, build inputs,
-brand assets and IaC. A push that changes only CI workflow files or `docs/` falls
+The gateway and worker sources track GitHub `main` with `checkSuites: true`.
+When autodeploy is enabled, a push to `main`, including a PR merge, triggers
+Railway's deployment pipeline for each service whose `watchPatterns` match.
+The deployment check compares both lists with the Nx project graph. The patterns
+cover the runtime apps and libraries, build inputs and IaC. The gateway also
+watches brand assets. A push that changes only CI workflow files or `docs/` falls
 outside the watch patterns. Railway's Wait for CI evaluates GitHub Actions
 workflow conclusions for that commit before proceeding.
 [Railway GitHub autodeploys](https://docs.railway.com/deployments/github-autodeploys)
@@ -191,9 +207,9 @@ The Railway gateway gets `JAEGER_QUERY_URL` from
 query Jaeger set it in their own environment.
 
 1. For separately approved releases, verify Railway autodeploy is disabled
-   for the `web-gateway` service before merging watched changes into `main`
-   and before starting the release. Confirm the exact approved GitHub `main`
-   SHA has a successful CI run with a successful `required` job.
+   for `web-gateway` and `payment-reminders-worker` before merging watched
+   changes into `main` and before starting the release. Confirm the exact
+   approved GitHub `main` SHA has a successful CI run with a successful `required` job.
 2. Install workspace dependencies with `pnpm install --frozen-lockfile` and link
    the Nive production environment. Use Railway CLI 5.74 or later. Save the
    redacted plan for review, keeping the JSON artifact in a private directory
@@ -209,7 +225,9 @@ query Jaeger set it in their own environment.
    [service credentials](#railway-service-credentials) and the two
    [shared receiver variables](#railway-receiver-credentials) in production.
    Regenerate the redacted plan against that state. PostgreSQL, Redis, Jaeger
-   and the gateway require their credentials at first startup.
+   and the gateway require their credentials at first startup. Follow the
+   [gateway-first release order](#jobs-worker) when introducing the worker or
+   changing the schema it uses.
 4. After approval, apply the reviewed plan with
    `railway config apply --plan "$nive_plan_dir/plan.json" --yes`. Replan and
    review again if the target or source changed. The plan preserves the
@@ -233,6 +251,8 @@ query Jaeger set it in their own environment.
    container using the final image and private database connection. If the
    first migration starts before PostgreSQL is ready, wait for the database
    and retry the same approved revision via Railway's deployment history.
+   After the successful gateway migration and health check, deploy the worker
+   from the approved revision.
 
 After a release passes its health checks, verify its public origin.
 
@@ -308,6 +328,9 @@ for the two connection URI references. The session secret requires at least
 - `Postgres` uses `POSTGRES_PASSWORD`.
 - `Redis` uses `REDIS_PASSWORD`.
 - `web-gateway` uses `SESSION_SECRET`.
+
+Provision the [Web Push key pair](#web-push) on `web-gateway` before starting
+the payment reminders worker.
 
 Use Railway's secret storage and verify that the next redacted plan has no
 updates to these keys. Existing values belong to their deployment environment.

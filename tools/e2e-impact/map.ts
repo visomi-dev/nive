@@ -129,7 +129,7 @@ export const sourceTags = {
   'apps/web/app-e2e/auth/support/household.ts': ['@household'],
   'apps/web/app-e2e/auth/support/short-signup.ts': ['@welcome', '@passkeys'],
   [personalImportFixtures]: ['@personal-import', '@pairing'],
-  'apps/cli/runtime/**': ['@runtime', '@onboarding-agent', '@personal-import'],
+  '{apps/cli/runtime,libs/backend/assistant-import}/**': ['@runtime', '@onboarding-agent', '@personal-import'],
   'apps/cli/runtime/src/household{-*.ts,.spec.ts}': ['@household', '@runtime'],
   'apps/cli/runtime/src/vault-protocol.ts': ['@household', '@runtime'],
   'apps/cli/runtime/src/vault-keychain.ts': ['@runtime'],
@@ -431,6 +431,7 @@ export const sourceTags = {
 
   'libs/shared/db/src/lib/pairing-code-contract.ts': ['@pairing'],
   'libs/shared/db/src/lib/backup-contract.ts': ['@backup'],
+  'libs/shared/db/src/lib/payment-reminders.ts': ['@shell', '@personal', '@runtime'],
   'libs/shared/db/src/lib/sync-activity*.ts': ['@runtime', '@personal', '@sync'],
   'libs/shared/db/src/lib/{crypto-contract,device-contract,membership*,recovery-copy,sync-contract,vault-contract,vault-workspace}.ts':
     vaultTags,

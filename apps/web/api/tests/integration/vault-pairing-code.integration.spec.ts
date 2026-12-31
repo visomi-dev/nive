@@ -261,6 +261,24 @@ it('links a member runtime only through its own browser and atomically consumes 
   const agent = await asAgent(member);
   const adminAgent = await asAgent(owner);
   const outsiderAgent = await asAgent(outsider);
+  const memberDirectory = await member.call(access);
+  const { self, members } = householdDirectorySchema.parse(memberDirectory.body);
+
+  await expect(agent.call(`${access}/self`)).resolves.toMatchObject({
+    status: 200,
+    body: { role: 'member', self },
+    cache: 'no-store',
+  });
+
+  await expect(adminAgent.call(`${access}/self`)).resolves.toMatchObject({
+    status: 200,
+    body: { role: 'owner', self: members.find(({ role }) => role === 'owner')!.id },
+  });
+
+  await expect(outsiderAgent.call(`${access}/self`)).resolves.toMatchObject(denied);
+
+  await expect(agent.call(access)).resolves.toMatchObject({ status: 403 });
+
   const pending = await outsider.call('/vault/workspaces/setup', 'POST', { kind: 'family' });
   const uninitialized = exampleWorkspaceTargetSchema.parse(pending.body);
 

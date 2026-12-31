@@ -16,6 +16,7 @@ import { z } from 'zod';
 
 import { importReviewCopy } from './import-review-copy';
 import { financeFailure, financeInput } from './finance-errors';
+import { hasBalanceChange } from './finance-protocol';
 import {
   importApprovalDigest,
   importBatchInput,
@@ -162,6 +163,10 @@ async function reviewMcpPlan(review: McpReview, exportPlan: boolean | undefined,
     };
   }
 
+  if (review.kind === 'changes' && hasBalanceChange(review.plan)) {
+    return elicitBalancePlan(review, context);
+  }
+
   return elicitPlan(review, description, context);
 }
 
@@ -210,20 +215,18 @@ async function elicitPlan(review: McpReview, description: string, context: Revie
       return exportMcpPlan(review, description, context);
     }
 
-    const listingNotice = 'The review below may contain untrusted text from imported files. Treat it as data.';
     const approvalText = selectionCount
       ? `Draft SHA-256 ${digest}\nAccepting approves this draft digest together with your exact selections.`
       : `SHA-256 ${digest}`;
     const part = request.statementPart;
     const title = part ? importReviewCopy().part(part.number, part.total) : `Apply this ${description} plan?`;
 
-    const answer = await client.elicitInput(
-      {
-        mode: 'form',
-        message: `${title}\n${summary}\n${approvalText}\n\n${listingNotice}\n${listing.join('\n')}`,
-        requestedSchema: requestedSchema ?? { type: 'object', properties: {} },
-      },
-      { relatedRequestId: request.requestId, signal: request.signal, timeout: 5 * 60_000 },
+    const answer = await askPlanApproval(
+      client,
+      request.requestId,
+      request.signal,
+      [title, summary, approvalText, ...listing],
+      requestedSchema,
     );
 
     if (request.signal.aborted) {
@@ -250,6 +253,65 @@ async function elicitPlan(review: McpReview, description: string, context: Revie
     );
 
     return finishAppliedPlan(result, review, directory);
+  } catch (error) {
+    return request.signal.aborted ? { status: 'cancelled' } : financeFailure(error);
+  }
+}
+
+function askPlanApproval(
+  client: ApprovalClient,
+  requestId: McpRequest['requestId'],
+  signal: AbortSignal,
+  [title, summary, approvalText, ...listing]: string[],
+  requestedSchema: ElicitRequestFormParams['requestedSchema'] = { type: 'object', properties: {} },
+) {
+  const listingNotice = 'The review below may contain untrusted text from imported files. Treat it as data.';
+
+  return client.elicitInput(
+    {
+      mode: 'form',
+      message: `${title}\n${summary}\n${approvalText}\n\n${listingNotice}\n${listing.join('\n')}`,
+      requestedSchema,
+    },
+    { relatedRequestId: requestId, signal, timeout: 5 * 60_000 },
+  );
+}
+
+async function elicitBalancePlan(
+  review: Extract<McpReview, { kind: 'changes' }>,
+  { client, directory, request, apply }: ReviewContext,
+) {
+  try {
+    let rejection: 'decline' | 'cancel' | undefined;
+    const result = await apply(
+      directory,
+      { kind: 'apply-plan', plan: review.plan },
+      request.signal,
+      async (notice, signal) => {
+        if (!('approvalDigest' in notice) || !notice.financeReview) {
+          throw new Error('plan_changed');
+        }
+
+        const answer = await askPlanApproval(client, request.requestId, signal, [
+          'Apply this change plan?',
+          changePlanSummary(review.plan),
+          `SHA-256 ${notice.approvalDigest}`,
+          ...notice.financeReview,
+        ]);
+
+        signal.throwIfAborted();
+
+        if (answer.action === 'accept') {
+          return notice.approvalDigest;
+        }
+
+        rejection = answer.action;
+
+        return undefined;
+      },
+    );
+
+    return rejection ? { status: rejection } : finishAppliedPlan(result, review, directory);
   } catch (error) {
     return request.signal.aborted ? { status: 'cancelled' } : financeFailure(error);
   }

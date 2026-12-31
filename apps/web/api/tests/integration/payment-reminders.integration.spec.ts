@@ -1,17 +1,19 @@
 import { randomUUID } from 'node:crypto';
 
 import { PushDelivery, sendDuePaymentReminders } from '@nive/backend-notifications';
-import { authSchema, notificationSchema } from '@visomi-stack/backend-db';
-import { eq } from 'drizzle-orm';
+import { authSchema, notificationSchema, persistenceSchema, vaultSchema } from '@visomi-stack/backend-db';
+import { paymentReminderLimit } from '@visomi-stack/shared-db';
+import { and, eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 
-import { paymentReminderLimit } from '../../src/notifications/payment-reminders';
-
 import { pushFixture, pushPath as path, pushRegistration as registration } from './support/push';
+import { reminderBackupObjects, reminderRuntime } from './support/runtime-reminders';
 
 const { paymentReminders } = notificationSchema;
 const { sessions, users } = authSchema;
-const { fixture, webPush, sender, lines, spans, observability, sidFor } = pushFixture();
+const { memberships, grants, scopes, tenants } = persistenceSchema;
+const { keyDevices, keyScopes } = vaultSchema;
+const { fixture, webPush, sender, lines, spans, observability, sidFor } = pushFixture(reminderBackupObjects);
 
 const payments = '/notifications/payment-reminders';
 const futureSchedule = {
@@ -20,6 +22,188 @@ const futureSchedule = {
   timeZone: 'America/New_York',
   repeat: 'monthly',
 } as const;
+
+it('uses a signed Personal runtime to manage only its own schedules and report notification availability', async () => {
+  const account = await fixture.signup();
+  const other = await fixture.signup();
+  const agent = await reminderRuntime(fixture, account);
+  const otherAgent = await reminderRuntime(fixture, other);
+  const reference = randomUUID();
+  const save = { action: 'save', reference, schedule: futureSchedule } as const;
+
+  await expect(agent.recognize()).resolves.toMatchObject({ status: 200 });
+
+  await expect(otherAgent.recognize()).resolves.toMatchObject({ status: 200 });
+
+  await expect(other.browser.call('PUT', path, registration())).resolves.toMatchObject({ status: 204 });
+
+  await expect(agent.call({ action: 'list' })).resolves.toMatchObject({
+    status: 200,
+    data: { version: 1, enabled: true, hasNotifications: false, reminders: [] },
+  });
+
+  await expect(agent.call(save)).resolves.toMatchObject({
+    status: 200,
+    data: { reminders: [{ reference, ...futureSchedule }] },
+  });
+
+  await expect(account.browser.call('PUT', path, registration())).resolves.toMatchObject({ status: 204 });
+
+  await expect(agent.call({ ...save, schedule: { ...futureSchedule, repeat: 'none' } })).resolves.toMatchObject({
+    status: 200,
+    data: { hasNotifications: true, reminders: [{ reference, repeat: 'none' }] },
+  });
+
+  await expect(otherAgent.runtime.call('POST', agent.path, otherAgent.signed(save))).resolves.toMatchObject({
+    status: 403,
+  });
+
+  await expect(otherAgent.call({ action: 'paid', reference })).resolves.toMatchObject({ status: 404 });
+
+  await expect(otherAgent.call({ action: 'remove', reference })).resolves.toMatchObject({ status: 200 });
+
+  await expect(otherAgent.call({ action: 'list' })).resolves.toMatchObject({ data: { reminders: [] } });
+
+  await expect(agent.call({ action: 'paid', reference })).resolves.toMatchObject({
+    data: { reviewed: false, reminders: [{ reference, awaitingReview: false }] },
+  });
+
+  const claim = () =>
+    fixture.db
+      .update(paymentReminders)
+      .set({ claimedAt: new Date(), nextSendAt: null })
+      .where(eq(paymentReminders.reference, reference));
+
+  await claim();
+
+  await expect(agent.call({ action: 'tomorrow', reference })).resolves.toMatchObject({
+    status: 200,
+    data: { reviewed: true, reminders: [{ reference, awaitingReview: false, nextSendAt: expect.any(String) }] },
+  });
+
+  await claim();
+
+  await expect(agent.call({ action: 'paid', reference })).resolves.toMatchObject({
+    status: 200,
+    data: { reviewed: true, reminders: [] },
+  });
+
+  await expect(agent.call(save)).resolves.toMatchObject({ status: 200 });
+
+  await expect(agent.call({ action: 'remove', reference })).resolves.toMatchObject({ status: 200 });
+
+  const browserSession = await sidFor(account.browser.csrf);
+
+  await fixture.db.update(sessions).set({ revokedAt: new Date() }).where(eq(sessions.sid, browserSession));
+
+  await expect(agent.call({ action: 'list' })).resolves.toMatchObject({
+    data: { hasNotifications: false, reminders: [] },
+  });
+
+  const telemetry = lines.join('') + JSON.stringify(spans.getFinishedSpans().map((span) => span.attributes));
+
+  expect(telemetry).toContain('api.notifications.payment_reminders.runtime');
+  expect(telemetry).not.toContain(reference);
+  expect(telemetry).not.toContain(futureSchedule.timeZone);
+});
+
+it('requires a current local-agent writer and keeps browser notification routes closed', async () => {
+  const account = await fixture.signup();
+  const agent = await reminderRuntime(fixture, account);
+  const reference = randomUUID();
+  const save = { action: 'save', reference, schedule: futureSchedule } as const;
+  const signed = agent.signed(save);
+  const device = eq(keyDevices.id, agent.deviceId);
+  const member = and(eq(memberships.tenantId, agent.target.tenantId), eq(memberships.userId, account.userId));
+
+  await expect(agent.recognize()).resolves.toMatchObject({ status: 200 });
+
+  await expect(account.browser.call('POST', agent.path, signed)).resolves.toMatchObject({ status: 403 });
+
+  await expect(agent.runtime.call('POST', agent.path, signed, { 'x-csrf-token': 'wrong' })).resolves.toMatchObject({
+    status: 403,
+  });
+
+  await expect(
+    agent.runtime.call('POST', agent.path, signed, { origin: 'https://example.test' }),
+  ).resolves.toMatchObject({ status: 403 });
+
+  await expect(agent.runtime.call('POST', agent.path, agent.signed(save, 'other-session'))).resolves.toMatchObject({
+    status: 400,
+  });
+
+  await expect(
+    agent.runtime.call('POST', agent.path, { ...signed, command: { ...save, reference: randomUUID() } }),
+  ).resolves.toMatchObject({ status: 400 });
+
+  await expect(
+    agent.runtime.call('POST', agent.path, { ...signed, command: { ...save, debtName: 'Synthetic debt' } }),
+  ).resolves.toMatchObject({ status: 400 });
+
+  await expect(agent.runtime.call('POST', agent.path, { ...signed, version: 2 })).resolves.toMatchObject({
+    status: 400,
+  });
+
+  for (const [method, route, input] of [
+    ['GET', path, undefined],
+    ['PUT', path, registration()],
+    ['DELETE', path, undefined],
+    ['POST', `${path}/test`, {}],
+    ['PUT', `${payments}/${reference}`, futureSchedule],
+  ] as const) {
+    await expect(agent.runtime.call(method, route, input)).resolves.toMatchObject({ status: 403 });
+  }
+
+  await fixture.db.update(keyDevices).set({ localAgent: false }).where(device);
+
+  await expect(agent.call(save)).resolves.toMatchObject({ status: 403, data: { error: 'device_approval_required' } });
+
+  await expect(agent.recognize()).resolves.toMatchObject({ status: 200 });
+
+  const scope = eq(scopes.id, agent.target.scopeId);
+  const tenant = eq(tenants.id, agent.target.tenantId);
+  const key = eq(keyScopes.scopeId, agent.target.scopeId);
+
+  await fixture.db.update(keyScopes).set({ phase: 'rotating' }).where(key);
+
+  await expect(agent.call(save)).resolves.toMatchObject({ status: 409, data: { error: 'rotation_required' } });
+
+  await fixture.db.update(keyScopes).set({ phase: 'ready' }).where(key);
+
+  await fixture.db.update(scopes).set({ objectBackup: false }).where(scope);
+
+  await expect(agent.call(save)).resolves.toMatchObject({ status: 403 });
+
+  await fixture.db.update(scopes).set({ objectBackup: true }).where(scope);
+
+  await fixture.db.update(tenants).set({ vaultKind: 'family' }).where(tenant);
+
+  await expect(agent.call(save)).resolves.toMatchObject({ status: 403 });
+
+  await fixture.db.update(tenants).set({ vaultKind: 'personal' }).where(tenant);
+
+  await fixture.db.update(memberships).set({ owner: false }).where(member);
+
+  await fixture.db.insert(grants).values({ ...agent.target, userId: account.userId, role: 'viewer' });
+
+  await expect(agent.call(save)).resolves.toMatchObject({ status: 403, data: { error: 'scope_access_denied' } });
+
+  await fixture.db.update(grants).set({ role: 'editor' }).where(eq(grants.scopeId, agent.target.scopeId));
+
+  await expect(agent.call(save)).resolves.toMatchObject({ status: 403 });
+
+  await fixture.db.update(memberships).set({ owner: true }).where(member);
+
+  await fixture.db.update(keyDevices).set({ revokedAt: new Date() }).where(device);
+
+  await expect(agent.call(save)).resolves.toMatchObject({ status: 403, data: { error: 'device_approval_required' } });
+
+  await fixture.db.update(sessions).set({ revokedAt: new Date() }).where(eq(sessions.sid, agent.sessionId));
+
+  await expect(agent.call(save)).resolves.toMatchObject({ status: 401 });
+
+  await expect(account.browser.call('GET', payments)).resolves.toMatchObject({ data: [] });
+});
 
 it('validates the schedule, canonical references and the owner boundary', async () => {
   const account = await fixture.signup();
