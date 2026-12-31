@@ -101,17 +101,10 @@
     </div>
   </app-workspace-frame>
 
-  @let movementFailure = frameHidden() ? '' : movementSaveNotice.message();
-  <div
-    appUI="alert"
-    tone="warning"
-    class="movement-save-notice shadow-lg"
-    data-movement-save-notice
-    [class.sr-only]="!movementFailure"
-  >
-    <p role="alert">{{ movementFailure }}</p>
+  @if (!frameHidden() && movementSaveNotice.message(); as message) {
+    <div appUI="alert" tone="warning" class="movement-save-notice shadow-lg" data-movement-save-notice>
+      <p role="alert">{{ message }}</p>
 
-    @if (movementFailure) {
       <button
         appUI
         type="button"
@@ -123,8 +116,8 @@
       >
         Dismiss
       </button>
-    }
-  </div>
+    </div>
+  }
 } @else {
   <app-auth-shell>
     <app-sign-in-required />
