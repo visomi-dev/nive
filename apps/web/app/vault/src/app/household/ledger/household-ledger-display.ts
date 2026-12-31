@@ -1,4 +1,3 @@
-import { actionRowIcons } from '@nive/web-angular/shared/action-row/action-row';
 import { compareSpending, shiftSpendingMonth, type Currency } from '@nive/finance';
 import {
   householdEntriesForMonth,
@@ -24,19 +23,19 @@ export function listedEntry(entry: Entry): ListedEntry {
 }
 
 export const householdShortcuts = [
-  { path: '/household/purchases', icon: actionRowIcons.basket, label: $localize`:@@householdPurchases:Shopping` },
-  { path: '/household/expenses/charts', icon: actionRowIcons.chart, label: $localize`:@@spendingCharts:Charts` },
+  { path: '/household/purchases', icon: 'basket', label: $localize`:@@householdPurchases:Shopping` },
+  { path: '/household/expenses/charts', icon: 'chart', label: $localize`:@@spendingCharts:Charts` },
   {
     path: '/household/expenses/recurring',
-    icon: actionRowIcons.repeat,
+    icon: 'repeat',
     label: $localize`:@@householdRecurringShortcut:Recurring`,
   },
   {
     path: '/household/settings',
-    icon: actionRowIcons.settings,
+    icon: 'settings',
     label: $localize`:@@householdSettingsShortcut:Settings`,
   },
-];
+] as const;
 
 export function householdMonthChoices(ledger: HouseholdLedger, locale: string) {
   const money = (value: string) => formatLedgerMoney(value, ledger.currency, locale, 'own', true);

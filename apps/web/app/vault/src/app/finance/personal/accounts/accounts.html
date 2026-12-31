@@ -182,9 +182,8 @@
 
               @let display = currencyDisplay();
               @if (recordedOwed(account); as owed) {
-                <span class="ms-auto font-semibold tabular-nums" i18n="@@personalRowOwed">
-                  You owe {{ owed | ledgerMoney: account.currency : display : true }}
-                </span>
+                @let amount = owed | ledgerMoney: account.currency : display : true;
+                <span class="ms-auto font-semibold tabular-nums" i18n="@@personalRowOwed">You owe {{ amount }}</span>
               } @else if (account.withoutBalance) {
                 <span class="ms-auto font-semibold" i18n="@@personalWithoutBalance">No balance yet</span>
               } @else {

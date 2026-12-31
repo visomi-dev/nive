@@ -13,7 +13,7 @@ test(
 
     await page.goto('/app/en/personal');
 
-    const accounts = page.getByRole('region', { name: 'Accounts', exact: true });
+    const accounts = page.locator('app-personal-accounts').getByRole('region', { name: 'Accounts', exact: true });
     const locked = page.getByRole('region', { name: 'Welcome back', exact: true });
     const pin = locked.getByLabel('Your PIN', { exact: true });
     const accountName = 'Synthetic PIN account';

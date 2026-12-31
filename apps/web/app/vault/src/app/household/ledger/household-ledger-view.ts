@@ -44,9 +44,9 @@ import { Alert, Button, Field, Heading, Input, Link, LinkButton, Select, Text } 
 import { injectFinanceSaveFeedback } from '../../finance/finance-save-notice';
 import { LedgerDay } from '../../finance/personal/ledger-day';
 import { LedgerDate, formatLedgerMoney, ledgerDayFormatter } from '../../finance/personal/ledger-view';
+import { OverviewAccounts } from '../../shared/overview-accounts/overview-accounts';
 import { PeriodControl } from '../../shared/period-control/period-control';
 import { ToPay, type ToPayGroup } from '../../shared/to-pay/to-pay';
-import { WorkspaceShortcut } from '../../shared/workspace-shortcut/workspace-shortcut';
 import { WorkspaceBackLink } from '../../shared/workspace-back-link';
 import { HouseholdAccountPicker } from '../account-picker/account-picker';
 import { HouseholdExpenseAccount } from '../expense-account/expense-account';
@@ -107,11 +107,11 @@ type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: 
     ExpenseItemsEditor,
     HouseholdExpenseAccount,
     HouseholdAccountPicker,
+    OverviewAccounts,
     PeriodControl,
     NgTemplateOutlet,
     NavigationHeading,
     WorkspaceBackLink,
-    WorkspaceShortcut,
     ToPay,
   ],
   templateUrl: './household-ledger-view.html',
@@ -181,7 +181,12 @@ export class HouseholdLedgerView {
   });
 
   protected readonly accounts = computed(() => this.ledger().accounts ?? []);
-  protected readonly accountBalances = computed(() => householdAccountBalances(this.ledger()));
+  protected readonly accountRows = computed(() =>
+    householdAccountBalances(this.ledger()).map((account) => ({
+      ...account,
+      balance: this.money(account.balanceMinor),
+    })),
+  );
   protected readonly accountNames = computed(() => new Map(this.accounts().map(({ id, name }) => [id, name])));
   protected readonly showAccounts = computed(
     () => this.accounts().length > 0 || this.store.accountsAvailable?.() === true,
@@ -254,8 +259,8 @@ export class HouseholdLedgerView {
       }));
   });
 
-  protected readonly icons = actionRowIcons;
   protected readonly shortcuts = householdShortcuts;
+  protected readonly icons = actionRowIcons;
   protected readonly expenseItems = householdExpenseItemsFor;
   protected readonly actionNoticeAt = householdCapacityActionNoticeAt;
   protected readonly overviewNoticeAt = householdCapacityNoticeAt;

@@ -18,6 +18,7 @@ import {
   virtualPasskey,
 } from './support/fixtures';
 import { openPersonal } from './support/ledger';
+import { openOverviewShortcuts } from './support/more-options';
 
 const pin = '468012';
 
@@ -234,7 +235,11 @@ test(
 
     const index = page.locator('app-personal-index');
 
-    await expect(index.locator('a[app-workspace-shortcut]')).toHaveCount(6);
+    const shortcuts = await openOverviewShortcuts(index, 'personal');
+
+    await expect(shortcuts.getByRole('link')).toHaveCount(5);
+
+    await page.keyboard.press('Escape');
 
     await expect(index.getByRole('link', { name: 'Add movement', exact: true })).toBeVisible();
 

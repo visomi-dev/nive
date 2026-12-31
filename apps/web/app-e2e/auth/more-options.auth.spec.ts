@@ -49,7 +49,10 @@ for (const { width, height, layout } of [
 
     await expect(moreOptionsTrigger(page)).toHaveCount(0);
 
-    await page.getByRole('link', { name: /^Options test account/ }).click();
+    await page
+      .locator('app-personal-accounts')
+      .getByRole('link', { name: /^Options test account/ })
+      .click();
 
     const trigger = moreOptionsTrigger(page);
     const options = page.getByRole('dialog', { name: 'More options', exact: true });

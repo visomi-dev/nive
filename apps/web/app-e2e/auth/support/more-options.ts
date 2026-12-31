@@ -31,3 +31,10 @@ export async function openMoreOptions(
 
   return panel;
 }
+
+export function openOverviewShortcuts(scope: Locator | Page, space: 'personal' | 'household', key?: 'Enter' | 'Space') {
+  const name =
+    space === 'personal' ? /^(Personal shortcuts|Atajos de Personal)$/ : /^(Household shortcuts|Atajos de Hogar)$/;
+
+  return openMoreOptions(scope, key, name);
+}

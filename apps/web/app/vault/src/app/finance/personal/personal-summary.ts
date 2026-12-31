@@ -75,6 +75,12 @@ export function currentBudgetKind(ledger: Ledger | null | undefined, today: stri
   return (['monthly', 'biweekly', 'weekly'] as const).find((kind) => currentKinds.has(kind)) ?? 'monthly';
 }
 
+export function recordedOwed(account: ReturnType<typeof accountBalances>[number]): string | null {
+  return account.profile?.kind === 'debt' && account.balanceMinor.startsWith('-')
+    ? account.balanceMinor.slice(1)
+    : null;
+}
+
 export function personalAccountBalances(ledger: Ledger, today: string) {
   const incoming = new Set<string>();
 
