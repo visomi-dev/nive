@@ -7,6 +7,7 @@ import { reloadSocketSession } from '../session/identity';
 export type VaultWatch = (
   session: { id: string; user: unknown; csrf?: string },
   proof: unknown,
+  protocol?: unknown,
 ) => Promise<VaultWatchTarget>;
 
 export function attachVaultWatch(io: Server, verify: VaultWatch) {
@@ -16,7 +17,7 @@ export function attachVaultWatch(io: Server, verify: VaultWatch) {
     const session = await reloadSocketSession(socket);
 
     if (session) {
-      return verify(session, socket.handshake.auth['proof']);
+      return verify(session, socket.handshake.auth['proof'], socket.handshake.auth['protocol']);
     }
 
     return undefined;

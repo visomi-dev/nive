@@ -43,6 +43,7 @@ const personalTags = ['@personal', '@personal-import', '@runtime', '@onboarding-
 export const personalImportFixtures = 'docs/fixtures/personal-import/**';
 
 export const sourceTags = {
+  'apps/web/app-e2e/auth/support/vault-products.ts': ['@vault-setup', '@vault-unlock', '@household'],
   'apps/web/app-e2e/auth/support/google-double.ts': ['@google'],
   'apps/web/app-e2e/auth/support/household.ts': ['@household'],
   'apps/web/app-e2e/auth/support/short-signup.ts': ['@welcome', '@passkeys'],
@@ -278,7 +279,8 @@ export const sourceTags = {
     '@household',
   ],
   'apps/web/api/src/db/{records,operation-time}.ts': ['@sync', '@pairing', '@recovery', '@backup'],
-  'apps/web/api/src/db/{router,contracts,composition*,maintenance}.ts': [...vaultTags],
+  'apps/web/api/src/db/{router,contracts,composition*,maintenance,vault-product}.ts': [...vaultTags],
+  'apps/web/app/vault/src/app/db/vault-workspace-product.ts': [...vaultTags],
   'apps/web/api/src/db/sync-activity.ts': ['@runtime', '@personal', '@sync'],
   'apps/web/api/tests/integration/vault-activity.integration.spec.ts': ['@runtime', '@personal', '@sync'],
   'apps/web/api/{src/db/recovery-deferral,tests/integration/recovery-deferral.integration.spec}.ts': [
@@ -354,7 +356,7 @@ export const sourceTags = {
   'libs/shared/db/src/lib/backup-contract.ts': ['@backup'],
   'libs/shared/db/src/lib/payment-reminders.ts': ['@shell', '@personal', '@runtime'],
   'libs/shared/db/src/lib/sync-activity*.ts': ['@runtime', '@personal', '@sync'],
-  'libs/shared/db/src/lib/{assistant-job-key-kind,crypto-contract,device-contract,membership*,recovery-copy,sync-contract,vault-contract,vault-workspace}.ts':
+  'libs/shared/db/src/lib/{assistant-job-key-kind,crypto-contract,device-contract,membership*,recovery-copy,sync-contract,vault-contract,vault-product,vault-workspace}.ts':
     vaultTags,
   'libs/shared/db/src/{index.ts,lib/{example,operations*,policy*}.ts}': [...vaultTags],
   'libs/shared/db/fixtures/**': vaultTags,

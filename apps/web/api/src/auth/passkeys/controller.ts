@@ -2,6 +2,7 @@ import { inject } from '@visomi-stack/backend-shared';
 import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
 import type { Request, Response } from 'express';
 
+import { productAware } from '../../db/vault-product';
 import { changeAuthorization } from '../change-proof/reference';
 import { EmailIdentity } from '../email/service';
 import { SessionResponses } from '../sessions/response';
@@ -169,6 +170,7 @@ export class PasskeysController {
       requirePrincipal(request),
       body.operationId,
       body.proof,
+      productAware(request),
     );
 
     response.json(replacementInventoryDto.parse(result));
@@ -181,6 +183,7 @@ export class PasskeysController {
       requirePrincipal(request),
       body.operationId,
       body.pinScopes,
+      productAware(request),
     );
 
     response.json(registrationOptionsDto.parse(result));
@@ -205,8 +208,8 @@ export class PasskeysController {
       request.sessionID,
       requirePrincipal(request),
       body.operationId,
-      body.challengeId,
-      body.response,
+      { challengeId: body.challengeId, response: body.response },
+      productAware(request),
     );
 
     try {
@@ -278,6 +281,7 @@ export class PasskeysController {
       requirePrincipal(request),
       input.params.id,
       changeAuthorization(request, input.body.proof),
+      productAware(request),
     );
 
     response.status(204).end();

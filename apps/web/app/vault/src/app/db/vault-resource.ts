@@ -36,6 +36,7 @@ import {
 } from '@visomi-stack/web-frontend-db';
 import {
   VaultError,
+  legacyVaultProduct,
   syncWriteMembers,
   wrappingAad,
   type DataEnvelope,
@@ -61,7 +62,7 @@ import {
   vaultPrivatePath,
 } from './vault-contracts';
 import type { VaultObject, VaultTarget } from './vault-contracts';
-import { rememberRevokedDevice } from './vault-workspaces';
+import { rememberRevokedDevice } from './vault-workspace-product';
 import {
   vaultReplica,
   pullVaultPages,
@@ -698,7 +699,11 @@ export class VaultResource {
       }
 
       if (error instanceof HttpErrorResponse && error.status === 403 && this.offlinePersonal) {
-        throw this.lockRevokedPersonal();
+        if (target.product === legacyVaultProduct) {
+          throw this.lockRevokedPersonal();
+        }
+
+        this.lockScope();
       }
 
       if (!(error instanceof VaultError) || error.code !== 'nonce-budget-exhausted') {
@@ -1960,7 +1965,7 @@ export class VaultResource {
         error instanceof HttpErrorResponse &&
         error.status === 403
       ) {
-        if (this.offlinePersonal) {
+        if (this.offlinePersonal && binding.key.product === legacyVaultProduct) {
           throw this.lockRevokedPersonal();
         }
 

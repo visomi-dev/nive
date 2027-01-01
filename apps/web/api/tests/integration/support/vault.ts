@@ -189,7 +189,7 @@ export function deliver(
   return { format: 'visomi.device-key', version: 1, algorithm: 'RSA-OAEP-3072-SHA-256', binding, ciphertext };
 }
 
-export async function boot(f: Fixture, device: Identity) {
+export async function boot<F extends Pick<Fixture, 'owner' | 'target'>>(f: F, device: Identity) {
   const proof = await request(f.owner, f.target, device);
   const resultBody = await bootstrapBody(device, proof);
 

@@ -28,7 +28,7 @@ const binding: WrappingContext = {
   use: 'personal' as const,
   methodId: 'AQ',
   key: {
-    product: 'synthetic',
+    product: 'synthetic-example',
     domain: 'notes',
     generation: 1,
     scope: { kind: 'resource', tenantId: crypto.randomUUID(), groupId: null, resourceId: crypto.randomUUID() },
@@ -265,7 +265,7 @@ describe('user-held recovery text', () => {
       text.replace('## Recovery data\n', ''),
       text.replace('## Recovery data', '## Recovery data\n## Recovery data'),
       text.replace('Domain: notes', 'Domain: other'),
-      text.replace('Product: synthetic\nDomain: notes', 'Domain: notes\nProduct: synthetic'),
+      text.replace('Domain: notes\nScope: resource', 'Scope: resource\nDomain: notes'),
       text.replace('Recipient device:', 'Unexpected line\nRecipient device:'),
       text.replace('Signing key:', '\nSigning key:'),
       `${text} \n`,

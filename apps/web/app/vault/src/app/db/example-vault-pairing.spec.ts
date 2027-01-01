@@ -30,7 +30,7 @@ import { VaultWorkspaces } from './vault-workspaces';
 
 const id = (last: number) => `00000000-0000-4000-8000-00000000000${last}`;
 const bytes = (length: number) => encodeBytes(new Uint8Array(length));
-const target = { tenantId: id(1), scopeId: id(2), objectId: id(3) };
+const target = { product: 'synthetic-example' as const, tenantId: id(1), scopeId: id(2), objectId: id(3) };
 const signer: SigningPin = { deviceId: id(4), signing: bytes(91), membership: { epoch: 1, checkpoint: bytes(32) } };
 const proof = {
   format: 'visomi.device-enrollment',
@@ -41,7 +41,7 @@ const proof = {
   challenge: bytes(32),
   expiresAt: '2030-01-01T00:00:00.000Z',
   key: {
-    product: 'test',
+    product: 'synthetic-example',
     domain: 'private-resources',
     scope: { kind: 'resource', tenantId: target.tenantId, groupId: id(8), resourceId: target.scopeId },
     generation: 1,

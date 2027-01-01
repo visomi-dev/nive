@@ -8,7 +8,14 @@ import {
 } from '@angular/common/http';
 import { DestroyRef, Service, inject } from '@angular/core';
 import { firstValueFrom, fromEvent, Observable, takeUntil, timeout, TimeoutError } from 'rxjs';
-import { isSyncActivityRequest, VaultError, type MembershipRecord, type RecoveryCopy } from '@visomi-stack/shared-db';
+import {
+  isSyncActivityRequest,
+  VaultError,
+  vaultProductHeader,
+  vaultProductProtocol,
+  type MembershipRecord,
+  type RecoveryCopy,
+} from '@visomi-stack/shared-db';
 import { Session } from '@nive/web-angular/auth/session/session';
 
 import { VaultSyncStatus } from '../vault/vault-sync-status';
@@ -215,7 +222,12 @@ export class DatabaseHttp {
 
     signal.throwIfAborted();
     const context = new HttpContext().set(requestFence, fence);
-    const request = this.http.request<unknown>(method, `/api/vault${path}`, { body, context, transferCache: false });
+    const request = this.http.request<unknown>(method, `/api/vault${path}`, {
+      body,
+      context,
+      transferCache: false,
+      headers: { [vaultProductHeader]: vaultProductProtocol },
+    });
 
     try {
       const result = await firstValueFrom(

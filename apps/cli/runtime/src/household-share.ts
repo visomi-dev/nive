@@ -71,7 +71,7 @@ export async function runHouseholdShare(
           const { membership, replica } = await household.load();
           const key = membership.head.key;
 
-          if (!sameHousehold(workspaceTarget(key), target)) {
+          if (key.product !== target.product || !sameHousehold(workspaceTarget(key), target)) {
             throw new Error('plan_changed');
           }
 

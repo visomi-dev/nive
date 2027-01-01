@@ -5,6 +5,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import { createHousehold, householdHome, householdPin } from './support/household';
 import { createLedgerAccount, setupPersonalVault } from './support/ledger';
+import { openOverviewShortcuts } from './support/more-options';
 
 test.use({
   deviceScaleFactor: 2,
@@ -130,7 +131,9 @@ test.describe('Household supermarket categories', () => {
 
     await page.getByLabel('Tu PIN', { exact: true }).fill(householdPin);
 
-    await page.getByRole('link', { name: 'Compras', exact: true }).click();
+    const shortcuts = await openOverviewShortcuts(page, 'household');
+
+    await shortcuts.getByRole('link', { name: 'Compras', exact: true }).click();
 
     await page.getByRole('button', { name: 'Planear una compra' }).click();
 

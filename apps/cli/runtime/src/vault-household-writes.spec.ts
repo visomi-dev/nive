@@ -31,7 +31,7 @@ import type { Roster } from './vault-membership';
 import { FileVaultStorage } from './vault-storage';
 
 const owner = { id: crypto.randomUUID(), name: 'Synthetic owner' };
-const target = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() };
+const target = { product: 'synthetic-example' as const, tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() };
 const expense = { amountMinor: '850', payerId: owner.id, description: 'Synthetic expense' };
 const signal = new AbortController().signal;
 

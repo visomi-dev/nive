@@ -1,15 +1,18 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 import {
-  exampleVaultWorkspacePageSchema,
-  exampleWorkspaceTargetSchema,
   rosterSchema,
   SyncBatchRejected,
   syncBatchPushTimeoutMs,
   syncPushReceiptSchema,
+  vaultProductHeader,
+  vaultProductProtocol,
+  vaultWorkspacePageSchema,
+  vaultWorkspaceResponseSchema,
   VaultError,
   type KeyDomain,
   type SyncBatch,
+  type VaultWorkspaceTarget,
 } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
@@ -18,8 +21,8 @@ import type { AccountCredentials } from './account-credential';
 
 const errorSchema = z.object({ error: z.string() });
 
-export type Target = z.infer<typeof exampleWorkspaceTargetSchema>;
-type Workspace = z.infer<typeof exampleVaultWorkspacePageSchema>['items'][number];
+export type Target = VaultWorkspaceTarget;
+type Workspace = z.infer<typeof vaultWorkspacePageSchema>['items'][number];
 
 export class VaultHttpError extends Error {
   constructor(
@@ -92,6 +95,7 @@ export class VaultHttp {
         Origin: this.origin,
         Cookie: this.account.sessionCredential,
         'X-CSRF-Token': this.csrf,
+        [vaultProductHeader]: vaultProductProtocol,
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -116,10 +120,17 @@ export class VaultHttp {
     return policy.origin;
   }
 
-  async workspace(signal: AbortSignal, create = false): Promise<Target> {
+  async workspace(
+    signal: AbortSignal,
+    { create = false, stored }: { create?: boolean; stored?: KeyDomain } = {},
+  ): Promise<Target> {
     let primary: Workspace | undefined;
 
     for await (const item of this.workspaces(signal)) {
+      if (stored && productMismatch(item, stored)) {
+        throw new VaultError('unsupported-version');
+      }
+
       if (item.owner && item.kind === 'personal' && (!primary || item.createdAt < primary.createdAt)) {
         primary = item;
       }
@@ -130,7 +141,7 @@ export class VaultHttp {
     }
 
     if (primary) {
-      return { tenantId: primary.tenantId, scopeId: primary.scopeId };
+      return { tenantId: primary.tenantId, scopeId: primary.scopeId, product: primary.product };
     }
 
     if (!create) {
@@ -138,7 +149,7 @@ export class VaultHttp {
     }
 
     const value = await this.request('/workspaces/setup', signal, {});
-    const target = exampleWorkspaceTargetSchema.nullable().parse(value);
+    const target = vaultWorkspaceResponseSchema.nullable().parse(value);
 
     return target ?? this.workspace(signal);
   }
@@ -171,7 +182,7 @@ export class VaultHttp {
       throw new Error('unavailable');
     }
 
-    return { tenantId: match.tenantId, scopeId: match.scopeId };
+    return { tenantId: match.tenantId, scopeId: match.scopeId, product: match.product };
   }
 
   async roster(path: string, signal: AbortSignal) {
@@ -234,7 +245,7 @@ export class VaultHttp {
     const { io } = await import('socket.io-client');
 
     return io(this.origin + namespace, {
-      auth,
+      auth: namespace === '/vault' ? { ...auth, protocol: vaultProductProtocol } : auth,
       autoConnect: false,
       forceNew: true,
       transports: ['websocket'],
@@ -255,7 +266,7 @@ export class VaultHttp {
       }
 
       const response = await this.request(`/workspaces?${query}`, signal);
-      const page = exampleVaultWorkspacePageSchema.parse(response);
+      const page = vaultWorkspacePageSchema.parse(response);
 
       yield* page.items;
       after = page.next;
@@ -263,12 +274,18 @@ export class VaultHttp {
   }
 }
 
-export function workspaceTarget({ scope }: Pick<KeyDomain, 'scope'>): Target {
+export function workspaceTarget({ scope }: Pick<KeyDomain, 'scope'>): Pick<Target, 'tenantId' | 'scopeId'> {
   if (scope.kind !== 'resource' || scope.groupId !== null) {
     throw new Error('invalid');
   }
 
   return { tenantId: scope.tenantId, scopeId: scope.resourceId };
+}
+
+function productMismatch(workspace: Workspace, key: KeyDomain): boolean {
+  const { tenantId, scopeId } = workspaceTarget(key);
+
+  return workspace.tenantId === tenantId && workspace.scopeId === scopeId && workspace.product !== key.product;
 }
 
 export function vaultPath(key: Pick<KeyDomain, 'scope'>) {

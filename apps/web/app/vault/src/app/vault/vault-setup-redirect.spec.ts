@@ -3,9 +3,11 @@ import { Component, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, RouterOutlet, type Routes } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { legacyVaultProduct, niveVaultProduct } from '@visomi-stack/shared-db';
 import { Session } from '@nive/web-angular/auth/session/session';
 
 import { vaultRoutes as appRoutes } from '../app.routes';
+import type { VaultAddress } from '../db/vault-contracts';
 import { VaultProfile } from '../db/vault-profile';
 import { VaultResource } from '../db/vault-resource';
 import { VaultWorkspace } from '../db/vault-workspace';
@@ -28,7 +30,7 @@ class WorkspaceFixture {
 @Component({ template: '' })
 class VaultViewFixture {}
 
-const target = { tenantId: 'tenant', scopeId: 'scope', objectId: 'ledger' };
+const target = { product: 'synthetic-example' as const, tenantId: 'tenant', scopeId: 'scope', objectId: 'ledger' };
 const binding = { method: 'passkey-prf', use: 'personal' as const };
 
 async function setup(url: string, { online = true, open = false, hasHousehold = false } = {}) {
@@ -46,10 +48,11 @@ async function setup(url: string, { online = true, open = false, hasHousehold = 
 
   const vaultRoute = routerRoutes.find(({ path }) => path === 'vault')!;
 
-  vaultRoute.children = vaultRoutes[0].children!.map(({ path, pathMatch, data }) => ({
+  vaultRoute.children = vaultRoutes[0].children!.map(({ path, pathMatch, data, canActivate }) => ({
     path,
     pathMatch,
     data,
+    canActivate,
     component: VaultViewFixture,
   }));
 
@@ -73,6 +76,7 @@ async function setup(url: string, { online = true, open = false, hasHousehold = 
           deleting: signal(null),
           loadFailure: signal(null),
           personalTarget: discover,
+          resolveTarget: async (address: VaultAddress) => ({ ...address, product: legacyVaultProduct }),
           discoverPersonal: async () => {
             const workspace = await discover();
 
@@ -227,20 +231,29 @@ it.each(['/vault', '/welcome', '/welcome/agent'])('allows setup itself at %s wit
   expect(router.url).toBe(path);
 });
 
-it('keeps the Devices section selected across targeted vault unlock', async () => {
-  const query = new URLSearchParams(target);
-  const { harness, router } = await setup(`/vault/devices?${query}`);
+it.each([
+  { page: '/vault', product: legacyVaultProduct },
+  { page: '/vault/devices', product: niveVaultProduct },
+])('preserves the selected address when switching to $page/unlock and back', async ({ page, product }) => {
+  const address = {
+    tenantId: '11111111-1111-4111-8111-111111111111',
+    scopeId: '22222222-2222-4222-8222-222222222222',
+    objectId: '33333333-3333-4333-8333-333333333333',
+  };
+  const selected = { ...address, product };
+  const query = new URLSearchParams(address);
+  const { harness, router } = await setup(`${page}?${query}`);
   const vaultPage = harness.routeDebugElement!.injector.get(VaultNavigation);
 
-  await vaultPage.switchView(true, target);
+  await vaultPage.switchView(true, selected);
 
-  expect(router.url).toBe(`/vault/devices/unlock?${query}`);
+  expect(router.url).toBe(`${page}/unlock?${query}`);
 
   const unlockPage = harness.routeDebugElement!.injector.get(VaultNavigation);
 
-  await unlockPage.switchView(false, target);
+  await unlockPage.switchView(false, selected);
 
-  expect(router.url).toBe(`/vault/devices?${query}`);
+  expect(router.url).toBe(`${page}?${query}`);
 });
 
 it.each(['/vault', '/vault/onboarding', '//external.example', 'https://external.example/personal'])(

@@ -3,13 +3,15 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Service, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
-  exampleVaultWorkspacePageSchema,
+  niveVaultProduct,
+  vaultWorkspacePageSchema,
+  vaultWorkspaceResponseSchema,
   VaultError,
   type VaultPasskeyUse,
   type VaultWorkspaceKind,
+  type VaultWorkspaceTarget,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
-import { replicaId } from '@visomi-stack/web-frontend-db';
 import { householdLedgerObjectId } from '@nive/household';
 import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session';
 
@@ -22,14 +24,26 @@ import { vaultStorageKey } from '../shared/storage/local-data';
 
 import { recoveryDeferralStatus } from './deferred-recovery';
 import { preferWorkspace, selectPinPeer } from './vault-workspace-selection';
+import {
+  checkWorkspaceProduct,
+  hasVerifiedLocalEnrollment,
+  isRevokedDevice,
+  rememberWorkspace,
+  localWorkspaceProducts,
+  readRememberedWorkspace,
+  readLocalAgentEnrollment,
+  requireAvailableVaultProducts,
+  resolveWorkspaceProduct,
+  workspaceKey,
+} from './vault-workspace-product';
 import { checkMembership } from './example-membership';
-import { readRecoveryWords, verifyRecoveryIdentity } from './example-vault-recovery';
+import { hasOwnerRecoveryCopy, readRecoveryWords, verifyRecoveryIdentity } from './example-vault-recovery';
 import {
   vaultLocalKey,
   personalLedgerObjectId,
   vaultPrivatePath,
   rosterSchema,
-  scopeSchema,
+  type VaultAddress,
   type VaultTarget,
   type VaultWorkspacePage,
 } from './vault-contracts';
@@ -40,28 +54,7 @@ const sessionWorkspaceKinds = new WeakMap<
   { ownerId: string; version: number; kinds: Map<string, VaultWorkspaceKind> }
 >();
 
-function workspaceKey({ tenantId, scopeId }: Pick<VaultTarget, 'tenantId' | 'scopeId'>): string {
-  return `${tenantId}/${scopeId}`;
-}
-
-function revokedDeviceKey(binding: WrappingContext): string {
-  return vaultStorageKey(`nive:revoked-personal-device:${binding.ownerId}`);
-}
-
-export function hasOwnerRecoveryCopy(registry: ReturnType<typeof rosterSchema.parse>, ownerId: string): boolean {
-  return registry.devices.some(
-    (device) =>
-      device.ownerId === ownerId && device.recoveryCopyAvailable && !device.revokedAt && !device.removalRequested,
-  );
-}
-
-export function rememberRevokedDevice(view: Window | null, binding: WrappingContext): void {
-  try {
-    view?.localStorage.setItem(revokedDeviceKey(binding), binding.deviceId);
-  } catch {
-    // Browsers that deny storage also deny offline eligibility.
-  }
-}
+export { hasOwnerRecoveryCopy } from './example-vault-recovery';
 
 /** Directory of authorized vault workspaces. */
 @Service({ autoProvided: false })
@@ -74,7 +67,14 @@ export class VaultWorkspaces {
   private readonly database = inject(ClientDatabase);
   private readonly vault = inject(VaultSession);
 
-  private readonly result = signal<ReturnType<typeof exampleVaultWorkspacePageSchema.parse> | null>(null);
+  private readonly result = signal<VaultWorkspacePage | null>(null);
+
+  private readonly productSources = {
+    database: this.database,
+    session: this.session,
+    api: this.api,
+    view: this.document.defaultView,
+  };
 
   readonly deleting = signal<VaultWorkspacePage['items'][number] | null>(null);
   readonly loadFailure = signal<{ after?: string } | null>(null);
@@ -89,7 +89,10 @@ export class VaultWorkspaces {
       return false;
     }
 
-    const target = this.rememberedWorkspace(vaultStorageKey(`nive:personal-workspace:${ownerId}`));
+    const target = readRememberedWorkspace(
+      this.document.defaultView,
+      vaultStorageKey(`nive:personal-workspace:${ownerId}`),
+    );
 
     return Boolean(
       target &&
@@ -100,6 +103,7 @@ export class VaultWorkspaces {
           scope.kind === 'resource' &&
           scope.tenantId === target.tenantId &&
           scope.resourceId === target.scopeId &&
+          binding.key.product === target.product &&
           this.vault.canResume(binding)
         );
       }),
@@ -116,7 +120,7 @@ export class VaultWorkspaces {
     await this.deleteWorkspace(item, abortSignal);
   }
 
-  async deleteWorkspace(item: Pick<VaultTarget, 'tenantId' | 'scopeId'>, abortSignal: AbortSignal) {
+  async deleteWorkspace(item: VaultWorkspaceTarget, abortSignal: AbortSignal) {
     const kinds = this.workspaceKinds();
 
     await this.api.vault(
@@ -174,7 +178,7 @@ export class VaultWorkspaces {
 
     if (localOnly) {
       abortSignal.throwIfAborted();
-      const workspace = this.rememberedWorkspace(cacheKey);
+      const workspace = readRememberedWorkspace(this.document.defaultView, cacheKey);
 
       return workspace ? { ...workspace, objectId: personalLedgerObjectId } : null;
     }
@@ -185,7 +189,7 @@ export class VaultWorkspaces {
         abortSignal.throwIfAborted();
 
         if (error instanceof HttpErrorResponse && error.status === 0) {
-          const retained = this.rememberedWorkspace(cacheKey);
+          const retained = readRememberedWorkspace(this.document.defaultView, cacheKey);
 
           if (retained) {
             return { ...retained, objectId: personalLedgerObjectId };
@@ -204,14 +208,33 @@ export class VaultWorkspaces {
       throw new VaultError('unavailable');
     }
 
-    const { workspace, pendingSetup, hasHousehold } = await this.findWorkspace('personal', abortSignal);
+    const cache = vaultStorageKey(`nive:personal-workspace:${ownerId}`);
+    const retained = readRememberedWorkspace(this.document.defaultView, cache);
+    const selected = retained?.product === niveVaultProduct ? retained : undefined;
+    const { workspace, pendingSetup, hasHousehold } = await this.findWorkspace('personal', abortSignal, selected);
+
+    if (selected && !workspace) {
+      throw new VaultError('unsupported-version');
+    }
 
     abortSignal.throwIfAborted();
-    this.rememberWorkspace(vaultStorageKey(`nive:personal-workspace:${ownerId}`), workspace);
+    rememberWorkspace(this.document.defaultView, cache, workspace);
 
     const target = workspace && { ...workspace, objectId: personalLedgerObjectId };
 
     return { target, pendingSetup, hasHousehold };
+  }
+
+  resolveTarget(address: VaultAddress, abortSignal: AbortSignal): Promise<VaultTarget> {
+    return resolveWorkspaceProduct(this.productSources, address, abortSignal);
+  }
+
+  async verifyTargetProducts(targets: readonly VaultWorkspaceTarget[], abortSignal: AbortSignal): Promise<void> {
+    const local = await localWorkspaceProducts(this.productSources, abortSignal);
+
+    for (const target of targets) {
+      checkWorkspaceProduct(local, target);
+    }
   }
 
   async householdTarget(
@@ -239,18 +262,11 @@ export class VaultWorkspaces {
     return { target: workspace ? { ...workspace, objectId: householdLedgerObjectId } : null, hasPersonal, isDefault };
   }
 
-  async localAgentEnrolled(target: VaultTarget, abortSignal: AbortSignal): Promise<boolean> {
-    const ownerId = this.session.user()?.id;
-    const raw = await this.api.vault(`${vaultPrivatePath(target)}/devices`, undefined, abortSignal);
-    const { devices } = rosterSchema.parse(raw);
-
-    return devices.some(
-      ({ localAgent, ownerId: owner, revokedAt, removalRequested }) =>
-        localAgent && owner === ownerId && !revokedAt && !removalRequested,
-    );
+  localAgentEnrolled(target: VaultTarget, abortSignal: AbortSignal): Promise<boolean> {
+    return readLocalAgentEnrollment(this.productSources, target, abortSignal);
   }
 
-  async forgetLocal(target: Pick<VaultTarget, 'tenantId' | 'scopeId'>, abortSignal: AbortSignal) {
+  async forgetLocal(target: VaultWorkspaceTarget, abortSignal: AbortSignal) {
     const binding = await this.vault.localLatestBinding(vaultLocalKey(target));
 
     if (!binding) {
@@ -282,25 +298,36 @@ export class VaultWorkspaces {
       return;
     }
 
+    const { tenantId, scopeId } = target;
+
     await this.router.navigate(['/vault'], {
-      queryParams: { ...target, objectId: target.scopeId, ...this.returnParams() },
+      queryParams: { tenantId, scopeId, objectId: scopeId, ...this.returnParams() },
     });
   }
 
   async startSetup(abortSignal: AbortSignal, additional = false, kind?: VaultWorkspaceKind) {
+    const local = await localWorkspaceProducts(this.productSources, abortSignal);
+
+    await requireAvailableVaultProducts(local, this.workspacePages(abortSignal));
+
     const body = { ...(additional ? { additional: true } : {}), ...(kind ? { kind } : {}) };
     const raw = await this.api.vault('/workspaces/setup', body, abortSignal);
+    const target = vaultWorkspaceResponseSchema.nullable().parse(raw);
 
-    return scopeSchema.nullable().parse(raw);
+    if (target) {
+      checkWorkspaceProduct(local, target);
+    }
+
+    return target;
   }
 
   async verifiedEnrollment(binding: WrappingContext | undefined, abortSignal: AbortSignal) {
-    if (binding && !this.session.full() && this.revokedDevice(binding)) {
+    if (binding && !this.session.full() && isRevokedDevice(this.document.defaultView, binding)) {
       return undefined;
     }
 
     // This browser may unlock offline after verified setup or pairing has pinned the server's control state.
-    const local = await (binding && this.previouslyEnrolled(binding, abortSignal));
+    const local = await (binding && hasVerifiedLocalEnrollment(this.database, binding, abortSignal));
 
     if (binding && local) {
       return { phase: 'enrolled', binding, recoveryWordsAvailable: undefined } as const;
@@ -327,6 +354,10 @@ export class VaultWorkspaces {
         ? this.api.vault(path, undefined, abortSignal, 'GET', { pauseUnlock })
         : this.api.vault(path, undefined, abortSignal));
       const registry = rosterSchema.parse(raw);
+
+      if (registry.key.product !== target.product) {
+        throw new VaultError('unsupported-version');
+      }
 
       if (!registry.objectBackup) {
         throw new VaultError('unavailable');
@@ -460,10 +491,13 @@ export class VaultWorkspaces {
           continue;
         }
 
-        const { tenantId, scopeId } = item;
+        const { tenantId, scopeId, product } = item;
 
         if (item.kind === 'family') {
-          households.push({ target: { tenantId, scopeId, objectId: householdLedgerObjectId }, use: 'household' });
+          households.push({
+            target: { tenantId, scopeId, product, objectId: householdLedgerObjectId },
+            use: 'household',
+          });
         } else if (item.kind === 'personal' && preferWorkspace(item, personal, 'personal')) {
           personal = item;
         }
@@ -472,7 +506,12 @@ export class VaultWorkspaces {
 
     if (personal) {
       households.unshift({
-        target: { tenantId: personal.tenantId, scopeId: personal.scopeId, objectId: personalLedgerObjectId },
+        target: {
+          tenantId: personal.tenantId,
+          scopeId: personal.scopeId,
+          product: personal.product,
+          objectId: personalLedgerObjectId,
+        },
         use: 'personal',
       });
     }
@@ -513,7 +552,9 @@ export class VaultWorkspaces {
     }
 
     return {
-      workspace: workspace ? { tenantId: workspace.tenantId, scopeId: workspace.scopeId } : null,
+      workspace: workspace
+        ? { tenantId: workspace.tenantId, scopeId: workspace.scopeId, product: workspace.product }
+        : null,
       isDefault: Boolean(workspace && workspace === primary),
       ...discovery,
     };
@@ -545,9 +586,14 @@ export class VaultWorkspaces {
     const raw = await (openVault
       ? this.api.readOpenVaultDirectory(query, abortSignal)
       : this.api.vault(`/workspaces?${query}`, undefined, abortSignal));
-    const page = exampleVaultWorkspacePageSchema.parse(raw);
+    const page = vaultWorkspacePageSchema.parse(raw);
+    const local = await localWorkspaceProducts(this.productSources, abortSignal);
 
     abortSignal.throwIfAborted();
+
+    for (const item of page.items) {
+      checkWorkspaceProduct(local, item);
+    }
 
     if (kinds && kinds === this.workspaceKinds()) {
       for (const item of page.items) {
@@ -590,47 +636,9 @@ export class VaultWorkspaces {
     return kinds;
   }
 
-  private rememberWorkspace(cacheKey: string, workspace: ReturnType<typeof scopeSchema.parse> | null): void {
-    try {
-      this.document.defaultView?.localStorage.setItem(cacheKey, JSON.stringify(workspace));
-    } catch {
-      // The verified online directory remains usable when browser storage is blocked.
-    }
-  }
-
-  private rememberedWorkspace(cacheKey: string) {
-    try {
-      const cached = this.document.defaultView?.localStorage.getItem(cacheKey);
-
-      return cached ? scopeSchema.parse(JSON.parse(cached) as unknown) : null;
-    } catch {
-      return null;
-    }
-  }
-
   private returnParams() {
     const params = this.route.snapshot.queryParamMap;
 
     return { personalSetup: params.get('personalSetup'), returnTo: vaultSetupReturn(params.get('returnTo')) };
-  }
-
-  private revokedDevice(binding: WrappingContext): boolean {
-    try {
-      return this.document.defaultView?.localStorage.getItem(revokedDeviceKey(binding)) === binding.deviceId;
-    } catch {
-      return true;
-    }
-  }
-
-  private async previouslyEnrolled(binding: WrappingContext, abortSignal: AbortSignal) {
-    const storage = await this.database.replica(binding.ownerId, abortSignal);
-
-    try {
-      const verified = await storage.hasVerifiedControl(replicaId(binding.ownerId, binding.key, binding.key.scope));
-
-      return verified;
-    } finally {
-      storage.close();
-    }
   }
 }

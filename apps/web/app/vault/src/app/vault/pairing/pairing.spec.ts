@@ -5,11 +5,12 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap, provideRouter, type UrlTree } from '@angular/router';
 import { Session } from '@nive/web-angular/auth/session/session';
-import { syntheticHybridPolicy } from '@visomi-stack/shared-db';
-import { of } from 'rxjs';
+import { vaultPolicy, legacyVaultProduct, niveVaultProduct } from '@visomi-stack/shared-db';
+import { BehaviorSubject, of } from 'rxjs';
 
 import { ExampleVaultDevices } from '../../db/example-vault-devices/example-vault-devices';
 import { vaultReviewParams, type VaultTarget } from '../../db/vault-contracts';
+import { VaultWorkspaces } from '../../db/vault-workspaces';
 import { DatabaseHttp } from '../../shared/db/http';
 
 import { VaultPairing } from './pairing';
@@ -50,6 +51,8 @@ it.each([
 ])('offers a manual retry after $failure and opens the same approval', async ({ fail }) => {
   const session = new AbortController();
   const queryParamMap = convertToParamMap(vaultReviewParams({ tenantId, scopeId, requestId }));
+  const queryParams = new BehaviorSubject(queryParamMap);
+  const otherScope = '10000000-0000-4000-8000-000000000004';
 
   TestBed.configureTestingModule({
     providers: [
@@ -63,12 +66,25 @@ it.each([
       },
       {
         provide: ActivatedRoute,
-        useValue: { snapshot: { queryParamMap, fragment: null }, queryParamMap: of(queryParamMap), fragment: of(null) },
+        useValue: { snapshot: { queryParamMap, fragment: null }, queryParamMap: queryParams, fragment: of(null) },
       },
     ],
   }).overrideComponent(VaultPairing, {
-    remove: { imports: [ExampleVaultDevices] },
-    add: { imports: [PairingApproval] },
+    remove: { imports: [ExampleVaultDevices], providers: [VaultWorkspaces] },
+    add: {
+      imports: [PairingApproval],
+      providers: [
+        {
+          provide: VaultWorkspaces,
+          useValue: {
+            resolveTarget: async (address: Omit<VaultTarget, 'product'>) => ({
+              ...address,
+              product: address.scopeId === otherScope ? niveVaultProduct : legacyVaultProduct,
+            }),
+          },
+        },
+      ],
+    },
   });
 
   const fixture = TestBed.createComponent(VaultPairing);
@@ -102,7 +118,7 @@ it.each([
   expect(retry.getAttribute('aria-disabled')).toBe('true');
 
   http.expectOne(policyUrl).flush({
-    policy: syntheticHybridPolicy,
+    policy: vaultPolicy(legacyVaultProduct),
     origin: location.origin,
     rpId: location.hostname,
     objectBackups: true,
@@ -113,7 +129,23 @@ it.each([
   const approval: PairingApproval = fixture.debugElement.query(By.directive(PairingApproval)).componentInstance;
 
   expect(approval.review()).toBe(requestId);
-  expect(approval.target()).toEqual({ tenantId, scopeId, objectId: scopeId });
+  expect(approval.target()).toEqual({ tenantId, scopeId, objectId: scopeId, product: legacyVaultProduct });
   expect(host.querySelector('[role="alert"]')).toBeNull();
+
+  queryParams.next(convertToParamMap(vaultReviewParams({ tenantId, scopeId: otherScope, requestId })));
+
+  await vi.waitFor(() => {
+    const otherApproval: PairingApproval | undefined = fixture.debugElement.query(
+      By.directive(PairingApproval),
+    )?.componentInstance;
+
+    expect(otherApproval?.target()).toEqual({
+      tenantId,
+      scopeId: otherScope,
+      objectId: otherScope,
+      product: niveVaultProduct,
+    });
+  });
+
   http.verify();
 });

@@ -8,7 +8,10 @@ import type { VaultSession } from '../shared/vault/vault-session';
 import { openHouseholdObject } from './household-ledger-replica';
 
 it('authenticates and opens a fully cached Household without network access', async () => {
-  const key = { ...vaultLocalKey({ tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() }), generation: 1 };
+  const key = {
+    ...vaultLocalKey({ product: 'synthetic-example', tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() }),
+    generation: 1,
+  };
   const binding = { key } as WrappingContext;
   const cipher = new WebCryptoCipher(crypto);
   const dataKey = await cipher.importDataKey(crypto.getRandomValues(new Uint8Array(32)));
@@ -79,7 +82,11 @@ it('authenticates and opens a fully cached Household without network access', as
 
   await expect(openHouseholdObject(binding, vault, unit, root)).rejects.toMatchObject({ code: 'corrupt' });
 
-  const otherScope = vaultLocalKey({ tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() }).scope;
+  const otherScope = vaultLocalKey({
+    product: 'synthetic-example',
+    tenantId: crypto.randomUUID(),
+    scopeId: crypto.randomUUID(),
+  }).scope;
 
   const wrongScope = await seal(block.objectId, block.text, otherScope);
 

@@ -61,7 +61,7 @@ function fixture(currency: Currency = 'MXN') {
   const today = localCalendarDate();
   const head: MembershipHead = {
     ownerId: accountId,
-    key: { ...vaultLocalKey({ tenantId: accountId, scopeId: otherId }), generation: 1 },
+    key: { ...vaultLocalKey({ product: 'synthetic-example', tenantId: accountId, scopeId: otherId }), generation: 1 },
     pin: { epoch: 1, checkpoint: 'A'.repeat(43) },
     members: new Map(),
     previouslyEnrolled: new Set(),

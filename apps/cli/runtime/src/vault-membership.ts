@@ -31,23 +31,39 @@ export type Roster = ReturnType<typeof rosterSchema.parse>;
 export type PairingNotice = { pairingCode: string; reviewUrl: string };
 
 export async function initialKey(api: VaultHttp, storage: FileVaultStorage, signal: AbortSignal) {
-  const target = await api.workspace(signal, true);
-  const key = { ...vaultLocalKey(target), generation: 1 };
+  const enrollment = storage.enrollment;
+
+  if (enrollment && !enrollment.initializing) {
+    throw new Error('vault_exists');
+  }
+
+  let key = enrollment?.binding.key;
+
+  if (!key) {
+    const target = await api.workspace(signal, { create: true });
+
+    key = { ...vaultLocalKey(target), generation: 1 };
+  }
 
   const roster = await api.roster(vaultPath(key), signal);
 
   if (roster) {
-    throw new Error(storage.enrollment?.initializing ? 'init_resume' : 'vault_exists');
-  }
+    requireRosterProduct(roster, key);
 
-  if (storage.enrollment && !storage.enrollment.initializing) {
-    throw new Error('vault_exists');
+    throw new Error(enrollment?.initializing ? 'init_resume' : 'vault_exists');
   }
 
   return key;
 }
 
+export function requireRosterProduct(roster: Roster | undefined, key: Roster['key']): void {
+  if (roster && roster.key.product !== key.product) {
+    throw new VaultError('unsupported-version');
+  }
+}
+
 export async function verifiedRoster(api: VaultHttp, roster: Roster, key: Roster['key'], pin: MembershipPin) {
+  requireRosterProduct(roster, key);
   const { ownerId } = api;
 
   if (
@@ -235,6 +251,8 @@ export async function awaitPairing(api: VaultHttp, enrollment: Enrollment, signa
   const path = `${base}/devices/pairing/${proof.requestId}`;
   const read = async () => {
     const roster = await api.roster(base, signal);
+
+    requireRosterProduct(roster, binding.key);
 
     return roster?.membership.records.some(
       ({ payload }) => payload.change.kind === 'approve' && payload.change.proof.deviceId === binding.deviceId,
@@ -505,6 +523,8 @@ export function requireInitialRecoveryCopy(roster: Roster, deviceId: string): vo
 
 export async function initialRoster(api: VaultHttp, path: string, enrollment: Enrollment, signal: AbortSignal) {
   const roster = await api.roster(path, signal);
+
+  requireRosterProduct(roster, enrollment.binding.key);
 
   if (roster) {
     return roster;

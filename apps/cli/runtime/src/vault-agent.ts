@@ -1,4 +1,4 @@
-import { VaultError, syncBatchPushTimeoutMs, syncWatchBody } from '@visomi-stack/shared-db';
+import { niveVaultProduct, VaultError, syncBatchPushTimeoutMs, syncWatchBody } from '@visomi-stack/shared-db';
 import { signSyncRequest } from '@visomi-stack/web-frontend-db';
 import { type z } from 'zod';
 
@@ -393,7 +393,7 @@ export class VaultAgent {
       this.lock();
     }
 
-    if (accessDenied) {
+    if (accessDenied && this.storage.enrollment?.binding.key.product !== niveVaultProduct) {
       await this.storage.reset(true);
     }
   }

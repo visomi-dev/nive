@@ -1,5 +1,6 @@
 import { pushEndpoint } from '@nive/backend-notifications';
 import { defineRoute } from '@visomi-stack/web-backend-shared';
+import { vaultProductSchema } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
 import { commonErrors, cookieSecurity, csrfSecurity, emptyBody, mutationDescription } from '../auth/shared/contracts';
@@ -18,6 +19,7 @@ const subscription = z.strictObject({
   }),
   locale,
   vaultDeviceId: z.uuid().optional(),
+  vaultProduct: vaultProductSchema.optional(),
 });
 
 export type PushRegistration = z.output<typeof subscription>;

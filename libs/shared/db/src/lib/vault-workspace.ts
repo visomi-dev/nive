@@ -2,7 +2,8 @@ import { z } from 'zod';
 
 import { keyDomainSchema, type KeyDomain } from './crypto-contract';
 import { membershipLogSchema } from './membership';
-import { syntheticHybridPolicy } from './example';
+import type { VaultWorkspaceTarget } from './example';
+import { vaultProductSchema } from './vault-product';
 
 export const rosterSchema = z.object({
   key: keyDomainSchema,
@@ -29,9 +30,9 @@ export const rosterSchema = z.object({
   ),
 });
 
-export function vaultLocalKey(target: { tenantId: string; scopeId: string }): Omit<KeyDomain, 'generation'> {
+export function vaultLocalKey(target: VaultWorkspaceTarget): Omit<KeyDomain, 'generation'> {
   return {
-    product: syntheticHybridPolicy.product,
+    product: vaultProductSchema.parse(target.product),
     domain: 'private-resources',
     scope: { kind: 'resource', tenantId: target.tenantId, groupId: null, resourceId: target.scopeId },
   };

@@ -238,11 +238,11 @@ describe('actual Chromium encrypted backup, recovery and recipient delivery', ()
           let denied = '';
 
           try {
-            await vault.createRecovery(contracts.syntheticHybridPolicy, recoveryBinding, recovery);
+            await vault.createRecovery(contracts.vaultPolicy(contracts.legacyVaultProduct), recoveryBinding, recovery);
           } catch (error) {
             denied = (error as { code: string }).code;
           }
-          const policy = structuredClone(contracts.syntheticHybridPolicy);
+          const policy = structuredClone(contracts.vaultPolicy(contracts.legacyVaultProduct));
           const domain = policy.domains.find((candidate) => candidate.domain === binding.key.domain);
 
           if (domain?.readers !== 'client-keys-only') {

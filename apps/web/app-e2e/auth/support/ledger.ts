@@ -378,6 +378,8 @@ export async function expectLedgerAccount(page: Page, name: string, unlockOption
 
   await personal.click();
 
+  await expect(page).toHaveURL(/\/personal(?:[?#]|$)/);
+
   await personalTopic(page, 'accounts');
 
   await expect(ledgerAccount(page, name)).toBeVisible();

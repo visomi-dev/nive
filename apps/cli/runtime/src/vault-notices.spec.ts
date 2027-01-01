@@ -49,7 +49,11 @@ const mainReplySchema = z.union([
 
 async function openNoticeFixture(directory: string, scopeId?: string) {
   const key = {
-    ...vaultLocalKey({ tenantId: crypto.randomUUID(), scopeId: scopeId ?? crypto.randomUUID() }),
+    ...vaultLocalKey({
+      product: 'synthetic-example',
+      tenantId: crypto.randomUUID(),
+      scopeId: scopeId ?? crypto.randomUUID(),
+    }),
     generation: 1,
   };
   const binding = {

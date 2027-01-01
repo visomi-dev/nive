@@ -22,7 +22,7 @@ import { VaultHttpError, type VaultHttp } from './vault-http';
 
 export async function personalLedgerFixture() {
   const directory = await mkdtemp(join(tmpdir(), 'nive-batch-'));
-  const scope = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() };
+  const scope = { product: 'synthetic-example' as const, tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() };
   const head: MembershipHead = {
     ownerId: crypto.randomUUID(),
     key: { ...vaultLocalKey(scope), generation: 1 },
