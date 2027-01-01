@@ -12,6 +12,7 @@ import {
   diffPersonalLedger,
   parseLedger,
   personalLedgerObjectId,
+  requirePersonalMerchantWrite,
   type BootstrapPlan,
   type ChangePlan,
   type Ledger,
@@ -349,7 +350,10 @@ export class VaultLedger {
 
     const previous = await (before &&
       readPersonalLedgerLayout(before.text, this.storage, this.custody, this.signal, this.id));
-    let plan = diffPersonalLedger(previous?.layout, parseLedger(ledger), revision, () => crypto.randomUUID());
+    const after = parseLedger(ledger);
+
+    requirePersonalMerchantWrite(previous?.ledger, after);
+    let plan = diffPersonalLedger(previous?.layout, after, revision, () => crypto.randomUUID());
 
     let cursor: number | undefined;
 

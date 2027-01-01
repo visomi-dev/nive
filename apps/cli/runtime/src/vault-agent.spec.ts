@@ -28,10 +28,10 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function setup(household = false) {
+function setup(household = false, product: sharedDb.VaultProduct = sharedDb.legacyVaultProduct) {
   const origin = 'http://localhost:8080';
   const ownerId = crypto.randomUUID();
-  const scope = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() };
+  const scope = { product, tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() };
   const key = { ...sharedDb.vaultLocalKey(scope), generation: 1 };
   const binding = { ownerId, origin, key, deviceId: crypto.randomUUID() };
   const storage = {
@@ -418,22 +418,51 @@ it('reports an aborted household command and keeps the household unlocked', asyn
   }
 });
 
-it('locks the household and revokes the enrollment when reconciliation reports lost membership', async () => {
-  const { cleanup, unlock, invoke, socket, open, storage } = setup(true);
+it.each([
+  { product: sharedDb.legacyVaultProduct, marked: false },
+  { product: sharedDb.legacyVaultProduct, marked: true },
+  { product: sharedDb.niveVaultProduct, marked: true },
+])(
+  'revokes $product Household enrollment when reconciliation reports loss with marker=$marked',
+  async ({ product, marked }) => {
+    const { cleanup, unlock, invoke, socket, open, storage } = setup(true, product);
+
+    try {
+      await unlock();
+
+      open.mockRejectedValueOnce(new VaultHttpError(403, 'scope_access_denied', marked));
+      socket.emit('vault:changed');
+
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(storage.reset).toHaveBeenCalledWith(true);
+
+      await expect(invoke({ kind: 'vault-status' })).resolves.toEqual({ status: 'revoked' });
+
+      expect(open).toHaveBeenCalledTimes(2);
+    } finally {
+      cleanup();
+    }
+  },
+);
+
+it('keeps a saved Nive Household enrollment when a rolled-back API cannot read it', async () => {
+  const { cleanup, unlock, invoke, socket, open, storage } = setup(true, sharedDb.niveVaultProduct);
 
   try {
     await unlock();
+
+    const enrollment = storage.enrollment;
 
     open.mockRejectedValueOnce(new VaultHttpError(403, 'scope_access_denied'));
     socket.emit('vault:changed');
 
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(storage.reset).toHaveBeenCalledWith(true);
+    expect(storage.reset).not.toHaveBeenCalled();
+    expect(storage.enrollment).toBe(enrollment);
 
-    await expect(invoke({ kind: 'vault-status' })).resolves.toEqual({ status: 'revoked' });
-
-    expect(open).toHaveBeenCalledTimes(2);
+    await expect(invoke({ kind: 'vault-status' })).resolves.toEqual({ status: 'locked' });
   } finally {
     cleanup();
   }

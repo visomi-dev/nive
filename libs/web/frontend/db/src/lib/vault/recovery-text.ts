@@ -3,6 +3,7 @@ import {
   encodedBytes,
   membershipPinSchema,
   scopeTuple,
+  vaultProductSchema,
   signingPinSchema,
   VaultError,
   type DeliveryBinding,
@@ -108,7 +109,7 @@ export async function writeRecoveryText(
     'Evita guardarlo en una nube vinculada al correo que usas en Nive.',
     '',
     recoveryHeading,
-    ...metadata,
+    ...metadata.filter((line) => !line.startsWith('Product: ')),
     `Salt: ${encodeBytes(salt)}`,
     `Nonce: ${encodeBytes(nonce)}`,
     `Identity: ${encodeBytes(new Uint8Array(ciphertext))}`,
@@ -201,7 +202,10 @@ function readRecoveryHeader(
   }
 
   const lines = fileLines.slice(heading + 1);
-  const generationLine = lines[9];
+  // The product is authenticated using the vault's known identity even when it isn't printed.
+  const product = `Product: ${vaultProductSchema.parse(key.product)}`;
+  const printed = lines[3]?.startsWith('Product: ');
+  const generationLine = lines[printed ? 9 : 8];
   const generation = Number(generationLine?.slice('Generation: '.length));
 
   const generationOutOfRange =
@@ -213,7 +217,7 @@ function readRecoveryHeader(
 
   const header = vaultHeader(origin, ownerId, { ...key, generation });
 
-  for (const expected of header) {
+  for (const expected of header.filter((line) => printed || line !== product)) {
     if (lines.shift() !== expected) {
       throw new VaultError('recovery-required');
     }

@@ -4,10 +4,13 @@ import {
   SyncBatchRejected,
   syncNonceBudgetExhausted,
   VaultError,
+  type VaultProduct,
 } from '@visomi-stack/shared-db';
 
-export function vaultPushRejection(error: unknown): unknown {
-  if (!(error instanceof HttpErrorResponse)) {
+import { rollbackVaultDenial } from './vault-workspace-product';
+
+export function vaultPushRejection(error: unknown, product: VaultProduct): unknown {
+  if (!(error instanceof HttpErrorResponse) || rollbackVaultDenial(error, product)) {
     return error;
   }
 

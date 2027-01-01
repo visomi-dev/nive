@@ -1,21 +1,50 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+
 import { householdDirectorySchema } from '@nive/household/access';
-import { rosterSchema, verifyMembershipRecord } from '@visomi-stack/shared-db';
+import {
+  legacyVaultProduct,
+  niveVaultProduct,
+  rosterSchema,
+  vaultProductHeader,
+  vaultProductProtocol,
+  verifyMembershipRecord,
+  type VaultProduct,
+} from '@visomi-stack/shared-db';
 import { authSchema, persistenceSchema, vaultSchema } from '@visomi-stack/backend-db';
+import { AuthMail } from '@visomi-stack/backend-shared';
 import { eq } from 'drizzle-orm';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { membershipCrypto } from '../../src/db/device-proof';
+import { Access } from '../../src/access/service';
+import { ChangeProof } from '../../src/auth/change-proof/service';
+import { authService } from '../support/injection';
 
 import { denied, household, joinHousehold, fresh } from './support/household';
 import { recoveryCopyFixture } from './support/recovery';
-import { browserSession, client, enableBackupObjects, resource } from './support/persistence';
+import { authRuntime, browserSession, client, enableBackupObjects, origin, resource } from './support/persistence';
 import { bootstrapBody, deliver, identity, membershipHead, request, transition, vaultBase } from './support/vault';
 
 enableBackupObjects((objects) => objects);
 
-async function setup() {
-  const owner = await client();
-  const { body: target } = await owner.call('/vault/workspaces/setup', 'POST', {});
+async function setup(product: VaultProduct = legacyVaultProduct) {
+  const browser = await client();
+  const owner =
+    product === legacyVaultProduct
+      ? browser
+      : {
+          ...browser,
+          call: (path: string, method?: string, body?: unknown, headers?: Record<string, string>) =>
+            browser.call(path, method, body, { ...headers, [vaultProductHeader]: vaultProductProtocol }),
+        };
+  const target = await (product === legacyVaultProduct
+    ? owner.call('/vault/workspaces/setup', 'POST', {}).then(({ body }) => body)
+    : Access.vault(resource.db).startVault(owner.actor, {}, product));
+
+  if (!target) {
+    throw new Error('synthetic_vault_setup_failed');
+  }
+
   const path = vaultBase(target);
   const device = identity();
   const proof = await request(owner, target, device);
@@ -140,6 +169,78 @@ it('rejects a copy without a recovery approval and rolls back device enrollment'
   });
 
   await expect(f.stored()).resolves.toHaveLength(0);
+});
+
+it('requires a Nive recovery backup before removing the account passkey', async () => {
+  const f = await setup(niveVaultProduct);
+  const { sessionId: sid, principal: current } = f.owner.actor;
+  const { config } = authRuntime;
+  const [credential] = await resource.db
+    .insert(authSchema.credentials)
+    .values({
+      id: randomUUID(),
+      userId: current.id,
+      credentialId: randomBytes(32).toString('base64url'),
+      publicKey: Buffer.from('synthetic-public-key').toString('base64url'),
+      rpId: config.vaultRpId,
+      backupEligible: false,
+      backupState: false,
+      purpose: 'combined',
+    })
+    .returning();
+  const code = vi.fn<AuthMail['code']>().mockResolvedValue(undefined);
+  const proofs = authService(ChangeProof, resource.db, config, [{ provide: AuthMail, useValue: { code } }]);
+  const verifier = randomBytes(32).toString('base64url');
+  const browser = { sid, current, origin };
+  const { operationId } = await proofs.start(
+    browser,
+    { method: 'email', verifier, intent: { action: 'remove-passkey', target: credential.id } },
+    'en',
+  );
+
+  await proofs.verify(browser, { operationId, verifier, code: code.mock.calls[0][2] });
+
+  await expect(f.owner.call(`${f.path}/devices/bootstrap`, 'POST', { primary: f.primary })).resolves.toMatchObject({
+    status: 200,
+  });
+
+  const removal = `/vault/unlock-passkeys/${credential.id}`;
+  const input = { proof: { operationId, verifier } };
+
+  await expect(f.owner.call(removal, 'DELETE', input)).resolves.toMatchObject({
+    status: 409,
+    body: { error: 'vault_backup_required' },
+  });
+
+  const head = await membershipHead(f.owner, f.target);
+  const backup = await f.challenge(head);
+
+  await expect(
+    f.owner.call(`${f.path}/devices/approve`, 'POST', { ...backup.record, recoveryCopy: backup.copy }),
+  ).resolves.toMatchObject({ status: 200 });
+
+  const removed = await fetch(new URL(removal, origin), {
+    method: 'DELETE',
+    headers: {
+      cookie: `visomi.sid=${f.owner.browserAuth.cookie}`,
+      origin,
+      'x-csrf-token': f.owner.browserAuth.csrf,
+      'content-type': 'application/json',
+      [vaultProductHeader]: vaultProductProtocol,
+    },
+    body: JSON.stringify(input),
+  });
+
+  expect(removed.status).toBe(204);
+
+  const [stored] = await resource.db
+    .select()
+    .from(authSchema.credentials)
+    .where(eq(authSchema.credentials.id, credential.id));
+
+  expect(stored.revokedAt).toBeInstanceOf(Date);
+
+  await expect(f.stored()).resolves.toHaveLength(1);
 });
 
 it('stores the copy with the approval, keeps legacy approval compatible, gates reads and deletes on revoke', async () => {
@@ -268,109 +369,114 @@ it('counts concurrent downloads without exhausting the database pool', async () 
   expect(downloads.every(({ cache }) => cache === 'private, no-store')).toBe(true);
 });
 
-it.each(['success', 'invalid rotation', 'last stored backup', 'frozen backup'] as const)(
-  'handles atomic replacement and replay (%s)',
-  async (outcome) => {
-    const f = await setup();
-    const old = await f.challenge();
+it.each([
+  ['success', legacyVaultProduct],
+  ['invalid rotation', legacyVaultProduct],
+  ['last stored backup', legacyVaultProduct],
+  ['frozen backup', legacyVaultProduct],
+  ['success', niveVaultProduct],
+] as const)('handles atomic replacement and replay (%s on %s)', async (outcome, product) => {
+  const f = await setup(product);
+  const old = await f.challenge();
 
-    await expect(
-      f.owner.call(`${f.path}/devices/bootstrap`, 'POST', {
-        primary: f.primary,
-        recovery: old.record,
-        recoveryCopy: old.copy,
-      }),
-    ).resolves.toMatchObject({ status: 200 });
+  expect(old.copy.recipient.key.product).toBe(product);
 
-    const initial = await membershipHead(f.owner, f.target);
-    const replacement = await f.challenge(initial);
+  await expect(
+    f.owner.call(`${f.path}/devices/bootstrap`, 'POST', {
+      primary: f.primary,
+      recovery: old.record,
+      recoveryCopy: old.copy,
+    }),
+  ).resolves.toMatchObject({ status: 200 });
 
-    await expect(
-      f.owner.call(`${f.path}/devices/approve`, 'POST', {
-        ...replacement.record,
-        ...(outcome === 'last stored backup' ? {} : { recoveryCopy: replacement.copy }),
-      }),
-    ).resolves.toMatchObject({ status: 200 });
+  const initial = await membershipHead(f.owner, f.target);
+  const replacement = await f.challenge(initial);
 
-    if (outcome === 'success') {
-      const download = await f.download();
+  await expect(
+    f.owner.call(`${f.path}/devices/approve`, 'POST', {
+      ...replacement.record,
+      ...(outcome === 'last stored backup' ? {} : { recoveryCopy: replacement.copy }),
+    }),
+  ).resolves.toMatchObject({ status: 200 });
 
-      expect(download.body).toMatchObject({ copies: [replacement.copy, old.copy] });
-    }
+  if (outcome === 'success') {
+    const download = await f.download();
 
-    const before = await membershipHead(f.owner, f.target);
-    const revoke = await transition(f.device, before, { kind: 'revoke', deviceIds: [old.recovery.id] });
-    const revoked = await verifyMembershipRecord(membershipCrypto, revoke, before);
-    const rotate = await transition(f.device, revoked, {
-      kind: 'rotate',
-      deliveries: [...revoked.members.values()].map(({ challenge }) => deliver(challenge, 2)),
-    });
-    const path = `${f.path}/devices/replace-recovery`;
+    expect(download.body).toMatchObject({ copies: [replacement.copy, old.copy] });
+  }
 
-    if (outcome === 'success') {
-      for (const invalid of [
-        { revoke: rotate, rotate },
-        { revoke, rotate: revoke },
-        {
-          revoke: {
-            ...revoke,
-            payload: {
-              ...revoke.payload,
-              change: {
-                kind: 'revoke',
-                deviceIds: [old.recovery.id, replacement.recovery.id],
-              },
+  const before = await membershipHead(f.owner, f.target);
+  const revoke = await transition(f.device, before, { kind: 'revoke', deviceIds: [old.recovery.id] });
+  const revoked = await verifyMembershipRecord(membershipCrypto, revoke, before);
+  const rotate = await transition(f.device, revoked, {
+    kind: 'rotate',
+    deliveries: [...revoked.members.values()].map(({ challenge }) => deliver(challenge, 2)),
+  });
+  const path = `${f.path}/devices/replace-recovery`;
+
+  if (outcome === 'success') {
+    for (const invalid of [
+      { revoke: rotate, rotate },
+      { revoke, rotate: revoke },
+      {
+        revoke: {
+          ...revoke,
+          payload: {
+            ...revoke.payload,
+            change: {
+              kind: 'revoke',
+              deviceIds: [old.recovery.id, replacement.recovery.id],
             },
           },
-          rotate,
         },
-      ]) {
-        await expect(f.owner.call(path, 'POST', invalid)).resolves.toMatchObject({ status: 400 });
-      }
-    } else if (outcome === 'frozen backup') {
-      await resource.db
-        .update(vaultSchema.keyDevices)
-        .set({ removalRequested: true })
-        .where(eq(vaultSchema.keyDevices.id, old.recovery.id));
-    } else if (outcome === 'invalid rotation') {
-      rotate.signature = Buffer.alloc(64).toString('base64url');
+        rotate,
+      },
+    ]) {
+      await expect(f.owner.call(path, 'POST', invalid)).resolves.toMatchObject({ status: 400 });
     }
+  } else if (outcome === 'frozen backup') {
+    await resource.db
+      .update(vaultSchema.keyDevices)
+      .set({ removalRequested: true })
+      .where(eq(vaultSchema.keyDevices.id, old.recovery.id));
+  } else if (outcome === 'invalid rotation') {
+    rotate.signature = Buffer.alloc(64).toString('base64url');
+  }
 
-    const response = await f.owner.call(path, 'POST', { revoke, rotate });
+  const response = await f.owner.call(path, 'POST', { revoke, rotate });
 
-    if (outcome === 'success') {
-      expect(response).toMatchObject({
-        status: 200,
-        body: { phase: 'ready', generation: 2, epoch: before.pin.epoch + 2 },
-      });
+  if (outcome === 'success') {
+    expect(response).toMatchObject({
+      status: 200,
+      body: { phase: 'ready', generation: 2, epoch: before.pin.epoch + 2 },
+    });
 
-      const result = await f.owner.call(`${f.path}/devices`);
-      const { records } = rosterSchema.parse(result.body).membership;
+    const result = await f.owner.call(`${f.path}/devices`);
+    const { records } = rosterSchema.parse(result.body).membership;
 
-      expect(records.slice(-2).map(({ next }) => next)).toEqual([revoke.next, rotate.next]);
-      const copies = await f.stored();
+    expect(records.slice(-2).map(({ next }) => next)).toEqual([revoke.next, rotate.next]);
+    const copies = await f.stored();
 
-      expect(copies.map(({ deviceId }) => deviceId)).toEqual([replacement.recovery.id]);
+    expect(copies.map(({ deviceId }) => deviceId)).toEqual([replacement.recovery.id]);
 
-      const replay = await f.owner.call(path, 'POST', { revoke, rotate });
-      const current = await membershipHead(f.owner, f.target);
+    const replay = await f.owner.call(path, 'POST', { revoke, rotate });
+    const current = await membershipHead(f.owner, f.target);
 
-      expect(replay.status).toBe(403);
-      expect(current.pin.checkpoint).toBe(rotate.next);
-    } else {
-      const current = await membershipHead(f.owner, f.target);
-      const copies = await f.stored();
-      const roster = await f.owner.call(`${f.path}/devices`);
+    expect(replay.status).toBe(403);
+    expect(current.pin.checkpoint).toBe(rotate.next);
+  } else {
+    const current = await membershipHead(f.owner, f.target);
+    const copies = await f.stored();
+    const roster = await f.owner.call(`${f.path}/devices`);
 
-      const status = { 'invalid rotation': 400, 'last stored backup': 409, 'frozen backup': 403 };
+    const status = { 'invalid rotation': 400, 'last stored backup': 409, 'frozen backup': 403 };
 
-      expect(response.status).toBe(status[outcome]);
-      expect(current.pin).toEqual(before.pin);
-      expect(copies.some(({ deviceId }) => deviceId === old.recovery.id)).toBe(outcome !== 'frozen backup');
-      expect(roster.body).toMatchObject({ phase: 'ready' });
-    }
-  },
-);
+    expect(response.status).toBe(status[outcome]);
+    expect(current.pin).toEqual(before.pin);
+    expect(copies.some(({ deviceId }) => deviceId === old.recovery.id)).toBe(outcome !== 'frozen backup');
+    expect(roster.body).toMatchObject({ phase: 'ready' });
+  }
+});
 
 it('only reports owned copies and refuses to replace another Household member’s backup', async () => {
   const room = await household();

@@ -64,12 +64,12 @@ export class UnlockPasskeyDirectory {
       after = this.workspaces.page()?.next ?? null;
     }
 
-    for (const { tenantId, scopeId } of this.workspaces.page()?.items ?? []) {
-      const target = { tenantId, scopeId };
+    for (const { tenantId, scopeId, product } of this.workspaces.page()?.items ?? []) {
+      const target = { tenantId, scopeId, product };
       const needed = await this.requiresBackup(target, passkey.credentialId, abortSignal);
 
       if (needed) {
-        return target;
+        return { tenantId, scopeId };
       }
     }
 
@@ -95,7 +95,7 @@ export class UnlockPasskeyDirectory {
   }
 
   private async requiresBackup(
-    target: Pick<VaultTarget, 'tenantId' | 'scopeId'>,
+    target: Pick<VaultTarget, 'tenantId' | 'scopeId' | 'product'>,
     removedId: string,
     signal: AbortSignal,
   ): Promise<boolean> {

@@ -1,4 +1,4 @@
-import { expenseItemsFit, requireExpenseItemsFit, type Currency } from '@nive/finance';
+import { expenseItemsFit, requireExpenseItemsFit, requireMerchant, type Currency } from '@nive/finance';
 
 import {
   changeHouseholdAccount,
@@ -9,6 +9,7 @@ import {
   type HouseholdTransfer,
   type HouseholdTransferChange,
 } from './household-accounts';
+import { editHouseholdExpense, editedAccountId } from './household-expense-edit';
 import { checkHouseholdCapacity } from './household-capacity';
 import {
   assembledHouseholdLedgerSchema,
@@ -102,11 +103,15 @@ export type HouseholdChange =
   | { kind: 'add-expense'; value: Omit<HouseholdExpense, 'voided' | 'recurringId'> }
   | {
       kind: 'edit-expense';
-      value: Omit<HouseholdExpense, 'voided' | 'recurringId' | 'items' | 'group' | 'account' | 'accountId'> & {
+      value: Omit<
+        HouseholdExpense,
+        'voided' | 'recurringId' | 'items' | 'group' | 'account' | 'accountId' | 'merchantId'
+      > & {
         account?: string | null;
         accountId?: string | null;
         group?: string | null;
         items?: HouseholdExpense['items'] | null;
+        merchantId?: string | null;
       };
     }
   | HouseholdPurchaseChange
@@ -273,6 +278,11 @@ export function planHouseholdLedger(
       case 'add-expense':
         requireHouseholdAccountChoice(next, change.value.accountId);
         requireExpenseItemsFit(change.value);
+
+        if (change.value.merchantId) {
+          requireMerchant(next.merchants, change.value.merchantId, true);
+        }
+
         next = { ...next, expenses: expenses.append(householdExpenseFields.parse(change.value)) };
         break;
       case 'edit-expense':
@@ -280,6 +290,10 @@ export function planHouseholdLedger(
           ...next,
           expenses: expenses.update(change.value.id, (current) => {
             requireHouseholdAccountChoice(next, change.value.accountId, current.accountId);
+
+            if (change.value.merchantId && change.value.merchantId !== current.merchantId) {
+              requireMerchant(next.merchants, change.value.merchantId, true);
+            }
 
             return editHouseholdExpense(current, change.value);
           }),
@@ -377,41 +391,6 @@ function validateTransfer(ledger: HouseholdLedger, value: HouseholdTransfer, pre
   permitted(value.toAccountId);
 
   return householdTransferSchema.parse(value);
-}
-
-function editedAccountId(accountId: string | null | undefined, current: string | undefined) {
-  if (accountId === undefined) {
-    return current ? { accountId: current } : {};
-  }
-
-  return { accountId: accountId ?? undefined };
-}
-
-function editHouseholdExpense(
-  current: HouseholdExpense,
-  { account, accountId, group, items, ...fields }: Extract<HouseholdChange, { kind: 'edit-expense' }>['value'],
-): HouseholdExpense {
-  if (account && accountId) {
-    throw new Error('household_account_conflict');
-  }
-
-  if (current.recurringId && current.date.slice(0, 7) !== fields.date.slice(0, 7)) {
-    throw new Error('household_recurring_month');
-  }
-
-  const updated = householdExpenseFields.parse({
-    ...current,
-    ...fields,
-    ...(items !== undefined && { items: items ?? undefined }),
-    ...(group !== undefined && { group: group ?? undefined }),
-    ...(account !== undefined && { account: account ?? undefined }),
-    ...(accountId && { account: undefined }),
-    ...editedAccountId(accountId, current.accountId),
-  });
-
-  requireExpenseItemsFit(updated);
-
-  return updated;
 }
 
 function unlinkHouseholdPurchase(ledger: HouseholdLedger, id: string): HouseholdLedger {

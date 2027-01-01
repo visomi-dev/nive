@@ -29,6 +29,7 @@ import { VaultUnlockPaused } from '../shared/db/vault-retry';
 import type { DatabaseHttp } from '../shared/db/http';
 
 import { vaultLocalKey, rosterSchema, type VaultTarget } from './vault-contracts';
+import { rollbackVaultDenial } from './vault-workspace-product';
 import { checkMembership, matchesCurrentDevice, type VaultRoster } from './example-membership';
 import type { VaultResource } from './vault-resource';
 import type { VaultWorkspace } from './vault-workspace';
@@ -318,7 +319,7 @@ export async function initializeVault(options: InitializeVaultOptions) {
 
 async function initializeVaultLocked(options: InitializeVaultOptions) {
   const { path, target, view, ownerId, pin, api, vault, backedSample, recovery, signal, current } = options;
-  const registry = await initialRegistry(api, path, signal, current);
+  const registry = await initialRegistry(api, target, path, signal, current);
   const key = initialWorkspaceKey(target, ownerId, options.use, registry);
   const existing = await vault.localBinding(key);
 
@@ -416,7 +417,13 @@ async function canDeferRecovery(api: DatabaseHttp, path: string, signal: AbortSi
   }
 }
 
-async function initialRegistry(api: DatabaseHttp, path: string, signal: AbortSignal, current: () => void) {
+async function initialRegistry(
+  api: DatabaseHttp,
+  target: VaultTarget,
+  path: string,
+  signal: AbortSignal,
+  current: () => void,
+) {
   let registry;
 
   try {
@@ -425,6 +432,10 @@ async function initialRegistry(api: DatabaseHttp, path: string, signal: AbortSig
     current();
     registry = rosterSchema.parse(response);
   } catch (error) {
+    if (rollbackVaultDenial(error, target.product)) {
+      throw new VaultError('unsupported-version');
+    }
+
     if (!(error instanceof HttpErrorResponse) || error.error?.error !== 'key_scope_uninitialized') {
       throw error;
     }

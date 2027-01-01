@@ -6,11 +6,13 @@ import {
   type WebPushConfig,
 } from '@nive/backend-notifications';
 import { notificationSchema, persistenceSchema, vaultSchema, type Database } from '@visomi-stack/backend-db';
+import { vaultWireProductSchema } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
-import { and, eq, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, isNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { lockIdentity, type Principal } from '../auth/shared/identity';
+import { lockIdentity, type Principal, type Transaction } from '../auth/shared/identity';
+import { requireProductAware, vaultPolicies } from '../db/vault-product';
 
 import type { PushRegistration } from './contract';
 
@@ -46,22 +48,28 @@ export class PushNotifications {
     return this.config;
   }
 
-  async register(sessionId: string, principal: Principal, input: PushRegistration): Promise<void> {
+  async register(sessionId: string, principal: Principal, input: PushRegistration, aware?: boolean): Promise<void> {
     this.requireConfigured();
 
     await this.database.transaction(async (tx) => {
       await lockIdentity(tx, sessionId, principal);
 
-      const { keys, locale, vaultDeviceId } = input;
+      const { keys, locale, vaultDeviceId, vaultProduct } = input;
       const endpoint = pushEndpoint(input.endpoint)?.href;
 
       if (!endpoint) {
         throw new HttpError(400, 'request_invalid');
       }
 
+      if (vaultProduct && !vaultDeviceId) {
+        throw new HttpError(400, 'request_invalid');
+      }
+
+      await this.requireCompatibleRegistration(tx, sessionId, principal.id, aware, endpoint);
+
       if (vaultDeviceId) {
         const [device] = await tx
-          .select({ id: keyDevices.id })
+          .select({ product: tenants.product, hash: tenants.policyHash })
           .from(keyDevices)
           .innerJoin(tenants, eq(tenants.id, keyDevices.tenantId))
           .innerJoin(scopes, and(eq(scopes.tenantId, keyDevices.tenantId), eq(scopes.id, keyDevices.scopeId)))
@@ -78,8 +86,14 @@ export class PushNotifications {
           )
           .for('share', { of: keyDevices });
 
-        if (!device) {
+        if (!device || vaultPolicies.every(({ product, hash }) => product !== device.product || hash !== device.hash)) {
           throw new HttpError(403, 'permission_denied');
+        }
+
+        requireProductAware(device.product, aware);
+
+        if (vaultWireProductSchema.parse(vaultProduct) !== device.product) {
+          throw new HttpError(425, 'sync_protocol_unsupported');
         }
       }
 
@@ -106,12 +120,16 @@ export class PushNotifications {
     });
   }
 
-  async remove(sessionId: string, userId: string): Promise<void> {
+  async remove(sessionId: string, userId: string, aware?: boolean): Promise<void> {
     this.requireConfigured();
 
-    await this.database
-      .delete(subscriptions)
-      .where(and(eq(subscriptions.sessionId, sessionId), eq(subscriptions.userId, userId)));
+    await this.database.transaction(async (tx) => {
+      await this.requireCompatibleRegistration(tx, sessionId, userId, aware);
+
+      await tx
+        .delete(subscriptions)
+        .where(and(eq(subscriptions.sessionId, sessionId), eq(subscriptions.userId, userId)));
+    });
   }
 
   async test(sessionId: string, userId: string): Promise<void> {
@@ -142,6 +160,35 @@ export class PushNotifications {
 
   jobWaiting(userId: string, jobId: string): Promise<PushOutcome> {
     return this.jobNotice(userId, jobId, 'job-waiting');
+  }
+
+  private async requireCompatibleRegistration(
+    tx: Transaction,
+    sessionId: string,
+    userId: string,
+    aware?: boolean,
+    endpoint?: string,
+  ) {
+    if (aware !== false) {
+      return;
+    }
+
+    const registrations = await tx
+      .select({ product: tenants.product })
+      .from(subscriptions)
+      .innerJoin(keyDevices, eq(keyDevices.id, subscriptions.vaultDeviceId))
+      .innerJoin(tenants, eq(tenants.id, keyDevices.tenantId))
+      .where(
+        and(
+          eq(subscriptions.userId, userId),
+          or(eq(subscriptions.sessionId, sessionId), endpoint ? eq(subscriptions.endpoint, endpoint) : undefined),
+        ),
+      )
+      .for('update', { of: subscriptions });
+
+    for (const { product } of registrations) {
+      requireProductAware(product, aware);
+    }
   }
 
   private jobNotice(userId: string, jobId: string, kind: 'job-finished' | 'job-waiting'): Promise<PushOutcome> {

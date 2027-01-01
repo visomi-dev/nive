@@ -2,6 +2,7 @@ import { Service, computed, inject } from '@angular/core';
 import { VaultError } from '@visomi-stack/shared-db';
 import {
   householdLedgerObjectId,
+  householdLedgerText,
   parseHouseholdLedger,
   mergeHouseholdParticipants,
   requireWritableHousehold,
@@ -184,7 +185,12 @@ export class HouseholdStore {
     };
 
     if (checklistQueued) {
-      await this.workspace.saveHouseholdChecklist(JSON.stringify(next), object.revision, authorize, checklistQueued);
+      await this.workspace.saveHouseholdChecklist(
+        householdLedgerText(next),
+        object.revision,
+        authorize,
+        checklistQueued,
+      );
 
       return;
     }
@@ -197,7 +203,7 @@ export class HouseholdStore {
         beforeWrite();
       });
 
-    await this.workspace.saveObject(JSON.stringify(next), object.revision, authorize, observeWrite);
+    await this.workspace.saveObject(householdLedgerText(next), object.revision, authorize, observeWrite);
 
     // A connection failure may be absorbed by the workspace so an enqueued save can sync later.
     if (waitingForWrite) {

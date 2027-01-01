@@ -153,6 +153,7 @@ function runtimeReplicaTransport({
 
       return response;
     },
-    push: (value, lifetime) => pushRuntimeWrite(api, path, AbortSignal.any([signal, lifetime]), value),
+    push: (value, lifetime) =>
+      pushRuntimeWrite(api, path, AbortSignal.any([signal, lifetime]), value, binding.key.product),
   };
 }

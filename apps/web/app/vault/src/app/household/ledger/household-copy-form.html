@@ -103,6 +103,52 @@
                 (changed)="changeAccountLabel(entry.id, $event)"
               />
 
+              @if (merchantWritesEnabled) {
+                @let merchantValue = merchantOption(entry.id, row.hasMerchant);
+
+                <label class="grid gap-1">
+                  <span i18n="@@merchantCopyField">Household merchant</span>
+
+                  <select appUI #merchant [value]="merchantValue" (change)="chooseMerchant(entry.id, merchant.value)">
+                    @if (row.hasMerchant) {
+                      <option value="" disabled [selected]="merchantValue === ''" i18n="@@merchantCopyChoose">
+                        Choose how to share it
+                      </option>
+                    }
+
+                    @for (option of merchants(); track option.id) {
+                      <option [value]="option.id">{{ option.name }}</option>
+                    }
+
+                    <option value="new" i18n="@@merchantCopyNew">Add by name</option>
+
+                    <option value="none" [selected]="merchantValue === 'none'" i18n="@@merchantUnlinked">
+                      No merchant
+                    </option>
+                  </select>
+                </label>
+
+                @if (merchantValue === 'new') {
+                  <label class="grid gap-1">
+                    <span i18n="@@merchantCopyName">Merchant name</span>
+
+                    <input
+                      appUI
+                      #merchantName
+                      maxlength="140"
+                      [value]="merchantNames().get(entry.id) ?? ''"
+                      (input)="nameMerchant(entry.id, merchantName.value)"
+                    />
+                  </label>
+                }
+
+                @if (row.hasMerchant) {
+                  <p appUI tone="muted" class="text-sm" i18n="@@merchantCopyPrivacy">
+                    Merchant identification stays in Personal.
+                  </p>
+                }
+              }
+
               @if (entry.pendingHouseholdCopy) {
                 <p appUI tone="muted" i18n="@@householdCopyPendingAccount">
                   If you already shared this expense, its label stays as saved.
@@ -170,7 +216,7 @@
       appUI
       type="button"
       class="workspace-primary sm:w-fit!"
-      [disabled]="phase() === 'personal' && (invalidAccount() || openingError())"
+      [disabled]="phase() === 'personal' && (invalidAccount() || openingError() || missingMerchantChoice())"
       (click)="save()"
     >
       @if (

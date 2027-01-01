@@ -1,4 +1,5 @@
 import {
+  defaultCurrency,
   budgetLinePeriod,
   budgetPeriodContaining,
   distinctLedgerLabel,
@@ -72,7 +73,7 @@ export function saveWelcomeBudget(
       const name = distinctLedgerLabel(ledger.accounts, { id: accountId, name: budgetAccountName });
 
       return [
-        { kind: 'add_account', accountId, account: { name, currency: 'MXN', openingMinor: '0' } },
+        { kind: 'add_account', accountId, account: { name, currency: defaultCurrency, openingMinor: '0' } },
         {
           kind: 'set_budget',
           budget: {

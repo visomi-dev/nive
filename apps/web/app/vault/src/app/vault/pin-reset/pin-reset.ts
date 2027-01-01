@@ -22,7 +22,7 @@ import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { Button, Field, Heading, LinkButton, PinInput, Textarea } from '@nive/web-angular/ui';
 import { checkRecoveryWords } from '@visomi-stack/web-frontend-db';
 
-import type { VaultTarget } from '../../db/vault-contracts';
+import { vaultAddress, type VaultTarget } from '../../db/vault-contracts';
 import { withVaultPin } from '../../db/vault-enrollment';
 import { canTryPrf, UnlockCapabilities } from '../../shared/vault/unlock-capabilities';
 import { watchVaultActivity } from '../../shared/vault/vault-auto-lock';
@@ -124,7 +124,7 @@ export class VaultPinReset {
   readonly target = input.required<VaultTarget>();
   readonly destination = input.required<'/vault' | '/household' | '/personal' | '/home'>();
   protected readonly pairingParams = computed(() => ({
-    ...this.target(),
+    ...vaultAddress(this.target()),
     sample: 'vault-backup',
     ...(this.destination() === '/household' && { kind: 'family' }),
   }));
@@ -321,7 +321,7 @@ export class VaultPinReset {
     const returnTo = this.workspaceReturn();
     const navigation = returnTo
       ? this.router.navigateByUrl(returnTo, options)
-      : this.router.navigate([this.destination()], { ...options, queryParams: this.target() });
+      : this.router.navigate([this.destination()], { ...options, queryParams: vaultAddress(this.target()) });
     const navigated = await navigation.catch(() => false);
 
     if (returnTo && navigated) {

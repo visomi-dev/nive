@@ -159,6 +159,10 @@ function sameScope(ownerId: string, left: KeyDomain, right: KeyDomain): boolean 
 }
 
 export async function membershipRecipient(crypto: MembershipCrypto, challenge: DeviceChallenge, key: KeyDomain) {
+  if (challenge.key.product !== key.product) {
+    throw new VaultError('corrupt');
+  }
+
   const { ownerId, deviceId, requestId, challenge: nonce, keys } = challenge;
 
   const fingerprint = await crypto.digest(deviceProofMessage(challenge));

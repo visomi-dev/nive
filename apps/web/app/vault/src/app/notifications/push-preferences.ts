@@ -3,6 +3,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, Service, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { DocumentWork } from '@nive/web-angular/shared/document-work';
+import { nonLegacyVaultProduct, vaultProductHeader, vaultProductProtocol } from '@visomi-stack/shared-db';
 import { firstValueFrom, fromEvent, takeUntil, type Observable } from 'rxjs';
 
 import {
@@ -19,7 +20,11 @@ import {
 import { PushDevice } from './push-device';
 
 const endpoint = '/api/notifications/push';
-const requestOptions = { timeout: 8000, transferCache: false } as const;
+const requestOptions = {
+  timeout: 8000,
+  transferCache: false,
+  headers: { [vaultProductHeader]: vaultProductProtocol },
+} as const;
 const paymentCapabilityKey = 'nive:payment-reminders-available';
 
 type PushSession = {
@@ -246,7 +251,7 @@ export class PushPreferences {
   }
 
   private async put(context: PushSession, subscription: PushSubscription): Promise<void> {
-    const vaultDeviceId = await this.device.id(context.ownerId);
+    const device = await this.device.binding(context.ownerId);
     const { keys } = subscription.toJSON();
 
     this.assertCurrent(context);
@@ -259,7 +264,10 @@ export class PushPreferences {
           endpoint: subscription.endpoint,
           keys,
           locale: this.locale,
-          ...(vaultDeviceId ? { vaultDeviceId } : {}),
+          ...(device && {
+            vaultDeviceId: device.vaultDeviceId,
+            vaultProduct: nonLegacyVaultProduct(device.vaultProduct),
+          }),
         },
         requestOptions,
       ),

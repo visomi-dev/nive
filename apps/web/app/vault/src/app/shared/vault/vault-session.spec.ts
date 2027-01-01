@@ -594,7 +594,7 @@ describe.each(['passkey', 'PIN'] as const)('held Household %s wrapper read', (me
   });
 });
 
-const householdTarget = { tenantId: binding.ownerId, scopeId: context.objectId };
+const householdTarget = { product: 'synthetic-example' as const, tenantId: binding.ownerId, scopeId: context.objectId };
 const householdPasskey: WrappingContext = {
   ...peerPrimary,
   key: { ...vaultLocalKey(householdTarget), generation: 1 },

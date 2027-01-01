@@ -119,7 +119,7 @@ export class PasskeyReplacement {
     return { operationId: result.flow.id, expiresAt: result.flow.expiresAt.toISOString(), assertion: result.assertion };
   }
 
-  async prove(sid: string, current: Express.User, id: string, proof: Proof) {
+  async prove(sid: string, current: Express.User, id: string, proof: Proof, aware?: boolean) {
     requireFullBrowser(current);
 
     await this.flows.limit('replace-passkey-proof', current.id, 10);
@@ -158,16 +158,16 @@ export class PasskeyReplacement {
 
       await this.save(tx, flow, { ...state, state: 'proven' }, expiresAt);
 
-      const vaults = await replacementVaults(this.database, tx, user.id);
+      const vaults = await replacementVaults(this.database, tx, user.id, false, aware);
 
       return { vaults, expiresAt: expiresAt.toISOString() };
     });
   }
 
-  async checklist(sid: string, current: Express.User, id: string) {
+  async checklist(sid: string, current: Express.User, id: string, aware?: boolean) {
     return this.database.transaction(async (tx) => {
       const { flow, user } = await this.operation(tx, sid, current, id, 'proven', 'registering', 'staged');
-      const vaults = await replacementVaults(this.database, tx, user.id);
+      const vaults = await replacementVaults(this.database, tx, user.id, false, aware);
 
       return { vaults, expiresAt: flow.expiresAt.toISOString() };
     });
@@ -188,7 +188,13 @@ export class PasskeyReplacement {
     });
   }
 
-  async registrationOptions(sid: string, current: Express.User, id: string, pinScopes: ReplacementPinScope[]) {
+  async registrationOptions(
+    sid: string,
+    current: Express.User,
+    id: string,
+    pinScopes: ReplacementPinScope[],
+    aware?: boolean,
+  ) {
     return this.database.transaction(async (tx) => {
       const { flow, state, user, old } = await this.operation(tx, sid, current, id, 'proven', 'registering');
 
@@ -196,7 +202,7 @@ export class PasskeyReplacement {
         throw new AuthHttpError(403, 'permission_denied');
       }
 
-      await requireReplacementBackup(this.database, tx, user.id, pinScopes);
+      await requireReplacementBackup(this.database, tx, user.id, pinScopes, aware);
 
       const options = await generateRegistrationOptions({
         rpID: this.config.vaultRpId,
@@ -250,7 +256,13 @@ export class PasskeyReplacement {
     });
   }
 
-  async commit(sid: string, current: Express.User, id: string, challengeId: string, response: Assertion) {
+  async commit(
+    sid: string,
+    current: Express.User,
+    id: string,
+    { challengeId, response }: { challengeId: string; response: Assertion },
+    aware?: boolean,
+  ) {
     this.requireContinuation(current, id);
     const hash = await this.takeChallenge(sid, id, 'commit', challengeId);
 
@@ -261,7 +273,7 @@ export class PasskeyReplacement {
 
       const pinScopes = state.proof === 'recovery' ? [] : state.pinScopes!;
 
-      await requireReplacementBackup(this.database, tx, user.id, pinScopes);
+      await requireReplacementBackup(this.database, tx, user.id, pinScopes, aware);
 
       await this.flows.consume(tx, flow);
 

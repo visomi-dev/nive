@@ -23,7 +23,7 @@ async function fixture(objectBackup?: true, signedState = false) {
   const tenantId = crypto.randomUUID();
   const scopeId = crypto.randomUUID();
   const binding: WrappingContext = {
-    key: { ...vaultLocalKey({ tenantId, scopeId }), generation: 1 },
+    key: { ...vaultLocalKey({ product: 'synthetic-example', tenantId, scopeId }), generation: 1 },
     ownerId: crypto.randomUUID(),
     deviceId: crypto.randomUUID(),
     method: 'passkey-prf',

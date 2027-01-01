@@ -182,6 +182,10 @@ export class ExamplePairingDraft {
       })
       .safeParse(value);
 
+    if (draft.success && draft.data.context.key.product !== key.product) {
+      throw new VaultError('unsupported-version');
+    }
+
     if (!draft.success || !this.matchesDraftContext(draft.data.context, ownerId, key)) {
       return;
     }

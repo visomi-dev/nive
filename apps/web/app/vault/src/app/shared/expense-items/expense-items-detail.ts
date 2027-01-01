@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { notItemizedMinor, type CategorizedExpenseItem, type Currency } from '@nive/finance';
 import { Heading } from '@nive/web-angular/ui';
 
-import { LedgerMoney } from '../../finance/personal/ledger-view';
+import { LedgerMoney, type LedgerCurrencyDisplay } from '../../finance/personal/ledger-view';
 
 @Component({
   selector: 'app-expense-items-detail',
@@ -19,7 +19,7 @@ import { LedgerMoney } from '../../finance/personal/ledger-view';
             <span>
               {{ item.name }} · {{ item.quantity }}
               @if (item.unitPriceMinor !== undefined) {
-                × {{ item.unitPriceMinor | ledgerMoney: currency() : 'own' : true }}
+                × {{ item.unitPriceMinor | ledgerMoney: currency() : currencyDisplay() : true }}
               }
 
               @if (item.category) {
@@ -27,7 +27,9 @@ import { LedgerMoney } from '../../finance/personal/ledger-view';
               }
             </span>
 
-            <span class="tabular-nums">{{ item.amountMinor | ledgerMoney: currency() : 'own' : true }}</span>
+            <span class="tabular-nums">{{
+              item.amountMinor | ledgerMoney: currency() : currencyDisplay() : true
+            }}</span>
           </li>
         }
 
@@ -35,7 +37,7 @@ import { LedgerMoney } from '../../finance/personal/ledger-view';
           <li class="flex flex-wrap justify-between gap-x-3 py-2">
             <span i18n="@@expenseItemsRemainder">Not itemized</span>
 
-            <span class="tabular-nums">{{ amount | ledgerMoney: currency() : 'own' : true }}</span>
+            <span class="tabular-nums">{{ amount | ledgerMoney: currency() : currencyDisplay() : true }}</span>
           </li>
         }
       </ul>
@@ -53,6 +55,8 @@ export class ExpenseItemsDetail {
   });
 
   readonly currency = input.required<Currency>();
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly currencyDisplay = input<LedgerCurrencyDisplay>('own', { alias: 'currency-display' });
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
   readonly headingId = input.required<string>({ alias: 'heading-id' });
 }

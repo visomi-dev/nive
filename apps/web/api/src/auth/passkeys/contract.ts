@@ -1,4 +1,5 @@
 import { defineRoute } from '@visomi-stack/web-backend-shared';
+import { vaultProductSchema } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
 import { proofBody } from '../change-proof/reference';
@@ -320,6 +321,7 @@ const pinScope = z.strictObject({
   tenantId: identifierSchema,
   scopeId: identifierSchema,
   generation: z.number().int().positive(),
+  product: vaultProductSchema.optional(),
 });
 
 export const replacementInventoryDto = z.object({

@@ -20,7 +20,11 @@ it('syncs a Personal job key, preserves encrypted custody and rejects generic or
         jobId: crypto.randomUUID(),
       };
       const key = {
-        ...contracts.vaultLocalKey({ tenantId: expected.tenantId, scopeId: expected.vaultId }),
+        ...contracts.vaultLocalKey({
+          product: 'synthetic-example',
+          tenantId: expected.tenantId,
+          scopeId: expected.vaultId,
+        }),
         generation: 1,
       };
       const binding = { ...wrapped.context, key, ownerId: accountId, origin: location.origin };
