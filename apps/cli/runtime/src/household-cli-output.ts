@@ -5,6 +5,7 @@ import { formatItemHistory } from './finance-cli-views';
 import { householdCapacityMessage } from './household-capacity-copy';
 import type { householdReadData, householdReply } from './household-protocol';
 import { formatItemCategory } from './shopping-cli';
+import { formatShoppingComparison } from './shopping-comparison-copy';
 import { formatSpendingReport } from './spending-report';
 import type { HouseholdCommand } from './vault-socket';
 
@@ -38,6 +39,10 @@ function formatResult(
 function formatRead(data: z.infer<typeof householdReadData>) {
   if ('spending' in data) {
     return formatSpendingReport(data);
+  }
+
+  if ('shoppingComparison' in data) {
+    return formatShoppingComparison(data.shoppingComparison);
   }
 
   if ('members' in data) {

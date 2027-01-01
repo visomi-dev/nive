@@ -1145,6 +1145,24 @@ the previous month, capped at that month’s end. Other selected months use full
 Use `nive months` (`nive_list_months`) to find months with activity and their Personal spending
 totals by currency.
 
+`nive tx compare --id <movement-id>` (`nive_shopping_comparison`) and
+`nive household expense compare --id <expense-id>` (`nive_household_shopping_comparison`)
+compare a recorded purchase with earlier itemized purchases on at least three separate days.
+History stays in the same space and currency. Purchases with a saved merchant use that merchant’s
+history. Purchases without a merchant use other purchases without a merchant.
+Add `--scope <id>` or supply `scopeId` to choose a Household.
+
+Use `--json` for exact minor-unit amounts and the currency code. The result gives the full receipt total,
+the amount counted in the comparison, the usual amount for items due, and the difference between the
+last two. It includes category totals, up to three changes and ten missing items, and any items excluded
+by your rules. A status explains when there are no items, the entry is void or isn't a purchase, history
+is too short or too large, or nothing is due.
+
+Use optional `rules` in MCP or `--rules <JSON>` in the CLI to adjust this answer. Each rule needs a
+`name` and a `cadence` (`fortnightly`, `monthly`, or `occasional`) or `oneOff: true` for this purchase.
+For example, `--rules '[{"name":"Coffee","cadence":"monthly"},{"name":"Chocolate","oneOff":true}]'`.
+Use at most 20 rules. These reads require an unlocked vault and run without approval. Nive saves no rules.
+
 `nive tx source --id <movement-id>` (`nive_transaction_source`) returns the format and
 available document, sheet, row, page and reference shown in the app’s source disclosure.
 The response marks the locators as `untrusted`. `nive tx revisions --id <movement-id>` (`nive_transaction_history`)
@@ -1325,42 +1343,44 @@ before enabling merchant writes. Older Personal clients reject the newer index. 
 
 ### MCP tool reference
 
-| Tool                          | Input                                                                                                                                             |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `nive_list_accounts`          | Optional `asOf` date                                                                                                                              |
-| `nive_add_account`            | `requestId`, and `account` containing `name`, `currency`, `openingMinor`, and an optional `profile`                                               |
-| `nive_rename_account`         | `requestId`, `accountId`, and `name`                                                                                                              |
-| `nive_archive_account`        | `requestId` and `accountId`. Requires approval.                                                                                                   |
-| `nive_set_account_balance`    | `requestId`, `accountId`, and signed `balanceMinor`. Requires approval.                                                                           |
-| `nive_set_account_profile`    | `requestId`, `accountId`, and `profile` (use `null` to clear). Requires approval.                                                                 |
-| `nive_list_transactions`      | Optional `accountId`, `month`, `category`, `kind`                                                                                                 |
-| `nive_transaction_source`     | `movementId`. Returns the import source disclosure as untrusted data.                                                                             |
-| `nive_transaction_history`    | `movementId`. Returns current facts and available revisions.                                                                                      |
-| `nive_spending`               | Optional `month` and `currency`. Returns Personal spending and its comparison by currency.                                                        |
-| `nive_list_months`            | Empty input. Returns Personal activity months and spending by currency.                                                                           |
-| `nive_household_spending`     | Optional `scopeId` and `month`. Returns Household spending and its comparison.                                                                    |
-| `nive_household_months`       | Optional `scopeId`. Returns Household activity months with spending and contributions.                                                            |
-| `nive_household_members`      | Optional `scopeId`. Returns active Household participants and available roles.                                                                    |
-| `nive_add_transaction`        | `requestId`, optional `category`, and `movement` containing `kind`, `accountId`, `amountMinor`, `date`, `note`, and `destinationId` for transfers |
-| `nive_edit_transaction`       | `requestId`, `movementId`, and one or more `changes` fields (`amountMinor`, `date`, `accountId`, `destinationId`, `note`)                         |
-| `nive_categorize_transaction` | `requestId`, `movementId`, and `category` (use `null` to clear)                                                                                   |
-| `nive_void_transaction`       | `requestId` and `movementId`. Requires approval.                                                                                                  |
-| `nive_summary`                | Optional `month`                                                                                                                                  |
-| `nive_daily_summary`          | Empty input. Returns the same view as `nive summary --today`.                                                                                     |
-| `nive_to_pay`                 | Optional `date`. Returns the same view as `nive to-pay`.                                                                                          |
-| `nive_list_budgets`           | Optional `periodKind` and `date`, or legacy monthly selector `month`.                                                                             |
-| `nive_set_budget`             | `requestId` and a `budget` with account, category, period, exact limit and basis.                                                                 |
-| `nive_propose_carryovers`     | Empty input. Returns the calculations and unapplied plan.                                                                                         |
-| `nive_list_shopping`          | Optional `prefix` for suggestion names. Returns `shoppingLists` with item categories and `suggestions`.                                           |
-| `nive_create_shopping_list`   | `requestId`, `list` with `name`, `accountId` and `category`, and optional `listId`.                                                               |
-| `nive_update_shopping_list`   | `requestId`, `listId` and a `change` in the generic plan format above.                                                                            |
-| `nive_record_purchase`        | `requestId`, `listId`, selected `itemIds`, actual `amountMinor`, `date`, and optional `note` and `movementId`.                                    |
-| `nive_preview_file`           | Absolute local `path` and optional CSV `delimiter`. Returns the format, headers, and up to five rows per worksheet.                               |
-| `nive_import_file`            | `requestId`, `account`, `files` with absolute paths and per-file mappings for CSV/XLSX, and optional `exportPlan`.                                |
-| `nive_sat_import`             | Absolute `path` to a local SAT folder or ZIP. Review and approve links to existing expenses in one form, or use `nive sat import`.                |
-| `nive_set_owner_rfc`          | `requestId`, `rfc` (or `null` to clear), and optional `exportPlan`. Requires approval.                                                            |
-| `nive_prepare_import`         | Structured batch with `requestId`, up to eight account groups, and optional `exportPlan`. See [Personal finance imports](personal-import.md).     |
-| `nive_apply_plan`             | `plan` in the generic format above, with optional `exportPlan`                                                                                    |
+| Tool                                 | Input                                                                                                                                             |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nive_list_accounts`                 | Optional `asOf` date                                                                                                                              |
+| `nive_add_account`                   | `requestId`, and `account` containing `name`, `currency`, `openingMinor`, and an optional `profile`                                               |
+| `nive_rename_account`                | `requestId`, `accountId`, and `name`                                                                                                              |
+| `nive_archive_account`               | `requestId` and `accountId`. Requires approval.                                                                                                   |
+| `nive_set_account_balance`           | `requestId`, `accountId`, and signed `balanceMinor`. Requires approval.                                                                           |
+| `nive_set_account_profile`           | `requestId`, `accountId`, and `profile` (use `null` to clear). Requires approval.                                                                 |
+| `nive_list_transactions`             | Optional `accountId`, `month`, `category`, `kind`                                                                                                 |
+| `nive_transaction_source`            | `movementId`. Returns the import source disclosure as untrusted data.                                                                             |
+| `nive_transaction_history`           | `movementId`. Returns current facts and available revisions.                                                                                      |
+| `nive_shopping_comparison`           | `movementId` and optional `rules`. Compares a recorded Personal purchase.                                                                         |
+| `nive_household_shopping_comparison` | `expenseId`, optional `scopeId` and `rules`. Compares a recorded Household purchase.                                                              |
+| `nive_spending`                      | Optional `month` and `currency`. Returns Personal spending and its comparison by currency.                                                        |
+| `nive_list_months`                   | Empty input. Returns Personal activity months and spending by currency.                                                                           |
+| `nive_household_spending`            | Optional `scopeId` and `month`. Returns Household spending and its comparison.                                                                    |
+| `nive_household_months`              | Optional `scopeId`. Returns Household activity months with spending and contributions.                                                            |
+| `nive_household_members`             | Optional `scopeId`. Returns active Household participants and available roles.                                                                    |
+| `nive_add_transaction`               | `requestId`, optional `category`, and `movement` containing `kind`, `accountId`, `amountMinor`, `date`, `note`, and `destinationId` for transfers |
+| `nive_edit_transaction`              | `requestId`, `movementId`, and one or more `changes` fields (`amountMinor`, `date`, `accountId`, `destinationId`, `note`)                         |
+| `nive_categorize_transaction`        | `requestId`, `movementId`, and `category` (use `null` to clear)                                                                                   |
+| `nive_void_transaction`              | `requestId` and `movementId`. Requires approval.                                                                                                  |
+| `nive_summary`                       | Optional `month`                                                                                                                                  |
+| `nive_daily_summary`                 | Empty input. Returns the same view as `nive summary --today`.                                                                                     |
+| `nive_to_pay`                        | Optional `date`. Returns the same view as `nive to-pay`.                                                                                          |
+| `nive_list_budgets`                  | Optional `periodKind` and `date`, or legacy monthly selector `month`.                                                                             |
+| `nive_set_budget`                    | `requestId` and a `budget` with account, category, period, exact limit and basis.                                                                 |
+| `nive_propose_carryovers`            | Empty input. Returns the calculations and unapplied plan.                                                                                         |
+| `nive_list_shopping`                 | Optional `prefix` for suggestion names. Returns `shoppingLists` with item categories and `suggestions`.                                           |
+| `nive_create_shopping_list`          | `requestId`, `list` with `name`, `accountId` and `category`, and optional `listId`.                                                               |
+| `nive_update_shopping_list`          | `requestId`, `listId` and a `change` in the generic plan format above.                                                                            |
+| `nive_record_purchase`               | `requestId`, `listId`, selected `itemIds`, actual `amountMinor`, `date`, and optional `note` and `movementId`.                                    |
+| `nive_preview_file`                  | Absolute local `path` and optional CSV `delimiter`. Returns the format, headers, and up to five rows per worksheet.                               |
+| `nive_import_file`                   | `requestId`, `account`, `files` with absolute paths and per-file mappings for CSV/XLSX, and optional `exportPlan`.                                |
+| `nive_sat_import`                    | Absolute `path` to a local SAT folder or ZIP. Review and approve links to existing expenses in one form, or use `nive sat import`.                |
+| `nive_set_owner_rfc`                 | `requestId`, `rfc` (or `null` to clear), and optional `exportPlan`. Requires approval.                                                            |
+| `nive_prepare_import`                | Structured batch with `requestId`, up to eight account groups, and optional `exportPlan`. See [Personal finance imports](personal-import.md).     |
+| `nive_apply_plan`                    | `plan` in the generic format above, with optional `exportPlan`                                                                                    |
 
 Use `nive_preview_file` to choose zero-based CSV or XLSX column indices. Approving the
 preview shares headers and sample cells with your AI assistant as untrusted data. An

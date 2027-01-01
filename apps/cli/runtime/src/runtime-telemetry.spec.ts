@@ -126,7 +126,7 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
             !/^nive_(list_merchants|get_merchant|review_merchant_matches)$/.test(name) &&
             name !== 'nive_item_history' &&
             name !== 'nive_household_item_history' &&
-            !/^nive_(spending|list_months|transaction_source|transaction_history|household_spending|household_months|household_members)$/.test(
+            !/^nive_(spending|list_months|transaction_source|transaction_history|household_spending|household_months|household_members|(?:household_)?shopping_comparison)$/.test(
               name,
             ),
         )
