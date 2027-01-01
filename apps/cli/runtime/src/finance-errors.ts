@@ -175,7 +175,12 @@ export const householdOperationErrors = new Map([
   ['household_copy_kind', 'The reserved Household ID is in use by a different kind of entry.'],
   ['household_import_scope', 'Choose the Household scope specified in the import file.'],
   ['household_read_only', 'Update Nive to save changes to your Household.'],
-  ['household_ledger_missing', 'Start the Household ledger in the web app first.'],
+  ['household_ledger_missing', 'Start the Household ledger in the web app or run nive household profile create.'],
+  [
+    'household_profile_exists',
+    'This Household already has a profile. To change your name, run nive household profile rename.',
+  ],
+  ['household_owner_required', 'Only the Household owner can create the profile or change the owner name.'],
   ['household_purchase_limit', 'Delete an old purchase to make room.'],
   ['household_purchase_items_limit', 'Delete an old purchase to make room for more items.'],
   ['household_purchase_unavailable', 'Choose an open Household purchase.'],

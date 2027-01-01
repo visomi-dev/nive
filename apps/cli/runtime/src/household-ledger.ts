@@ -402,7 +402,7 @@ const version = ({ scopeId, tenantId, generation, epoch, revision }: HouseholdSn
 });
 
 export async function runHouseholdLedger(
-  value: HouseholdLedgerCommand,
+  value: Exclude<HouseholdLedgerCommand, { kind: 'household-profile' }>,
   load: () => Promise<HouseholdSnapshot>,
   signal: AbortSignal,
   approve?: Approve,

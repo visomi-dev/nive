@@ -35,6 +35,8 @@ it.each([
   [['household', 'spending', '--scope', marker], undefined],
   [['household', 'months', '--scope', marker], undefined],
   [['household', 'members', '--scope', marker], undefined],
+  [['household', 'profile', 'create', '--name', marker], undefined],
+  [['household', 'profile', 'rename', '--name', marker], undefined],
   [['reminders', 'save', '--account', marker], 'reminders save'],
   [['accounts', marker], undefined],
   [['household', 'expense', marker], undefined],
@@ -126,7 +128,9 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
             ),
         )
         .sort(),
-    ).toEqual([...runtimeTools, 'nive_sat_import'].sort());
+    ).toEqual(
+      [...runtimeTools, 'nive_sat_import', 'nive_household_create_profile', 'nive_household_rename_owner'].sort(),
+    );
 
     await Promise.all([
       expect(cli(['telemetry', 'status'])).resolves.toMatchObject({ stdout: 'Runtime telemetry is off.\n' }),
@@ -171,6 +175,10 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
     await active.callTool({ name: 'nive_household_transfer_add', arguments: { value: { note: marker } } });
 
     await cli(['household', 'transfer', 'add', '--from', marker]).catch(() => undefined);
+
+    await active.callTool({ name: 'nive_household_create_profile', arguments: { name: marker } });
+
+    await active.callTool({ name: 'nive_household_rename_owner', arguments: { name: marker } });
 
     if (requests.length < 2) {
       await once(reports, 'received', { signal: AbortSignal.timeout(processTimeoutMs) });

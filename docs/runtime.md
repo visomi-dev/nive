@@ -373,6 +373,26 @@ still use `vault.json`. `nive logout` locks all vaults in the runtime directory.
 removes you from the Household, the runtime loses access and clears its local Household snapshot
 on reconciliation.
 
+### Set up your Household profile
+
+Once your Household vault is linked and unlocked, the owner can create the first profile or change
+their own visible name.
+
+```sh
+nive household profile create --name "Marina" --currency MXN --household-name "Casa"
+nive household profile rename --name "Mari"
+```
+
+In MCP, use `nive_household_create_profile` with `name`, `currency`, and optional `householdName`,
+or `nive_household_rename_owner` with `name`. Choose the names and currency with the person. Add
+`--scope <scope-id>` in the terminal or `scopeId` in MCP to select a Household.
+
+Both commands ask for approval. The creation review shows your name, currency, and optional
+Household name. The rename review shows your current and new name. Household members can see the
+saved details. Once a profile exists, creation is refused. Approving the same name leaves the
+profile as it was. If the Household changes during review, run the command again to review the
+current details.
+
 ### Work with the Household ledger
 
 `nive household month [--month YYYY-MM]` lists monthly totals, expenses, contributions, transfers,

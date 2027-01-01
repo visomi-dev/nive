@@ -331,7 +331,7 @@ export const householdReply = z.union([
 ]);
 export const householdReview = z.strictObject({
   scopeId: z.uuid(),
-  revision: z.number().int().positive(),
+  revision: z.int().nonnegative(),
   personal: z.strictObject({ scopeId: z.uuid(), revision: z.int().nonnegative() }).optional(),
   summaryLines: z.array(z.string()).optional(),
   requireDetails: z.literal(true).optional(),
