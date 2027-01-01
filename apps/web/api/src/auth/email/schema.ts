@@ -9,7 +9,7 @@ export const emailSchema = z
   .meta({
     description:
       'Trimmed, lowercase account email, at most 254 characters after normalization. Provider-specific aliases are preserved.',
-    examples: ['synthetic@example.test'],
+    examples: ['demo@nive.invalid'],
   });
 
 function validEmail(value: string): boolean {

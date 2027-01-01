@@ -125,13 +125,13 @@ const exampleContract = defineRoute({
   method: 'get',
   path: '/example',
   operationId: 'observability_example',
-  summary: 'Run a synthetic operation with no inputs or writes',
+  summary: 'Send a test request with no inputs or writes',
   description: 'Requires a full verified session with the admin role.',
   tags: ['observability'],
   security: cookieSecurity,
   request: z.object({}),
   responses: {
-    204: { description: 'Synthetic operation completed.' },
+    204: { description: 'The server handled the test request.' },
     403: commonErrors[403],
   },
 });

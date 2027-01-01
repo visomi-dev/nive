@@ -147,7 +147,7 @@ No framework runtime or new JavaScript is added to the website for layout.
 ## Documentation and verification
 
 The website provides localized live examples and Angular/Astro usage at
-`/en/ui/` and `/es/ui/`. Examples use synthetic content and submit no data.
+`/en/ui/` and `/es/ui/`. The previews use made-up data and submit no data.
 The Angular adapters are checked through native-control integration tests; the
 website examples exercise the same shared recipes with SSR and small native
 browser enhancements only.

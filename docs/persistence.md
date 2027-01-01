@@ -27,7 +27,7 @@ Identity remains a separate cloud-readable domain even in a ZK product.
 SaaS means authorized application code can process stored content. Database disk
 encryption or TLS alone does not make that content zero-knowledge. Hybrid means
 different domains have different readers; it is not a global promise that every
-field is hidden from the server. The synthetic example keeps operations readable
+field is hidden from the server. Nive Vault keeps operations readable
 by the server and private resources decryptable only by client key holders.
 
 The current SaaS adapter supports the `internal` classification and requires
@@ -328,5 +328,5 @@ describes the server admission limit and the offline encryption limit.
 Recovery of a data key does not itself grant cloud device-administration authority.
 If every authorized signing identity is lost, a surviving independently encrypted
 custody backup or a product-defined, reviewed recovery authority is required. The
-current synthetic profile chooses neither implicitly. Do not promise full cloud
+current vault profile chooses neither implicitly. Do not promise full cloud
 write/enrollment recovery from a resource recovery wrapper alone.

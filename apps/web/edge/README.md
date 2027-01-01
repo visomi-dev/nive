@@ -53,10 +53,10 @@ Worker logs, invocation logs, traces, Logpush, preview URLs and workers.dev are
 disabled. The Worker has no bindings, secrets, storage or telemetry exporters.
 It does not record request data or exception details.
 
-The smoke task sends a small set of synthetic requests to production. It accepts
+The smoke task sends a small set of test requests to production. It accepts
 Cloudflare's own 400 HTML responses for escapes rejected before the Worker and
 requires the fixed JSON response when the Worker handles validation. Neither
-response may reflect the synthetic query marker. Local unit tests keep the
+response may reflect the test query marker. Local unit tests keep the
 strict JSON contract for the Worker itself.
 
 ## Request quota and recovery

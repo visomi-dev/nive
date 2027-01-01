@@ -2156,7 +2156,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">246,248</context>
+          <context context-type="linenumber">244,246</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
@@ -2281,7 +2281,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">229,231</context>
+          <context context-type="linenumber">227,229</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityProductPhase" datatype="html">
@@ -2362,126 +2362,126 @@
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityExampleTitle" datatype="html">
-        <source>Telemetry example</source>
+        <source>Check server telemetry</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">88,90</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityExampleDescription" datatype="html">
-        <source> Run a synthetic operation to check server telemetry. </source>
+        <source>Send a test request to the server.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">91,95</context>
+          <context context-type="linenumber">90,94</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityExampleRun" datatype="html">
-        <source> Run example </source>
+        <source> Run check </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">103,106</context>
+          <context context-type="linenumber">101,104</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityExampleDone" datatype="html">
-        <source>Example completed.</source>
+        <source>The server handled the test request.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">108,109</context>
+          <context context-type="linenumber">106,107</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityExampleError" datatype="html">
-        <source>The example could not complete.</source>
+        <source>The check failed. Try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">110,113</context>
+          <context context-type="linenumber">108,111</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityDisabled" datatype="html">
         <source>Jaeger querying is disabled.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">119,120</context>
+          <context context-type="linenumber">117,118</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityQueryError" datatype="html">
         <source> The Jaeger query failed. Refresh to try again. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">122,124</context>
+          <context context-type="linenumber">120,122</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityDenied" datatype="html">
         <source> Access to observability is restricted to administrators. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">126,128</context>
+          <context context-type="linenumber">124,126</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityIncomplete" datatype="html">
         <source> Some searches were incomplete. Summary counts, rates, and latency reflect only the traces received. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">131,133</context>
+          <context context-type="linenumber">129,131</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityCharts" datatype="html">
         <source>Backend charts</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">137,139</context>
+          <context context-type="linenumber">135,137</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">270,272</context>
+          <context context-type="linenumber">268,270</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityFailureCount" datatype="html">
         <source> <x id="ICU" equiv-text="{failure.count, plural, =1 {1 occurrence} other {{{ failure.count | number }} occurrences}}" xid="4710992207291859671"/> </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">181,182</context>
+          <context context-type="linenumber">179,180</context>
         </context-group>
       </trans-unit>
       <trans-unit id="8821746490033479279" datatype="html">
         <source>{VAR_PLURAL, plural, =1 {1 occurrence} other {<x id="INTERPOLATION"/> occurrences}}</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">181</context>
+          <context context-type="linenumber">179</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityTraceId" datatype="html">
         <source> Trace ID </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">198,199</context>
+          <context context-type="linenumber">196,197</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityNoFailures" datatype="html">
         <source> No failures in the returned traces. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">213,214</context>
+          <context context-type="linenumber">211,212</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityUsageConsent" datatype="html">
         <source> Activity shared with browser diagnostics consent. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">232,234</context>
+          <context context-type="linenumber">230,232</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityUsageEvent" datatype="html">
         <source>Feature event</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">244,246</context>
+          <context context-type="linenumber">242,244</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityUsageEmpty" datatype="html">
         <source>No product usage in the returned traces.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">264,266</context>
+          <context context-type="linenumber">262,264</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilitySummary" datatype="html">

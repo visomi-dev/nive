@@ -63,7 +63,7 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
   );
 
   const heading = page.getByRole('heading', { name: 'Observability', exact: true, level: 1 });
-  const example = page.getByRole('button', { name: 'Run example', exact: true });
+  const example = page.getByRole('button', { name: 'Run check', exact: true });
   const readLayout = async () => {
     await page.evaluate(() => document.fonts.ready);
 
@@ -337,7 +337,7 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
     finishExample();
   }
 
-  await expect(page.getByText('Example completed.', { exact: true })).toBeVisible();
+  await expect(page.getByText('The server handled the test request.', { exact: true })).toBeVisible();
 
   expect(attempts).toEqual([]);
 
@@ -411,9 +411,9 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   expect(width).toBe(320);
 
-  await page.getByRole('button', { name: 'Ejecutar ejemplo', exact: true }).click();
+  await page.getByRole('button', { name: 'Hacer la comprobación', exact: true }).click();
 
-  await expect(page.getByText('El ejemplo se completó.', { exact: true })).toBeVisible();
+  await expect(page.getByText('El servidor procesó la solicitud de prueba.', { exact: true })).toBeVisible();
 
   expect(attempts).toEqual([]);
 

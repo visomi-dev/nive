@@ -1,6 +1,8 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { promisify } from 'node:util';
 
 import { bootstrapDigest, bootstrapPlanSchema, changePlanDigest, type ChangePlan } from '@nive/finance';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -26,6 +28,37 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
     await client.connect(transport);
 
     const available = await client.listTools();
+    const { stdout: help } = await promisify(execFile)(
+      process.execPath,
+      [resolve(import.meta.dirname, '../../../../dist/apps/cli/runtime/cli.mjs'), '--help'],
+      { timeout: 7500 },
+    );
+    const catalogs = [
+      'app/src/locales/messages.xlf',
+      'app/src/locales/messages.es.xlf',
+      'app/auth/src/locales/messages.es.xlf',
+      'app/vault/src/locales/messages.es.xlf',
+      'site/src/ui-docs.ts',
+    ];
+    const catalogCopy = await Promise.all(
+      catalogs.map(async (path) => {
+        const copy = await readFile(new URL(`../../../web/${path}`, import.meta.url), 'utf8');
+
+        return { surface: path, copy };
+      }),
+    );
+    const visibleCopy = [
+      ...catalogCopy,
+      { surface: 'CLI help', copy: help },
+      ...available.tools.map(({ name, title, annotations, description }) => ({
+        surface: name,
+        copy: `${title ?? ''}\n${annotations?.title ?? ''}\n${description ?? ''}`,
+      })),
+    ];
+
+    for (const { surface, copy } of visibleCopy) {
+      expect(copy.normalize('NFKD').replaceAll(/\p{M}/gu, ''), surface).not.toMatch(/synthetic|sintetic/i);
+    }
 
     expect(available.tools.map((tool) => tool.name).sort()).toEqual([
       'nive_add_account',

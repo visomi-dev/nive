@@ -33,22 +33,22 @@ To prepare the same structured batch directly from a terminal:
 nive import --batch batch.json
 ```
 
-For example, this batch creates a synthetic account and imports one expense.
+This sample batch creates a demo account and imports one expense.
 
 ```json
 {
   "requestId": "1b4e320f-4cfe-455d-bddc-e5cc050dd987",
   "groups": [
     {
-      "account": { "name": "Synthetic checking", "currency": "MXN", "openingMinor": "0" },
+      "account": { "name": "Demo checking", "currency": "MXN", "openingMinor": "0" },
       "rows": [
         {
-          "source": { "format": "csv", "row": 2, "reference": "synthetic-1" },
+          "source": { "format": "csv", "row": 2, "reference": "demo-1" },
           "kind": "expense",
           "date": "2026-10-12",
           "currency": "MXN",
           "amountMinor": "725",
-          "note": "Synthetic books",
+          "note": "Demo books",
           "category": "Books",
           "needsReview": false
         }
@@ -104,7 +104,7 @@ Scanned PDFs and OCR are outside this workflow.
    Resolve any rows that need review. At the final prompt, enter `y` to save or `n` to decline.
    Keep the exported plan private because it contains readable financial details.
 
-### Results with synthetic files
+### Results with sample files
 
 Each format ran in a separate `codex exec` session. Nive saved no transactions during
 preparation or after declining. Approving in the terminal saved the reviewed transactions.
@@ -137,7 +137,6 @@ plan or select the XML file again. On replay, the browser displays
 **Already imported** beside recorded rows.
 Update connected assistants before approving an import with items.
 
-A synthetic statement for the browser flow is available in
-[the import fixtures](fixtures/personal-import/statement.csv). The
+Use the [sample statement](fixtures/personal-import/statement.csv) to try the browser flow. The
 [import skill](../libs/backend/assistant-import/src/lib/personal-import-skill.ts)
 covers how review handles invoice items, settlements, transfer links and replays.
