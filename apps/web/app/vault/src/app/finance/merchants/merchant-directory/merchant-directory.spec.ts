@@ -3,6 +3,7 @@ import { provideRouter, Router } from '@angular/router';
 import { localCalendarDate, maxMerchantLinks, merchantMatcher, type MerchantExpense } from '@nive/finance';
 import { vi } from 'vitest';
 
+import { formatLedgerMoney } from '../../personal/ledger-view';
 import { ExpenseMerchant } from '../expense-merchant/expense-merchant';
 import { MerchantEditor } from '../merchant-editor/merchant-editor';
 import { MerchantPicker } from '../merchant-picker/merchant-picker';
@@ -81,8 +82,7 @@ it('ranks by the selected currency and keeps archived purchases and voided expen
 
   await fixture.whenStable();
 
-  expect(host.querySelector('.merchant-total')?.textContent).toContain('MXN');
-  expect(host.querySelector('.merchant-total')?.textContent).toContain('10.00');
+  expect(host.querySelector('.merchant-total p')?.textContent?.trim()).toBe('MX$10');
   expect(host.textContent).toContain('Synthetic item');
   expect(host.textContent).toContain('× 0.25');
   expect(host.querySelectorAll('a .line-through')[0].textContent).toContain('Voided purchase');
@@ -141,6 +141,12 @@ it('shows zero months through the current month and all months of a past quarter
 
   expect(amounts()).toEqual(['$0', '$49', '$0']);
   expect(host.querySelector('.merchant-total p')?.textContent?.trim()).toBe('$49');
+});
+
+it('shows pesos like Household and tells other currencies apart in Spanish', () => {
+  expect(formatLedgerMoney('153600', 'MXN', 'es', 'symbol', true)).toBe('$1,536');
+  expect(formatLedgerMoney('153600', 'MXN', 'es', 'own', true)).toBe('$1,536');
+  expect(formatLedgerMoney('153600', 'USD', 'es', 'symbol', true).replace(/\s/u, ' ')).toBe('USD 1,536');
 });
 
 it('commits a merge only after confirmation and returns to the surviving merchant', async () => {

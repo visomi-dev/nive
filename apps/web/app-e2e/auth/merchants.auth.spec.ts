@@ -47,6 +47,9 @@ async function capture(
     return;
   }
 
+  // The capture journey is longer than the regular one and shares its request budget.
+  test.setTimeout(240_000);
+
   await page.setViewportSize({ width, height: 844 });
 
   await page.emulateMedia({ colorScheme });
@@ -68,6 +71,8 @@ async function capture(
   await page.setViewportSize({ width: 390, height: 844 });
 
   await page.emulateMedia({ colorScheme: 'light' });
+
+  await waitForRequestWindow(16);
 }
 
 async function personalSetup(page: Page) {
