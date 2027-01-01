@@ -48,6 +48,14 @@ async function stopGateway(child: ChildProcess, closed: Promise<boolean>): Promi
   }
 }
 
+async function stopGatewayForRestart(child: ChildProcess, closed: Promise<boolean>) {
+  const clean = await stopGateway(child, closed);
+
+  if (!clean) {
+    throw new Error('isolated_auth_gateway_restart_failed');
+  }
+}
+
 async function serve(): Promise<void> {
   const directory = process.env['E2E_TELEMETRY_DIR'];
 
@@ -195,79 +203,125 @@ async function serve(): Promise<void> {
     const webPush = generateVAPIDKeys();
 
     stage = 'gateway';
-    child = spawn(process.execPath, gatewayArgs, {
-      cwd: workspaceRoot,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-        NODE_OPTIONS: '',
-        NODE_ENV: 'test',
-        E2E_TELEMETRY_ISOLATION: 'true',
-        E2E_OFFLINE_GATE_DIR: directory,
-        HOST: '127.0.0.1',
-        PORT: String(ports.e2eAuth),
-        DATABASE_URL: postgres.url,
-        REALTIME_REDIS_URL: '',
-        SITE_ORIGIN: `http://www.nive.localhost:${ports.e2eAuth}`,
-        AUTH_ORIGIN: `http://auth.nive.localhost:${ports.e2eAuth}`,
-        APEX_ORIGIN: `http://nive.localhost:${ports.e2eAuth}`,
-        VAULT_ORIGIN: `http://vault.nive.localhost:${ports.e2eAuth}`,
-        SESSION_SECRET: authFixtureSessionSecret,
-        WEB_PUSH_PUBLIC_KEY: webPush.publicKey,
-        WEB_PUSH_PRIVATE_KEY: webPush.privateKey,
-        PAYMENT_REMINDERS: 'on',
-        AUTH_TRUST_PROXY: '127.0.0.1',
-        GOOGLE_AUTH_CLIENT_ID: 'nive-e2e-synthetic.apps.googleusercontent.com',
-        GOOGLE_AUTH_CLIENT_SECRET: 'nive-e2e-synthetic-google-secret',
-        AUTH_TOTP_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64url'),
-        SMTP_HOST: '127.0.0.1',
-        SMTP_PORT: '2525',
-        TEST_MAILBOX_PATH: join(directory, 'mailbox.jsonl'),
-        SMTP_FROM: 'auth@example.test',
-        SMTP_ALLOW_INSECURE_LOCAL: 'true',
-        SMTP_SECURE: 'false',
-        SMTP_USER: '',
-        SMTP_PASSWORD: '',
-        ...s3.environment,
-        PRIVATE_S3_ENDPOINT: 'https://t3.storageapi.dev',
-        API_APP_PATH: '',
-        SITE_APP_PATH: '',
-        APPLICATION_APP_PATH: '',
-        OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${otlpPort}`,
-        OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf',
-        OTEL_EXPORTER_OTLP_HEADERS: `authorization=${encodeURIComponent(authorization)}`,
-        OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: '',
-        OTEL_EXPORTER_OTLP_TRACES_HEADERS: '',
-        OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: '',
-        JAEGER_QUERY_URL: `http://127.0.0.1:${otlpPort}`,
-        JAEGER_QUERY_USERNAME: '',
-        JAEGER_QUERY_PASSWORD: '',
-      },
-    });
     const captureFailed = () => {
       process.stderr.write('isolated_auth_gateway_capture_failed\n');
       process.exitCode = 1;
       stop();
     };
 
-    captureGatewayOutput(child.stdout!, gatewayLog, captureFailed);
-    captureGatewayOutput(child.stderr!, gatewayErrors, captureFailed);
-    const lastLifecycleEvent = watchGatewayLifecycle(child.stdout!);
+    const startGateway = (apiEntry: string) => {
+      const gateway = spawn(process.execPath, gatewayArgs, {
+        cwd: workspaceRoot,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: {
+          ...process.env,
+          NODE_OPTIONS: '',
+          NODE_ENV: 'test',
+          E2E_TELEMETRY_ISOLATION: 'true',
+          E2E_OFFLINE_GATE_DIR: directory,
+          HOST: '127.0.0.1',
+          PORT: String(ports.e2eAuth),
+          DATABASE_URL: resource.url,
+          REALTIME_REDIS_URL: '',
+          SITE_ORIGIN: `http://www.nive.localhost:${ports.e2eAuth}`,
+          AUTH_ORIGIN: `http://auth.nive.localhost:${ports.e2eAuth}`,
+          APEX_ORIGIN: `http://nive.localhost:${ports.e2eAuth}`,
+          VAULT_ORIGIN: `http://vault.nive.localhost:${ports.e2eAuth}`,
+          SESSION_SECRET: authFixtureSessionSecret,
+          WEB_PUSH_PUBLIC_KEY: webPush.publicKey,
+          WEB_PUSH_PRIVATE_KEY: webPush.privateKey,
+          PAYMENT_REMINDERS: 'on',
+          AUTH_TRUST_PROXY: '127.0.0.1',
+          GOOGLE_AUTH_CLIENT_ID: 'nive-e2e-synthetic.apps.googleusercontent.com',
+          GOOGLE_AUTH_CLIENT_SECRET: 'nive-e2e-synthetic-google-secret',
+          AUTH_TOTP_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64url'),
+          SMTP_HOST: '127.0.0.1',
+          SMTP_PORT: '2525',
+          TEST_MAILBOX_PATH: join(directory, 'mailbox.jsonl'),
+          SMTP_FROM: 'auth@example.test',
+          SMTP_ALLOW_INSECURE_LOCAL: 'true',
+          SMTP_SECURE: 'false',
+          SMTP_USER: '',
+          SMTP_PASSWORD: '',
+          ...s3.environment,
+          PRIVATE_S3_ENDPOINT: 'https://t3.storageapi.dev',
+          API_APP_PATH: apiEntry,
+          SITE_APP_PATH: '',
+          APPLICATION_APP_PATH: process.env['E2E_ORIGIN_WEB_ENTRY'] ?? '',
+          OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${otlpPort}`,
+          OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf',
+          OTEL_EXPORTER_OTLP_HEADERS: `authorization=${encodeURIComponent(authorization)}`,
+          OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: '',
+          OTEL_EXPORTER_OTLP_TRACES_HEADERS: '',
+          OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: '',
+          JAEGER_QUERY_URL: `http://127.0.0.1:${otlpPort}`,
+          JAEGER_QUERY_USERNAME: '',
+          JAEGER_QUERY_PASSWORD: '',
+        },
+      });
 
-    childClosed = new Promise<boolean>((resolve) => {
-      child!.once('error', noop);
-      child!.once('close', (code, terminationSignal) => {
-        if (!signal.aborted) {
-          process.stderr.write(
-            `isolated_auth_gateway_exited code=${code ?? 'none'} signal=${terminationSignal ?? 'none'} event=${lastLifecycleEvent()}\n`,
-          );
+      captureGatewayOutput(gateway.stdout, gatewayLog, captureFailed);
+      captureGatewayOutput(gateway.stderr, gatewayErrors, captureFailed);
+      const lastLifecycleEvent = watchGatewayLifecycle(gateway.stdout);
+
+      const closed = new Promise<boolean>((resolve) => {
+        gateway.once('error', noop);
+        gateway.once('close', (code, terminationSignal) => {
+          if (!signal.aborted && !restarting) {
+            process.stderr.write(
+              `isolated_auth_gateway_exited code=${code ?? 'none'} signal=${terminationSignal ?? 'none'} event=${lastLifecycleEvent()}\n`,
+            );
+          }
+
+          resolve(code === 0 && terminationSignal === null);
+        });
+      });
+
+      return { gateway, closed };
+    };
+
+    const originalApi = process.env['E2E_ORIGIN_API_ENTRY'];
+    const startsCurrent = process.env['E2E_RELEASE_ROLLBACK'] === 'true';
+    let restarting = false;
+    let requestRestart: () => void = noop;
+    const restartGateway = () => requestRestart();
+
+    if (originalApi) {
+      process.on('SIGHUP', restartGateway);
+
+      await writeFile(join(directory, 'gateway-owner.json'), JSON.stringify({ pid: process.pid }), { mode: 0o600 });
+    }
+
+    const runGateway = async () => {
+      let entry = startsCurrent ? '' : (originalApi ?? '');
+
+      for (;;) {
+        const restart = new Promise<'restart'>((resolve) => {
+          requestRestart = () => resolve('restart');
+        });
+
+        ({ gateway: child, closed: childClosed } = startGateway(entry));
+        const event = await Promise.race([stopped, childClosed, restart]);
+
+        if (event !== 'restart' || signal.aborted) {
+          break;
         }
 
-        resolve(code === 0 && terminationSignal === null);
-      });
-    });
+        restarting = true;
 
-    await Promise.race([stopped, childClosed]);
+        await stopGatewayForRestart(child, childClosed);
+
+        signal.throwIfAborted();
+        restarting = false;
+        entry = entry ? '' : originalApi!;
+      }
+    };
+
+    try {
+      await runGateway();
+    } finally {
+      process.off('SIGHUP', restartGateway);
+    }
 
     if (!signal.aborted) {
       throw new Error('isolated_auth_gateway_exited');

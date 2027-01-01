@@ -50,6 +50,7 @@ import {
   HouseholdSaveDeferred,
   personalLedgerObjectId,
   readVaultTarget,
+  vaultAddress,
   vaultPrivatePath,
   scopeSchema,
   type VaultTarget,
@@ -304,7 +305,7 @@ export class VaultWorkspace {
 
     const family = this.household || this.privateResource.membership()?.registry.household;
 
-    return { ...target, sample: 'vault-backup', ...(family && { kind: 'family' }) };
+    return { ...vaultAddress(target), sample: 'vault-backup', ...(family && { kind: 'family' }) };
   });
   readonly notice = computed(() => {
     if (this.offlinePersonal && this.privateResource.draftAuthorizationLost()) {
@@ -1627,11 +1628,15 @@ export class VaultWorkspace {
     const target = readVaultTarget(params) ?? selected;
     const openPersonal = ['personal', 'combined'].includes(params.get('open') ?? '');
 
-    if (!target && (settings || child?.data['vaultUnlock'] === true || openPersonal)) {
+    if (target) {
+      return this.workspaceDirectory.resolveTarget(target, abortSignal);
+    }
+
+    if (settings || child?.data['vaultUnlock'] === true || openPersonal) {
       return this.workspaceDirectory.personalTarget(abortSignal);
     }
 
-    return target;
+    return null;
   }
 
   private readonly enableUnlockRetry = effect((onCleanup) => {

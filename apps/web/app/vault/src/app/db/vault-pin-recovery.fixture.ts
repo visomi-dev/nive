@@ -29,7 +29,12 @@ import { vaultLocalKey } from './vault-contracts';
 import { preflightVaultPin, type DeviceDraftConsent } from './vault-pin-recovery';
 
 export const newPin = () => new TextEncoder().encode('654321');
-export const target = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID(), objectId: crypto.randomUUID() };
+export const target = {
+  product: 'synthetic-example' as const,
+  tenantId: crypto.randomUUID(),
+  scopeId: crypto.randomUUID(),
+  objectId: crypto.randomUUID(),
+};
 export const binding: WrappingContext = {
   key: { ...vaultLocalKey(target), generation: 2 },
   ownerId: crypto.randomUUID(),

@@ -646,9 +646,7 @@ export class ExampleVaultPairing {
 
     abortSignal.throwIfAborted();
 
-    const registry = await (local
-      ? undefined
-      : ExamplePairingEnrollment.readRoster(this.api, vaultPrivatePath(target), abortSignal));
+    const registry = await (local ? undefined : ExamplePairingEnrollment.readRoster(this.api, target, abortSignal));
 
     return { binding, local, registry };
   }

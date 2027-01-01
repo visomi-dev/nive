@@ -73,7 +73,7 @@ export function vaultTransport(options: TransportOptions): ReplicaTransport {
       const request = { ...value, protocols: [syncProtocol] };
       const push = () => sendSyncRequest(options, 'push', request, signal, syncBatchPushTimeoutMs);
       const response = await retryVaultRequest(push, signal, options.api.waitForLimit).catch((error: unknown) => {
-        throw vaultPushRejection(error);
+        throw vaultPushRejection(error, options.binding.key.product);
       });
 
       const receipt = syncPushReceiptSchema.safeParse(response);

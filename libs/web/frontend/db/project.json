@@ -10,6 +10,7 @@
       "options": {
         "commands": [
           "node libs/web/frontend/db/tools/generate-vectors.mjs --check",
+          "node libs/web/frontend/db/tools/generate-vectors.mjs --check --nive",
           "node libs/web/frontend/db/tools/device-vectors.mjs",
           "node libs/web/frontend/db/tools/checkpoint-vectors.mjs",
           "node libs/web/frontend/db/tools/pin-vectors.mjs"

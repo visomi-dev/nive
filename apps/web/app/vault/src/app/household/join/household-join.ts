@@ -40,8 +40,9 @@ import { clearCombinedPrf } from '../../shared/passkey/combined-prf';
 import { pairedHouseholdReturn } from '../../vault/vault-navigation';
 import { CreatePasskeyLink } from '../../shared/passkey/create-passkey-link';
 import { VaultPinHelpLink } from '../../shared/vault/vault-pin-help-link/vault-pin-help-link';
-import type { VaultTarget } from '../../db/vault-contracts';
+import { vaultLocalKey, type VaultAddress, type VaultTarget } from '../../db/vault-contracts';
 import { VaultProfile } from '../../db/vault-profile';
+import { VaultWorkspaces } from '../../db/vault-workspaces';
 import { DatabaseHttp } from '../../shared/db/http';
 import { vaultMessage, vaultWorkspaceNotice } from '../../shared/vault/vault-messages';
 import { VaultSession } from '../../shared/vault/vault-session';
@@ -80,7 +81,7 @@ function expiredInvite(error: unknown) {
     PinInput,
     Text,
   ],
-  providers: [AuthHttp, DatabaseHttp, VaultProfile, HouseholdApi],
+  providers: [AuthHttp, DatabaseHttp, VaultProfile, VaultWorkspaces, HouseholdApi],
   templateUrl: './household-join.html',
 })
 export class HouseholdJoin {
@@ -90,6 +91,7 @@ export class HouseholdJoin {
   private readonly api = inject(HouseholdApi);
   private readonly vault = inject(VaultSession);
   private readonly profile = inject(VaultProfile);
+  private readonly workspaces = inject(VaultWorkspaces);
   private readonly destroy = inject(DestroyRef);
 
   private readonly focusStep = stateSignal(false);
@@ -352,18 +354,12 @@ export class HouseholdJoin {
     }
 
     const signal = this.signal();
-    const target = { tenantId: link.tenantId, scopeId: link.scopeId, objectId: householdLedgerObjectId };
+    const address = { tenantId: link.tenantId, scopeId: link.scopeId, objectId: householdLedgerObjectId };
     const profile = await this.profile.hydrate();
-    const drafts = this.api.draft(target, link.id);
-    const enrollment = this.api.enrollment(target, profile.rpId);
-
-    this.target = target;
-    this.drafts = drafts;
-    this.enrollment = enrollment;
 
     try {
-      const raw = await this.call({ step: 'preview' }, signal);
-      const preview = householdInvitePreviewSchema.parse(raw);
+      const { target, preview } = await this.readPreview(address, owner, signal);
+      const { drafts } = this.prepareTarget(target, link.id, profile.rpId);
       const draft = await drafts.resume(owner, preview.key, signal);
 
       this.preview.set(preview);
@@ -390,6 +386,10 @@ export class HouseholdJoin {
       }
 
       // An approved invitation is consumed before the browser can finish verifying and installing its key.
+      const target = await this.workspaces.resolveTarget(address, signal).catch(() => {
+        throw error;
+      });
+      const { drafts, enrollment } = this.prepareTarget(target, link.id, profile.rpId);
       const registry = await enrollment.roster(owner, signal).catch(() => undefined);
       const draft = await (registry && drafts.resume(owner, registry.key, signal));
 
@@ -399,6 +399,32 @@ export class HouseholdJoin {
 
       this.resume(draft, signal);
     }
+  }
+
+  private async readPreview(address: VaultAddress, owner: string, signal: AbortSignal) {
+    const raw = await this.call({ step: 'preview' }, signal);
+    const preview = householdInvitePreviewSchema.parse(raw);
+    const target = { ...address, product: preview.key.product };
+    const expected = { ...vaultLocalKey(target), generation: preview.key.generation };
+
+    if (keyDomainId(owner, expected) !== keyDomainId(owner, preview.key)) {
+      throw new VaultError('corrupt');
+    }
+
+    await this.workspaces.verifyTargetProducts([target], signal);
+
+    return { target, preview };
+  }
+
+  private prepareTarget(target: VaultTarget, inviteId: string, rpId: string) {
+    const drafts = this.api.draft(target, inviteId);
+    const enrollment = this.api.enrollment(target, rpId);
+
+    this.target = target;
+    this.drafts = drafts;
+    this.enrollment = enrollment;
+
+    return { drafts, enrollment };
   }
 
   private resume(draft: NonNullable<Awaited<ReturnType<ExamplePairingDraft['resume']>>>, signal: AbortSignal) {

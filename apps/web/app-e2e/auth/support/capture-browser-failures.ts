@@ -3,6 +3,8 @@ import { unlink, writeFile } from 'node:fs/promises';
 import type { Browser, BrowserContext, ConsoleMessage, Page, Response, TestInfo } from '@playwright/test';
 import { isSyncActivityRequest } from '@visomi-stack/shared-db';
 
+import { installVaultReturnHistory } from './vault-return-history';
+
 const vaultRetryAt = new WeakMap<TestInfo, number>();
 
 export function remainingVaultCooldown(info: TestInfo): number {
@@ -50,6 +52,7 @@ export async function captureBrowserFailures(browser: Browser, run: () => Promis
     contexts.add(context);
     context.on('console', record);
     context.on('response', countLimited);
+    void context.addInitScript(installVaultReturnHistory).catch(() => undefined);
   };
 
   browser.on('context', observe);

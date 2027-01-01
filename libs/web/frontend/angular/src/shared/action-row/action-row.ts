@@ -27,6 +27,7 @@ export const actionRowIcons = {
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   chart: chartIconPath,
   details: 'M5 5h14v14H5zM8 9h8m-8 3h8m-8 3h5',
+  shop: 'M4 10l2-5h12l2 5v2a2 2 0 0 1-4 0 2 2 0 0 1-4 0 2 2 0 0 1-4 0 2 2 0 0 1-4 0zm2 4v5h12v-5m-8 5v-4h4v4',
   statement: 'M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10Zm0 0v7h7M8 14h8m-8 3h8',
 } as const;
 

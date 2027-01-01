@@ -61,7 +61,7 @@
               class="quick-amount"
               inputmode="decimal"
               maxlength="17"
-              [placeholder]="'0' | ledgerMoney: quickExpense.currency : 'narrowSymbol' : true"
+              [placeholder]="'0' | ledgerMoney: quickExpense.currency : currencyDisplay() : true"
               required
               [attr.aria-describedby]="expenseAmount.describedBy()"
               [attr.aria-invalid]="expenseError() ? true : null"
@@ -149,9 +149,7 @@
         @if (unavailable) {
           <p class="home-prompt" role="status" i18n="@@homeUnavailable">We couldn’t load your data.</p>
         } @else if (plan) {
-          @let currencyDisplay =
-            budgetState?.kind === 'current' && budgetState.figures.length > 1 ? 'code' : 'narrowSymbol';
-          @let money = plan.amountMinor | ledgerMoney: plan.currency : currencyDisplay : true;
+          @let money = plan.amountMinor | ledgerMoney: plan.currency : currencyDisplay() : true;
           @if (plan.overspent) {
             <p class="home-balance" i18n="@@homeOverspent">
               You went over by
@@ -168,7 +166,7 @@
 
           @if (budgetState?.kind === 'current') {
             @for (figure of budgetState.figures.slice(1); track figure.currency) {
-              @let other = figure.amountMinor | ledgerMoney: figure.currency : 'code' : true;
+              @let other = figure.amountMinor | ledgerMoney: figure.currency : currencyDisplay() : true;
               @if (figure.overspent) {
                 <p class="home-days" i18n="@@homeOtherOverspent">You went over by {{ other }}</p>
               } @else {
@@ -195,9 +193,7 @@
           <p class="home-prompt" i18n="@@homeBudgetStarts">Your budget starts {{ budgetState.start | ledgerDate }}.</p>
 
           @for (figure of budgetState.figures; track figure.currency) {
-            @let total =
-              figure.amountMinor
-                | ledgerMoney: figure.currency : (budgetState.figures.length > 1 ? 'code' : 'narrowSymbol') : true;
+            @let total = figure.amountMinor | ledgerMoney: figure.currency : currencyDisplay() : true;
             <p class="home-days" i18n="@@homeUpcomingBudget">{{ total }} {{ budgetTerm(budgetState.schedule) }}</p>
           }
         } @else if (budgetState?.kind === 'ended') {

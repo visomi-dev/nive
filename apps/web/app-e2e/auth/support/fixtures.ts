@@ -412,7 +412,7 @@ export async function virtualPasskey(page: Page, hasPrf = true) {
 }
 
 /** Reserve ordinary vault traffic for the next phase across the account's clients. */
-export async function waitForRequestWindow(vaultRequests?: number): Promise<void> {
+export async function waitForRequestWindow(vaultRequests?: number, fixtureAccount?: string): Promise<void> {
   const requests = vaultRequests ?? 37;
   const info = test.info();
 
@@ -430,8 +430,14 @@ export async function waitForRequestWindow(vaultRequests?: number): Promise<void
   const pool = await isolatedPool();
 
   try {
+    const emails = new Set(emailsByTest.get(info));
+
+    if (fixtureAccount) {
+      emails.add(fixtureAccount.toLowerCase());
+    }
+
     const accounts = await pool.query<{ id: string }>('SELECT id FROM auth_users WHERE email = ANY($1::text[])', [
-      [...(emailsByTest.get(info) ?? [])],
+      [...emails],
     ]);
 
     for (const { id } of accounts.rows) {

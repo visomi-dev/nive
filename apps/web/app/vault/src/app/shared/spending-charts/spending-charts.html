@@ -50,7 +50,7 @@
     </h2>
 
     <p data-chart-total class="workspace-summary-amount">
-      {{ totals.total.toString() | ledgerMoney: code : 'own' : true }}
+      {{ totals.total.toString() | ledgerMoney: code : currencyDisplay() : true }}
     </p>
 
     <p data-chart-comparison>{{ comparisonText() }}</p>
@@ -114,7 +114,9 @@
         </div>
       </div>
 
-      <div aria-hidden="true" class="chart-scale">{{ plotMax().toString() | ledgerMoney: code : 'own' : true }}</div>
+      <div aria-hidden="true" class="chart-scale">
+        {{ plotMax().toString() | ledgerMoney: code : currencyDisplay() : true }}
+      </div>
 
       <div class="month-columns">
         @for (column of columns(); track column.month) {
@@ -123,7 +125,9 @@
               type="button"
               class="month-column ui-focus-ring"
               [attr.aria-label]="
-                (column.month | ledgerDate: true) + ', ' + (column.total.toString() | ledgerMoney: code : 'own' : true)
+                (column.month | ledgerDate: true) +
+                ', ' +
+                (column.total.toString() | ledgerMoney: code : currencyDisplay() : true)
               "
               [attr.aria-pressed]="column.month === selectedMonth()"
               (click)="selectedMonth.set(column.month)"
@@ -172,7 +176,7 @@
                   }
                 </span>
 
-                <strong>{{ group.amount.toString() | ledgerMoney: code : 'own' : true }}</strong>
+                <strong>{{ group.amount.toString() | ledgerMoney: code : currencyDisplay() : true }}</strong>
               </div>
 
               <div class="group-bar-track" aria-hidden="true">
@@ -189,7 +193,7 @@
                   <ng-container i18n="@@chartsGroupNoChange">No change</ng-container>
                 } @else {
                   {{ group.difference > zero ? '+' : ''
-                  }}{{ group.difference.toString() | ledgerMoney: code : 'own' : true }}
+                  }}{{ group.difference.toString() | ledgerMoney: code : currencyDisplay() : true }}
                 }
               </p>
             </li>
@@ -242,6 +246,6 @@
 
 @if (personal && code && totals.shared !== zero) {
   <p appUI tone="muted" class="text-sm wrap-anywhere" i18n="@@chartsShared">
-    For Household: {{ totals.shared.toString() | ledgerMoney: code : 'own' : true }}, separate
+    For Household: {{ totals.shared.toString() | ledgerMoney: code : currencyDisplay() : true }}, separate
   </p>
 }

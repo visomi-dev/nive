@@ -8,7 +8,7 @@ import { encodeBytes } from '../src/lib/crypto/cipher';
 const ownerId = crypto.randomUUID();
 const origin = 'https://vault.example.test';
 const key = {
-  product: 'synthetic',
+  product: 'synthetic-example',
   domain: 'private-resources',
   generation: 2,
   scope: { kind: 'resource', tenantId: crypto.randomUUID(), resourceId: crypto.randomUUID(), groupId: null },

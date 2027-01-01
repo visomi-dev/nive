@@ -1,10 +1,20 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, LOCALE_ID, effect, inject, signal, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  LOCALE_ID,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { Button, Text } from '@nive/web-angular/ui';
 import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
 
 import type { ActivityAction } from '../../../db/personal-activity';
-import { formatLedgerMoney, movementName } from '../ledger-view';
+import { LedgerStore } from '../ledger-store';
+import { formatLedgerMoney, ledgerCurrencyDisplay, movementName } from '../ledger-view';
 
 import { PersonalActivityDisclosure } from './personal-activity-disclosure';
 import { PersonalActivityState } from './personal-activity-state';
@@ -18,6 +28,9 @@ import { PersonalActivityState } from './personal-activity-state';
 })
 export class PersonalActivityPanel {
   private readonly locale = inject(LOCALE_ID);
+  private readonly store = inject(LedgerStore);
+
+  private readonly currencyDisplay = computed(() => ledgerCurrencyDisplay(this.store.ledger()));
 
   protected readonly activity = inject(PersonalActivityState);
 
@@ -33,7 +46,13 @@ export class PersonalActivityPanel {
     }
 
     const { movement } = action;
-    const amount = formatLedgerMoney(movement.amountMinor, movement.currency, this.locale, 'symbol', true);
+    const amount = formatLedgerMoney(
+      movement.amountMinor,
+      movement.currency,
+      this.locale,
+      this.currencyDisplay(),
+      true,
+    );
     let name = movementName(movement.kind);
 
     if (movement.note) {

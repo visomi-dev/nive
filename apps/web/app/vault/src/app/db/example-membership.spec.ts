@@ -36,7 +36,12 @@ async function fixture(enrolled: boolean, method: WrappingContext['method'] = 'p
   const devices = new WebCryptoDevices(crypto);
   const identity = await devices.createIdentity();
   const keys = await devices.publicKeys(identity);
-  const target = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID(), objectId: crypto.randomUUID() };
+  const target = {
+    product: 'synthetic-example' as const,
+    tenantId: crypto.randomUUID(),
+    scopeId: crypto.randomUUID(),
+    objectId: crypto.randomUUID(),
+  };
   const path = vaultPrivatePath(target);
   const binding: WrappingContext = {
     key: { ...vaultLocalKey(target), generation: 1 },

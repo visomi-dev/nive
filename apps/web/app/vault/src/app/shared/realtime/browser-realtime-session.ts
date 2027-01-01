@@ -1,6 +1,7 @@
 import { DOCUMENT, Service, inject, signal } from '@angular/core';
 import type { Socket } from 'socket.io-client';
 import { watchReconciliation } from '@nive/web-angular/shared/realtime/watch-reconciliation';
+import { vaultProductProtocol } from '@visomi-stack/shared-db';
 
 @Service({ autoProvided: false })
 export class BrowserRealtimeSession {
@@ -122,7 +123,7 @@ export class BrowserRealtimeSession {
       (socket) => {
         socket.auth = (reply) => {
           void authorize().then(
-            (proof) => reply({ proof }),
+            (proof) => reply({ proof, protocol: vaultProductProtocol }),
             () => reply({}),
           );
         };

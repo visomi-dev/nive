@@ -3,7 +3,12 @@ import { RouterLink } from '@angular/router';
 import { Button, Heading } from '@nive/web-angular/ui';
 import type { BudgetPeriod, Currency } from '@nive/finance';
 
-import { formatLedgerRange, ledgerDayFormatter, LedgerMoney } from '../../finance/personal/ledger-view';
+import {
+  formatLedgerRange,
+  ledgerDayFormatter,
+  LedgerMoney,
+  type LedgerCurrencyDisplay,
+} from '../../finance/personal/ledger-view';
 
 type ToPayRow = {
   id: string;
@@ -60,7 +65,7 @@ export class ToPay {
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
   readonly idPrefix = input.required<string>({ alias: 'id-prefix' });
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
-  readonly currencyDisplay = input<'code' | 'own'>('own', { alias: 'currency-display' });
+  readonly currencyDisplay = input<LedgerCurrencyDisplay>('own', { alias: 'currency-display' });
 
   protected periodLabel({ start, end }: BudgetPeriod): string {
     return formatLedgerRange(start, end, this.locale, false);

@@ -19,35 +19,52 @@ import {
   type MembershipHead,
   type MembershipPin,
   type SigningPin,
+  type VaultProduct,
   type rosterSchema,
 } from '@visomi-stack/shared-db';
 import { membershipCrypto, provisionDeviceIdentity, writeRecoveryCopy } from '@visomi-stack/web-frontend-db';
 
 import { requestProof, type RuntimeCustody } from './vault-custody';
-import { vaultPath, workspaceTarget, VaultHttpError, type VaultHttp } from './vault-http';
+import { rollbackVaultDenial, vaultPath, workspaceTarget, VaultHttpError, type VaultHttp } from './vault-http';
 import { type Enrollment, type FileVaultStorage } from './vault-storage';
 
 export type Roster = ReturnType<typeof rosterSchema.parse>;
 export type PairingNotice = { pairingCode: string; reviewUrl: string };
 
 export async function initialKey(api: VaultHttp, storage: FileVaultStorage, signal: AbortSignal) {
-  const target = await api.workspace(signal, true);
-  const key = { ...vaultLocalKey(target), generation: 1 };
+  const enrollment = storage.enrollment;
 
-  const roster = await api.roster(vaultPath(key), signal);
-
-  if (roster) {
-    throw new Error(storage.enrollment?.initializing ? 'init_resume' : 'vault_exists');
+  if (enrollment && !enrollment.initializing) {
+    throw new Error('vault_exists');
   }
 
-  if (storage.enrollment && !storage.enrollment.initializing) {
-    throw new Error('vault_exists');
+  let key = enrollment?.binding.key;
+
+  if (!key) {
+    const target = await api.workspace(signal, { create: true });
+
+    key = { ...vaultLocalKey(target), generation: 1 };
+  }
+
+  const roster = await api.roster(vaultPath(key), signal, key.product);
+
+  if (roster) {
+    requireRosterProduct(roster, key);
+
+    throw new Error(enrollment?.initializing ? 'init_resume' : 'vault_exists');
   }
 
   return key;
 }
 
+export function requireRosterProduct(roster: Roster | undefined, key: Roster['key']): void {
+  if (roster && roster.key.product !== key.product) {
+    throw new VaultError('unsupported-version');
+  }
+}
+
 export async function verifiedRoster(api: VaultHttp, roster: Roster, key: Roster['key'], pin: MembershipPin) {
+  requireRosterProduct(roster, key);
   const { ownerId } = api;
 
   if (
@@ -234,7 +251,9 @@ export async function awaitPairing(api: VaultHttp, enrollment: Enrollment, signa
   const base = vaultPath(binding.key);
   const path = `${base}/devices/pairing/${proof.requestId}`;
   const read = async () => {
-    const roster = await api.roster(base, signal);
+    const roster = await api.roster(base, signal, binding.key.product);
+
+    requireRosterProduct(roster, binding.key);
 
     return roster?.membership.records.some(
       ({ payload }) => payload.change.kind === 'approve' && payload.change.proof.deviceId === binding.deviceId,
@@ -244,7 +263,8 @@ export async function awaitPairing(api: VaultHttp, enrollment: Enrollment, signa
   };
   const existing = await read();
   const wait = pairingLifetime(proof, signal);
-  const roster = await (existing ?? postPairingFinish(api, path, r2, wait).then(() => api.waitForPairing(read, wait)));
+  const roster = await (existing ??
+    postPairingFinish(api, path, r2, wait, binding.key.product).then(() => api.waitForPairing(read, wait)));
   const verified = await verifiedRoster(api, roster, binding.key, signer.membership);
   const approval = verified.records.find(
     ({ payload: { change } }) => change.kind === 'approve' && change.proof.deviceId === binding.deviceId,
@@ -273,10 +293,14 @@ export async function awaitPairing(api: VaultHttp, enrollment: Enrollment, signa
   return roster;
 }
 
-async function postPairingFinish(api: VaultHttp, path: string, r2: string, signal: AbortSignal) {
+async function postPairingFinish(api: VaultHttp, path: string, r2: string, signal: AbortSignal, product: VaultProduct) {
   try {
     await api.request(`${path}/code`, signal, { step: 'r2', r2 });
   } catch (error) {
+    if (rollbackVaultDenial(error, product)) {
+      throw error;
+    }
+
     const state = await exchange(api, path, signal).catch(() => undefined);
 
     if (state?.r2 !== r2) {
@@ -504,7 +528,15 @@ export function requireInitialRecoveryCopy(roster: Roster, deviceId: string): vo
 }
 
 export async function initialRoster(api: VaultHttp, path: string, enrollment: Enrollment, signal: AbortSignal) {
-  const roster = await api.roster(path, signal);
+  const { key } = enrollment.binding;
+  const read = async () => {
+    const roster = await api.roster(path, signal, key.product);
+
+    requireRosterProduct(roster, key);
+
+    return roster;
+  };
+  const roster = await read();
 
   if (roster) {
     return roster;
@@ -519,7 +551,7 @@ export async function initialRoster(api: VaultHttp, path: string, enrollment: En
   try {
     await api.request(`${path}/devices/bootstrap`, signal, records);
   } catch (error) {
-    const current = await api.roster(path, signal).catch(() => undefined);
+    const current = await read().catch(() => undefined);
 
     if (current) {
       return current;
@@ -528,7 +560,7 @@ export async function initialRoster(api: VaultHttp, path: string, enrollment: En
     throw error;
   }
 
-  const current = await api.roster(path, signal);
+  const current = await read();
 
   if (!current) {
     throw new Error('unavailable');

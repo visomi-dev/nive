@@ -78,7 +78,7 @@
     @if (!id() && totals().length) {
       <div class="workspace-summary">
         @for (total of totals(); track total.currency) {
-          @let display = multipleCurrencies() ? 'code' : 'own';
+          @let display = currencyDisplay();
           @if (total.minor.startsWith('-')) {
             <p class="text-2xl font-bold wrap-anywhere tabular-nums" i18n="@@personalBudgetOverspent">
               Over by {{ total.minor.slice(1) | ledgerMoney: total.currency : display : true }}
@@ -180,7 +180,7 @@
               <strong class="block">{{ row.category }}</strong>
 
               <span class="workspace-entry-context block">
-                @let display = multipleCurrencies() ? 'code' : 'own';
+                @let display = currencyDisplay();
                 @if (row.budget) {
                   <span i18n="@@personalBudgetSpentOfPlanned">
                     {{ row.spentMinor | ledgerMoney: row.currency : display : true }} of
@@ -253,19 +253,19 @@
               <dt i18n="@@budgetPlanned">Planned</dt>
 
               <dd class="text-end">
-                {{ row.plannedMinor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+                {{ row.plannedMinor | ledgerMoney: row.currency : currencyDisplay() : true }}
               </dd>
 
               <dt i18n="@@budgetDebtPaid">Paid</dt>
 
               <dd class="text-end">
-                {{ row.paidMinor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+                {{ row.paidMinor | ledgerMoney: row.currency : currencyDisplay() : true }}
               </dd>
 
               <dt class="font-medium" i18n="@@budgetDebtRemaining">Remaining</dt>
 
               <dd class="text-end font-medium">
-                {{ row.remainingMinor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+                {{ row.remainingMinor | ledgerMoney: row.currency : currencyDisplay() : true }}
               </dd>
             </dl>
           </li>
@@ -282,7 +282,7 @@
             } @else if (row.unfundedMinor !== '0') {
               <p appUI tone="muted" i18n="@@budgetGoalContributionUnfunded">
                 Your scheduled contributions ended
-                {{ row.unfundedMinor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+                {{ row.unfundedMinor | ledgerMoney: row.currency : currencyDisplay() : true }}
                 short of your goal. Review the contribution.
               </p>
             } @else if (row.needsReview) {
@@ -295,33 +295,33 @@
               <dt i18n="@@budgetPlanned">Planned</dt>
 
               <dd class="text-end">
-                {{ row.plannedMinor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+                {{ row.plannedMinor | ledgerMoney: row.currency : currencyDisplay() : true }}
               </dd>
 
               <dt i18n="@@budgetGoalDeposited">Deposited</dt>
 
               <dd class="text-end">
-                {{ row.depositedMinor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+                {{ row.depositedMinor | ledgerMoney: row.currency : currencyDisplay() : true }}
               </dd>
 
               <dt class="font-medium" i18n="@@budgetGoalRemaining">Remaining</dt>
 
               <dd class="text-end font-medium">
-                {{ row.remainingMinor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+                {{ row.remainingMinor | ledgerMoney: row.currency : currencyDisplay() : true }}
               </dd>
 
               <dt i18n="@@budgetGoalProgress">Goal progress</dt>
 
               <dd class="text-end" i18n="@@budgetGoalProgressAmount">
-                {{ row.progressMinor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }} of
-                {{ row.targetMinor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+                {{ row.progressMinor | ledgerMoney: row.currency : currencyDisplay() : true }} of
+                {{ row.targetMinor | ledgerMoney: row.currency : currencyDisplay() : true }}
               </dd>
             </dl>
           </li>
         }
 
         @for (row of detailsInView(); track row.accountId + ':' + row.category) {
-          @let display = route.routed && !multipleCurrencies() ? 'own' : 'code';
+          @let display = currencyDisplay();
           <li class="workspace-form-card min-w-0 space-y-2 wrap-anywhere">
             @if (!route.routed) {
               <h3 appUI uiSize="sm">{{ row.category }}</h3>
@@ -364,23 +364,23 @@
             <dl class="grid grid-cols-2 gap-x-3 gap-y-1 tabular-nums">
               <dt i18n="@@budgetPlanned">Planned</dt>
 
-              <dd class="text-end">{{ row.plannedMinor | ledgerMoney: row.currency : display : route.routed }}</dd>
+              <dd class="text-end">{{ row.plannedMinor | ledgerMoney: row.currency : display : true }}</dd>
 
               <dt i18n="@@importSpent">Spent</dt>
 
-              <dd class="text-end">{{ row.spentMinor | ledgerMoney: row.currency : display : route.routed }}</dd>
+              <dd class="text-end">{{ row.spentMinor | ledgerMoney: row.currency : display : true }}</dd>
 
               @if (!route.routed || row.carryoverMinor !== '0') {
                 <dt i18n="@@budgetCarryover">Carried over from last time</dt>
 
-                <dd class="text-end">{{ row.carryoverMinor | ledgerMoney: row.currency : display : route.routed }}</dd>
+                <dd class="text-end">{{ row.carryoverMinor | ledgerMoney: row.currency : display : true }}</dd>
               }
 
               @if (!route.routed) {
                 <dt class="font-medium" i18n="@@budgetAvailable">Available</dt>
 
                 <dd class="text-end font-medium">
-                  {{ row.availableMinor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+                  {{ row.availableMinor | ledgerMoney: row.currency : currencyDisplay() : true }}
                 </dd>
               }
             </dl>
@@ -409,7 +409,7 @@
                   ({{ basis.join(', ') }}) ·
                   {{
                     spending(ledger, row.accountId, row.category, basis)
-                      | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true
+                      | ledgerMoney: row.currency : currencyDisplay() : true
                   }}
                 </p>
 
@@ -417,10 +417,7 @@
                   @for (entry of evidence(ledger, row.accountId, row.category, basis); track entry.id) {
                     <li>
                       {{ entry.movement.date | ledgerDate }} · {{ entry.movement.note }} ·
-                      {{
-                        entry.categoryAmountMinor
-                          | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true
-                      }}
+                      {{ entry.categoryAmountMinor | ledgerMoney: row.currency : currencyDisplay() : true }}
                     </li>
                   }
                 </ul>
@@ -612,7 +609,7 @@
 </section>
 
 <ng-template #amountLeft let-row>
-  @let display = multipleCurrencies() ? 'code' : 'own';
+  @let display = currencyDisplay();
   @if (row.availableMinor.startsWith('-')) {
     <ng-container i18n="@@personalBudgetOverspent">
       Over by {{ row.availableMinor.slice(1) | ledgerMoney: row.currency : display : true }}

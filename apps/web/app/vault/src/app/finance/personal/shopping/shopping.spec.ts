@@ -100,6 +100,8 @@ it('saves pending items and a backdated purchase, then restores pending items wh
   expect(list.textContent).toContain('1 item has no estimate');
   expect(list.textContent).not.toMatch(/Estimated|Your estimate is/);
 
+  expect(list.querySelector('.workspace-shopping-category')).toBeNull();
+
   const bookmark = [...list.querySelectorAll('li')].find((item) => item.textContent?.includes('Bookmark'))!;
 
   bookmark.querySelector<HTMLButtonElement>('button')!.click();
@@ -109,7 +111,42 @@ it('saves pending items and a backdated purchase, then restores pending items wh
   expect(input('shopping-item-name').value).toBe('Bookmark');
   expect(input('shopping-item-name')).toBe(document.activeElement);
 
-  const removeBookmark = [...bookmark.querySelectorAll('button')].find((entry) =>
+  const category = host.querySelector<HTMLSelectElement>('#shopping-item-category')!;
+
+  expect(category.labels?.[0].textContent?.trim()).toBe('Category');
+  expect(category.value).toBe('automatic');
+  category.value = 'produce';
+
+  await submit('shopping-item-name');
+
+  const produceHeading = list.querySelector('.workspace-shopping-category h3');
+
+  expect(produceHeading?.textContent).toBe('Fruit and vegetables');
+  expect(produceHeading?.parentElement?.querySelector('span')).toBeNull();
+  expect(ledger().shoppingLists?.[0].items[0].category).toBe('produce');
+
+  const editBookmark = () =>
+    [...list.querySelectorAll('li')]
+      .find((item) => item.textContent?.includes('Bookmark'))!
+      .querySelector<HTMLButtonElement>('button')!
+      .click();
+
+  editBookmark();
+
+  await fixture.whenStable();
+
+  host.querySelector<HTMLSelectElement>('#shopping-item-category')!.value = 'automatic';
+
+  await submit('shopping-item-name');
+
+  expect(ledger().shoppingLists?.[0].items[0]).not.toHaveProperty('category');
+  expect(list.querySelector('.workspace-shopping-category')).toBeNull();
+
+  editBookmark();
+
+  await fixture.whenStable();
+
+  const removeBookmark = [...list.querySelectorAll('button')].find((entry) =>
     entry.textContent?.trimStart().startsWith('Remove item'),
   )!;
 

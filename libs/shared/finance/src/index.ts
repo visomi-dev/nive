@@ -32,6 +32,7 @@ export {
 
 export * from './lib/import-file-table';
 export * from './lib/import-file-cfdi';
+export { readZipDirectory } from './lib/import-zip';
 export { ownerRfc } from './lib/cfdi-evidence';
 export * from './lib/personal-ledger-codec';
 export * from './lib/personal-ledger-writes';
@@ -40,3 +41,6 @@ export * from './lib/expense-items';
 export * from './lib/spending-series';
 export * from './lib/personal-to-pay';
 export { suggestedPaymentDate } from './lib/payment-reminder-date';
+
+export * from './lib/merchants';
+export * from './lib/personal-merchants';

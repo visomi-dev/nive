@@ -75,6 +75,11 @@ export class VaultPage {
   );
   protected readonly fragmentPending = computed(() => Boolean(this.fragment() && this.workspace.workspaces()?.next));
   protected readonly selectedVault = computed(() => vaultSelectionFragment(this.workspace.target()));
+  protected readonly householdAddress = computed(() => {
+    const target = this.workspace.target();
+
+    return target && { tenantId: target.tenantId, scopeId: target.scopeId };
+  });
   protected readonly pairingReturn = computed(() => ({
     workspaceReturn: this.router.lastSuccessfulNavigation()?.finalUrl?.toString(),
   }));

@@ -1,6 +1,4 @@
-import { constants, type BigIntStats } from 'node:fs';
-import { lstat, open, realpath, type FileHandle } from 'node:fs/promises';
-import { isAbsolute } from 'node:path';
+import { lstat, realpath } from 'node:fs/promises';
 
 import { personalImportSkill, previewImportDocument, readImportDocument } from '@nive/backend-assistant-import';
 import {
@@ -19,6 +17,7 @@ import { z } from 'zod';
 import { reviewMcpChanges, reviewMcpImport, type McpRequest } from './bootstrap-mcp';
 import { financeFailure, financeInput } from './finance-errors';
 import type { RuntimeImportBatch } from './import-plan';
+import { isLocalImportPath, readLocalFile, type LocalImportFile } from './local-import-file';
 import { reviewStatementParts } from './statement-import-parts';
 import { callVault, type CallPersonalVault } from './vault-socket';
 
@@ -71,21 +70,20 @@ export const fileImportToolDefinitions = [
 ] as const;
 
 type ApprovalClient = Parameters<typeof reviewMcpImport>[1];
-type ApprovedFile = { path: string; before: BigIntStats };
 
 async function approveFile(
   path: string,
   message: string,
   client: ApprovalClient,
   request: McpRequest,
-): Promise<ApprovedFile> {
+): Promise<LocalImportFile> {
   request.signal.throwIfAborted();
 
   if (!client.getClientCapabilities()?.elicitation?.form) {
     throw new Error('file_approval_unavailable');
   }
 
-  if (!isAbsolute(path) || path.includes('\0') || (process.platform === 'win32' && /^(?:\\\\|\/\/)/.test(path))) {
+  if (!isLocalImportPath(path)) {
     throw new Error('file_path_invalid');
   }
 
@@ -129,73 +127,6 @@ async function approveFile(
   return approved;
 }
 
-async function readLocalFile({ path, before }: ApprovedFile, signal: AbortSignal): Promise<ArrayBuffer> {
-  try {
-    signal.throwIfAborted();
-
-    const resolved = await realpath(path);
-
-    if (resolved !== path) {
-      throw new Error('file_read_invalid');
-    }
-
-    const handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
-
-    try {
-      const opened = await handle.stat({ bigint: true });
-
-      checkOpenedFile(before, opened);
-
-      const bytes = await readBounded(handle, Number(opened.size), signal);
-      const after = await handle.stat({ bigint: true });
-
-      if (after.size !== opened.size || after.mtimeNs !== opened.mtimeNs || after.ctimeNs !== opened.ctimeNs) {
-        throw new Error('file_read_invalid');
-      }
-
-      return bytes;
-    } finally {
-      await handle.close();
-    }
-  } catch {
-    signal.throwIfAborted();
-
-    throw new Error('file_read_invalid');
-  }
-}
-
-function checkOpenedFile(before: BigIntStats, opened: BigIntStats) {
-  if (
-    !opened.isFile() ||
-    opened.ino !== before.ino ||
-    opened.dev !== before.dev ||
-    opened.size !== before.size ||
-    opened.ctimeNs !== before.ctimeNs ||
-    opened.mtimeNs !== before.mtimeNs
-  ) {
-    throw new Error('file_read_invalid');
-  }
-}
-
-async function readBounded(handle: FileHandle, size: number, signal: AbortSignal) {
-  const bytes = new ArrayBuffer(size);
-  const view = new Uint8Array(bytes);
-  let offset = 0;
-
-  while (offset < view.length) {
-    signal.throwIfAborted();
-    const { bytesRead } = await handle.read(view, offset, view.length - offset, offset);
-
-    if (!bytesRead) {
-      throw new Error('file_read_invalid');
-    }
-
-    offset += bytesRead;
-  }
-
-  return bytes;
-}
-
 export async function previewMcpFile(input: unknown, client: ApprovalClient, request: McpRequest) {
   try {
     const { path, delimiter } = financeInput(previewInput, input);
@@ -216,8 +147,8 @@ export async function previewMcpFile(input: unknown, client: ApprovalClient, req
 }
 
 async function approveFiles(files: { path: string }[], client: ApprovalClient, request: McpRequest) {
-  const approved = new Map<string, ApprovedFile>();
-  const sources: ApprovedFile[] = [];
+  const approved = new Map<string, LocalImportFile>();
+  const sources: LocalImportFile[] = [];
 
   for (const { path } of files) {
     const cached = approved.get(path);

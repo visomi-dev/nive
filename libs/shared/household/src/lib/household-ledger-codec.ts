@@ -1,4 +1,10 @@
-import { ledgerBlockPadding, maxLedgerBlockBytes, padLedgerBlock, requireLedgerBlockRevision } from '@nive/finance';
+import {
+  LedgerUpgradeRequired,
+  ledgerBlockPadding,
+  maxLedgerBlockBytes,
+  padLedgerBlock,
+  requireLedgerBlockRevision,
+} from '@nive/finance';
 import { maxVaultPlaintextBytes } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
@@ -28,9 +34,12 @@ const blockReference = z.strictObject({
   count: z.number().int().min(1).max(householdBlockEntryLimit),
   revision: z.number().int().min(1).max(maxRevision),
 });
+
+export const householdMerchantVersion = 4;
+
 const indexSchema = householdLedgerFields
   .extend({
-    version: z.literal(indexedHouseholdLedgerVersion),
+    version: z.literal([indexedHouseholdLedgerVersion, householdMerchantVersion]),
     blocks: z.array(blockReference).max(householdBlockEntryLimit),
   })
   .refine(
@@ -63,18 +72,51 @@ type Unit = { objectId: string; revision: number; text: string };
 export type HouseholdLedgerLayout = { index: HouseholdLedgerIndex; units: Unit[] };
 type ReadUnit = (objectId: string) => Promise<{ text: string | null; revision: number } | undefined>;
 
+function householdStoredVersion(ledger: Pick<HouseholdLedger, 'merchants'>, version: 2 | 3): 2 | 3 | 4 {
+  return ledger.merchants?.length ? householdMerchantVersion : version;
+}
+
+function requireHouseholdVersion(ledger: Pick<HouseholdLedger, 'merchants'>, stored: unknown, version: 2 | 3) {
+  if (householdStoredVersion(ledger, version) !== stored) {
+    throw new Error('household_index_invalid');
+  }
+}
+
 export function parseHouseholdRoot(text: string) {
   const value: unknown = JSON.parse(text);
 
-  if (value && typeof value === 'object' && 'version' in value && value.version === indexedHouseholdLedgerVersion) {
+  if (!value || typeof value !== 'object' || !('version' in value)) {
+    return householdLedgerSchema.parse(value);
+  }
+
+  const { version } = value;
+
+  if (typeof version === 'number' && Number.isInteger(version) && version > householdMerchantVersion) {
+    throw new LedgerUpgradeRequired();
+  }
+
+  if (version === indexedHouseholdLedgerVersion || (version === householdMerchantVersion && 'blocks' in value)) {
     if (bytes(text) > indexLimit) {
       throw new Error('household_index_invalid');
     }
 
-    return indexSchema.parse(value);
+    const index = indexSchema.parse(value);
+
+    requireHouseholdVersion(index, version, indexedHouseholdLedgerVersion);
+
+    return index;
   }
 
-  return householdLedgerSchema.parse(value);
+  const ledger = householdLedgerSchema.parse(version === householdMerchantVersion ? { ...value, version: 2 } : value);
+
+  requireHouseholdVersion(ledger, version, 2);
+
+  return ledger;
+}
+
+/** Encode the flat format while retaining the established bytes for ordinary ledgers. */
+export function householdLedgerText(ledger: HouseholdLedger): string {
+  return JSON.stringify(ledger.merchants?.length ? { ...ledger, version: householdMerchantVersion } : ledger);
 }
 
 function orderedEntries<T>(positioned: [number, T][]): T[] {
@@ -128,6 +170,7 @@ export function joinHouseholdLedger(index: HouseholdLedgerIndex, units: readonly
 
   return assembledHouseholdLedgerSchema.parse({
     ...fields,
+    version: indexedHouseholdLedgerVersion,
     ...(transfers.length && { transfers }),
     expenses: orderedEntries(blocks.flatMap(({ expenses }) => expenses)),
     contributions: orderedEntries(blocks.flatMap(({ contributions }) => contributions)),
@@ -324,7 +367,11 @@ export function splitHouseholdLedger(
   }
 
   blocks.sort((left, right) => left.month.localeCompare(right.month) || left.part - right.part);
-  const index = indexSchema.parse({ ...fields, blocks });
+  const index = indexSchema.parse({
+    ...fields,
+    version: householdStoredVersion(fields, indexedHouseholdLedgerVersion),
+    blocks,
+  });
 
   householdIndexText(index);
 
@@ -336,7 +383,11 @@ export function requireLegacyHouseholdText(text: string): void {
   const value: unknown = JSON.parse(text);
 
   requireWritableHousehold(value);
-  householdLedgerSchema.parse(value);
+  const root = parseHouseholdRoot(text);
+
+  if ('blocks' in root) {
+    throw new Error('household_read_only');
+  }
 }
 
 export function requireLegacyHouseholdWriteText(text: string): void {

@@ -30,16 +30,17 @@ export function householdEntryChange(
   { kind, entry }: { kind: HouseholdEntryKind; entry?: HouseholdExpense | HouseholdContribution },
   fields: FormData,
   id: string,
-  amountMinor: string,
+  amount: string | { amountMinor: string; merchantId?: string | null },
   items?: HouseholdExpense['items'],
 ): HouseholdChange {
   const memberId = String(fields.get('member') ?? '');
   const description = String(fields.get('description') ?? '').trim();
+  const { amountMinor, merchantId } = typeof amount === 'string' ? { amountMinor: amount } : amount;
   const common = { id, date: String(fields.get('date') ?? ''), amountMinor };
   const accountId = householdEntryAccount(fields);
 
   if (kind === 'expense') {
-    return householdExpenseChange({ ...common, payerId: memberId, description }, fields, entry, items);
+    return householdExpenseChange({ ...common, payerId: memberId, description }, fields, entry, items, merchantId);
   }
 
   const contribution = { ...common, memberId, note: description || undefined };
@@ -54,6 +55,7 @@ function householdExpenseChange(
   fields: FormData,
   entry?: Entry,
   items?: HouseholdExpense['items'],
+  merchantId?: string | null,
 ): HouseholdChange {
   const accountId = householdEntryAccount(fields);
   const group = String(fields.get('group') ?? '').trim();
@@ -68,6 +70,7 @@ function householdExpenseChange(
           account,
           ...(accountId !== undefined && { accountId }),
           ...editedExpenseItems(entry, items),
+          ...(merchantId !== undefined && { merchantId }),
         },
       }
     : {
@@ -78,6 +81,7 @@ function householdExpenseChange(
           ...(account && { account }),
           ...(accountId && { accountId }),
           ...(items?.length && { items }),
+          ...(merchantId && { merchantId }),
         },
       };
 }

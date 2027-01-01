@@ -3,6 +3,9 @@ import { z } from 'zod';
 import {
   exampleVaultWorkspacePageSchema,
   productPolicySchema,
+  vaultProductSchema,
+  vaultWorkspacePageSchema,
+  vaultWorkspaceTargetSchema,
   vaultWorkspaceKindSchema,
 } from '@visomi-stack/shared-db';
 
@@ -55,11 +58,11 @@ export const persistenceContracts = {
     method: 'get',
     path: '/policy',
     operationId: 'persistence_policy',
-    summary: 'Read the configured product manifest without unlocking private content',
+    summary: 'Read the vault origin and backup capabilities',
     request: z.object({}),
     responses: response(
       z.strictObject({
-        policy: productPolicySchema,
+        policy: productPolicySchema.optional(),
         origin: z.url(),
         rpId: z.string(),
         objectBackups: z.literal(true).optional(),
@@ -82,7 +85,7 @@ export const vaultWorkspacesContract = defineRoute({
       includeDeleting: z.literal('true').optional(),
     }),
   }),
-  responses: response(exampleVaultWorkspacePageSchema),
+  responses: response(z.union([exampleVaultWorkspacePageSchema, vaultWorkspacePageSchema])),
 });
 
 export const vaultSetupContract = defineRoute({
@@ -94,7 +97,18 @@ export const vaultSetupContract = defineRoute({
   request: z.object({
     body: z.strictObject({ additional: z.literal(true).optional(), kind: vaultWorkspaceKindSchema.optional() }),
   }),
-  responses: response(targetSchema.nullable()),
+  responses: response(z.union([targetSchema, vaultWorkspaceTargetSchema]).nullable()),
+});
+
+export const vaultWorkspaceProductContract = defineRoute({
+  ...base,
+  security: cookieSecurity,
+  method: 'get',
+  path: `/workspaces/:tenantId/:scopeId/product`,
+  operationId: 'vault_workspace_product',
+  summary: 'Read the authorized workspace protocol identity',
+  request: z.object({ params: targetSchema }),
+  responses: response(z.strictObject({ product: vaultProductSchema })),
 });
 
 export const vaultDeleteContract = defineRoute({
