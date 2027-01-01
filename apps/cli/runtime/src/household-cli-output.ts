@@ -14,6 +14,21 @@ function formatResult(result: z.infer<typeof householdReply> | { status: string 
 
   const { data } = result;
 
+  if ('message' in data) {
+    return [
+      data.message,
+      data.id,
+      data.link,
+      ...(data.invites ?? []).map(({ id, name, expiresAt, requested }) =>
+        [id, name && safeTerminalText(name), `Expires ${expiresAt}`, requested && 'Asked to join']
+          .filter(Boolean)
+          .join(' · '),
+      ),
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
   if ('added' in data) {
     return `Added ${data.added} · Skipped ${data.skipped}`;
   }

@@ -1,5 +1,3 @@
-import { constants } from 'node:fs';
-import { open } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 
 import { localCalendarDate } from '@nive/finance';
@@ -20,18 +18,14 @@ import {
   purchaseItemCommand,
   recurringCommand,
 } from './household-cli-changes';
+import { readHouseholdImport } from './household-cli-import';
+import { householdInviteCommand, incompleteInvitation } from './household-invite-protocol';
 import { writeHouseholdResult } from './household-cli-output';
 import {
   householdBatch,
-  householdImportByteLimit,
-  householdImportFile,
-  householdImportIssueLimit,
-  householdImportRow,
   householdPurchaseBatch,
-  HouseholdImportRowsError,
   householdScopeSelection,
   readHouseholdCommand,
-  type HouseholdImportIssue,
 } from './household-protocol';
 import { requireTerminal, reviewHouseholdInTerminal, reviewTerminal } from './terminal';
 import { readPlan, reportCliBatchNotice } from './vault-cli';
@@ -60,6 +54,9 @@ const fields = new Map([
   ['months', []],
   ['spending', ['month']],
   ['members', []],
+  ['invites', []],
+  ['invite', ['email', 'name', 'language']],
+  ['invite cancel', ['id']],
   ['to-pay', ['date']],
   ['accounts', []],
   ['accounts add', accountOptions],
@@ -102,6 +99,7 @@ const fields = new Map([
 export const householdUsage =
   'Use nive household month [--month YYYY-MM], accounts [add|edit|archive], history --name <item> [--months N], expense|contribution|transfer add|edit|void, apply --changes <file.json>, or import --file <file.json>.\n' +
   'Use nive household spending [--month YYYY-MM] to compare spending, months for activity totals, or members for active participants and available roles. Add --scope <id> to choose a Household.\n' +
+  'Use nive household invites, invite --email <email> --name <name> [--language en|es], or invite cancel --id <id>. The link defaults to English. Add --scope <id> or --json. Creating and cancelling require approval.\n' +
   'Use nive household to-pay [--date YYYY-MM-DD] to see pending payments for this half-month and the next.\n' +
   'Use accounts add --id <uuid> --name <name> [--opening-minor=<signed minor units>] [--opening-date YYYY-MM-DD], accounts edit --id <uuid> with at least one of those fields, or accounts archive --id <uuid>.\n' +
   'Use purchase plan|create|edit|repeat|record|archive|restore|delete or purchase item-add|item-edit|item-remove|item-tick|item-untick with --id <purchase-id> --item-id <item-uuid>. Use --name, --quantity, --unit, --unit-price-minor, and --category <key|automatic> for item details.\n' +
@@ -112,6 +110,8 @@ export const householdLedgerGroups = new Set([
   'months',
   'spending',
   'members',
+  'invites',
+  'invite',
   'to-pay',
   'accounts',
   'transfer',
@@ -124,77 +124,17 @@ export const householdLedgerGroups = new Set([
   'import',
 ]);
 
-async function readImportJson(path: string): Promise<unknown> {
-  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK).catch(() => {
-    throw new Error('household_import_file');
+function invitationCommand(name: string, option: (key: string) => string | undefined) {
+  const actions = {
+    invites: { action: 'list' },
+    invite: { action: 'create', email: option('email'), name: option('name'), language: option('language') },
+    'invite cancel': { action: 'cancel', id: option('id') },
+  };
+
+  return financeInput(householdInviteCommand, {
+    kind: 'household-invites',
+    command: actions[name as keyof typeof actions],
   });
-
-  try {
-    const info = await file.stat();
-
-    if (!info.isFile() || info.size > householdImportByteLimit) {
-      throw new Error('household_import_file');
-    }
-
-    const bytes = Buffer.alloc(info.size + 1);
-    let length = 0;
-
-    while (length < bytes.length) {
-      const { bytesRead } = await file.read(bytes, length, bytes.length - length, length);
-
-      if (bytesRead === 0) {
-        break;
-      }
-
-      length += bytesRead;
-    }
-
-    if (length !== info.size) {
-      throw new Error('household_import_file');
-    }
-
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, length))) as unknown;
-  } catch {
-    throw new Error('household_import_file');
-  } finally {
-    await file.close();
-  }
-}
-
-async function readHouseholdImport(path: string, requestedScope?: string) {
-  const contents = await readImportJson(path);
-  const file = householdImportFile.safeParse(contents);
-
-  if (!file.success) {
-    throw new Error('household_import_format');
-  }
-
-  const { scopeId, rows } = file.data;
-
-  if (requestedScope !== undefined && requestedScope !== scopeId) {
-    throw new Error('household_import_scope');
-  }
-
-  const issues: HouseholdImportIssue[] = [];
-  const parsed = rows.flatMap((row, index) => {
-    const result = householdImportRow.safeParse(row);
-
-    if (result.success) {
-      return [result.data];
-    }
-
-    if (issues.length < householdImportIssueLimit) {
-      issues.push({ row: index + 1, reason: 'invalid_row' });
-    }
-
-    return [];
-  });
-
-  if (issues.length) {
-    throw new HouseholdImportRowsError(issues);
-  }
-
-  return { scopeId, rows: parsed };
 }
 
 export async function parseHouseholdArgs(args: string[], newId = () => crypto.randomUUID()) {
@@ -232,6 +172,10 @@ export async function parseHouseholdArgs(args: string[], newId = () => crypto.ra
     const command = await purchaseCommand(action, option, newId);
 
     return wrap(command);
+  }
+
+  if (name.startsWith('invite')) {
+    return wrap(invitationCommand(name, option));
   }
 
   switch (name) {
@@ -411,6 +355,22 @@ function entryOperation(
   return { kind, id, changes };
 }
 
+async function parseHouseholdTerminalCommand(args: string[], output: NodeJS.WriteStream) {
+  if (args[0] === 'import') {
+    requireTerminal();
+    requireTerminal(output);
+  }
+
+  const parsed = await parseHouseholdArgs(args);
+
+  if (args[0] === 'invite') {
+    requireTerminal();
+    requireTerminal(output);
+  }
+
+  return parsed;
+}
+
 export async function runHouseholdLedgerCommand(
   args: string[],
   directory: string,
@@ -421,13 +381,7 @@ export async function runHouseholdLedgerCommand(
 
   try {
     const output = jsonOutput ? process.stderr : process.stdout;
-
-    if (args[0] === 'import') {
-      requireTerminal();
-      requireTerminal(output);
-    }
-
-    const { json, command } = await parseHouseholdArgs(args);
+    const { json, command } = await parseHouseholdTerminalCommand(args, output);
     const result = await callVault(
       directory,
       command,
@@ -452,7 +406,7 @@ export async function runHouseholdLedgerCommand(
 
     finish?.(runtimeResultOutcome(result, signal));
 
-    return 0;
+    return Number(incompleteInvitation(result.status));
   } catch (error) {
     const result = householdFailure(error);
 

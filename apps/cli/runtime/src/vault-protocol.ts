@@ -11,6 +11,7 @@ import {
   readFinanceCommand,
   writeFinanceCommand,
 } from './finance-protocol';
+import { householdInviteCommand } from './household-invite-protocol';
 import {
   householdCapacityFailure,
   householdImportFailure,
@@ -88,6 +89,7 @@ export const householdActions = [
   readHouseholdCommand,
   writeHouseholdCommand,
   importHouseholdCommand,
+  householdInviteCommand,
   readMerchantCommand,
   writeMerchantCommand,
 ] as const;
@@ -111,6 +113,7 @@ export const vaultCommand = z.discriminatedUnion('kind', [
   readHouseholdCommand,
   writeHouseholdCommand,
   importHouseholdCommand,
+  householdInviteCommand,
   shareHouseholdCommand,
   readMerchantCommand,
   writeMerchantCommand,

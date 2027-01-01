@@ -26,6 +26,7 @@ import {
   runFinanceTool,
 } from './finance-mcp';
 import { financeErrors } from './finance-errors';
+import { incompleteInvitation } from './household-invite-protocol';
 import { householdToolDefinitions, isHouseholdTool, runHouseholdTool } from './household-mcp';
 import { mcpAppToolMetadata, registerMcpApps } from './mcp-apps';
 import { isMerchantTool, merchantToolDefinitions, runMerchantTool } from './merchant-mcp';
@@ -58,10 +59,19 @@ const tools = [
 ];
 
 function toolResult(result: object) {
+  const content = [{ type: 'text' as const, text: JSON.stringify(result) }];
+
+  // The invitation link appears once in the tool result, including for clients that only display text.
+  if ('status' in result && result.status === 'invitation-created') {
+    return { content };
+  }
+
   return {
-    isError: 'error' in result,
+    isError:
+      'error' in result ||
+      ('status' in result && typeof result.status === 'string' && incompleteInvitation(result.status)),
     structuredContent: result,
-    content: [{ type: 'text' as const, text: JSON.stringify(result) }],
+    content,
   };
 }
 

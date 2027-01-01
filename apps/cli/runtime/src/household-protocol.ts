@@ -32,6 +32,7 @@ import {
 } from '@nive/household';
 import { z } from 'zod';
 
+import { householdInviteReply } from './household-invite-protocol';
 import { spendingMonthSelection, spendingReportSchema } from './spending-report';
 
 const expense = householdExpenseFields.omit({ voided: true, recurringId: true });
@@ -317,6 +318,7 @@ export const householdReadData = z.union([
   }),
 ]);
 export const householdReply = z.union([
+  householdInviteReply,
   z.strictObject({ status: z.literal('ok'), data: householdReadData }),
   z.strictObject({
     status: z.literal('imported'),

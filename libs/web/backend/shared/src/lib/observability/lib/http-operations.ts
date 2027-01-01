@@ -121,6 +121,7 @@ export const httpOperations = {
   household_participants: 'household.participants.list',
   household_directory: 'household.directory.read',
   household_self: 'household.self.read',
+  household_runtime_invites: 'household.invite.runtime',
   household_invite_create: 'household.invite.create',
   household_invite_revoke: 'household.invite.revoke',
   household_enrollment: 'household.enrollment',

@@ -1,10 +1,10 @@
-import { VaultError, syncBatchPushTimeoutMs, syncWatchBody } from '@visomi-stack/shared-db';
-import { signSyncRequest } from '@visomi-stack/web-frontend-db';
+import { VaultError } from '@visomi-stack/shared-db';
 import { type z } from 'zod';
 
 import { runMerchantLedger } from './merchant-ledger';
 import type { AccountCredentials } from './account-credential';
 import { financeInput } from './finance-errors';
+import { runHouseholdInvites } from './household-invites';
 import { readHouseholdSession, runHouseholdLedger } from './household-ledger';
 import { runHouseholdShare } from './household-share';
 import { RuntimeCustody } from './vault-custody';
@@ -40,6 +40,7 @@ import {
   type HouseholdLedgerCommand,
 } from './vault-protocol';
 import type { Enrollment, FileVaultStorage } from './vault-storage';
+import { watchVault } from './vault-watch';
 
 export class VaultAgent {
   private custody?: RuntimeCustody;
@@ -136,7 +137,7 @@ export class VaultAgent {
           );
         }
 
-        if (isHouseholdLedgerCommand(value)) {
+        if (value.kind === 'household-invites' || isHouseholdLedgerCommand(value)) {
           return this.runHouseholdLedger(value, lifetime, options.approve);
         }
 
@@ -323,13 +324,21 @@ export class VaultAgent {
     return { status: 'unlocked', ...this.pinWrapping(), ...counts };
   }
 
-  private async runHouseholdLedger(value: HouseholdLedgerCommand, signal: AbortSignal, approve?: Approve) {
+  private async runHouseholdLedger(
+    value: HouseholdLedgerCommand | Extract<z.output<typeof vaultCommand>, { kind: 'household-invites' }>,
+    signal: AbortSignal,
+    approve?: Approve,
+  ) {
     if (!this.household || !this.custody) {
       throw new Error(this.household ? localVaultLockState(this.storage) : 'invalid');
     }
 
     const api = await VaultHttp.open(this.credentials, this.origin, signal);
     const session = this.ledgerSession(api, signal);
+
+    if (value.kind === 'household-invites') {
+      return runHouseholdInvites(value.command, session, approve);
+    }
 
     const includeIdentity = value.kind === 'household-read' && value.read.query === 'members';
 
@@ -457,40 +466,20 @@ export class VaultAgent {
 
   private watch(api: VaultHttp, custody: RuntimeCustody, epoch: number) {
     this.stopWatching?.();
-    const controller = new AbortController();
-    const { signal } = controller;
     const binding = requireVaultEnrollment(api, this.storage).binding;
-    let timer: NodeJS.Timeout | undefined;
-    let socket: Awaited<ReturnType<VaultHttp['socket']>> | undefined;
-    const schedule = (delay: number) => {
-      if (signal.aborted) {
-        return;
-      }
 
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (this.operation || this.reconciliation) {
-          schedule(1000);
-
-          return;
-        }
-
-        this.reconciliation = reconcile()
+    this.stopWatching = watchVault(api, { crypto, binding, custody: custody.device }, epoch, {
+      busy: () => Boolean(this.operation ?? this.reconciliation),
+      trackReconciliation: (task) => {
+        this.reconciliation = task
           .catch(() => undefined)
           .finally(() => {
             this.reconciliation = undefined;
           });
-      }, delay);
-    };
-    const reconcile = async () => {
-      // Allow time for the batch push and the pulls that verify its outcome.
-      const deadline = AbortSignal.timeout(syncBatchPushTimeoutMs + 30_000);
-      const lifetime = AbortSignal.any([signal, deadline]);
-
-      try {
+      },
+      reconcileVault: async (lifetime, disconnected) => {
         const fresh = await VaultHttp.open(this.credentials, this.origin, lifetime);
         const membership = await refreshVaultMembership(fresh, custody, this.storage, this.household, lifetime);
-        const { head } = membership;
 
         if (this.household) {
           await new VaultLedger(this.storage, custody, membership, fresh, lifetime).sync();
@@ -498,50 +487,11 @@ export class VaultAgent {
 
         lifetime.throwIfAborted();
 
-        if (head.pin.epoch !== epoch || !socket?.connected) {
-          this.watch(fresh, custody, head.pin.epoch);
+        if (membership.head.pin.epoch !== epoch || disconnected()) {
+          this.watch(fresh, custody, membership.head.pin.epoch);
         }
-      } catch (error) {
-        if (!deadline.aborted || error !== deadline.reason) {
-          await this.lockForFailure(error);
-        }
-      } finally {
-        schedule(socket?.connected ? 30_000 : 5_000);
-      }
-    };
-
-    this.stopWatching = () => {
-      controller.abort();
-      clearTimeout(timer);
-      socket?.disconnect();
-      socket?.removeAllListeners();
-    };
-
-    const signer = { crypto, binding, custody: custody.device };
-
-    void signSyncRequest(signer, epoch, syncWatchBody(api.csrf), () => signal.throwIfAborted())
-      .then(async (proof) => {
-        if (signal.aborted) {
-          return;
-        }
-
-        const connected = await api.socket('/vault', { proof });
-
-        socket = connected;
-
-        if (signal.aborted) {
-          socket.disconnect();
-
-          return;
-        }
-
-        socket.on('connect', () => schedule(30_000));
-        socket.on('vault:changed', () => schedule(0));
-        socket.on('disconnect', () => schedule(0));
-        socket.on('connect_error', () => schedule(5000));
-        socket.connect();
-      })
-      .catch(() => undefined);
-    schedule(5000);
+      },
+      lockForFailure: (error) => this.lockForFailure(error),
+    });
   }
 }
