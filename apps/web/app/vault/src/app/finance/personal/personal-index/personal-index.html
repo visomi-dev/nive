@@ -17,6 +17,18 @@
               {{ shortcut.label }}
             </a>
           }
+
+          @if (showMerchants()) {
+            <a
+              app-action-row
+              icon="shop"
+              routerLink="/personal/merchants"
+              queryParamsHandling="preserve"
+              i18n="@@merchantList"
+            >
+              Merchants
+            </a>
+          }
         </app-more-options>
       </div>
 

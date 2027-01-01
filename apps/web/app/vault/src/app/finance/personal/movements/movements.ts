@@ -36,6 +36,7 @@ import { Alert, Button, Heading, Link, LinkButton, Text } from '@nive/web-angula
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 
+import type { NewExpenseMerchant } from '../../merchants/merchant-view';
 import { injectFinanceSaveFeedback } from '../../finance-save-notice';
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { PersonalActivityDisclosure } from '../activity/personal-activity-disclosure';
@@ -451,7 +452,7 @@ export class Movements {
     }
   }
 
-  protected readonly save = async (operation: FinanceOperation): Promise<boolean> => {
+  protected readonly save = async (operation: FinanceOperation, newMerchant?: NewExpenseMerchant): Promise<boolean> => {
     if (!this.canWrite()) {
       return false;
     }
@@ -466,6 +467,7 @@ export class Movements {
         operation,
         (before, after, commit) => this.confirm(operation, before, after, commit),
         feedback.beforeWrite,
+        newMerchant,
       );
 
       this.saved.set(result ? operation.kind : null);

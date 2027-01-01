@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
+import { merchantShortcut } from './support/merchant-options';
 import { expectActionAligned } from './support/action-layout';
 import { enterEmail, enterSignup, signIn } from './support/combined-passkey';
 import {
@@ -237,7 +238,7 @@ test(
 
     const shortcuts = await openOverviewShortcuts(index, 'personal');
 
-    await expect(shortcuts.getByRole('link')).toHaveCount(5);
+    await expect(shortcuts.getByRole('link')).toHaveCount(5 + merchantShortcut.labels.length);
 
     await page.keyboard.press('Escape');
 

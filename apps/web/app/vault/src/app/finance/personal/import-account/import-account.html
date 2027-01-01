@@ -92,6 +92,10 @@
               }
               · {{ paymentAmount(displayMinor(row.amountMinor!), entry.settlementAmountMinor) }} · {{ row.note }}
 
+              @if (invoiceMerchant(row, decision); as merchant) {
+                <p>{{ merchant }}</p>
+              }
+
               @if (row.items?.length; as count) {
                 <p i18n="@@importInvoiceItemCount">Items on invoice · {{ count }}</p>
 

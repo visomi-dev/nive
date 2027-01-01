@@ -207,6 +207,7 @@ export async function seedLedgerMovement(
   page: Page,
   account: string,
   movement: Pick<MovementInput, 'date' | 'note' | 'amountMinor'> & { kind: 'expense' | 'income'; category?: string },
+  configure?: (editor: Locator) => Promise<void>,
 ) {
   const editor = await beginMovement(page, movement.kind === 'income' ? 'Income' : 'Expense');
 
@@ -223,6 +224,8 @@ export async function seedLedgerMovement(
   if (movement.category) {
     await editor.getByRole('textbox', { name: 'Category', exact: true }).fill(movement.category);
   }
+
+  await configure?.(editor);
 
   await editor.getByRole('button', { name: 'Save movement', exact: true }).click();
 

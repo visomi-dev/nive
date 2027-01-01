@@ -233,6 +233,18 @@
           </div>
         </details>
 
+        @if (merchantEligible()) {
+          <app-expense-merchant
+            [prefix]="prefix()"
+            class="sm:col-span-2"
+            [merchants]="ledger()?.merchants ?? []"
+            [(selection)]="merchantSelection"
+            [description]="merchantDescription()"
+            [issuer]="original()?.merchantIssuer"
+            [disabled]="saving() || !canSubmit()"
+          />
+        }
+
         @if (expense() ? source() : undefined; as account) {
           <app-expense-items-editor
             class="sm:col-span-2"
