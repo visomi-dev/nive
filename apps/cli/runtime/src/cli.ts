@@ -12,6 +12,7 @@ import { AccountCredentials } from './account-credential';
 import { privatePathTimeoutMessage, runtimeDirectory } from './private-path';
 import { retireAgent } from './start-agent';
 import { financeCommands, financeUsage, runFinanceCommand } from './finance-cli';
+import { invoiceBatchUsage, runInvoiceBatchCommand } from './invoice-batch-cli';
 import { ledgerUpgradeMessage, vaultRelinkMessage } from './finance-errors';
 import { householdLedgerGroups, householdUsage, runHouseholdLedgerCommand } from './household-cli';
 import { paymentReminderUsage, runPaymentReminderCommand } from './payment-reminder-cli';
@@ -19,6 +20,11 @@ import { commandActivity, runtimeErrorOutcome } from './runtime-telemetry';
 import { runTelemetryCommand } from './telemetry-consent';
 import { runHouseholdCommand, runVaultCommand } from './vault-cli';
 import { agentAvailable, callVault, ReportedBatchNotice } from './vault-socket';
+
+const localCommands = new Map([
+  ['sat', runInvoiceBatchCommand],
+  ['telemetry', runTelemetryCommand],
+]);
 
 const output = (message: string) => process.stdout.write(`${message}\n`);
 const usage = [
@@ -29,6 +35,7 @@ const usage = [
   'Unlock duration: whole minutes (1m–60m) or 1h.',
   householdUsage,
   financeUsage,
+  invoiceBatchUsage,
   paymentReminderUsage,
   'nive telemetry enable|disable|status',
 ].join('\n');
@@ -227,8 +234,10 @@ async function run(cancel: AbortController): Promise<number> {
 
   const directory = runtimeDirectory();
 
-  if (args[0] === 'telemetry') {
-    return runTelemetryCommand(args.slice(1), directory, cancel.signal);
+  const localCommand = localCommands.get(args[0]);
+
+  if (localCommand) {
+    return localCommand(args.slice(1), directory, cancel.signal);
   }
 
   const finish = args[0] === 'init' ? undefined : commandActivity(directory, args);

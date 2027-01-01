@@ -18,6 +18,7 @@ import {
   type McpRequest,
 } from './bootstrap-mcp';
 import { fileImportToolDefinitions, importMcpFiles, previewMcpFile, setMcpOwnerRfc } from './file-import-mcp';
+import { importMcpInvoices, invoiceBatchTool } from './invoice-batch-mcp';
 import {
   financeToolDefinitions,
   isFinanceTool,
@@ -39,6 +40,7 @@ const tools = [
   ...paymentReminderTools,
   ...financeToolDefinitions,
   ...fileImportToolDefinitions,
+  invoiceBatchTool,
   ...householdToolDefinitions,
   {
     name: 'nive_bootstrap',
@@ -202,12 +204,12 @@ async function main(): Promise<void> {
       await transport.waitForAcknowledgments();
 
       const result = await session.run(request.signal, async (requiresApproval, markImportedText) => {
-        const value = await runTool(params, server, directory, {
-          ...request,
-          requiresApproval,
-          markImportedText,
-          reportBatch,
-        });
+        const context = { ...request, requiresApproval, markImportedText, reportBatch };
+        const operation =
+          params.name === invoiceBatchTool.name
+            ? importMcpInvoices(params.arguments, server, directory, context)
+            : runTool(params, server, directory, context);
+        const value = await operation;
 
         return notices.size
           ? { ...value, notices: [...notices].map(([id, code]) => ({ id, code, message: financeErrors.get(code) })) }

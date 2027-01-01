@@ -135,6 +135,7 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_record_valuation',
       'nive_remove_payment_reminder',
       'nive_rename_account',
+      'nive_sat_import',
       'nive_save_payment_reminder',
       'nive_set_account_balance',
       'nive_set_account_profile',
