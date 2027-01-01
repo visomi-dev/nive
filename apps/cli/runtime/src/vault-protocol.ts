@@ -47,6 +47,7 @@ export const vaultStatusReply = z.strictObject({
   budgets: z.number().optional(),
   pinWrapping: pinWrappingSchema.optional(),
 });
+export const pendingBatchReply = z.strictObject({ status: z.literal('pending_batch'), operationId: z.uuid() });
 export const vaultReply = z.union([
   z.strictObject({ notice: noticeSchema }),
   z.strictObject({ batchNotices }),
@@ -57,6 +58,7 @@ export const vaultReply = z.union([
   householdCapacityFailure,
   householdImportFailure,
   householdReply,
+  pendingBatchReply,
   vaultStatusReply,
 ]);
 
@@ -72,7 +74,10 @@ const unlockCommand = z.strictObject({
 });
 const lockCommand = z.strictObject({ kind: z.literal('lock') });
 const statusCommand = z.strictObject({ kind: z.literal('vault-status') });
-const discardBatchCommand = z.strictObject({ kind: z.literal('discard-pending-batch') });
+const discardBatchCommand = z.strictObject({
+  kind: z.literal('discard-pending-batch'),
+  expectedOperationId: z.uuid().optional(),
+});
 const acknowledgeBatchCommand = z.strictObject({
   kind: z.literal('acknowledge-batch-notices'),
   ids: z.array(z.uuid()).min(1).max(maxBatchNotices),
@@ -100,6 +105,7 @@ export const vaultCommand = z.discriminatedUnion('kind', [
   unlockCommand,
   lockCommand,
   statusCommand,
+  z.strictObject({ kind: z.literal('pending-batch-status') }),
   discardBatchCommand,
   acknowledgeBatchCommand,
   z.strictObject({ kind: z.literal('bootstrap'), plan: bootstrapPlanSchema }),

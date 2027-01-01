@@ -152,7 +152,24 @@ it.each([
 
           await expect(reader.initialize(head)).resolves.toBeUndefined();
 
-          await expect(reader.discardPendingBatch()).resolves.toEqual({ status: 'pending_batch_discarded' });
+          const id = replicaId(binding.ownerId, head.key, head.key.scope);
+          const pending = await reopened.pending(id);
+
+          expect(pending).toBeDefined();
+
+          await expect(reader.discardPendingBatch(crypto.randomUUID())).resolves.toEqual({
+            status: 'pending_batch_changed',
+          });
+
+          await expect(reopened.pending(id)).resolves.toEqual(pending);
+
+          await expect(reader.discardPendingBatch(pending!.operationId)).resolves.toEqual({
+            status: 'pending_batch_discarded',
+          });
+
+          await expect(reader.discardPendingBatch(pending!.operationId)).resolves.toEqual({
+            status: 'pending_batch_changed',
+          });
 
           await expect(reader.readObject()).resolves.toEqual({ revision: 2, value: updated });
 
