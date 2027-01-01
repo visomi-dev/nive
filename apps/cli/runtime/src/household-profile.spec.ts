@@ -39,7 +39,7 @@ import { FileVaultStorage } from './vault-storage';
 const origin = 'https://nive.example.test';
 const dist = resolve(import.meta.dirname, '../../../../dist/apps/cli/runtime');
 const execute = promisify(execFile);
-const target = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() };
+const target = { product: 'synthetic-example' as const, tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() };
 const identity = { role: 'owner', self: crypto.randomUUID() } as const;
 const owner = { id: crypto.randomUUID(), name: 'Marina' };
 const member = { id: crypto.randomUUID(), name: 'Rene' };
