@@ -12,9 +12,11 @@ import { AccountCredentials } from './account-credential';
 import { privatePathTimeoutMessage, runtimeDirectory } from './private-path';
 import { retireAgent } from './start-agent';
 import { financeCommands, financeUsage, runFinanceCommand } from './finance-cli';
+import { fileImportUsage, isFileImportCommand, runFileImportCommand } from './file-import-cli';
 import { invoiceBatchUsage, runInvoiceBatchCommand } from './invoice-batch-cli';
 import { ledgerUpgradeMessage, vaultRelinkMessage } from './finance-errors';
 import { householdLedgerGroups, householdUsage, runHouseholdLedgerCommand } from './household-cli';
+import { ownerRfcUsage, runOwnerRfcCommand } from './owner-rfc-cli';
 import { paymentReminderUsage, runPaymentReminderCommand } from './payment-reminder-cli';
 import { commandActivity, runtimeErrorOutcome } from './runtime-telemetry';
 import { runTelemetryCommand } from './telemetry-consent';
@@ -22,9 +24,19 @@ import { runHouseholdCommand, runVaultCommand } from './vault-cli';
 import { agentAvailable, callVault, ReportedBatchNotice } from './vault-socket';
 
 const localCommands = new Map([
-  ['sat', runInvoiceBatchCommand],
+  [
+    'sat',
+    (args: string[], directory: string, signal: AbortSignal) =>
+      args[0] === 'rfc'
+        ? runOwnerRfcCommand(args.slice(1), directory, signal)
+        : runInvoiceBatchCommand(args, directory, signal),
+  ],
   ['telemetry', runTelemetryCommand],
 ]);
+
+function localCliCommand([group, ...args]: string[]) {
+  return group === 'import' && isFileImportCommand(args) ? runFileImportCommand : localCommands.get(group);
+}
 
 const output = (message: string) => process.stdout.write(`${message}\n`);
 const usage = [
@@ -35,7 +47,9 @@ const usage = [
   'Unlock duration: whole minutes (1m–60m) or 1h.',
   householdUsage,
   financeUsage,
+  fileImportUsage,
   invoiceBatchUsage,
+  ownerRfcUsage,
   paymentReminderUsage,
   'nive telemetry enable|disable|status',
 ].join('\n');
@@ -234,7 +248,7 @@ async function run(cancel: AbortController): Promise<number> {
 
   const directory = runtimeDirectory();
 
-  const localCommand = localCommands.get(args[0]);
+  const localCommand = localCliCommand(args);
 
   if (localCommand) {
     return localCommand(args.slice(1), directory, cancel.signal);

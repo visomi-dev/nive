@@ -27,7 +27,77 @@ every detail in the next unsaved part. After applying a part, run the same impor
 again to review the next part. You can resume with the original inputs if you stop
 or the connection drops.
 
-To prepare the same structured batch directly from a terminal:
+## Import a file in the terminal
+
+Open a terminal in the folder with your files or use absolute paths. Preview a
+CSV or XLSX file to find the worksheet name and the zero-based column indices.
+For a CSV with an ambiguous delimiter, pass `--delimiter` with a comma, semicolon,
+or literal tab. Preview shows up to five sample rows per sheet. An XML preview
+shows row counts.
+
+```sh
+nive import preview ./statement.csv
+nive import preview ./register.xlsx --json
+```
+
+Save your column mapping as JSON. This mapping works with the example statement
+and workbook in the [sample files](fixtures/personal-import/).
+
+```json
+{
+  "date": 0,
+  "dateFormat": "yyyy-mm-dd",
+  "kind": 1,
+  "amount": 2,
+  "currency": 3,
+  "note": 4,
+  "reference": 5
+}
+```
+
+```sh
+nive accounts list
+nive import --file ./statement.csv --account <account-id> --mapping ./mapping.json
+nive import --file ./register.xlsx --sheet November --mapping ./mapping.json \
+  --new-account "Demo checking" --currency MXN --opening-minor 0
+```
+
+Replace `<account-id>` with the ID from `nive accounts list`. For a new account,
+the opening amount defaults to zero. Use `--opening-minor` to enter it in signed
+minor units. Approve each plan in an interactive terminal. Add `--json`
+for a single result on standard output and review prompts on standard error.
+
+Save your RFC before importing CFDI XML so Nive can identify whether you issued
+or received each invoice. Run `nive sat rfc` to check the saved value, provide
+your RFC to save it, or use `nive sat rfc --clear` to remove it. Saving and
+clearing both require terminal approval.
+
+```sh
+nive sat rfc <RFC>
+nive import --file ./invoice.xml --account <account-id>
+```
+
+Repeat `--file` to review multiple CFDI XML files together. Use `--mapping`,
+`--sheet`, and `--delimiter` with one file at a time. Each file can be up to
+5 MiB, with up to 50 files per import. Imports that include XML accept up to
+2,000 rows. A statement can have up to 12,000 rows. Use an existing account for
+more than 2,000 rows and approve each part in order. To resume, run the same
+command with the original file and options. If you give the import a
+`--request-id <UUID>`, reuse it to retry that request.
+
+```sh
+nive import --file ./statement.csv --account <account-id> --mapping ./mapping.json --plan-out review.json
+nive apply --plan review.json
+```
+
+`--plan-out` exports a plan for later approval. For a long statement, it exports
+the next unsaved part. Apply that plan and rerun the export for the following
+part. Plan files contain plaintext financial details and have owner-only
+permissions.
+
+## Import a structured batch in the terminal
+
+Use `--batch` when you already have structured rows.
 
 ```sh
 nive import --batch batch.json
@@ -73,9 +143,11 @@ details and are created with owner-only permissions.
 
 ## Review SAT invoices in one batch
 
-Save your RFC with `nive_set_owner_rfc`. Then use `nive_sat_import` with the
-absolute path to the folder or ZIP you downloaded from SAT. Your assistant must
-support approval forms. Run this command to review the batch in a terminal.
+Save your RFC with `nive sat rfc <RFC>` in a terminal or `nive_set_owner_rfc` through
+your assistant. To review a batch with your assistant, use `nive_sat_import`
+with the absolute path to the folder or ZIP you downloaded from SAT. Your
+assistant must support approval forms. To review the batch in a terminal, run
+this command.
 
 ```sh
 nive sat import ./sat-download
