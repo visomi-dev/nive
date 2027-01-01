@@ -8,6 +8,7 @@ import { Pool } from 'pg';
 
 import { expect, openVaultSecurity, register, saveRecoveryWords } from './fixtures';
 import { openOverviewShortcuts } from './more-options';
+import { attachVaultReturnHistory } from './vault-return-history';
 import { resumeLegacyWelcome } from './welcome';
 
 export async function signupWithUnavailableBackup(page: Page): Promise<void> {
@@ -386,7 +387,13 @@ export async function expectLedgerAccount(page: Page, name: string, unlockOption
 
   await page.evaluate(() => history.go(-2));
 
-  await expect(page).toHaveURL(vaultUrl.href);
+  try {
+    await expect(page).toHaveURL(vaultUrl.href);
+  } catch (error) {
+    await attachVaultReturnHistory(page).catch(() => undefined);
+
+    throw error;
+  }
 
   await expect(openPersonal(page)).toBeVisible();
 }
