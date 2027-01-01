@@ -5,6 +5,7 @@ import { expectStackedActions } from './support/action-layout';
 import { authClientHeaders, expect, register, test, waitForRequestWindow } from './support/fixtures';
 import { createHousehold } from './support/household';
 import { createLedgerAccount, seedLedgerMovement, setupPersonalVault, vaultSync } from './support/ledger';
+import { shortSignup } from './support/short-signup';
 import { button, heading, pin } from './support/welcome';
 
 const resume = (page: Page) => page.getByRole('link', { name: 'Continue setup', exact: true });
@@ -162,6 +163,64 @@ async function checkAssistantProgress(page: Page, message: string) {
 
   await expect(page.getByRole('status').filter({ hasText: message })).toContainText(/Checked at \d/);
 }
+
+test(
+  'keeps the manual button in place while the assistant check finishes',
+  { tag: '@onboarding-agent' },
+  async ({ page }) => {
+    const { copy } = await shortSignup(page, 'pin', 'es', false);
+    const manual = button(page, copy.manual);
+    let releaseStatus!: () => void;
+    const statusHeld = new Promise<void>((resolve) => {
+      releaseStatus = resolve;
+    });
+
+    await page.route(
+      '**/api/vault/agent/status',
+      async (route) => {
+        const response = await route.fetch();
+
+        await statusHeld;
+
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+
+    try {
+      await page.getByRole('button', { name: copy.assistant }).click();
+
+      await expect(heading(page, 'Conecta tu asistente de IA')).toBeFocused();
+
+      await expect(manual).toBeInViewport({ ratio: 1 });
+
+      const before = await manual.boundingBox();
+
+      expect(before?.width).toBeGreaterThanOrEqual(44);
+      expect(before?.height).toBeGreaterThanOrEqual(44);
+
+      const { x, y, width, height } = before!;
+
+      await page.mouse.move(x + width / 2, y + height / 2);
+
+      await page.mouse.down();
+
+      releaseStatus();
+
+      await expect(heading(page, 'Conecta tu asistente')).toBeFocused();
+
+      const after = await manual.boundingBox();
+
+      await page.mouse.up();
+
+      expect.soft(after, 'Manual button box after the status response').toEqual(before);
+
+      await expect(heading(page, copy.plan)).toBeFocused();
+    } finally {
+      releaseStatus();
+    }
+  },
+);
 
 test('answers assistant checks and keeps empty setup resumable', { tag: '@onboarding-agent' }, async ({ page }) => {
   test.slow();
