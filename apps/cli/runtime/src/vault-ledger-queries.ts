@@ -4,6 +4,7 @@ import {
   budgetPeriodContaining,
   budgetViewForPeriod,
   carryoverExplanation,
+  comparePersonalShoppingExpense,
   dailySummary,
   distinctLedgerLabel,
   importSource,
@@ -29,6 +30,7 @@ import {
 } from '@nive/finance';
 
 import { financeReply, type FinanceQuery } from './finance-protocol';
+import { shoppingComparisonReport } from './shopping-comparison-report';
 import { spendingReport } from './spending-report';
 import { queryDebt } from './vault-debt-plan';
 
@@ -52,6 +54,16 @@ export async function queryPersonal(ledger: Ledger, query: Exclude<FinanceQuery,
   switch (query.query) {
     case 'invoice-folios':
       return financeReply.parse({ status: 'invoice_folios', invoiceFolios: findInvoiceFolios(ledger, query.folios) });
+    case 'shopping-comparison': {
+      const entry = ledgerMovement(ledger, query.movementId);
+      const { movement, id, voided } = entry;
+      const { currency } = ledgerAccount(ledger, movement.accountId);
+      const shoppingComparison = shoppingComparisonReport({ ...movement, id, voided, currency }, query.rules, (rules) =>
+        comparePersonalShoppingExpense(ledger, entry, currency, rules),
+      );
+
+      return financeReply.parse({ status: 'ok', data: { shoppingComparison } });
+    }
     case 'transaction-source':
       return queryTransactionSource(ledger, query.movementId);
     case 'transaction-history': {
@@ -97,6 +109,7 @@ async function queryLedger(
         | 'transaction-history'
         | 'months'
         | 'spending'
+        | 'shopping-comparison'
         | 'to-pay';
     }
   >,
