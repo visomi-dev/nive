@@ -18,6 +18,7 @@ import { commonErrors, csrfSecurity } from '../auth/shared/contracts';
 import { requireFull, type Transaction } from '../auth/shared/identity';
 import { authorizeSyncDevice } from '../db/sync-device';
 import { VaultAccess } from '../db/vault-access';
+import { productAware } from '../db/vault-product';
 
 import { PaymentReminders } from './payment-reminders';
 
@@ -54,7 +55,7 @@ export function registerRuntimePaymentReminders(router: Router, access: Access, 
         }
 
         const result = await access.withScope(
-          { sessionId: request.sessionID, principal },
+          { sessionId: request.sessionID, principal, productAware: productAware(request) },
           params,
           'write',
           async (context) => {

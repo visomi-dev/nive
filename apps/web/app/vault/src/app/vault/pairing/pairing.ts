@@ -1,5 +1,5 @@
 import { DOCUMENT, Location } from '@angular/common';
-import { Component, afterNextRender, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, afterNextRender, computed, effect, inject, linkedSignal, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { exampleVaultPairingLinkSchema } from '@visomi-stack/shared-db';
@@ -13,9 +13,11 @@ import { vaultMessage } from '../../shared/vault/vault-messages';
 import { VaultPinReset } from '../pin-reset/pin-reset';
 import { savedPinResetReturn } from '../vault-navigation';
 import { ExampleVaultDevices } from '../../db/example-vault-devices/example-vault-devices';
-import { vaultTargetSchema } from '../../db/vault-contracts';
+import { vaultAddressSchema, type VaultTarget } from '../../db/vault-contracts';
 import { VaultProfile } from '../../db/vault-profile';
 import { VaultWorkspaces } from '../../db/vault-workspaces';
+
+type PairingProfile = NonNullable<Awaited<ReturnType<VaultProfile['load']>>> | 'loading' | 'failed' | 'retrying';
 
 @Component({
   selector: 'app-vault-pairing',
@@ -34,6 +36,7 @@ import { VaultWorkspaces } from '../../db/vault-workspaces';
 })
 export class VaultPairing {
   private readonly profile = inject(VaultProfile);
+  private readonly workspaces = inject(VaultWorkspaces);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
@@ -45,10 +48,22 @@ export class VaultPairing {
   private readonly rendered = signal(false);
   private readonly fragment = toSignal(this.route.fragment, { initialValue: this.route.snapshot.fragment });
   private readonly returnAfterVerification = signal<string | undefined>(undefined);
+  private readonly selectedTarget = signal<VaultTarget | null>(null);
 
-  private readonly profileState = signal<
-    NonNullable<Awaited<ReturnType<VaultProfile['load']>>> | 'loading' | 'failed' | 'retrying'
-  >('loading');
+  protected readonly pairingAddress = computed(() => {
+    const params = this.params();
+    const target = vaultAddressSchema.safeParse({
+      tenantId: params.get('tenantId'),
+      scopeId: params.get('scopeId'),
+      objectId: params.get('objectId'),
+    });
+
+    return target.success ? target.data : null;
+  });
+  private readonly profileState = linkedSignal({
+    source: this.pairingAddress,
+    computation: (): PairingProfile => 'loading',
+  });
 
   protected readonly retryingProfile = computed(() => this.profileState() === 'retrying');
   protected readonly profileFailed = computed(() => this.profileState() === 'failed' || this.retryingProfile());
@@ -65,14 +80,15 @@ export class VaultPairing {
     return typeof profile !== 'string' && profile.objectBackups && this.pairingBackedSample() ? profile.rpId : '';
   });
   protected readonly pairingTargets = computed(() => {
-    const params = this.params();
-    const target = vaultTargetSchema.safeParse({
-      tenantId: params.get('tenantId'),
-      scopeId: params.get('scopeId'),
-      objectId: params.get('objectId'),
-    });
+    const address = this.pairingAddress();
+    const target = this.selectedTarget();
 
-    return target.success ? [target.data] : [];
+    return target &&
+      address?.tenantId === target.tenantId &&
+      address.scopeId === target.scopeId &&
+      address.objectId === target.objectId
+      ? [target]
+      : [];
   });
   protected readonly householdPairing = computed(() => this.params().get('kind') === 'family');
   protected readonly resetReturnPath = computed(() => {
@@ -123,11 +139,11 @@ export class VaultPairing {
     return saved
       ? this.router.parseUrl(saved)
       : this.router.createUrlTree([this.resetReturnPath()], {
-          queryParams: this.connectingElsewhere() ? null : this.pairingTargets()[0],
+          queryParams: this.connectingElsewhere() ? null : this.pairingAddress(),
         });
   });
   protected readonly pairingRequestId = computed(() => {
-    const target = this.pairingTargets()[0];
+    const target = this.pairingAddress();
     const parsed = exampleVaultPairingLinkSchema.safeParse({ ...target, requestId: this.params().get('requestId') });
 
     return parsed.success && this.pairingBackedSample() ? parsed.data.requestId : undefined;
@@ -142,7 +158,7 @@ export class VaultPairing {
   }
 
   private readonly activatePairing = afterNextRender(() => {
-    const target = this.pairingTargets()[0];
+    const target = this.pairingAddress();
 
     if (target && this.params().get('reset') === 'pin') {
       this.returnAfterVerification.set(savedPinResetReturn(this.document.defaultView, target));
@@ -153,24 +169,35 @@ export class VaultPairing {
 
   private readonly verifyPairingProfile = effect((cleanup) => {
     const state = this.profileState();
+    const address = this.pairingAddress();
 
-    if (
-      !this.rendered() ||
-      this.forgotPin() ||
-      this.connectingElsewhere() ||
-      !this.pairingTargets().length ||
-      (state !== 'loading' && state !== 'retrying')
-    ) {
+    if (!this.rendered() || this.connectingElsewhere() || !address || (state !== 'loading' && state !== 'retrying')) {
       return;
     }
 
     const controller = new AbortController();
 
     cleanup(() => controller.abort());
-    void this.profile.load().then((profile) => {
-      if (!controller.signal.aborted) {
-        this.profileState.set(profile ?? 'failed');
-      }
-    });
+    void Promise.all([
+      this.workspaces.resolveTarget(address, controller.signal),
+      this.forgotPin() ? undefined : this.profile.load(),
+    ]).then(
+      ([target, profile]) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        this.selectedTarget.set(target);
+
+        if (!this.forgotPin()) {
+          this.profileState.set(profile ?? 'failed');
+        }
+      },
+      () => {
+        if (!controller.signal.aborted) {
+          this.profileState.set('failed');
+        }
+      },
+    );
   });
 }

@@ -1,10 +1,19 @@
-import { ledgerAccount, type Currency, type HouseholdCopy, type Ledger } from '@nive/finance';
+import {
+  changeMerchants,
+  ledgerAccount,
+  merchantName,
+  normalizedItemName,
+  type Currency,
+  type HouseholdCopy,
+  type Ledger,
+} from '@nive/finance';
 
 import { householdCapacity, HouseholdCapacityError } from './household-capacity';
 import {
   householdAccounts,
   planHouseholdLedger,
   requireWritableHousehold,
+  parseHouseholdLedger,
   type HouseholdLedger,
 } from './household-ledger';
 
@@ -92,19 +101,22 @@ export function householdCopyEntries(
   approvedAccounts?: ReadonlyMap<string, string>,
   receivingAccounts?: ReadonlyMap<string, string>,
 ) {
-  return ledger.movements.flatMap(({ id, movement, pendingHouseholdCopy }) =>
-    selected.has(id) && pendingHouseholdCopy
+  return ledger.movements.flatMap(({ id, movement, pendingHouseholdCopy }) => {
+    const { merchantId: _merchantId, ...expense } =
+      movement.kind === 'expense' ? movement : { ...movement, merchantId: undefined };
+
+    return selected.has(id) && pendingHouseholdCopy
       ? [
           {
             id,
-            movement,
+            movement: expense,
             copy: pendingHouseholdCopy,
             account: approvedAccounts?.get(id),
             ...(receivingAccounts?.has(id) && { accountId: receivingAccounts.get(id) }),
           },
         ]
-      : [],
-  );
+      : [];
+  });
 }
 
 export function checkHouseholdCopyCapacity(
@@ -150,12 +162,56 @@ export function copyHouseholdEntries(
   memberId: string,
   entries: ReturnType<typeof householdCopyEntries>,
   description: string,
-  blocksEnabled = false,
+  options:
+    | boolean
+    | {
+        blocksEnabled?: boolean;
+        merchantChoices?: ReadonlyMap<string, { merchantId: string } | { name: string }>;
+      } = false,
 ): HouseholdLedger {
-  requireWritableHousehold(ledger, blocksEnabled);
+  const { blocksEnabled, merchantChoices } = typeof options === 'boolean' ? { blocksEnabled: options } : options;
 
-  return planHouseholdLedger(ledger, false, (apply, lookup) => {
-    for (const { movement, copy, account, accountId } of entries) {
+  requireWritableHousehold(ledger, blocksEnabled);
+  let destination = ledger;
+  const merchantIds = new Map<string, string>();
+  const newNames = new Map<string, string>();
+  const existingExpenses = new Set(ledger.expenses.map(({ id }) => id));
+
+  for (const { id, copy } of entries) {
+    const choice = merchantChoices?.get(id);
+
+    if (!choice || existingExpenses.has(copy.entryId)) {
+      continue;
+    }
+
+    if (copy.kind !== 'expense') {
+      throw new Error('merchant_expense_required');
+    }
+
+    if ('merchantId' in choice) {
+      merchantIds.set(id, choice.merchantId);
+      continue;
+    }
+
+    const name = merchantName.parse(choice.name);
+    const key = normalizedItemName(name);
+    const previous = newNames.get(key);
+
+    if (previous) {
+      merchantIds.set(id, previous);
+      continue;
+    }
+
+    merchantIds.set(id, copy.entryId);
+    newNames.set(key, copy.entryId);
+    destination = parseHouseholdLedger({
+      ...destination,
+      merchants: changeMerchants(destination.merchants, { kind: 'add', value: { name } }, copy.entryId),
+    });
+  }
+
+  return planHouseholdLedger(destination, false, (apply, lookup) => {
+    for (const { id, movement, copy, account, accountId } of entries) {
       const expense = copy.kind === 'expense';
       const existingExpense = lookup.expense(copy.entryId);
       const existingContribution = lookup.contribution(copy.entryId);
@@ -172,6 +228,8 @@ export function copyHouseholdEntries(
       const common = { id: copy.entryId, date: movement.date, amountMinor: movement.amountMinor };
 
       if (expense) {
+        const merchantId = merchantIds.get(id);
+
         apply({
           kind: 'add-expense',
           value: {
@@ -179,6 +237,7 @@ export function copyHouseholdEntries(
             payerId: memberId,
             description: movement.note || description,
             ...(account && { account }),
+            ...(merchantId && { merchantId }),
             ...(movement.kind === 'expense' &&
               movement.items && {
                 items: movement.items.map(({ category: _category, ...item }) => item),
@@ -213,9 +272,27 @@ export function linkHouseholdCopies(ledger: Ledger, entries: ReturnType<typeof h
       throw new Error('household_copy_pending');
     }
 
-    const { pendingHouseholdCopy: _pending, ...movement } = entry;
+    const { pendingHouseholdCopy: _pending, ...record } = entry;
 
-    return { ...movement, householdLink: copy };
+    if (
+      copy.kind === 'contribution' &&
+      record.movement.kind === 'expense' &&
+      (record.movement.merchantId || record.merchantIssuer)
+    ) {
+      return {
+        ...record,
+        movement: { ...record.movement, merchantId: undefined },
+        merchantIssuer: undefined,
+        householdLink: copy,
+        revision: (record.revision ?? 0) + 1,
+        revisions: [
+          ...(record.revisions ?? []),
+          { revision: record.revision ?? 0, movement: record.movement, category: record.category },
+        ],
+      };
+    }
+
+    return { ...record, householdLink: copy };
   });
 
   return replaceMovements(ledger, movements);

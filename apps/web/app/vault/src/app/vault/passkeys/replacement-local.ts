@@ -5,21 +5,75 @@ import {
   VaultError,
   keyDomainId,
   wrappingAad,
+  vaultWireProductSchema,
+  nonLegacyVaultProduct,
   type WrappedKey,
   type WrappingContext,
   type VaultPasskeyUse,
+  type VaultWorkspaceTarget,
 } from '@visomi-stack/shared-db';
 import { PinUnlock, WebCryptoCipher, deviceCustodyContext, isVaultPin } from '@visomi-stack/web-frontend-db';
 
 import { vaultLocalKey } from '../../db/vault-contracts';
 import { ClientDatabase } from '../../shared/db/database';
+import { vaultStorageKey } from '../../shared/storage/local-data';
 import { alternateGenerationIsCurrent } from '../../shared/vault/local-alternate';
 import { VaultSession } from '../../shared/vault/vault-session';
 import { evaluatedVaultUnlock } from '../../shared/passkey/combined-prf';
 import type { CombinedEvaluation } from '../../shared/passkey/combined-webauthn';
 
-export type Scope = { tenantId: string; scopeId: string; kind: 'personal' | 'family' | null; objectId: string | null };
+export type Scope = VaultWorkspaceTarget & { kind: 'personal' | 'family' | null; objectId: string | null };
 export type ReplacementVault = Scope & { generation: number; words: boolean };
+type WireScope = Omit<ReplacementVault, 'product'> & { product?: unknown };
+export type ReplacementChecklist = { vaults: WireScope[]; expiresAt: string };
+
+export function replacementScopes(vaults: WireScope[]): ReplacementVault[] {
+  return vaults.map((scope) => ({ ...scope, product: vaultWireProductSchema.parse(scope.product) }));
+}
+
+export function replacementPinScopes(
+  scopes: (VaultWorkspaceTarget & { generation?: number })[],
+  pins: ReadonlyMap<string, Uint8Array>,
+) {
+  return scopes.flatMap(({ tenantId, scopeId, product, generation }) =>
+    generation && pins.has(scopeId) ? [{ tenantId, scopeId, product: nonLegacyVaultProduct(product), generation }] : [],
+  );
+}
+
+function replacementStorageKey(ownerId: string | undefined) {
+  return vaultStorageKey(`nive:replace-passkey:${ownerId}`);
+}
+
+export function pendingReplacementScopes(view: Window | null, ownerId: string | undefined, credentialId: string) {
+  try {
+    const saved = view?.localStorage.getItem(replacementStorageKey(ownerId));
+    const [id, ...scopes] = saved?.split(' ') ?? [];
+
+    return id === credentialId ? scopes : [];
+  } catch {
+    return [];
+  }
+}
+
+export function rememberPendingReplacement(
+  view: Window | null,
+  ownerId: string | undefined,
+  credentialId: string,
+  entries: { scopeId: string }[],
+): void {
+  try {
+    const key = replacementStorageKey(ownerId);
+
+    if (entries.length) {
+      view?.localStorage.setItem(key, [credentialId, ...entries.map(({ scopeId }) => scopeId)].join(' '));
+    } else {
+      view?.localStorage.removeItem(key);
+    }
+  } catch {
+    // Stale passkey wrappers also reveal unfinished work when storage is unavailable.
+  }
+}
+
 type Pair = { resource: WrappedKey; custody: WrappedKey };
 type Rewrap = { use: VaultPasskeyUse; id: string; evaluation: CombinedEvaluation };
 
@@ -54,7 +108,7 @@ export class ReplacementLocal {
 
       for (const binding of bindings) {
         const {
-          key: { domain, scope },
+          key: { domain, scope, product },
         } = binding;
 
         if (domain !== 'private-resources' || scope.kind !== 'resource') {
@@ -68,6 +122,7 @@ export class ReplacementLocal {
           scopes.push({
             tenantId: scope.tenantId,
             scopeId: scope.resourceId,
+            product,
             objectId: null,
             kind: passkey.use === 'household' ? 'family' : 'personal',
           });

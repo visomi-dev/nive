@@ -15,6 +15,7 @@ import type { ElementRef } from '@angular/core';
 import { FormField, form, maxLength, required, type SchemaFn } from '@angular/forms/signals';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
+  defaultCurrency,
   accountBalances,
   accountInput,
   budgetPeriodContaining,
@@ -125,7 +126,7 @@ export class Accounts {
   private readonly editProfileFields = viewChild<AccountProfileFields>('editProfile');
 
   private readonly focus = signal<string | null>(null);
-  private readonly draft = signal<AccountDraft>({ name: '', currency: 'MXN', opening: '' });
+  private readonly draft = signal<AccountDraft>({ name: '', currency: defaultCurrency, opening: '' });
 
   private readonly saveFeedback = injectFinanceSaveFeedback('personal', () => Boolean(this.store.ledger()));
   private readonly rows = viewChildren<ElementRef<HTMLElement>>('row');
@@ -188,8 +189,8 @@ export class Accounts {
 
     return this.debts ? balances.filter(({ profile }) => profile?.kind === 'debt') : balances;
   });
-  protected readonly currencyDisplay = computed(() => ledgerCurrencyDisplay(this.store.ledger()?.accounts ?? []));
   protected readonly detail = computed(() => this.records().find(({ id }) => id === this.id()));
+  protected readonly currencyDisplay = computed(() => ledgerCurrencyDisplay(this.store.ledger()));
 
   protected readonly recordedOwed = recordedOwed;
   protected readonly totals = computed(() =>
@@ -466,13 +467,7 @@ export class Accounts {
           }
 
           const account = accountBalances(ledger).find(({ id }) => id === operation.accountId)!;
-          const balance = formatLedgerMoney(
-            account.balanceMinor,
-            account.currency,
-            this.locale,
-            ledgerCurrencyDisplay(ledger.accounts),
-            true,
-          );
+          const balance = formatLedgerMoney(account.balanceMinor, account.currency, this.locale, 'code', true);
 
           return this.confirmation().request(
             {
@@ -502,8 +497,7 @@ export class Accounts {
 
   private reviewProfile(updated: Ledger, id: string, commit: CommitLedgerChange, before?: Ledger) {
     const account = accountBalances(updated).find((entry) => entry.id === id)!;
-    const display = ledgerCurrencyDisplay(updated.accounts);
-    const money = (minor: string) => formatLedgerMoney(minor, account.currency, this.locale, display, true);
+    const money = (minor: string) => formatLedgerMoney(minor, account.currency, this.locale, 'code', true);
     const type = this.profileLabel(account);
     const balance = money(account.balanceMinor);
     const lines = [
@@ -522,7 +516,7 @@ export class Accounts {
     }
 
     if (profile?.kind === 'debt') {
-      lines.push(...this.describeDebt(profile, account.currency, display));
+      lines.push(...this.describeDebt(profile, account.currency));
     }
 
     return this.confirmation().request(
@@ -538,12 +532,8 @@ export class Accounts {
     );
   }
 
-  private describeDebt(
-    profile: Extract<AccountProfile, { kind: 'debt' }>,
-    code: Currency,
-    display: 'code' | 'own',
-  ): string[] {
-    const money = (minor: string) => formatLedgerMoney(minor, code, this.locale, display, true);
+  private describeDebt(profile: Extract<AccountProfile, { kind: 'debt' }>, code: Currency): string[] {
+    const money = (minor: string) => formatLedgerMoney(minor, code, this.locale, 'code', true);
     const rate = ratePercent(profile.annualRateBps);
     const lines = [
       $localize`:@@personalProfileReviewRate:Annual rate for estimates ${rate}:rate:% · Payment day ${profile.paymentDay}:day:`,

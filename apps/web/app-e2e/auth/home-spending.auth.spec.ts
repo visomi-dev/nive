@@ -121,6 +121,8 @@ test(
 
     await expect(monthly(page).getByRole('columnheader')).toHaveText(['Mes', 'Personal', 'Hogar']);
 
+    await expect(monthly(page).getByRole('row').last().getByRole('cell')).toHaveText(['$145', '$2,310']);
+
     await checkChartScale(page);
 
     await auditLayouts(page);
@@ -192,9 +194,13 @@ test(
 
     await page.getByRole('navigation').getByRole('link', { name: 'Inicio', exact: true }).click();
 
-    await expect(monthly(page).locator('.spending-amount')).toHaveText([/MXN\s*145/, /USD\s*25/], householdSync);
+    await expect(monthly(page).locator('.spending-amount')).toHaveText(['$145', 'USD 25'], householdSync);
 
     await expect(monthly(page).getByRole('columnheader')).toHaveText(['Mes', 'Personal']);
+
+    await expect(monthly(page).getByRole('row').last().getByRole('cell')).toHaveText('$145');
+
+    await expect(recent(page)).toContainText('USD 25');
 
     await expect(monthly(page).locator('.bar.household')).toHaveCount(0);
 
@@ -340,15 +346,20 @@ async function openSpanishHousehold(page: Page) {
 }
 
 async function broadcastLock(page: Page) {
+  const returnUrl = page.url();
+  const lock = page.getByRole('button', { name: 'Bloquear ahora', exact: true });
+
   await page.getByRole('navigation').getByRole('link', { name: 'Menú', exact: true }).click();
 
   await page.getByRole('link', { name: 'Seguridad', exact: true }).click();
 
-  await page.getByRole('button', { name: 'Bloquear ahora', exact: true }).click();
+  await lock.click();
 
-  await page.goBack();
+  await expect(lock).toHaveCount(0);
 
-  await page.goBack();
+  await page.evaluate(() => history.go(-2));
+
+  await expect(page).toHaveURL(returnUrl);
 }
 
 async function checkChartScale(page: Page) {

@@ -5,6 +5,8 @@ import { createHouseholdLedger, type HouseholdLedger } from '@nive/household';
 
 import { LedgerDay } from '../../finance/personal/ledger-day';
 import { HouseholdStore } from '../household-store';
+import { HouseholdChecklist } from '../purchases/household-checklist';
+import { HouseholdPurchases } from '../purchases/household-purchases';
 
 import { HouseholdLedgerView } from './household-ledger-view';
 
@@ -309,4 +311,80 @@ it('omits the section and its controls when no payments are pending', async () =
 
   expect(host.querySelector('#household-to-pay-heading')).toBeNull();
   expect(host.querySelector('[aria-controls="household-to-pay-periods"]')).toBeNull();
+});
+
+it('uses the household currency for the summary, ledger, and recurring amounts', async () => {
+  const ledger: HouseholdLedger = {
+    ...createHouseholdLedger('EUR', owner),
+    expenses: [
+      {
+        id: crypto.randomUUID(),
+        date: '2026-12-12',
+        payerId: owner.id,
+        description: 'Synthetic household expense',
+        amountMinor: '153600',
+      },
+    ],
+    recurring: [
+      {
+        id: crypto.randomUUID(),
+        description: 'Synthetic recurring expense',
+        dayOfMonth: 17,
+        active: true,
+        payerId: owner.id,
+        amountMinor: '72000',
+      },
+    ],
+  };
+  const { fixture, host, open } = setup(ledger, 'es', '2026-12-15');
+
+  fixture.componentRef.setInput('month', '2026-12');
+
+  await open('');
+
+  expect(host.querySelector('[data-household-spent]')?.textContent?.trim()).toBe('€1,536');
+  expect(host.querySelector('#household-to-pay-periods')?.textContent).toContain('€720');
+
+  await open('expenses');
+
+  expect(host.querySelector('[aria-labelledby^="household-day-"]')?.textContent).toContain('€1,536');
+
+  await open('expenses/recurring');
+
+  expect(host.textContent).toContain('€720');
+});
+
+it('shows the household symbol on planned purchase estimates', async () => {
+  const today = '2026-12-15';
+  const purchase = {
+    id: crypto.randomUUID(),
+    date: today,
+    name: 'Synthetic purchase',
+    archived: false,
+    items: [
+      { id: crypto.randomUUID(), name: 'Synthetic supplies', quantity: '1', unitPriceMinor: '153600', done: false },
+    ],
+  };
+  const ledger = { ...createHouseholdLedger('EUR', owner), plannedPurchases: [purchase] };
+
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      { provide: LedgerDay, useValue: { today: signal(today) } },
+      { provide: HouseholdStore, useValue: { canSave: () => false } },
+      { provide: HouseholdChecklist, useValue: { isPending: () => false, items: () => purchase.items } },
+    ],
+  });
+
+  const fixture = TestBed.createComponent(HouseholdPurchases);
+
+  fixture.componentRef.setInput('screen', 'purchases');
+  fixture.componentRef.setInput('day', today);
+  fixture.componentRef.setInput('ledger', ledger);
+
+  await fixture.whenStable();
+
+  expect((fixture.nativeElement as HTMLElement).querySelector('.workspace-summary dd')?.textContent?.trim()).toBe(
+    '€1,536',
+  );
 });

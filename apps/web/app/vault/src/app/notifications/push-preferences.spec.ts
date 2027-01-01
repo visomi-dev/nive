@@ -105,7 +105,10 @@ function setup(permission: NotificationPermission, local = false) {
           cancellation: () => cancel.signal,
         },
       },
-      { provide: PushDevice, useValue: { id: async () => 'synthetic-device' } },
+      {
+        provide: PushDevice,
+        useValue: { binding: async () => ({ vaultDeviceId: 'synthetic-device', vaultProduct: 'synthetic-example' }) },
+      },
     ],
   });
   const fixture = TestBed.createComponent(PushHost);

@@ -268,7 +268,7 @@
         <span class="font-bold" aria-live="polite">
           <ng-container
             [ngTemplateOutlet]="progressText"
-            [ngTemplateOutletContext]="{ checked: inCart().length, total: items().length }"
+            [ngTemplateOutletContext]="{ checked: checkedItems(), total: items().length }"
           />
         </span>
       } @else {
@@ -292,7 +292,7 @@
       <progress
         class="shopping-progress shopping-progress-detail"
         aria-hidden="true"
-        [value]="inCart().length"
+        [value]="checkedItems()"
         [max]="items().length"
       ></progress>
     }
@@ -447,53 +447,65 @@
     </form>
   }
 
-  @if (toBuy().length || (editable && !store.readOnly())) {
-    <ul
-      class="workspace-list-card divide-y divide-current/15"
-      aria-label="Items"
-      i18n-aria-label="@@householdPurchaseItems"
-    >
-      @for (item of toBuy(); track item.id) {
-        <li>
-          <ng-container [ngTemplateOutlet]="itemRow" [ngTemplateOutletContext]="{ $implicit: item }" />
-        </li>
+  @let grouped = itemGroups().length > 1;
+  @let canAdd = editable && !store.readOnly();
+
+  @for (group of itemGroups(); track group.category) {
+    <div class="grid min-w-0 gap-1.5">
+      @if (grouped) {
+        <div class="workspace-shopping-category">
+          <h2 [id]="'purchase-category-' + group.category">{{ itemCategoryLabels[group.category] }}</h2>
+
+          @if (group.subtotal !== undefined) {
+            <span>
+              <span class="sr-only" i18n="@@shoppingCategorySubtotal">Estimated subtotal</span>
+              {{ group.subtotal.toString() | ledgerMoney: code : 'own' : true }}
+            </span>
+          }
+        </div>
       }
 
-      @if (editable && !store.readOnly()) {
-        <li>
-          <button
-            #addItemButton
-            type="button"
-            class="shopping-add ui-focus-ring"
-            [disabled]="!canSave() || !!form || purchase.items.length >= itemLimit"
-            (click)="edit('item', purchase)"
-          >
-            <svg class="shopping-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path [attr.d]="icons.income" />
-            </svg>
-
-            <span i18n="@@householdPurchaseItemAdd">Add item</span>
-          </button>
-        </li>
-      }
-    </ul>
-  } @else if (!items().length) {
-    <p appUI tone="muted" i18n="@@householdPurchaseNoItems">No items yet.</p>
-  }
-
-  @if (inCart().length) {
-    <section class="grid gap-1.5" aria-labelledby="household-purchase-cart">
-      <h2 id="household-purchase-cart" class="shopping-section-title" i18n="@@householdShoppingCart">In the cart</h2>
-
-      <ul class="workspace-list-card divide-y divide-current/15">
-        @for (item of inCart(); track item.id) {
+      <ul
+        class="workspace-list-card divide-y divide-current/15"
+        aria-label="Items"
+        i18n-aria-label="@@householdPurchaseItems"
+        [attr.aria-labelledby]="grouped ? 'purchase-category-' + group.category : null"
+      >
+        @for (item of group.items; track item.id) {
           <li>
             <ng-container [ngTemplateOutlet]="itemRow" [ngTemplateOutletContext]="{ $implicit: item }" />
           </li>
         }
+
+        @if (!grouped && canAdd) {
+          <li><ng-container [ngTemplateOutlet]="addItem" /></li>
+        }
       </ul>
-    </section>
+    </div>
+  } @empty {
+    @if (!canAdd) {
+      <p appUI tone="muted" i18n="@@householdPurchaseNoItems">No items yet.</p>
+    }
   }
+
+  @if (canAdd && (grouped || !items().length)) {
+    <div class="workspace-list-card"><ng-container [ngTemplateOutlet]="addItem" /></div>
+  }
+
+  <ng-template #addItem>
+    <button
+      type="button"
+      class="shopping-add ui-focus-ring"
+      [disabled]="!canSave() || !!form || purchase.items.length >= itemLimit"
+      (click)="edit('item', purchase)"
+    >
+      <svg class="shopping-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path [attr.d]="icons.income" />
+      </svg>
+
+      <span i18n="@@householdPurchaseItemAdd">Add item</span>
+    </button>
+  </ng-template>
 
   <ng-template #itemRow let-item>
     @let line = lineEstimate(item);
@@ -542,13 +554,11 @@
     @if (canCheck) {
       <div class="flex min-w-0 items-center">
         <button
-          #tickButton
           type="button"
-          [id]="item.id"
           class="shopping-item ui-focus-ring"
           [attr.aria-pressed]="item.done"
           [attr.aria-disabled]="saving() || form !== null"
-          (click)="toggle(purchase, item, tickButton)"
+          (click)="toggle(purchase, item)"
         >
           <ng-container [ngTemplateOutlet]="itemText" />
         </button>
@@ -602,6 +612,8 @@
           <input appUI id="household-purchase-unit" name="unit" maxlength="12" [value]="item?.unit ?? ''" />
         </app-field>
       </app-item-identity-fields>
+
+      <app-shopping-category-field prefix="household-purchase-item" [category]="item?.category" />
 
       <app-field
         control-id="household-purchase-price"
@@ -661,7 +673,6 @@
   @if (!form && !store.readOnly()) {
     @if (editable) {
       <button
-        #recordButton
         appUI
         type="button"
         class="workspace-primary"

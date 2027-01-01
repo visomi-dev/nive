@@ -1,4 +1,4 @@
-import { currency, expenseItemsFit, period, positiveMinor } from '@nive/finance';
+import { currency, expenseItemsFit, merchantRequestsField, merchantsField, period, positiveMinor } from '@nive/finance';
 import { z } from 'zod';
 
 import {
@@ -34,6 +34,7 @@ export const householdExpenseFields = entrySchema.extend({
   items: householdExpenseItems.optional(),
   account: householdAccountSchema.optional(),
   accountId: z.uuid().optional(),
+  merchantId: z.uuid().optional(),
 });
 export const householdExpenseSchema = householdExpenseFields
   .refine(expenseItemsFit, {
@@ -77,10 +78,15 @@ export const householdLedgerFields = z.strictObject({
   retiredLabels: z.record(z.uuid(), householdLabelSchema).optional(),
   plannedPurchases: plannedPurchasesSchema.optional(),
   accounts: householdSharedAccountsSchema.optional(),
+  merchants: merchantsField,
+  merchantRequests: merchantRequestsField,
 });
 
 function householdReferences<
-  T extends Pick<HouseholdLedgerFields, 'members' | 'recurring' | 'plannedPurchases' | 'accounts'> & {
+  T extends Pick<
+    HouseholdLedgerFields,
+    'members' | 'recurring' | 'plannedPurchases' | 'accounts' | 'merchants' | 'merchantRequests'
+  > & {
     expenses: HouseholdExpense[];
     contributions: HouseholdContribution[];
     transfers?: HouseholdTransfer[];
@@ -93,6 +99,15 @@ function householdReferences<
       if (issue) {
         context.addIssue({ code: 'custom', message: issue });
       }
+    })
+    .refine(({ merchants, merchantRequests, expenses }) => {
+      if (merchantRequests && !merchants) {
+        return false;
+      }
+
+      const ids = new Set(merchants?.map(({ id }) => id));
+
+      return expenses.every(({ merchantId }) => !merchantId || ids.has(merchantId));
     })
     .refine(
       ({ members, expenses, contributions, recurring = [] }) => {

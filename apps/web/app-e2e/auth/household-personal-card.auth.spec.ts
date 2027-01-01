@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { localCalendarDate } from '@nive/finance';
 import type { Locator, Page } from '@playwright/test';
 
+import { expectUnlinkedCopyMerchant } from './support/merchant-options';
 import { authClientHeaders, expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import {
   createHousehold,
@@ -173,6 +174,8 @@ test(
     await capture(page, 'sharing-form', label);
 
     await label.fill(accountLabel);
+
+    await expectUnlinkedCopyMerchant(share, 'Comercio del Hogar');
 
     await share.getByRole('button', { name: 'Compartir este gasto', exact: true }).click();
 

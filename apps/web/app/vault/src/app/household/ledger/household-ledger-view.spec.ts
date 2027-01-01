@@ -427,7 +427,7 @@ it('edits, pauses and resumes a recurring expense and records it during backgrou
 
   const confirmation = host.querySelector('form')!;
 
-  expect(confirmation.querySelector('dd')?.textContent?.trim()).toBe('$20');
+  expect(confirmation.querySelector('dd')?.textContent?.trim()).toBe('MXN\u00a020');
   expect(confirmation.querySelector('time')?.textContent?.trim()).toBe('Feb 8, 2026');
   expect(confirmation.querySelector('time')?.dateTime).toBe('2026-02-08');
   expect(button('Add recurring expense')).toBeUndefined();

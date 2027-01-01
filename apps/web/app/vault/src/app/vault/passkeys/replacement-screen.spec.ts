@@ -132,7 +132,14 @@ async function setup(availability = { email: false, totp: false }) {
               alternate: async () => undefined,
             },
           },
-          { provide: VaultWorkspaces, useValue: { load: async () => undefined, page: () => undefined } },
+          {
+            provide: VaultWorkspaces,
+            useValue: {
+              load: async () => undefined,
+              page: () => undefined,
+              verifyTargetProducts: async () => undefined,
+            },
+          },
         ],
       },
     });

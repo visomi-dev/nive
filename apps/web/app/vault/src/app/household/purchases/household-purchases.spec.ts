@@ -108,48 +108,37 @@ it('links to purchases and shows their progress only when they have items', asyn
   expect(host.textContent).not.toContain('Estimates by group');
 });
 
-it('moves the final unchecked item to the cart and focuses the visible add button', async () => {
+it('keeps the final checked item and Add item in the same plain list', async () => {
   const { host, render } = await setup(
     { ...createHouseholdLedger('MXN', owner), plannedPurchases: [purchase] },
     purchase.id,
   );
 
   const tick = host.querySelector<HTMLButtonElement>('button[aria-pressed="false"]')!;
-  const add = host.querySelector<HTMLButtonElement>('.shopping-add')!;
-  const scroll = document.createElement('main');
-
-  scroll.dataset['slot'] = 'page-scroll';
-
-  vi.spyOn(tick, 'closest').mockReturnValue(scroll);
-  vi.spyOn(scroll, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 390, 640));
-  vi.spyOn(tick, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 240, 320, 56));
-  vi.spyOn(add, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 240, 320, 44));
-
-  const focus = vi.spyOn(add, 'focus');
 
   expect(host.querySelector('button[aria-label="Edit Beans"]')).not.toBeNull();
 
+  tick.focus();
   tick.click();
 
   await render();
 
-  const checked = host.querySelector<HTMLButtonElement>(
-    'section[aria-labelledby="household-purchase-cart"] button[aria-pressed="true"]',
-  );
+  const list = host.querySelector('ul[aria-label="Items"]');
 
-  expect(host.querySelector('ul[aria-label="Items"] li:last-child')?.textContent).toContain('Add item');
-  expect(checked?.textContent).toContain('Beans');
-  expect(focus).toHaveBeenCalledWith({ preventScroll: true });
-  expect(document.activeElement).toBe(add);
+  expect(list?.querySelector('li:last-child')?.textContent).toContain('Add item');
+  expect(list?.querySelector('button[aria-pressed="true"]')).toBe(tick);
+  expect(tick.textContent).toContain('Beans');
+  expect(document.activeElement).toBe(tick);
+  expect(host.querySelector('.workspace-shopping-category')).toBeNull();
   expect(host.textContent).toContain('All set');
 });
 
 it.each([
-  { done: false, tick: 1, next: 2, delta: 0 },
-  { done: false, tick: 2, next: 1, delta: -56 },
-  { done: true, tick: 0, next: 1, delta: 56 },
-])('follows item $tick with item $next in the same section (checked: $done)', async ({ done, tick, next, delta }) => {
-  const items = ['Beans', 'Apples', 'Limes'].map((name) => ({
+  { done: false, index: 0 },
+  { done: false, index: 2 },
+  { done: true, index: 1 },
+])('keeps the same order and focus when toggling row $index (checked: $done)', async ({ done, index }) => {
+  const items = ['Beans', 'Apples', 'Limes', 'Carrots'].map((name) => ({
     ...purchase.items[0],
     id: crypto.randomUUID(),
     name,
@@ -159,30 +148,18 @@ it.each([
     { ...createHouseholdLedger('MXN', owner), plannedPurchases: [{ ...purchase, items }] },
     purchase.id,
   );
-  const buttons = host.querySelectorAll<HTMLButtonElement>('button[aria-pressed]');
-  const trigger = buttons[tick];
-  const replacement = buttons[next];
-  const scrollBy = vi.fn();
-  const scroll = Object.assign(document.createElement('main'), { scrollBy });
+  const produce = host.querySelector('[aria-labelledby="purchase-category-produce"]')!;
+  const buttons = [...produce.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')];
+  const tick = buttons[index];
 
-  vi.spyOn(trigger, 'closest').mockReturnValue(scroll);
-  vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 240, 320, 56));
-  vi.spyOn(replacement, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 240 + delta, 320, 56));
-
-  const focus = vi.spyOn(replacement, 'focus');
-
-  trigger.click();
+  tick.focus();
+  tick.click();
 
   await render();
 
-  expect(document.activeElement).toBe(replacement);
-  expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
-
-  if (delta === 0) {
-    expect(scrollBy).not.toHaveBeenCalled();
-  } else {
-    expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: delta, behavior: 'instant' });
-  }
+  expect([...produce.querySelectorAll('button[aria-pressed]')]).toEqual(buttons);
+  expect(tick.getAttribute('aria-pressed')).toBe(String(!done));
+  expect(document.activeElement).toBe(tick);
 });
 
 it('shows the remaining estimate only for a linked, non-voided expense in the period', async () => {
@@ -222,10 +199,10 @@ it.each(['recorded', 'archived', 'read-only'])(
       state === 'read-only',
     );
 
-    const cart = host.querySelector('section[aria-labelledby="household-purchase-cart"]');
+    const list = host.querySelector('ul[aria-label="Items"]');
 
-    expect(cart?.textContent).toContain('Beans');
-    expect(cart?.querySelector('button')).toBeNull();
+    expect(list?.textContent).toContain('Beans');
+    expect(list?.querySelector('button')).toBeNull();
     expect(host.textContent).not.toContain('Add item');
     expect(host.textContent).not.toContain('Record purchase');
   },
@@ -254,4 +231,33 @@ it('reports an accepted purchase save interrupted while waiting for the checklis
   release(false);
 
   await vi.waitFor(() => expect(notice.message()).toBe('Your change wasn’t saved. Try again in Household.'));
+});
+
+it('shows ordered categories, exact subtotals and an uncategorized label for an unknown key', async () => {
+  const items = [
+    { ...purchase.items[0], quantity: '1.5' },
+    { id: crypto.randomUUID(), name: 'Carrots', quantity: '1', done: false },
+    { id: crypto.randomUUID(), name: 'Special', quantity: '1', category: 'future-goods', done: false },
+  ];
+  const row = { ...purchase, items };
+  const { host, render } = await setup({ ...createHouseholdLedger('MXN', owner), plannedPurchases: [row] }, row.id);
+
+  expect([...host.querySelectorAll('.workspace-shopping-category h2')].map((heading) => heading.textContent)).toEqual([
+    'Fruit and vegetables',
+    'Pantry',
+    'Uncategorized',
+  ]);
+
+  expect(host.querySelector('#purchase-category-produce')?.parentElement?.textContent).not.toContain('$');
+  expect(host.querySelector('#purchase-category-pantry')?.parentElement?.textContent).toContain('$67.50');
+
+  host.querySelector<HTMLButtonElement>('[aria-label="Edit Special"]')!.click();
+
+  await render();
+
+  const category = host.querySelector<HTMLSelectElement>('#household-purchase-item-category')!;
+
+  expect(category.labels?.[0].textContent?.trim()).toBe('Category');
+  expect(category.value).toBe('future-goods');
+  expect(category.selectedOptions[0].textContent).toBe('Uncategorized');
 });

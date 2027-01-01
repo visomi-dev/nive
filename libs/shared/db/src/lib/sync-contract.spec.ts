@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import vector from '../../fixtures/crypto-v1.json';
+import niveVector from '../../fixtures/crypto-nive-v1.json';
 
 import { dataEnvelopeSchema, serializeDataEnvelope } from './crypto-contract';
 import {
@@ -45,8 +46,8 @@ async function digest(message: string): Promise<string> {
     .replaceAll('=', '');
 }
 
-describe('sync batch contract', () => {
-  const envelope = dataEnvelopeSchema.parse(vector.data);
+describe.each([vector.data, niveVector.data])('sync batch contract for $context.key.product', (fixture) => {
+  const envelope = dataEnvelopeSchema.parse(fixture);
   const member = (index: number) => ({
     expectedRevision: 0,
     envelope: {

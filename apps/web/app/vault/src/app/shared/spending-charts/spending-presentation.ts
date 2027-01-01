@@ -1,6 +1,6 @@
 import type { compareSpending, Currency } from '@nive/finance';
 
-import { formatLedgerMoney } from '../../finance/personal/ledger-view';
+import { formatLedgerMoney, type LedgerCurrencyDisplay } from '../../finance/personal/ledger-view';
 
 export const magnitude = (value: bigint) => (value < 0n ? -value : value);
 
@@ -13,7 +13,7 @@ export function spendingComparisonText(
   month: string,
   currency: Currency,
   locale: string,
-  display: 'own' | 'code' = 'own',
+  display: LedgerCurrencyDisplay = 'own',
 ): string {
   const period = comparisonPeriod(month, throughDay);
 

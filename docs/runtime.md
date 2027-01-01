@@ -1243,6 +1243,60 @@ together after approval for its SHA-256 digest. For balance changes, the approva
 covers the reviewed revision, local date, and balances. Export with `--plan-out` to
 write a private plaintext file for later review.
 
+### Merchants
+
+A merchant is where you spend money. Personal and each Household have their own list. A linked
+expense stays with the same merchant when you rename or archive it. Archived merchants are hidden
+from suggestions and new expense choices. Merging moves expense links and combines names and
+identifications. It keeps the archived record and leaves amounts and item details intact.
+
+Use `nive merchant list`, `nive merchant show --id <merchant-id>`, or `nive merchant review`.
+Add `--scope <household-id>` to use a Household, or use `nive household merchant` to select the
+same commands inside Household. Specify an inclusive date range with `--from` and `--to`, and
+optionally filter by `--currency`. The result reports currencies separately, uses exact
+minor-unit strings, and excludes voided expenses from totals. Use `--show-identification` only
+when you want the numbers for the selected merchant. Lists, suggestions and confirmations omit
+the numbers. Detail and suggestion pages contain up to 100 expenses and return `nextOffset`
+when more are available.
+
+Merchant writes are gated in this reader release. After they are enabled, use `nive merchant add`
+or `edit` with `--data` containing the merchant fields as JSON. Use `archive`, `restore`, and
+`merge` with `--id`, and give merge the destination with `--into`. Use `link` or `unlink` with
+`--expense` and give link the merchant with `--id`. Use `apply --data` with a JSON array of
+`{ "expenseId": "...", "merchantId": "..." }` choices. Use `null` to clear a link in the batch.
+Provide `--request-id` with a UUID for each new write and reuse the same ID and data on retries.
+Archive, merge and bulk changes require review and approval.
+
+After the same gate opens, use `--merchant <merchant-id>` when adding or editing a Personal or
+Household expense, or `merchantId` in the corresponding MCP expense input. Editing can clear the
+link. Sharing a Personal expense sends no Personal merchant data. To choose a destination merchant
+when sharing, use `--merchant <household-merchant-id>` or `--new-merchant <name>`. In MCP, pass
+`merchant: { merchantId }` or `merchant: { name }`. Leave the option out to share without a link.
+
+A received invoice can link to a merchant when its identification matches exactly one active
+merchant. Generic RFCs never match as identifications. Shared identifications and matching names
+can produce suggestions. Review those separately or change the link yourself. An invoice issuer
+can be a marketplace or payment processor. Importing does not create a merchant.
+
+Before updating, open Nive on every computer and let it finish syncing any queued edits. Release
+compatible readers on web and npm, update every computer, and confirm that their queues are clear
+before enabling merchant writes. Older Personal clients reject the newer index. The published
+0.7.0 Household runtime reports that it could not verify the ledger.
+
+| Tool                           | Input                                                                                                                   |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `nive_list_merchants`          | Optional `scopeId`, `from`, `to`, `currency`, `includeArchived`.                                                        |
+| `nive_get_merchant`            | `merchantId`. Optional `scopeId`, `from`, `to`, `currency`, `offset`, `includeIdentificationNumbers`.                   |
+| `nive_review_merchant_matches` | Optional `scopeId`, `from`, `to`, `currency`, `offset`.                                                                 |
+| `nive_create_merchant`         | After rollout. `requestId` and `value` with `name`, optional `aliases`, `identifications`.                              |
+| `nive_edit_merchant`           | After rollout. `requestId`, `merchantId`, and `changes`.                                                                |
+| `nive_archive_merchant`        | After rollout. `requestId` and `merchantId`. Requires approval.                                                         |
+| `nive_restore_merchant`        | After rollout. `requestId` and `merchantId`.                                                                            |
+| `nive_merge_merchants`         | After rollout. `requestId`, `merchantId`, and `intoMerchantId`. Requires approval.                                      |
+| `nive_link_expense_merchant`   | After rollout. `requestId`, `expenseId` and `merchantId`.                                                               |
+| `nive_unlink_expense_merchant` | After rollout. `requestId` and `expenseId`.                                                                             |
+| `nive_apply_merchant_matches`  | After rollout. `requestId` and up to 100 `links`. Each has `expenseId` and a `merchantId` or `null`. Requires approval. |
+
 ### MCP tool reference
 
 | Tool                          | Input                                                                                                                                             |

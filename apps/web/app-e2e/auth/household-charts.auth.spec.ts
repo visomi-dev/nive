@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 
+import { merchantShortcut } from './support/merchant-options';
 import { moreOptionsTrigger, openOverviewShortcuts } from './support/more-options';
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import { createHousehold, householdHome, householdPin, openHousehold } from './support/household';
@@ -122,13 +123,19 @@ async function verifyShortcuts(page: Page) {
 
   const shortcuts = overviewMenu.getByRole('link');
 
-  await expect(shortcuts).toHaveText(['Shopping', 'Charts', 'Recurring', 'Settings']);
+  await expect(shortcuts).toHaveText(['Shopping', 'Charts', 'Recurring', 'Settings', ...merchantShortcut.labels]);
 
   await expect
     .poll(() => page.locator('[data-slot="page-scroll"]').evaluate((scroll) => scroll.scrollWidth - scroll.clientWidth))
     .toBe(0);
 
-  for (const [index, path] of ['purchases', 'expenses/charts', 'expenses/recurring', 'settings'].entries()) {
+  for (const [index, path] of [
+    'purchases',
+    'expenses/charts',
+    'expenses/recurring',
+    'settings',
+    ...merchantShortcut.paths,
+  ].entries()) {
     const shortcut = shortcuts.nth(index);
 
     await expect(shortcut).toHaveAttribute('href', `/app/en/household/${path}`);

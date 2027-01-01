@@ -5,10 +5,19 @@ import {
   HttpContextToken,
   HttpErrorResponse,
   type HttpInterceptorFn,
+  type HttpResponse,
 } from '@angular/common/http';
 import { DestroyRef, Service, inject } from '@angular/core';
 import { firstValueFrom, fromEvent, Observable, takeUntil, timeout, TimeoutError } from 'rxjs';
-import { isSyncActivityRequest, VaultError, type MembershipRecord, type RecoveryCopy } from '@visomi-stack/shared-db';
+import {
+  hasVaultProductProtocol,
+  isSyncActivityRequest,
+  VaultError,
+  vaultProductHeader,
+  vaultProductProtocol,
+  type MembershipRecord,
+  type RecoveryCopy,
+} from '@visomi-stack/shared-db';
 import { Session } from '@nive/web-angular/auth/session/session';
 
 import { VaultSyncStatus } from '../vault/vault-sync-status';
@@ -29,6 +38,7 @@ type RequestOptions = {
   retirement?: boolean;
   pauseUnlock?: boolean;
   waitIfLimited?: boolean;
+  onResponse?: (productAware: boolean) => void;
 };
 const requestFence = new HttpContextToken<RequestFence | undefined>(() => undefined);
 
@@ -83,13 +93,24 @@ export class DatabaseHttp {
     }
 
     const request = typeof options === 'number' ? { timeoutMs: options } : options;
+    const response = await this.send(path, { body, signal, method, ...request, destroyRef: this.destroyRef });
 
-    return this.send(path, { body, signal, method, ...request, destroyRef: this.destroyRef });
+    request?.onResponse?.(hasVaultProductProtocol(response.headers));
+
+    return response.body;
   }
 
   /** A directory read for an open vault can finish after the originating route is destroyed. */
-  readOpenVaultDirectory(query: URLSearchParams, signal: AbortSignal): Promise<unknown> {
-    return this.send(`/workspaces?${query}`, { signal, method: 'GET' });
+  async readOpenVaultDirectory(
+    query: URLSearchParams,
+    signal: AbortSignal,
+    onResponse?: RequestOptions['onResponse'],
+  ): Promise<unknown> {
+    const response = await this.send(`/workspaces?${query}`, { signal, method: 'GET' });
+
+    onResponse?.(hasVaultProductProtocol(response.headers));
+
+    return response.body;
   }
 
   async approveRecovery(path: string, body: MembershipRecord & { recoveryCopy: RecoveryCopy }): Promise<unknown> {
@@ -100,7 +121,9 @@ export class DatabaseHttp {
     recoveryApprovals.set(session, approvals);
 
     // The user already confirmed the backup. Let this write finish across route changes in the same session.
-    const approval = this.send(`${roster}/approve`, { body, method: 'POST', waitIfLimited: true });
+    const approval = this.send(`${roster}/approve`, { body, method: 'POST', waitIfLimited: true }).then(
+      (response) => response.body,
+    );
 
     approvals.set(roster, approval);
 
@@ -128,7 +151,7 @@ export class DatabaseHttp {
       waitIfLimited,
       destroyRef,
     }: RequestOptions & { body?: unknown; signal?: AbortSignal; method: string; destroyRef?: DestroyRef },
-  ): Promise<unknown> {
+  ): Promise<HttpResponse<unknown>> {
     if (!this.document.defaultView || !this.session.full() || !validPath(path) || signal?.aborted) {
       throw new VaultError('unavailable');
     }
@@ -215,14 +238,20 @@ export class DatabaseHttp {
 
     signal.throwIfAborted();
     const context = new HttpContext().set(requestFence, fence);
-    const request = this.http.request<unknown>(method, `/api/vault${path}`, { body, context, transferCache: false });
+    const request = this.http.request<unknown>(method, `/api/vault${path}`, {
+      body,
+      context,
+      observe: 'response',
+      transferCache: false,
+      headers: { [vaultProductHeader]: vaultProductProtocol },
+    });
 
     try {
-      const result = await firstValueFrom(
+      const response = await firstValueFrom(
         request.pipe(timeout({ first: timeoutMs }), takeUntil(fromEvent(signal, 'abort'))),
       );
 
-      return result;
+      return response;
     } catch (error) {
       if (error instanceof HttpErrorResponse && error.status === 429 && !session.aborted) {
         const retryAt = recordCooldown(

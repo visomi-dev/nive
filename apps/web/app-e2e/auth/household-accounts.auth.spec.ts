@@ -167,7 +167,7 @@ test.describe('Household accounts on', () => {
 
       await addAccount(page, english, second, '-25');
 
-      await expectBalance(page, second, /-MX\$25|-MXN\s*25|−MXN\s*25/);
+      await expectBalance(page, second, /^-\$25$/);
 
       await expectStackedActions([link(page, 'Add money'), button(page, 'Move to another account')], {
         group: link(page, 'Add money').locator('..'),

@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { authSchema, createDatabase, type BackupObjects } from '@visomi-stack/backend-db';
 import { testPostgres } from '@visomi-stack/dev-testing/postgres';
 import { testBackupS3 } from '@visomi-stack/dev-testing/s3';
-import { createOperationId, syntheticHybridPolicy } from '@visomi-stack/shared-db';
+import { createOperationId, vaultPolicy, legacyVaultProduct } from '@visomi-stack/shared-db';
 import express from 'express';
 import { httpErrorHandler } from '@visomi-stack/web-backend-shared';
 import { afterAll, beforeAll, beforeEach, expect, vi } from 'vitest';
@@ -37,7 +37,7 @@ export let origin: string;
 export const syntheticPersistenceSecret = 'synthetic-persistence-session-secret-32-bytes';
 const secret = syntheticPersistenceSecret;
 
-export const policy = structuredClone(syntheticHybridPolicy);
+export const policy = structuredClone(vaultPolicy(legacyVaultProduct));
 
 beforeEach(async () => {
   vaultNotice.mockReset().mockResolvedValue(undefined);

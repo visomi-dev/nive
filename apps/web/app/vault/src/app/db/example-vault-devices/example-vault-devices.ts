@@ -44,7 +44,13 @@ import { VaultSession } from '../../shared/vault/vault-session';
 import { PairingRequestDetails } from '../../shared/vault/pairing-request-details/pairing-request-details';
 import { VaultPinHelpLink } from '../../shared/vault/vault-pin-help-link/vault-pin-help-link';
 import { vaultErrorCode, vaultMessage, vaultPrimaryMessage } from '../../shared/vault/vault-messages';
-import { personalLedgerObjectId, vaultLocalKey, vaultPrivatePath, type VaultTarget } from '../vault-contracts';
+import {
+  personalLedgerObjectId,
+  vaultAddress,
+  vaultLocalKey,
+  vaultPrivatePath,
+  type VaultTarget,
+} from '../vault-contracts';
 import { withVaultPin } from '../vault-enrollment';
 import { ExampleVaultPairing } from '../example-vault-pairing';
 import { ExampleVaultPairingNotices } from '../example-vault-pairing-notices';
@@ -184,6 +190,12 @@ export class ExampleVaultDevices {
     return vaultPrivatePath(target) === vaultPrivatePath(this.target()) ? this.returnLink() : undefined;
   }
 
+  protected workspaceParams(target: VaultTarget) {
+    const { tenantId, scopeId } = target;
+
+    return this.recoveryPath(target) === '/household' ? { tenantId, scopeId } : vaultAddress(target);
+  }
+
   protected recoveryPath(target: VaultTarget): string {
     if (vaultPrivatePath(target) === vaultPrivatePath(this.target())) {
       return this.workspacePath();
@@ -194,7 +206,7 @@ export class ExampleVaultDevices {
 
   protected recoveryReauthentication(target: VaultTarget): string {
     const queryParams = {
-      ...target,
+      ...vaultAddress(target),
       sample: 'vault-backup',
       ...(this.recoveryPath(target) === '/household' && { kind: 'family' }),
     };

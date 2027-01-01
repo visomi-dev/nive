@@ -14,6 +14,8 @@ import {
   importReconciliationTargets,
   isCfdiPaymentGroup,
   LedgerMovementLimit,
+  merchantMatcher,
+  merchantWritesEnabled,
   needsImportDestination,
   parseMoney,
   positiveMinor,
@@ -30,8 +32,9 @@ import {
 } from '@nive/finance';
 import { Button, Card, Field, Input, Select } from '@nive/web-angular/ui';
 
+import { merchantExpenseSuggestion } from '../../merchants/merchant-view';
 import { importAccountRetryMessage, importCapacityMessage } from '../ledger-changes';
-import { formatLedgerDate, formatLedgerMoney, LedgerDate } from '../ledger-view';
+import { formatLedgerDate, formatLedgerMoney, ledgerCurrencyDisplay, LedgerDate } from '../ledger-view';
 
 type DraftRow = {
   id: string;
@@ -68,13 +71,14 @@ export class ImportAccount {
   private readonly edits = signal(0);
 
   readonly before = input.required<Ledger>();
+  private readonly matchMerchant = computed(() => merchantMatcher(this.before().merchants));
+
   readonly group = input.required<ImportGroup>();
   protected readonly accounts = computed(() => {
     const settlementOnly = isCfdiPaymentGroup(this.group());
 
     return this.before().accounts.filter(({ archived }) => !archived || settlementOnly);
   });
-
   protected readonly account = linkedSignal(() => {
     const proposed = this.group().account;
     const existing = this.accounts();
@@ -237,6 +241,29 @@ export class ImportAccount {
     return this.groupValue();
   });
 
+  protected invoiceMerchant(row: ImportRow, decision: ImportReconciliationDecision): string {
+    if (!merchantWritesEnabled || !row.merchantIssuer) {
+      return '';
+    }
+
+    const ledger = this.before();
+    const movement =
+      decision.action === 'link' ? ledger.movements.find(({ id }) => id === decision.targetId)?.movement : undefined;
+    const linked = movement?.kind === 'expense' ? movement.merchantId : undefined;
+    const suggestion = linked
+      ? undefined
+      : merchantExpenseSuggestion(this.matchMerchant(), row.note, row.merchantIssuer);
+    const merchant = ledger.merchants?.find(({ id }) => id === (linked ?? suggestion?.merchantId));
+
+    if (!merchant) {
+      return '';
+    }
+
+    return linked || (suggestion?.reason === 'exact' && row.cfdi?.type === 'standalone')
+      ? $localize`:@@merchantInvoiceLinked:Merchant: ${merchant.name}:name:`
+      : $localize`:@@merchantInvoiceSuggested:Suggested merchant: ${merchant.name}:name:`;
+  }
+
   protected itemRemainder(row: ImportRow): string | undefined {
     if (!row.items?.length || !row.amountMinor || !row.currency) {
       return undefined;
@@ -244,19 +271,17 @@ export class ImportAccount {
 
     const remaining = notItemizedMinor({ items: row.items, amountMinor: row.amountMinor });
 
-    return remaining > 0n ? `${formatMoney(remaining.toString(), row.currency)} ${row.currency}` : undefined;
+    return remaining > 0n ? this.format(remaining.toString(), row.currency) : undefined;
   }
 
   protected format(amount: string, code: Currency): string {
-    const currencies = new Set(
-      this.draft()
-        .rows.map((row) => row.code)
-        .filter(Boolean),
-    );
+    const display = ledgerCurrencyDisplay(this.before(), [
+      code,
+      this.destinationCurrency(),
+      ...this.draft().rows.map((row) => row.code || undefined),
+    ]);
 
-    currencies.add(code);
-
-    return formatLedgerMoney(amount, code, this.locale, currencies.size > 1 ? 'code' : 'own', true);
+    return formatLedgerMoney(amount, code, this.locale, this.preview() ? 'code' : display, true);
   }
 
   protected accountLabel(account: Ledger['accounts'][number]): string {
@@ -349,10 +374,7 @@ export class ImportAccount {
     return entry.reason === 'cfdi_payment_proposals' ? 'settle' : '';
   }
 
-  protected displayMinor(amount: string): string {
-    const code =
-      this.account() === 'new' ? this.draft().code : this.accounts().find(({ id }) => id === this.account())?.currency;
-
+  protected displayMinor(amount: string, code = this.destinationCurrency()): string {
     return code ? this.format(amount, code) : amount;
   }
 
@@ -426,6 +448,12 @@ export class ImportAccount {
     }
 
     this.edits.update((edits) => edits + 1);
+  }
+
+  private destinationCurrency(): Currency | undefined {
+    return this.account() === 'new'
+      ? this.draft().code || undefined
+      : this.accounts().find(({ id }) => id === this.account())?.currency;
   }
 
   private async previewGroup(plan: ImportReconciliationPlan): Promise<ImportAccountPreview> {

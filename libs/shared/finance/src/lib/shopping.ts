@@ -84,7 +84,7 @@ export const shoppingListViewSchema = shoppingList.omit({ items: true }).extend(
   budget: budgetPeriodLine.pick({ period: true, availableMinor: true }).optional(),
   purchases: z.array(
     z.strictObject({
-      movement: movementRecord.omit({ sources: true }),
+      movement: movementRecord.omit({ sources: true, merchantIssuer: true }),
       items: z.array(visibleItem),
     }),
   ),
@@ -144,7 +144,7 @@ function confirmedMovements(ledger: Ledger) {
   return new Map(
     ledger.movements
       .filter((entry) => !entry.voided && movementKind(entry) === 'expense')
-      .map(({ sources: _sources, ...record }) => [record.id, record]),
+      .map(({ sources: _sources, merchantIssuer: _issuer, ...record }) => [record.id, record]),
   );
 }
 

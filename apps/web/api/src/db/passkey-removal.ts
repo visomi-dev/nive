@@ -1,5 +1,5 @@
 import { persistenceSchema, vaultSchema, type Database } from '@visomi-stack/backend-db';
-import { syntheticHybridPolicy } from '@visomi-stack/shared-db';
+import { vaultWireProductSchema, type VaultProduct } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
 import { and, asc, eq, isNotNull, isNull } from 'drizzle-orm';
 
@@ -8,15 +8,22 @@ import type { Transaction } from '../auth/shared/identity';
 
 import { hasActiveRecoveryCopy } from './recovery-copies';
 import { vaultHasBootstrap } from './vault-access';
+import { requireProductAware, requireUnfrozenVaults } from './vault-product';
 
 const { tenants, memberships, scopes } = persistenceSchema;
 const { keyScopes } = vaultSchema;
 const domain = 'private-resources';
 
 // The caller holds the account and session locks shared with vault bootstrap.
-export async function requirePersonalVaultBackup(tx: Transaction, ownerId: string): Promise<void> {
+export async function requirePersonalVaultBackup(tx: Transaction, ownerId: string, aware?: boolean): Promise<void> {
+  await requireUnfrozenVaults(tx, ownerId);
+
   const personal = await tx
-    .select({ tenantId: tenants.id, scopeId: keyScopes.scopeId })
+    .select({
+      tenantId: tenants.id,
+      scopeId: keyScopes.scopeId,
+      product: tenants.product,
+    })
     .from(memberships)
     .innerJoin(tenants, eq(tenants.id, memberships.tenantId))
     .innerJoin(scopes, and(eq(scopes.tenantId, tenants.id), eq(scopes.parentId, tenants.id)))
@@ -37,7 +44,8 @@ export async function requirePersonalVaultBackup(tx: Transaction, ownerId: strin
     .orderBy(asc(tenants.id))
     .for('update', { of: tenants });
 
-  for (const target of personal) {
+  for (const { product, ...target } of personal) {
+    requireProductAware(product, aware, true);
     const backedUp = await hasActiveRecoveryCopy({ tx, target }, domain, ownerId);
 
     if (!backedUp) {
@@ -46,10 +54,18 @@ export async function requirePersonalVaultBackup(tx: Transaction, ownerId: strin
   }
 }
 
-export type ReplacementPinScope = { tenantId: string; scopeId: string; generation: number };
+export type ReplacementPinScope = { tenantId: string; scopeId: string; generation: number; product?: VaultProduct };
 
-export async function replacementVaults(database: Database, tx: Transaction, userId: string, lock = false) {
-  const access = new Access(database, syntheticHybridPolicy);
+export async function replacementVaults(
+  database: Database,
+  tx: Transaction,
+  userId: string,
+  lock = false,
+  aware?: boolean,
+) {
+  const access = Access.vault(database);
+
+  await requireUnfrozenVaults(tx, userId);
 
   if (lock) {
     await access.vaultWorkspaces(tx, userId, { lock: true });
@@ -62,6 +78,7 @@ export async function replacementVaults(database: Database, tx: Transaction, use
       scopeId: workspaces.scopeId,
       objectId: workspaces.objectId,
       kind: workspaces.kind,
+      product: workspaces.product,
       generation: keyScopes.generation,
     })
     .from(workspaces)
@@ -76,10 +93,11 @@ export async function replacementVaults(database: Database, tx: Transaction, use
     .orderBy(asc(workspaces.tenantId), asc(workspaces.scopeId));
 
   return Promise.all(
-    targets.map(async (target) => {
+    targets.map(async ({ product, ...target }) => {
+      requireProductAware(product, aware, true);
       const words = await hasActiveRecoveryCopy({ tx, target }, domain, userId, target.generation);
 
-      return { ...target, words };
+      return { ...target, words, ...(aware ? { product } : {}) };
     }),
   );
 }
@@ -90,13 +108,17 @@ export async function requireReplacementBackup(
   tx: Transaction,
   userId: string,
   pins: ReplacementPinScope[],
+  aware?: boolean,
 ) {
-  const targets = await replacementVaults(database, tx, userId, true);
+  const targets = await replacementVaults(database, tx, userId, true, aware);
 
-  for (const { words, ...target } of targets) {
+  for (const { words, product, ...target } of targets) {
     const verifiedPin = pins.some(
-      ({ tenantId, scopeId, generation }) =>
-        tenantId === target.tenantId && scopeId === target.scopeId && generation === target.generation,
+      (pin) =>
+        pin.tenantId === target.tenantId &&
+        pin.scopeId === target.scopeId &&
+        pin.generation === target.generation &&
+        (!aware || vaultWireProductSchema.parse(pin.product) === product),
     );
 
     if (!words && !verifiedPin) {
