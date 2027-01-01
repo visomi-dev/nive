@@ -1,4 +1,4 @@
-import type { DeviceProof, KeyDomain, MembershipRosterEntry } from '@visomi-stack/shared-db';
+import type { DeviceProof, KeyDomain, MembershipPin, MembershipRosterEntry } from '@visomi-stack/shared-db';
 
 import type { FixtureHost, ProtocolBrowser } from './browser-server';
 
@@ -287,48 +287,78 @@ export function installBrowserDelivery(member: ProtocolBrowser, verifiedFingerpr
   }, verifiedFingerprint);
 }
 
-export function connectBrowserReplica(browser: ProtocolBrowser, minimumEpoch: number) {
-  return browser.page.evaluate((targetEpoch) => {
-    const host = globalThis as FixtureHost;
-    const {
-      client,
-      modules: { api, signFixturePull },
-    } = host;
-    const id = api.replicaId(client.binding.ownerId, client.binding.key, client.binding.key.scope);
-    const transport = async (path: string, body: unknown, signal: AbortSignal) => {
-      const response = await fetch(`${client.path}/sync/${path}`, {
-        method: 'POST',
-        signal,
-        headers: { 'content-type': 'application/json', 'x-csrf-token': client.csrf },
-        body: JSON.stringify(body),
-      });
+export function connectBrowserReplica(browser: ProtocolBrowser, minimumEpoch: number, recoveryPin?: MembershipPin) {
+  return browser.page.evaluate(
+    async ({ targetEpoch, recoveryPin: trusted }) => {
+      const host = globalThis as FixtureHost;
+      const {
+        client,
+        modules: { api, contracts, signFixturePull },
+      } = host;
+      const id = api.replicaId(client.binding.ownerId, client.binding.key, client.binding.key.scope);
+      const transport = async (path: string, body: unknown, signal: AbortSignal) => {
+        const response = await fetch(`${client.path}/sync/${path}`, {
+          method: 'POST',
+          signal,
+          headers: { 'content-type': 'application/json', 'x-csrf-token': client.csrf },
+          body: JSON.stringify(body),
+        });
 
-      const result = await response.json();
+        const result = await response.json();
 
-      if (!response.ok) {
-        throw new Error(`synthetic_sync_rejected ${response.status} ${result.error}`);
-      }
+        if (!response.ok) {
+          throw new Error(`synthetic_sync_rejected ${response.status} ${result.error}`);
+        }
 
-      return result;
-    };
+        return result;
+      };
 
-    client.replica = new api.SyncReplica(id, client.binding.key, client.binding.key.scope, {
-      store: client.storage,
-      transport: {
-        pull: async (head, signal) => {
-          const request = await signFixturePull(client, head, targetEpoch);
+      const readMembership = async (pin: MembershipPin) => {
+        const response = await fetch(`${client.path}/devices`);
+        const raw: unknown = await response.json();
+        const roster = contracts.rosterSchema.parse(raw);
+        const records = roster.membership.records;
+        const head = await contracts.verifyMembershipLog(
+          api.membershipCrypto(crypto),
+          roster.membership,
+          pin,
+          client.binding.ownerId,
+          client.binding.key,
+        );
 
-          return transport('pull', request, signal);
+        return { head, records };
+      };
+      const membership = await (trusted && readMembership(trusted));
+
+      client.replica = new api.SyncReplica(id, client.binding.key, client.binding.key.scope, {
+        store: client.storage,
+        transport: {
+          pull: async (head, signal) => {
+            const request = await signFixturePull(client, head, targetEpoch, Boolean(membership));
+
+            return transport('pull', request, signal);
+          },
+          push: (value, signal) => transport('push', value, signal),
         },
-        push: (value, signal) => transport('push', value, signal),
-      },
-      digest: api.webCryptoDigest(crypto),
-      authenticate: async (envelope) => {
-        const clear = await client.vault.decrypt(envelope.context, envelope);
+        digest: api.webCryptoDigest(crypto),
+        authenticate: async (envelope) => {
+          const clear = await client.vault.decrypt(envelope.context, envelope);
 
-        clear.fill(0);
-      },
-      minimumEpoch: targetEpoch,
-    });
-  }, minimumEpoch);
+          clear.fill(0);
+        },
+        minimumEpoch: targetEpoch,
+        ...(membership && {
+          checkpoints: {
+            crypto: api.membershipCrypto(crypto),
+            membership: () => membership,
+            deviceId: client.binding.deviceId,
+            publish: async () => {
+              throw new Error('synthetic_expected_existing_checkpoint');
+            },
+          },
+        }),
+      });
+    },
+    { targetEpoch: minimumEpoch, recoveryPin },
+  );
 }

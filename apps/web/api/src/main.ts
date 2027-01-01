@@ -83,7 +83,7 @@ try {
   startupFailed = true;
 }
 
-const server = createServer(application ?? createApp({ observability }));
+const server = createServer(application);
 const closeHttpConnections = httpConnectionDrainer(server);
 let stopping = false;
 

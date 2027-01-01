@@ -63,6 +63,16 @@ restart or rebuild the relevant executable.
 The [API entry](../apps/web/api/src/main.ts), [gateway entry](../apps/web/gateway/src/main.ts),
 [realtime entry](../apps/web/realtime/src/main.ts), [Angular startup](../libs/web/frontend/angular/src/server/standalone.ts)
 and [SSR policy](../libs/web/frontend/angular/src/server/ssr-proxy-policy.ts) own runtime inputs.
+
+### Vault space and history
+
+The gateway and standalone API read `VAULT_SPACE_WARNING` when composing the API.
+It accepts `off` or `on` and defaults to `off` when unset. An invalid value prevents
+startup. With separate approval, `on` makes space usage available to enrolled
+devices via a signed read. The warning threshold is 80% of the 64 MiB quota.
+
+`VAULT_HISTORY_CLEANUP` is deferred pending the
+[signed recovery prerequisite](architecture/contracts/persistence-retention.md#automatic-cleanup-release-gate).
 The [SMTP adapter](../libs/backend/shared/src/lib/mail/smtp.ts),
 [bucket adapter](../libs/backend/shared/src/lib/storage/private-objects.ts) and
 [OTLP adapter](../libs/web/backend/shared/src/lib/observability/lib/otlp.ts)

@@ -1,6 +1,6 @@
 # Persistence retention and expired synchronization history
 
-This is a provisional development contract for upstream review/upstream review, implemented in
+This is a provisional development contract implemented in
 `PersistenceMaintenance`. It does not schedule work or authorize live deletion.
 Provider backups, WAL, disk erasure and public privacy publication require separate
 operational configuration and permission.
@@ -160,3 +160,30 @@ No Nive recovery actors, custody or consent are selected here. Independent proto
 review, physical devices/native runtimes and provider operations remain release
 gates. The maintenance implementation and negative tests are development work;
 those gates are not reasons to defer that code or silently weaken its checks.
+
+## Vault space usage
+
+`POST /vault/tenants/:tenantId/scopes/:scopeId/domains/private-resources/space-usage`
+uses version 1 and an enrolled device's authorization over the session CSRF token.
+Personal and Household members with read access receive
+`{ usedBytes, limitBytes, historyCleanupEnabled }` when the warning switch is on.
+Usage is the current unit bytes plus retained event bytes, the same accounting
+used for writes. The warning applies at 80% of the 64 MiB limit. When the switch
+is off, the signed read returns `{ "enabled": false }` before querying usage.
+
+## Automatic cleanup release gate
+
+Removing the signer of the only remaining snapshot invalidates that proof for
+a returning authorized device below the compacted floor. Rotation can also make
+that proof ineligible for a surviving device enrolled through ordinary approval.
+Such a device receives `sync_history_expired` until there is an eligible snapshot.
+The manual operation remains the only maintenance entry point.
+
+Before approving automatic cleanup, demonstrate that an ordinary device with a
+cursor below the floor can recover from a retained signed snapshot after signer
+removal and key rotation, including when every surviving device is below the
+floor. Verify that a returning device keeps its pending change for explicit
+review. Confirm tenant lock cost and reclaim retry on disposable PostgreSQL
+and S3 fixtures. Once compaction commits, there is no undo. Authorship in old
+activity disappears, and provider backups can retain deleted history for up
+to 27 additional days.

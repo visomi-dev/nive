@@ -7,8 +7,9 @@ async function signFixturePull(
   { binding, custody, csrf }: { binding: contracts.WrappingContext; custody: runtime.DeviceCustody; csrf: string },
   head: contracts.SyncHead,
   epoch: number,
+  signedState = false,
 ) {
-  const body = { protocol: 2, head, limit: 25 };
+  const body = { protocol: 2, head, limit: 25, ...(signedState && { signedState: true as const }) };
   const bodyHash = await runtime.webCryptoDigest(crypto)(JSON.stringify(contracts.syncReadBody(body, csrf)));
   const authorization = await custody.sign({
     key: binding.key,

@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
+import { vaultSchema } from '@visomi-stack/backend-db';
+import { exampleWorkspaceTargetSchema, retentionDayMs } from '@visomi-stack/shared-db';
+import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 
-import { fixture } from './support/persistence';
+import { enableBackupObjects, fixture, resource } from './support/persistence';
 import { browserServer, type FixtureHost, type ProtocolBrowser } from './support/browser-server';
 import { connectBrowserReplica, initializeBrowserVault, installBrowserDelivery } from './support/browser-vault';
 import {
@@ -14,9 +17,12 @@ import {
   membershipHead,
   push,
   request,
+  signedState,
   transition,
   vaultBase,
 } from './support/vault';
+
+enableBackupObjects((objects) => objects);
 
 it('keeps an offline survivor write through rotation until an explicit rebase commits', async () => {
   const f = await fixture();
@@ -231,6 +237,144 @@ it('keeps an offline survivor write through rotation until an explicit rebase co
     }, replacement.writes[0].envelope);
 
     expect(cleartext).toBe('Synthetic survivor offline edit');
+  } finally {
+    await server.close();
+  }
+}, 120_000);
+
+it('recovers a 31-day offline device from compacted object history and preserves its outbox', async () => {
+  const { owner } = await fixture();
+  const created = await owner.call('/vault/workspaces/setup', 'POST', {});
+  const target = exampleWorkspaceTargetSchema.parse(created.body);
+  const path = vaultBase(target);
+  const signer = identity();
+  const first = await boot({ owner, target }, signer);
+  const server = await browserServer();
+
+  try {
+    const browser = await server.client(owner.browserAuth.cookie);
+    const { proof } = await initializeBrowserVault(browser, {
+      key: first.key,
+      ownerId: first.ownerId,
+      csrf: owner.browserAuth.csrf,
+      path: `/api${path}`,
+      bootstrap: false,
+      usePin: false,
+    });
+    const previous = await membershipHead(owner, target);
+    const approval = await transition(signer, previous, {
+      kind: 'approve',
+      memberKind: 'device',
+      proof,
+      delivery: deliver(proof),
+    });
+
+    await expect(owner.call(`${path}/devices/approve`, 'POST', approval)).resolves.toMatchObject({ status: 200 });
+
+    const signerPin = { deviceId: signer.id, signing: first.keys.signing, membership: previous.pin };
+    const epoch = await installBrowserDelivery(browser, digest(JSON.stringify([first.ownerId, signerPin])));
+    const membership = await membershipHead(owner, target);
+    const objectId = randomUUID();
+    const publish = async (write: ReturnType<typeof push>) => {
+      const response = await owner.call(`${path}/sync/push`, 'POST', write);
+
+      expect(response.status).toBe(200);
+      const head = pushHead(response.body);
+      const snapshot = await signedState(signer, membership, head, [write.writes[0].envelope]);
+
+      await expect(owner.call(`${path}/sync/checkpoint`, 'POST', snapshot)).resolves.toMatchObject({ status: 200 });
+
+      return head;
+    };
+    const before = await publish(push(signer, first, { id: objectId, epoch }));
+    const pull = () => browser.page.evaluate(() => (globalThis as FixtureHost).client.replica!.pull());
+    const flush = () => browser.page.evaluate(() => (globalThis as FixtureHost).client.replica!.flush());
+    const state = () =>
+      browser.page.evaluate(async (selectedId) => {
+        const {
+          client,
+          modules: { api },
+        } = globalThis as FixtureHost;
+        const id = api.replicaId(client.binding.ownerId, client.binding.key, client.binding.key.scope);
+        const pending = await client.storage.pending(id);
+        const pin = await client.storage.pin(id);
+        const needsReview = await (pending && client.storage.requiresRebase(id, pending.operationId));
+        const unit = await client.storage.unit(id, selectedId);
+
+        return { pin, pending, needsReview, unit };
+      }, objectId);
+
+    await connectBrowserReplica(browser, epoch, { epoch, checkpoint: approval.next });
+
+    await pull();
+
+    await browser.context.setOffline(true);
+
+    const aged = new Date(Date.now() - 31 * retentionDayMs);
+
+    await browser.page.clock.setFixedTime(aged);
+
+    const pending = await stageBrowserWrite(browser, objectId, 'Synthetic unsent offline edit');
+
+    await expect(flush()).rejects.toThrow('Failed to fetch');
+
+    await expect(state()).resolves.toMatchObject({ pin: before, pending });
+
+    const remote = push(signer, first, { head: before, id: objectId, revision: 2, epoch });
+    const head = await publish(remote);
+    const { opaqueEvents } = vaultSchema;
+
+    await resource.db.update(opaqueEvents).set({ createdAt: aged }).where(eq(opaqueEvents.scopeId, target.scopeId));
+
+    await expect(owner.call(`${path}/maintenance`, 'POST', { limit: 100 })).resolves.toMatchObject({
+      status: 200,
+      body: { events: 2, publishedObjects: 1 },
+    });
+
+    await browser.page.clock.setFixedTime(new Date());
+
+    await browser.context.setOffline(false);
+
+    await expect(owner.call(`${path}/sync/push`, 'POST', pending)).resolves.toMatchObject({
+      status: 409,
+      body: { error: 'operation_expired' },
+    });
+
+    await pull();
+
+    const recovered = await state();
+
+    expect(recovered).toEqual({
+      pin: { ...head, epoch, generation: 1 },
+      pending,
+      needsReview: true,
+      unit: remote.writes[0].envelope,
+    });
+
+    await expect(flush()).rejects.toMatchObject({ message: expect.stringContaining('revision-conflict') });
+
+    await expect(state()).resolves.toEqual(recovered);
+
+    const replacement = await stageBrowserWrite(browser, objectId);
+
+    expect(replacement.operationId).not.toBe(pending.operationId);
+
+    await flush();
+
+    await flush();
+
+    await expect(state()).resolves.toMatchObject({
+      pin: { cursor: head.cursor + 1 },
+      unit: replacement.writes[0].envelope,
+      pending: undefined,
+    });
+
+    const events = await resource.db
+      .select({ cursor: opaqueEvents.cursor })
+      .from(opaqueEvents)
+      .where(eq(opaqueEvents.scopeId, target.scopeId));
+
+    expect(events).toEqual([{ cursor: head.cursor + 1 }]);
   } finally {
     await server.close();
   }

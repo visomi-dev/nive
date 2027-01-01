@@ -36,6 +36,7 @@ import {
   passkeyRecoveryApiContracts,
 } from './openapi';
 import { createVaultRouter, vaultApiContracts, vaultPath } from './db/router';
+import { vaultSpaceWarningEnabled } from './db/vault-space-switch';
 import { documentApiContracts, documentsPath } from './documents/contract';
 import { createDocumentRouter } from './documents/router';
 import { createObservabilityRouter, observabilityPath, privateObservability } from './observability/router';
@@ -76,6 +77,7 @@ type ApiFeatures = {
   household: { blocks: boolean; accounts: boolean };
   documentStorage: boolean;
   assistantJobs: boolean;
+  vaultSpaceWarning: boolean;
 };
 
 export function createApp(options: AppOptions = {}) {
@@ -84,6 +86,7 @@ export function createApp(options: AppOptions = {}) {
     household: { blocks: householdBlocksEnabled(), accounts: householdAccountsEnabled() },
     documentStorage: documentStorageEnabled(process.env),
     assistantJobs: assistantJobsEnabled(process.env),
+    vaultSpaceWarning: vaultSpaceWarningEnabled(),
   };
   const vaultContracts = apiContracts(options, features);
   const document = createOpenApiDocument(options.basePath, vaultContracts);
@@ -169,7 +172,7 @@ function passkeyRoutes() {
 function registerSurface(
   app: ReturnType<typeof express>,
   options: AppOptions,
-  { household, documentStorage, assistantJobs }: ApiFeatures,
+  { household, documentStorage, assistantJobs, vaultSpaceWarning }: ApiFeatures,
   observability?: Observability,
 ): void {
   app.use(createRuntimeIntake(observability));
@@ -202,7 +205,10 @@ function registerSurface(
       app.use(assistantJobsPath, createAssistantRepliesRouter(options.auth));
     }
 
-    app.use(vaultPath, createVaultRouter(options.auth, options.backupObjects, household, paymentsEnabled));
+    app.use(
+      vaultPath,
+      createVaultRouter(options.auth, { household, paymentsEnabled, vaultSpaceWarning }, options.backupObjects),
+    );
   } else {
     app.use('/auth', (_request, _response, next) => next(new HttpError(503, 'authentication_unavailable')));
   }

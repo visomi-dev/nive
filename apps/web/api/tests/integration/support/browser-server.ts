@@ -13,7 +13,7 @@ import type { Observability } from '@visomi-stack/web-backend-shared';
 
 import { authConfig, createApp, createAuthentication } from '../../../src/app';
 
-import { resource, syntheticPersistenceSecret } from './persistence';
+import { backupObjects, resource, syntheticPersistenceSecret } from './persistence';
 
 type VaultApi = typeof VaultRuntime & typeof VaultStorage;
 
@@ -21,7 +21,12 @@ export type FixtureHost = typeof globalThis & {
   modules: {
     api: VaultApi;
     contracts: typeof Contracts;
-    signFixturePull: (client: FixtureHost['client'], head: Contracts.SyncHead, epoch: number) => Promise<unknown>;
+    signFixturePull: (
+      client: FixtureHost['client'],
+      head: Contracts.SyncHead,
+      epoch: number,
+      signedState?: boolean,
+    ) => Promise<unknown>;
   };
   client: {
     binding: Contracts.WrappingContext;
@@ -130,7 +135,7 @@ export async function browserServer(observability?: Observability) {
       config: authConfig({ origin, secret: syntheticPersistenceSecret }),
     });
 
-    api.use('/api', createApp({ auth, observability, basePath: '/api' }));
+    api.use('/api', createApp({ auth, observability, basePath: '/api', backupObjects }));
 
     const launched = await chromium.launch({ headless: true });
 
