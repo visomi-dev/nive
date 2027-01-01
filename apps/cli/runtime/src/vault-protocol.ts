@@ -172,6 +172,69 @@ export function legacyVaultReply(result: object): object {
   return result;
 }
 
+const batchNoticeRequest = z.strictObject({
+  acceptBatchNotices: z.literal(true),
+  acceptHouseholdCapacity: z.literal(true).optional(),
+  acceptShoppingComparison: z.literal(true).optional(),
+  command: z.unknown(),
+});
+const shoppingComparisonAction = z.object({
+  kind: z.enum(['finance-read', 'household-read']),
+  read: z.object({ query: z.literal('shopping-comparison') }),
+});
+const shoppingComparisonCommand = z.union([
+  shoppingComparisonAction,
+  z.object({ kind: z.literal('household'), command: shoppingComparisonAction }),
+]);
+
+export function decodeVaultRequest(frame: unknown) {
+  const request = batchNoticeRequest.safeParse(frame);
+  const command = request.success ? request.data.command : frame;
+
+  if (!request.data?.acceptShoppingComparison && shoppingComparisonCommand.safeParse(command).success) {
+    throw new Error('ledger_upgrade_required');
+  }
+
+  return { command, batchNotices: request.success, householdCapacity: request.data?.acceptHouseholdCapacity === true };
+}
+
+export function shoppingComparisonFrame(command: unknown) {
+  if (shoppingComparisonCommand.safeParse(command).success) {
+    return { acceptBatchNotices: true, acceptShoppingComparison: true, command };
+  }
+
+  return undefined;
+}
+
+export function clearActionPin(action: object) {
+  if ('pin' in action) {
+    action.pin = '';
+  }
+}
+
+export async function requireShoppingComparisonReply<T extends object>(reply: Promise<T | undefined>): Promise<T> {
+  const result = await reply.catch((error: unknown) => {
+    // Older agents reject the new envelope before dispatching the read.
+    if (error instanceof InvalidFinanceInput && ['kind', 'input'].includes(error.field)) {
+      throw new Error('ledger_upgrade_required');
+    }
+
+    throw error;
+  });
+
+  if (
+    !result ||
+    !('data' in result) ||
+    !result.data ||
+    typeof result.data !== 'object' ||
+    !('shoppingComparison' in result.data)
+  ) {
+    throw new Error('ledger_upgrade_required');
+  }
+
+  return result;
+}
+
 export function householdCapacityFailureReply(error: HouseholdCapacityError, acceptsCapacity: boolean) {
   return acceptsCapacity
     ? { error: error.code, capacity: error.capacity }

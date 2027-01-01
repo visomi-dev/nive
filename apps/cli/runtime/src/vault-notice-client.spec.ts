@@ -10,7 +10,8 @@ import { serializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-import { financeErrors, financeInput, InvalidFinanceInput } from './finance-errors';
+import { financeErrors, financeInput, InvalidFinanceInput, ledgerUpgradeMessage } from './finance-errors';
+import { runFinanceTool } from './finance-mcp';
 import { runHouseholdLedgerCommand } from './household-cli';
 import { runHouseholdTool } from './household-mcp';
 import { authenticateServer } from './ipc-handshake';
@@ -52,6 +53,87 @@ async function startTestAgent(directory: string, reply: (request: unknown) => ob
     identity.secret.fill(0);
   };
 }
+
+it('uses the update message when the running agent is too old for a purchase read', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-compare-legacy-'));
+  const signal = new AbortController().signal;
+  const purchaseId = crypto.randomUUID();
+  const oldEnvelope = z.strictObject({
+    acceptBatchNotices: z.literal(true),
+    acceptHouseholdCapacity: z.literal(true).optional(),
+    command: z.unknown(),
+  });
+  const reply = vi.fn((request: unknown) => {
+    expect(oldEnvelope.safeParse(request).success).toBe(false);
+
+    return [{ error: 'invalid_input', field: 'kind' }];
+  });
+  const stop = await startTestAgent(directory, reply);
+  const error = { error: 'ledger_upgrade_required', message: ledgerUpgradeMessage };
+
+  try {
+    await expect(
+      runFinanceTool('nive_shopping_comparison', { movementId: purchaseId }, directory, signal),
+    ).resolves.toEqual(error);
+
+    const client = { getClientCapabilities: vi.fn(), elicitInput: vi.fn() };
+
+    await expect(
+      runHouseholdTool('nive_household_shopping_comparison', { expenseId: purchaseId }, client, directory, {
+        requestId: 1,
+        signal,
+      }),
+    ).resolves.toEqual(error);
+
+    expect(reply).toHaveBeenCalledTimes(2);
+  } finally {
+    stop();
+
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('sends an error understood by older clients before returning a new purchase reply', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-compare-new-'));
+  const signal = new AbortController().signal;
+  const stop = await startVaultSocket(directory, 'https://nive.example.test');
+  const purchaseId = crypto.randomUUID();
+
+  try {
+    const commands = [
+      { kind: 'finance-read', read: { query: 'shopping-comparison', movementId: purchaseId } },
+      {
+        kind: 'household',
+        command: { kind: 'household-read', read: { query: 'shopping-comparison', expenseId: purchaseId } },
+      },
+    ];
+
+    for (const command of commands) {
+      const socket = await ipcTransport.connectAgent(directory, signal);
+      const frames = ipcTransport.frames(socket!);
+
+      try {
+        const request = command.kind === 'household' ? { acceptBatchNotices: true, command } : command;
+
+        await ipcTransport.sendMessage(socket!, request);
+
+        const frame = await frames.next();
+
+        expect(frame.value).toEqual({ error: 'ledger_upgrade_required' });
+      } finally {
+        socket?.destroy();
+
+        await frames.return(undefined);
+      }
+    }
+
+    await expect(callVault(directory, { kind: 'vault-status' }, signal)).resolves.toEqual({ status: 'not_enrolled' });
+  } finally {
+    stop();
+
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 it('does not replay a command after an old agent rejects the request frame', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-notice-legacy-'));

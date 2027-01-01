@@ -82,7 +82,7 @@ export const sourceTags = {
     '@google',
   ],
   'libs/shared/finance/**': personalTags,
-  'libs/shared/finance/src/lib/{shopping-categories,shopping-category-vocabulary}.ts': ['@household'],
+  'libs/shared/finance/src/lib/shopping-{categories,category-vocabulary,comparison}.ts': ['@household'],
   'libs/shared/household/**': ['@household'],
   'apps/web/app/src/app/household/**': ['@household'],
   'apps/web/api/src/household/**': ['@household'],
