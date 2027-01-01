@@ -67,7 +67,14 @@ async function enroll(storage: FileVaultStorage) {
       origin,
       ownerId: crypto.randomUUID(),
       deviceId: crypto.randomUUID(),
-      key: { ...vaultLocalKey({ tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() }), generation: 1 },
+      key: {
+        ...vaultLocalKey({
+          product: 'synthetic-example',
+          tenantId: crypto.randomUUID(),
+          scopeId: crypto.randomUUID(),
+        }),
+        generation: 1,
+      },
       method: 'pin-argon2id',
       methodId: createPinMethodId(crypto),
     },
