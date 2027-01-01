@@ -36,7 +36,12 @@ export const vaultSpaceUsageContract = defineRoute({
   },
 });
 
-export function registerVaultSpaceUsage(router: Router, access: Access, enabled: boolean) {
+export function registerVaultSpaceUsage(
+  router: Router,
+  access: Access,
+  enabled: boolean,
+  historyCleanupEnabled: boolean,
+) {
   const vault = new VaultAccess(access);
   const policy = vault.policy('private-resources');
 
@@ -62,7 +67,7 @@ export function registerVaultSpaceUsage(router: Router, access: Access, enabled:
 
           const { bytes } = await readOpaqueUsage(context, policy.domain);
 
-          return { usedBytes: bytes, limitBytes: policy.quotas.maxScopeBytes, historyCleanupEnabled: false };
+          return { usedBytes: bytes, limitBytes: policy.quotas.maxScopeBytes, historyCleanupEnabled };
         });
 
         return response.json(result);

@@ -29,7 +29,11 @@ const { keyDevices, keyMembership, keyScopes } = vaultSchema;
 
 type Registry = typeof keyScopes.$inferSelect;
 
-export function membershipRows({ tx, target }: ScopeAccess, domain: string, scopeId = target.scopeId) {
+export function membershipRows(
+  { tx, target }: Pick<ScopeAccess, 'tx' | 'target'>,
+  domain: string,
+  scopeId = target.scopeId,
+) {
   return tx
     .select()
     .from(keyMembership)

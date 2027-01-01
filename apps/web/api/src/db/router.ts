@@ -118,7 +118,13 @@ export function createVaultRouter(
     household,
     paymentsEnabled,
     vaultSpaceWarning,
-  }: { household: { blocks: boolean; accounts: boolean }; paymentsEnabled: boolean; vaultSpaceWarning: boolean },
+    vaultHistoryCleanup,
+  }: {
+    household: { blocks: boolean; accounts: boolean };
+    paymentsEnabled: boolean;
+    vaultSpaceWarning: boolean;
+    vaultHistoryCleanup: boolean;
+  },
   objects?: BackupObjects,
 ) {
   const router = Router();
@@ -207,7 +213,7 @@ export function createVaultRouter(
   ]);
   registerVaultRoutes(router, access, auth, objects, auth.realtimePublisher);
   registerRuntimePaymentReminders(router, access, auth.database, paymentsEnabled);
-  registerVaultSpaceUsage(router, access, vaultSpaceWarning);
+  registerVaultSpaceUsage(router, access, vaultSpaceWarning, vaultHistoryCleanup);
   registerHouseholdRoutes(router, access, auth.realtimePublisher);
 
   router.use(errors);

@@ -63,16 +63,6 @@ restart or rebuild the relevant executable.
 The [API entry](../apps/web/api/src/main.ts), [gateway entry](../apps/web/gateway/src/main.ts),
 [realtime entry](../apps/web/realtime/src/main.ts), [Angular startup](../libs/web/frontend/angular/src/server/standalone.ts)
 and [SSR policy](../libs/web/frontend/angular/src/server/ssr-proxy-policy.ts) own runtime inputs.
-
-### Vault space and history
-
-The gateway and standalone API read `VAULT_SPACE_WARNING` when composing the API.
-It accepts `off` or `on` and defaults to `off` when unset. An invalid value prevents
-startup. With separate approval, `on` makes space usage available to enrolled
-devices via a signed read. The warning threshold is 80% of the 64 MiB quota.
-
-`VAULT_HISTORY_CLEANUP` is deferred pending the
-[signed recovery prerequisite](architecture/contracts/persistence-retention.md#automatic-cleanup-release-gate).
 The [SMTP adapter](../libs/backend/shared/src/lib/mail/smtp.ts),
 [bucket adapter](../libs/backend/shared/src/lib/storage/private-objects.ts) and
 [OTLP adapter](../libs/web/backend/shared/src/lib/observability/lib/otlp.ts)
@@ -100,6 +90,18 @@ See [Railway credentials](deployment.md#railway-service-credentials) and
 inputs. Railway supplies `RAILWAY_PRIVATE_DOMAIN` for the private service URLs.
 The [Jaeger configuration](../.railway/jaeger.yaml) reads `JAEGER_HTPASSWD`,
 which Railway maps from the shared `JAEGER_HTPASSWD_LINE`.
+
+### Vault space and history
+
+The gateway and standalone API read `VAULT_SPACE_WARNING` when composing the API.
+It accepts `off` or `on` and defaults to `off` when unset. An invalid value prevents
+startup. With separate approval, `on` makes space usage available to enrolled
+devices via a signed read. The warning threshold is 80% of the 64 MiB quota.
+
+`VAULT_HISTORY_CLEANUP` accepts `off` or `on` and defaults to `off` when unset.
+Invalid values prevent startup. The gateway owns the runner. Review the
+[release gate](architecture/contracts/persistence-retention.md#automatic-cleanup-release-gate)
+before the owner approves enabling it.
 
 ### Encrypted document storage
 

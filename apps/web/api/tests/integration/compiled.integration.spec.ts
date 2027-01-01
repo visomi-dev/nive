@@ -59,6 +59,7 @@ describe('API process and compiled boundaries', () => {
           'createApp',
           'createAuthentication',
           'createBackupObjects',
+          'startVaultHistoryCleanup',
           'vaultApiVersion',
           'webPushConfig',
         ],

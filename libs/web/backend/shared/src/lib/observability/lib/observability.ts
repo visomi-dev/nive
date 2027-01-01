@@ -179,6 +179,24 @@ class ObservabilityRuntime implements Observability {
     );
   }
 
+  vaultHistoryCleanup({ scopes, events, tombstones, objects, failures, durationMs }: VaultHistoryCleanupCounts): void {
+    isolate(() =>
+      this.logger.info(
+        {
+          ...this.metadata,
+          event: 'vault.history_cleanup',
+          scopes,
+          events,
+          tombstones,
+          objects,
+          failures,
+          duration_ms: durationMs,
+        },
+        'vault.history_cleanup',
+      ),
+    );
+  }
+
   correlation(ctx = this.manager.active()): Correlation | undefined {
     const requestId = ctx.getValue(requestKey);
     const span = trace.getSpanContext(ctx);
@@ -530,12 +548,22 @@ class ObservabilityRuntime implements Observability {
   }
 }
 
+type VaultHistoryCleanupCounts = {
+  scopes: number;
+  events: number;
+  tombstones: number;
+  objects: number;
+  failures: number;
+  durationMs: number;
+};
+
 export type Observability = {
   frontendActivity: (report: BrowserActivity) => void;
   runtimeActivity: (report: RuntimeActivity) => void;
   frontendPerformance: (report: BrowserPerformanceReport) => void;
   frontendError: (report: Omit<BrowserErrorReport, 'correlation'> & { release: string }, parent?: Correlation) => void;
   event: (name: RuntimeEvent, code?: ErrorCode) => void;
+  vaultHistoryCleanup?: (counts: VaultHistoryCleanupCounts) => void;
   correlation: () => Correlation | undefined;
   beginRealtime: (label: Extract<HttpOperation, `realtime.${string}`>) => {
     run: <T>(work: () => T) => T;

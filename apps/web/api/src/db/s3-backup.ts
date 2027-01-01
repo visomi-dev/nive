@@ -24,7 +24,7 @@ export function createBackupObjects(environment: NodeJS.ProcessEnv): BackupObjec
   }
 
   return {
-    delete: (key) => backup(() => objects.delete(key)),
+    delete: (key, signal) => backup(() => objects.delete(key, signal)),
     put: (key, body) =>
       backup(async () => {
         const written = await objects.put(key, body);

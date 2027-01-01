@@ -352,8 +352,16 @@ export function connectBrowserReplica(browser: ProtocolBrowser, minimumEpoch: nu
             crypto: api.membershipCrypto(crypto),
             membership: () => membership,
             deviceId: client.binding.deviceId,
-            publish: async () => {
-              throw new Error('synthetic_expected_existing_checkpoint');
+            publish: async (head, stateDigest, signal) => {
+              const proof = { head, stateDigest, membershipCheckpoint: membership.head.pin.checkpoint };
+              const authorization = await api.signSyncRequest(
+                { crypto, binding: client.binding, custody: client.custody },
+                targetEpoch,
+                contracts.syncStateBody(proof),
+                () => signal.throwIfAborted(),
+              );
+
+              await transport('checkpoint', { ...proof, authorization }, signal);
             },
           },
         }),

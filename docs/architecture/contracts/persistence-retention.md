@@ -173,17 +173,36 @@ is off, the signed read returns `{ "enabled": false }` before querying usage.
 
 ## Automatic cleanup release gate
 
-Removing the signer of the only remaining snapshot invalidates that proof for
-a returning authorized device below the compacted floor. Rotation can also make
-that proof ineligible for a surviving device enrolled through ordinary approval.
-Such a device receives `sync_history_expired` until there is an eligible snapshot.
-The manual operation remains the only maintenance entry point.
+Removing the snapshot signer invalidates the proof for an ordinary device below
+the floor. During the ensuing rotation, even a caught-up device's signed pull
+cannot publish a replacement. Removing a different device leaves the proof
+eligible until rotation changes the generation.
 
-Before approving automatic cleanup, demonstrate that an ordinary device with a
-cursor below the floor can recover from a retained signed snapshot after signer
-removal and key rotation, including when every surviving device is below the
-floor. Verify that a returning device keeps its pending change for explicit
-review. Confirm tenant lock cost and reclaim retry on disposable PostgreSQL
-and S3 fixtures. Once compaction commits, there is no undo. Authorship in old
-activity disappears, and provider backups can retain deleted history for up
-to 27 additional days.
+After rotation completes, the next successful signed sync from a surviving
+replica with the retained anchor and the necessary keys can publish a snapshot
+for the new epoch and generation. Chromium fixtures with PostgreSQL and S3
+demonstrated this for both removal cases. The returning replica verified the
+replacement, preserved its pending write for review, and applied the reviewed
+replacement once.
+
+A rotation that stops after revocation can leave ordinary devices below the
+floor unable to sync. An authorized manager can finish the key change. A
+surviving replica needs to unlock and sync with the new key to make a fresh
+checkpoint available. If every eligible replica with the retained anchor is
+gone, ordinary sync alone cannot recover. Verified enrollment through a
+recovery identity may allow recovery using an older-generation checkpoint
+with the necessary historical keys. That path has its own freshness limits.
+The live ciphertext and pending local edits survive a failed recovery.
+
+The gateway runner defaults to off. Under the tenant lock it requires a
+`ready` registry and a retained snapshot signed at the current epoch and
+verified for the current generation. It compacts history older than 30 days
+and scrubs eligible tombstones. The owner operation handles receipt, challenge,
+and upload reservation expiry. PostgreSQL retains the runner's reclamation
+records until S3 deletion is confirmed. A later membership change can still
+invalidate the snapshot.
+
+Before turning cleanup on, the owner must decide how to handle (1) a removal
+whose key change never finished and (2) loss of every up-to-date device.
+Compaction has no undo. Old activity loses authorship, and provider backups
+can retain deleted history for up to 27 additional days.
