@@ -70,6 +70,7 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_categorize_transaction',
       'nive_create_shopping_list',
       'nive_daily_summary',
+      'nive_discard_pending_changes',
       'nive_edit_transaction',
       'nive_household_account_add',
       'nive_household_account_archive',
@@ -122,6 +123,7 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_list_payment_reminders',
       'nive_list_shopping',
       'nive_list_transactions',
+      'nive_lock_vault',
       'nive_mark_household_withdrawal',
       'nive_mark_payment_reminder_paid',
       'nive_postpone_payment_reminder',
@@ -148,6 +150,7 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_transaction_history',
       'nive_transaction_source',
       'nive_update_shopping_list',
+      'nive_vault_status',
       'nive_void_transaction',
     ]);
 

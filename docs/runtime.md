@@ -303,6 +303,18 @@ unchanged. The runtime locks one hour after unlock even while you use it, limiti
 an agent can read or change data after a single PIN entry.
 `nive lock`, `nive logout`, and an agent restart discard unlocked custody.
 
+Your assistant can use `nive_vault_status` to check whether the Personal vault is unlocked, locked, revoked, or
+not enrolled. It shows the PIN protection mode for a linked vault and account, transaction, and budget counts
+while unlocked. Checking an unlocked vault uses the same sync and idle timer behavior as `nive vault-status`.
+`nive_lock_vault` locks Personal on this computer without approval. Run `nive unlock` in your terminal to unlock it.
+Both tools work with the vault agent stopped and leave it stopped.
+
+`nive_discard_pending_changes` asks for approval in a form before discarding pending Personal changes on this
+computer. Changes already saved stay. The command checks what is pending when it runs, so the pending change can
+differ from when the form appeared. The result tells you whether the changes were already saved, were discarded,
+or there was nothing pending. If your assistant cannot show the form, run `nive discard-pending-batch` in your
+terminal. This command needs an unlocked Personal vault.
+
 `nive vault-status` shows pending sync notices for your personal vault. For a
 household, use `nive household status --scope <id>`. Both commands can show
 pending notices even when the vault agent is stopped. In MCP, a notice stays

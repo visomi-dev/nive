@@ -1,0 +1,161 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { VaultError } from '@visomi-stack/shared-db';
+import { z } from 'zod';
+
+import type { McpRequest } from './bootstrap-mcp';
+import { financeFailure, InvalidFinanceInput } from './finance-errors';
+import { localVaultLockState } from './vault-protocol';
+import { callVault } from './vault-socket';
+import { FileVaultStorage, pinWrappingSchema } from './vault-storage';
+
+const noInput = z.strictObject({});
+const tools = new Map(
+  Object.entries({
+    nive_vault_status: {
+      kind: 'vault-status',
+      description:
+        'Check Personal vault status and PIN protection. See account, transaction, and budget counts while unlocked.',
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    },
+    nive_lock_vault: {
+      kind: 'lock',
+      description: 'Lock the Personal vault on this computer. To unlock it, run nive unlock in your terminal.',
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    },
+    nive_discard_pending_changes: {
+      kind: 'discard-pending-batch',
+      description: 'Discard pending Personal changes on this computer after the person approves in a form.',
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+    },
+  } as const),
+);
+
+export const vaultToolDefinitions = [...tools].map(([name, { description, annotations }]) => ({
+  name,
+  description,
+  inputSchema: z.toJSONSchema(noInput, { io: 'input' }),
+  annotations: { ...annotations, openWorldHint: false },
+}));
+export const isVaultTool = (name: string) => tools.has(name);
+
+type ApprovalClient = Pick<McpServer['server'], 'getClientCapabilities' | 'elicitInput'>;
+
+const lockReply = z.object({ status: z.literal('locked') });
+const vaultStatus = z.discriminatedUnion('status', [
+  lockReply.extend({ pinWrapping: pinWrappingSchema.optional() }),
+  z.object({ status: z.enum(['revoked', 'not_enrolled']) }),
+  z.object({
+    status: z.literal('unlocked'),
+    pinWrapping: pinWrappingSchema.optional(),
+    accounts: z.number().int().nonnegative(),
+    transactions: z.number().int().nonnegative(),
+    budgets: z.number().int().nonnegative(),
+  }),
+]);
+
+const discardMessages = new Map([
+  ['pending_batch_saved', 'Your pending changes were already saved.'],
+  ['pending_batch_discarded', 'Pending changes discarded from this computer.'],
+  ['no_pending_batch', 'No pending changes.'],
+]);
+
+export async function runVaultTool(
+  name: string,
+  input: unknown,
+  client: ApprovalClient,
+  directory: string,
+  request: McpRequest,
+) {
+  const tool = tools.get(name);
+
+  if (!tool) {
+    return { error: 'invalid' };
+  }
+
+  if (!noInput.safeParse(input ?? {}).success) {
+    return { error: 'invalid_input' };
+  }
+
+  const { signal } = request;
+
+  try {
+    signal.throwIfAborted();
+
+    const operation =
+      tool.kind === 'discard-pending-batch'
+        ? discardPendingChanges(client, directory, request)
+        : readOrLockVault(directory, tool.kind, signal);
+    const result = await operation;
+
+    return result;
+  } catch (error) {
+    if (signal.aborted) {
+      return { status: 'cancelled' };
+    }
+
+    return error instanceof InvalidFinanceInput ? { error: 'invalid_input' } : financeFailure(error);
+  }
+}
+
+async function readOrLockVault(directory: string, kind: 'lock' | 'vault-status', signal: AbortSignal) {
+  try {
+    const result = await callVault(directory, { kind }, signal);
+
+    return kind === 'lock' ? lockReply.parse(result) : vaultStatus.parse(result);
+  } catch (error) {
+    // The socket client uses a VaultError for an absent agent. Agent replies use plain Errors.
+    if (!(error instanceof VaultError) || error.code !== 'locked') {
+      throw error;
+    }
+  }
+
+  signal.throwIfAborted();
+
+  if (kind === 'lock') {
+    return { status: 'locked' };
+  }
+
+  const storage = await FileVaultStorage.open(directory);
+  const status = localVaultLockState(storage);
+
+  signal.throwIfAborted();
+
+  return status === 'locked' ? { status, pinWrapping: storage.pinWrapping } : { status };
+}
+
+async function discardPendingChanges(client: ApprovalClient, directory: string, { requestId, signal }: McpRequest) {
+  if (!client.getClientCapabilities()?.elicitation?.form) {
+    return { status: 'approval_required', command: 'nive discard-pending-batch' };
+  }
+
+  const answer = await client
+    .elicitInput(
+      {
+        mode: 'form',
+        message:
+          'Discard pending Personal changes? Changes waiting to sync on this computer will be lost. Changes already saved will stay.',
+        requestedSchema: { type: 'object', properties: {} },
+      },
+      { relatedRequestId: requestId, signal, timeout: 5 * 60_000 },
+    )
+    .catch(() => undefined);
+
+  signal.throwIfAborted();
+
+  if (!answer) {
+    return { error: 'approval_unavailable' };
+  }
+
+  if (answer.action !== 'accept') {
+    return { status: answer.action };
+  }
+
+  const { status } = await callVault(directory, { kind: 'discard-pending-batch' }, signal);
+  const message = discardMessages.get(status);
+
+  if (!message) {
+    throw new Error('unavailable');
+  }
+
+  return { status, message };
+}
