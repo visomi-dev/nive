@@ -6,6 +6,7 @@ import { localCalendarDate } from '@nive/finance';
 
 import { runtimeErrorOutcome, runtimeResultOutcome } from './runtime-telemetry';
 import {
+  comparisonRulesJson,
   financeInput,
   historyMonths,
   householdFailure,
@@ -82,6 +83,7 @@ const fields = new Map([
   ['expense add', expenseFields],
   ['expense edit', expenseFields],
   ['expense void', ['id']],
+  ['expense compare', ['id', 'rules']],
   ['contribution add', contributionFields],
   ['contribution edit', contributionFields],
   ['contribution void', ['id']],
@@ -103,6 +105,7 @@ export const householdUsage =
   'Use nive household month [--month YYYY-MM], accounts [add|edit|archive], history --name <item> [--months N], expense|contribution|transfer add|edit|void, apply --changes <file.json>, or import --file <file.json>.\n' +
   'Use nive household spending [--month YYYY-MM] to compare spending, months for activity totals, or members for active participants and available roles. Add --scope <id> to choose a Household.\n' +
   'Use nive household to-pay [--date YYYY-MM-DD] to see pending payments for this half-month and the next.\n' +
+  'Use nive household expense compare --id <expense-id> [--rules <JSON>] to see what changed in a purchase.\n' +
   'Use accounts add --id <uuid> --name <name> [--opening-minor=<signed minor units>] [--opening-date YYYY-MM-DD], accounts edit --id <uuid> with at least one of those fields, or accounts archive --id <uuid>.\n' +
   'Use purchase plan|create|edit|repeat|record|archive|restore|delete or purchase item-add|item-edit|item-remove|item-tick|item-untick with --id <purchase-id> --item-id <item-uuid>. Use --name, --quantity, --unit, --unit-price-minor, and --category <key|automatic> for item details.\n' +
   'Use recurring list|due|record or recurring add|edit|pause|resume with --id <uuid>. Use --description, --payer, --amount-minor, --day-of-month, and optional --account-id for recurring expense details.';
@@ -235,6 +238,12 @@ export async function parseHouseholdArgs(args: string[], newId = () => crypto.ra
   }
 
   switch (name) {
+    case 'expense compare':
+      return read({
+        query: 'shopping-comparison',
+        expenseId: option('id'),
+        rules: comparisonRulesJson(option('rules')),
+      });
     case 'history':
       return read({ query: 'item-history', name: option('name'), months: historyMonths(option('months')) });
     case 'month':

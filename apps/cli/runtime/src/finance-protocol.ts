@@ -46,6 +46,7 @@ import {
   type ImportSelections,
 } from './import-plan';
 import { reportMinor, spendingMonthSelection, spendingReportSchema } from './spending-report';
+import { personalShoppingComparisonSelection, shoppingComparisonData } from './shopping-comparison-report';
 
 export const budgetSelection = z
   .strictObject({ month: period.optional(), periodKind: budgetPeriodKind.optional(), date: z.iso.date().optional() })
@@ -74,6 +75,7 @@ export const financeQuery = z.discriminatedUnion('query', [
   z.strictObject({ query: z.literal('transactions'), filters: movementFilters }),
   movementSelection.extend({ query: z.literal('transaction-source') }),
   movementSelection.extend({ query: z.literal('transaction-history') }),
+  personalShoppingComparisonSelection.extend({ query: z.literal('shopping-comparison') }),
   personalSpendingSelection.extend({ query: z.literal('spending') }),
   z.strictObject({ query: z.literal('months') }),
   budgetSelection.safeExtend({ query: z.literal('budgets') }),
@@ -161,6 +163,7 @@ const paymentGroup = z.strictObject({
 });
 
 export const financeData = z.union([
+  shoppingComparisonData,
   z.strictObject({ itemHistory: z.array(expenseItemHistoryResult.extend({ currency })).max(5) }),
   z.strictObject({
     accounts: z.array(accountRecord.extend({ balanceMinor: z.string(), savings: accountSavingsView.optional() })),

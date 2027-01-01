@@ -12,6 +12,7 @@ export * from './lib/goal-contributions';
 export * from './lib/daily-summary';
 export * from './lib/shopping';
 export * from './lib/shopping-categories';
+export * from './lib/shopping-comparison';
 export * from './lib/imports';
 export * from './lib/assistant-proposal';
 export * from './lib/import-reconciliation';

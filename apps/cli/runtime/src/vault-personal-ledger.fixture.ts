@@ -20,7 +20,7 @@ import { expect } from 'vitest';
 
 import { VaultHttpError, type VaultHttp } from './vault-http';
 
-export async function personalLedgerFixture() {
+export async function personalLedgerFixture({ household = false } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'nive-batch-'));
   const scope = { product: 'synthetic-example' as const, tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() };
   const head: MembershipHead = {
@@ -59,7 +59,7 @@ export async function personalLedgerFixture() {
       if (path.endsWith('/sync/pull')) {
         const request = syncReadSchema.parse(body);
 
-        expect(request).toMatchObject({ protocols: [2, assistantJobKeyReaderOffer] });
+        expect(request).toMatchObject({ protocols: household ? [2] : [2, assistantJobKeyReaderOffer] });
         expect(request.authorization?.bodyHash).toBe(
           createHash('sha256')
             .update(JSON.stringify(syncReadBody(request, 'synthetic-csrf')))
