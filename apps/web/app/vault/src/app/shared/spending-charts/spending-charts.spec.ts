@@ -116,6 +116,7 @@ it('switches currencies without mixing totals', () => {
   view.render();
 
   expect(view.total()).toBe('$250');
+  expect(view.button('January 2026, $250').getAttribute('aria-pressed')).toBe('true');
   expect(view.groups()).toEqual(['Travel']);
   expect(view.button('Earlier months').disabled).toBe(true);
   expect(view.button('Later months').disabled).toBe(true);
@@ -164,4 +165,16 @@ it.each([true, false])('shows the empty state with write access set to %s', (can
   expect(view.host.querySelector('a[href="/personal/movements/add/expense"]')?.textContent?.trim()).toBe(
     canAdd ? 'Add expense' : undefined,
   );
+});
+
+it('uses the household symbol in the total, chart scale, and accessible month label', () => {
+  const view = setup(
+    spendingSeries([{ date: '2026-01-02', currency: 'EUR', groups: [['Groceries', 153600n]] }]),
+    true,
+    'household',
+  );
+
+  expect(view.total()).toBe('€1,536');
+  expect(view.host.querySelector('.chart-scale')?.textContent?.trim()).toBe('€1,536');
+  expect(view.button('January 2026, €1,536').getAttribute('aria-pressed')).toBe('true');
 });

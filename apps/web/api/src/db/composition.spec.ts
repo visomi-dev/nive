@@ -1,12 +1,12 @@
-import { syntheticHybridPolicy } from '@visomi-stack/shared-db';
+import { vaultPolicy, legacyVaultProduct } from '@visomi-stack/shared-db';
 import { describe, expect, it } from 'vitest';
 
 import { validatePersistenceComposition } from './composition';
 
 describe('explicit product adapter composition', () => {
   it('supports the synthetic hybrid and local-only client domains without enabling server readers', () => {
-    expect(validatePersistenceComposition(syntheticHybridPolicy)).toEqual(syntheticHybridPolicy);
-    const policy = structuredClone(syntheticHybridPolicy);
+    expect(validatePersistenceComposition(vaultPolicy(legacyVaultProduct))).toEqual(vaultPolicy(legacyVaultProduct));
+    const policy = structuredClone(vaultPolicy(legacyVaultProduct));
     const local = policy.domains[1];
 
     local.location = 'local';
@@ -20,7 +20,7 @@ describe('explicit product adapter composition', () => {
     expect(validatePersistenceComposition(policy).domains[1].readers).toBe('client-keys-only');
   });
   it.each(['ai', 'analytics', 'jobs'] as const)('rejects unavailable %s processing at composition', (capability) => {
-    const policy = structuredClone(syntheticHybridPolicy);
+    const policy = structuredClone(vaultPolicy(legacyVaultProduct));
 
     policy.domains[0].serverProcessing[capability] = true;
     expect(() => validatePersistenceComposition(policy)).toThrow(
@@ -28,7 +28,7 @@ describe('explicit product adapter composition', () => {
     );
   });
   it.each(['object-id', 'revision'] as const)('requires projected SaaS metadata %s', (field) => {
-    const policy = structuredClone(syntheticHybridPolicy);
+    const policy = structuredClone(vaultPolicy(legacyVaultProduct));
     const domain = policy.domains[0];
 
     domain.visibleMetadata = domain.visibleMetadata.filter((entry) => entry !== field);
@@ -37,7 +37,7 @@ describe('explicit product adapter composition', () => {
     );
   });
   it('rejects an unsupported SaaS classification', () => {
-    const policy = structuredClone(syntheticHybridPolicy);
+    const policy = structuredClone(vaultPolicy(legacyVaultProduct));
 
     policy.domains[0].classification = 'restricted';
     expect(() => validatePersistenceComposition(policy)).toThrow(
@@ -51,7 +51,7 @@ describe('explicit product adapter composition', () => {
     ['metadata', 'metadata (missing "device-id")'],
     ['active-retention', 'retention.activeDays'],
   ])('rejects an unsupported client adapter: %s', (kind, diagnostic) => {
-    const policy = structuredClone(syntheticHybridPolicy);
+    const policy = structuredClone(vaultPolicy(legacyVaultProduct));
     const domain = policy.domains[1];
 
     if (domain.readers !== 'client-keys-only') {

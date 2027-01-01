@@ -29,10 +29,12 @@ import {
 import { financeErrors } from './finance-errors';
 import { householdToolDefinitions, isHouseholdTool, runHouseholdTool } from './household-mcp';
 import { mcpAppToolMetadata, registerMcpApps } from './mcp-apps';
+import { isMerchantTool, merchantToolDefinitions, runMerchantTool } from './merchant-mcp';
 import { importedTextGuidance, McpSession } from './mcp-session';
 import { NoticeTransport } from './notice-transport';
 import { isPaymentReminderTool, paymentReminderTools, runPaymentReminderTool } from './payment-reminder-mcp';
 import { runtimeErrorOutcome, runtimeResultOutcome, toolActivity } from './runtime-telemetry';
+import { isVaultTool, runVaultTool, vaultToolDefinitions } from './vault-mcp';
 import type { BatchNoticeCode } from './vault-outbox';
 import { callVault, type CallPersonalVault, type ReportBatch } from './vault-socket';
 
@@ -42,6 +44,8 @@ const tools = [
   ...fileImportToolDefinitions,
   invoiceBatchTool,
   ...householdToolDefinitions,
+  ...merchantToolDefinitions,
+  ...vaultToolDefinitions,
   {
     name: 'nive_bootstrap',
     description:
@@ -205,10 +209,16 @@ async function main(): Promise<void> {
 
       const result = await session.run(request.signal, async (requiresApproval, markImportedText) => {
         const context = { ...request, requiresApproval, markImportedText, reportBatch };
+
+        if (isVaultTool(params.name)) {
+          return runVaultTool(params.name, params.arguments, server, directory, context);
+        }
+
+        const handle = isMerchantTool(params.name) ? runMerchantTool : runTool;
         const operation =
           params.name === invoiceBatchTool.name
             ? importMcpInvoices(params.arguments, server, directory, context)
-            : runTool(params, server, directory, context);
+            : handle(params, server, directory, context);
         const value = await operation;
 
         return notices.size

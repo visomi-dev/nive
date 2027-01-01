@@ -80,7 +80,13 @@ describe('authentication router decisions and delegation', () => {
     );
     expect(passkeys.list).toHaveBeenCalledExactlyOnceWith(user);
     expect(passkeys.rename).toHaveBeenCalledExactlyOnceWith('synthetic-session', user, credentialId, 'Vault key');
-    expect(passkeys.revoke).toHaveBeenCalledExactlyOnceWith('synthetic-session', user, credentialId, { origin });
+    expect(passkeys.revoke).toHaveBeenCalledExactlyOnceWith(
+      'synthetic-session',
+      user,
+      credentialId,
+      { origin, proof: undefined },
+      false,
+    );
     expect(passkeys.authenticate).not.toHaveBeenCalled();
   });
 
@@ -327,9 +333,16 @@ describe('authentication router decisions and delegation', () => {
     expect(listed.body).toEqual({ credentials: [listedCredential] });
     expect(fixture.passkeys.list).toHaveBeenCalledExactlyOnceWith(user);
     expect(fixture.passkeys.rename).toHaveBeenCalledExactlyOnceWith('synthetic-session', user, credentialId, 'Renamed');
-    expect(fixture.passkeys.revoke).toHaveBeenCalledExactlyOnceWith('synthetic-session', user, credentialId, {
-      origin: 'http://localhost',
-    });
+    expect(fixture.passkeys.revoke).toHaveBeenCalledExactlyOnceWith(
+      'synthetic-session',
+      user,
+      credentialId,
+      {
+        origin: 'http://localhost',
+        proof: undefined,
+      },
+      false,
+    );
     expect(renamed.status).toBe(204);
     expect(revoked.status).toBe(204);
   });

@@ -120,7 +120,7 @@ export async function financePlanDigest(
   return changePlanDigest(plan);
 }
 
-export const publicTransaction = movementRecord.omit({ sources: true });
+export const publicTransaction = movementRecord.omit({ sources: true, merchantIssuer: true });
 
 const transactionFacts = z.strictObject({
   revision: z.int().nonnegative(),
@@ -133,6 +133,7 @@ const transactionFacts = z.strictObject({
   category: z.string().optional(),
   note: z.string().optional(),
   goalName: z.string().optional(),
+  merchantId: z.uuid().optional(),
 });
 
 const paymentAmount = z.string().regex(/^(0|[1-9][0-9]*)$/);
@@ -224,5 +225,13 @@ export const financeReply = z.union([
 export type FinanceQuery = z.infer<typeof financeQuery>;
 
 export function isFinanceCommand(kind: string): boolean {
-  return ['finance-read', 'finance-write', 'apply-plan', 'prepare-import', 'share-household'].includes(kind);
+  return [
+    'finance-read',
+    'finance-write',
+    'apply-plan',
+    'prepare-import',
+    'share-household',
+    'merchant-read',
+    'merchant-write',
+  ].includes(kind);
 }

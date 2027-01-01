@@ -102,7 +102,7 @@ export class HouseholdAccountView {
       ? $localize`:@@householdAccountOpeningToday:Balance on opening date`
       : $localize`:@@householdAccountOpeningAmount:Opening balance`,
   );
-  protected readonly currency = computed(() => this.store.ledger()?.currency ?? 'MXN');
+  protected readonly currency = computed(() => this.store.ledger()?.currency);
   protected readonly editors = computed(() => this.screen() === 'accounts/add' || this.screen() === 'accounts/edit');
   protected readonly otherAccounts = computed(() => this.accounts().filter(({ id }) => id !== this.account()?.id));
   protected readonly canTransfer = computed(
@@ -161,11 +161,15 @@ export class HouseholdAccountView {
   }
 
   protected money(minor: string): string {
-    return formatLedgerMoney(minor, this.currency(), this.locale);
+    const currency = this.currency();
+
+    return currency ? formatLedgerMoney(minor, currency, this.locale, 'own', true) : '';
   }
 
   protected amount(minor: string): string {
-    return formatMoney(minor, this.currency());
+    const currency = this.currency();
+
+    return currency ? formatMoney(minor, currency) : '';
   }
 
   protected openTransfer(original?: HouseholdTransfer): void {
@@ -303,12 +307,18 @@ export class HouseholdAccountView {
   }
 
   private readAmount(fields: FormData): string {
+    const currency = this.currency();
+
+    if (!currency) {
+      throw new Error('amount_invalid');
+    }
+
     try {
       return parseMoney(
         String(fields.get('amount') ?? '')
           .trim()
           .replace(',', '.'),
-        this.currency(),
+        currency,
       );
     } catch {
       throw new Error('amount_invalid');

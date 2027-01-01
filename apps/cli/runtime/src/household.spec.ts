@@ -34,7 +34,7 @@ import { FileVaultStorage } from './vault-storage';
 const owner = { id: crypto.randomUUID(), name: 'Synthetic owner' };
 const member = { id: crypto.randomUUID(), name: 'Synthetic new participant' };
 const former = { id: crypto.randomUUID(), name: 'Synthetic former participant' };
-const target = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() };
+const target = { product: 'synthetic-example' as const, tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() };
 const expense = {
   id: crypto.randomUUID(),
   date: '2026-12-19',

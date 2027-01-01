@@ -40,7 +40,18 @@ import { callVault, ReportedBatchNotice, type HouseholdCommand } from './vault-s
 
 import type { RuntimeOutcome } from '@visomi-stack/web-shared-observability';
 
-const expenseFields = ['id', 'payer', 'amount-minor', 'date', 'description', 'group', 'items', 'account', 'account-id'];
+const expenseFields = [
+  'id',
+  'payer',
+  'amount-minor',
+  'date',
+  'description',
+  'group',
+  'items',
+  'account',
+  'account-id',
+  'merchant',
+];
 const contributionFields = ['id', 'member', 'amount-minor', 'date', 'note', 'account-id'];
 const accountOptions = ['id', 'name', 'opening-minor', 'opening-date'];
 const purchaseItemFields = ['id', 'item-id', 'name', 'quantity', 'unit', 'unit-price-minor', 'category'];
@@ -366,10 +377,12 @@ function entryOperation(
 
   const groupLabel = option('group');
   const accountLabel = option('account');
+  const merchantId = option('merchant');
   const payerFields = {
     payerId: option('payer'),
     description: option('description'),
     items: itemJson(option('items')),
+    merchantId: action === 'edit' ? clearable(merchantId) : merchantId,
     group: action === 'edit' ? clearable(groupLabel) : groupLabel,
     account: action === 'edit' ? clearable(accountLabel) : accountLabel,
   };

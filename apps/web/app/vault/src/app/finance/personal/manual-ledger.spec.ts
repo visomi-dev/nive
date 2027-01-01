@@ -498,7 +498,7 @@ it('keeps an old movement edit after cancel and rejects stale confirmation befor
 
   await fixture.whenStable();
 
-  expect(dialog()?.textContent).toContain('$12 → $15');
+  expect(dialog()?.textContent).toContain('MXN\u00a012 → MXN\u00a015');
   button('Cancel', dialog()!).click();
 
   await fixture.whenStable();
@@ -524,7 +524,7 @@ it('keeps an old movement edit after cancel and rejects stale confirmation befor
 
   await fixture.whenStable();
 
-  expect(dialog()?.textContent).toContain('$13 → $15');
+  expect(dialog()?.textContent).toContain('MXN\u00a013 → MXN\u00a015');
   button('Save changes', dialog()!).click();
 
   await fixture.whenStable();

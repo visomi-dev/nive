@@ -12,6 +12,7 @@ import { ExampleVaultPairing } from '../example-vault-pairing';
 import { ExampleVaultDevices } from './example-vault-devices';
 
 const target = {
+  product: 'synthetic-example' as const,
   tenantId: '11111111-1111-4111-8111-111111111111',
   scopeId: '22222222-2222-4222-8222-222222222222',
   objectId: '33333333-3333-4333-8333-333333333333',
@@ -181,4 +182,11 @@ it('keeps the vault link hidden while recovery replaces a competing setup wrappe
   });
 
   expect(vaultLinks()).toHaveLength(1);
+  const link = new URL(vaultLinks()[0].href, 'https://example.test');
+
+  expect(Object.fromEntries(link.searchParams)).toEqual({
+    tenantId: target.tenantId,
+    scopeId: target.scopeId,
+    objectId: target.objectId,
+  });
 });

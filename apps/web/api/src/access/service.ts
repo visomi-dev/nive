@@ -2,9 +2,13 @@ import { randomUUID } from 'node:crypto';
 
 import { authSchema, productPolicyHash, persistenceSchema, vaultSchema, type Database } from '@visomi-stack/backend-db';
 import {
+  legacyVaultProduct,
   parseProductPolicy,
+  vaultPolicy,
+  vaultProductSchema,
   type PersistenceAction,
   type ProductPolicy,
+  type VaultProduct,
   type VaultWorkspaceKind,
 } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
@@ -14,14 +18,23 @@ import type { z } from 'zod';
 
 import { lockIdentity, requireFull, type Principal, type Transaction } from '../auth/shared/identity';
 import { vaultRegistry } from '../db/vault-access';
+import { validatePersistenceComposition } from '../db/composition';
+import {
+  matchingVaultPolicies,
+  newVaultProduct,
+  requireProductAware,
+  requireUnfrozenVaults,
+  requireVaultPolicy,
+  vaultPolicies,
+} from '../db/vault-product';
 import { householdOwner } from '../household/scope';
 
 import { grantInputSchema, memberInputSchema, scopeInputSchema, targetSchema, type AccessTarget } from './contracts';
 
 const { tenants, scopes, memberships, grants } = persistenceSchema;
-const { keyChallenges, keyScopes, opaqueUnits } = vaultSchema;
+const { opaqueUnits } = vaultSchema;
 
-export type SessionActor = { sessionId: string; principal: Principal };
+export type SessionActor = { sessionId: string; principal: Principal; productAware?: boolean };
 export type ScopeAccess = {
   tx: Transaction;
   actor: SessionActor;
@@ -74,127 +87,97 @@ const actions: Record<string, readonly PersistenceAction[]> = {
 /** All authority checks and work share the caller's transaction and tenant lock. */
 export class Access {
   private readonly manifest: ProductPolicy;
-  private readonly policyHash: string;
 
   constructor(
     private readonly database: Database,
     policy: ProductPolicy,
     readonly householdBlocks = false,
     readonly householdAccounts = false,
+    private readonly policies = [
+      { product: vaultProductSchema.parse(policy.product), hash: productPolicyHash(policy) },
+    ],
   ) {
     this.manifest = parseProductPolicy(policy);
-    this.policyHash = productPolicyHash(this.manifest);
+  }
+
+  static vault(database: Database, householdBlocks = false, householdAccounts = false) {
+    return new Access(
+      database,
+      validatePersistenceComposition(vaultPolicy(newVaultProduct)),
+      householdBlocks,
+      householdAccounts,
+      vaultPolicies,
+    );
   }
 
   get policy(): ProductPolicy {
     return parseProductPolicy(this.manifest);
   }
 
-  async createTenant(actor: SessionActor) {
-    return this.database.transaction(async (tx) => {
-      await this.identity(tx, actor);
-
-      return this.insertTenant(tx, actor.principal.id);
-    });
+  createTenant(actor: SessionActor) {
+    return this.withAccount(actor, (tx) => this.insertTenant(tx, actor.principal.id));
   }
 
   async startVault(
     actor: SessionActor,
     { additional = false, kind = 'personal' }: { additional?: boolean; kind?: VaultWorkspaceKind },
+    creationProduct?: VaultProduct,
   ) {
+    const product = vaultProductSchema.parse(creationProduct ?? this.manifest.product);
+
     return this.database.transaction(async (tx) => {
       // The account row lock is shared by setup and bootstrap, including requests from other sessions.
       await this.identity(tx, actor);
 
-      const [pending] = await this.pendingVault(tx, actor.principal.id, kind);
+      await requireUnfrozenVaults(tx, actor.principal.id, creationProduct !== undefined);
+
+      const [pending] = await this.pendingVault(tx, actor.principal.id, kind, creationProduct);
 
       if (pending) {
+        requireProductAware(pending.product, actor.productAware, actor.principal.method !== 'local-agent');
+
         return pending;
       }
 
       const [enrolled] = await this.vaultWorkspaces(tx, actor.principal.id, {
         includeDeleting: kind === 'family',
         kind,
+        product: creationProduct,
       }).limit(1);
+
+      if (actor.productAware === false) {
+        const [incompatible] = await this.vaultWorkspaces(tx, actor.principal.id, {
+          includeDeleting: true,
+          kind,
+          requiresUpdate: true,
+        }).limit(1);
+
+        if (incompatible) {
+          requireProductAware(incompatible.product, false, actor.principal.method !== 'local-agent');
+        }
+      }
 
       if (enrolled && (!additional || kind === 'family')) {
         return null;
       }
 
-      const { tenantId } = await this.insertTenant(tx, actor.principal.id, kind);
+      requireProductAware(product, actor.productAware, actor.principal.method !== 'local-agent');
+      const { tenantId } = await this.insertTenant(tx, actor.principal.id, kind, product);
       const scopeId = randomUUID();
 
       await tx
         .insert(scopes)
         .values({ id: scopeId, tenantId, parentId: tenantId, kind: 'resource', objectBackup: true });
 
-      return { tenantId, scopeId };
+      return { tenantId, scopeId, product };
     });
   }
 
-  async listVaultWorkspaces(
-    actor: SessionActor,
-    { after, limit, includeDeleting }: { after?: string; limit: number; includeDeleting?: string },
-  ) {
+  async withAccount<T>(actor: SessionActor, work: (tx: Transaction) => Promise<T>): Promise<T> {
     return this.database.transaction(async (tx) => {
       await this.identity(tx, actor);
 
-      const rows = await this.vaultWorkspaces(tx, actor.principal.id, {
-        after,
-        includeDeleting: includeDeleting === 'true',
-      }).limit(limit + 1);
-      const page = rows.slice(0, limit);
-      const pending = await this.pendingVault(tx, actor.principal.id, 'personal');
-
-      return {
-        items: page.map((item) => ({ ...item, createdAt: item.createdAt.toISOString() })),
-        next: rows.length > limit ? page.at(-1)!.scopeId : null,
-        pendingSetup: pending.length > 0,
-      };
-    });
-  }
-
-  async listVaultPairings(actor: SessionActor) {
-    return this.database.transaction(async (tx) => {
-      await this.identity(tx, actor);
-
-      const workspaces = this.vaultWorkspaces(tx, actor.principal.id).as('pairing_workspaces');
-
-      return tx
-        .select({
-          tenantId: keyChallenges.tenantId,
-          scopeId: keyChallenges.scopeId,
-          objectId: sql<string>`coalesce(${workspaces.objectId}, ${keyChallenges.scopeId})`,
-          requestId: keyChallenges.id,
-          kind: workspaces.kind,
-        })
-        .from(keyChallenges)
-        .innerJoin(
-          workspaces,
-          and(eq(workspaces.tenantId, keyChallenges.tenantId), eq(workspaces.scopeId, keyChallenges.scopeId)),
-        )
-        .innerJoin(
-          keyScopes,
-          and(
-            eq(keyScopes.tenantId, keyChallenges.tenantId),
-            eq(keyScopes.scopeId, keyChallenges.scopeId),
-            eq(keyScopes.domain, keyChallenges.domain),
-          ),
-        )
-        .where(
-          and(
-            eq(keyChallenges.ownerId, actor.principal.id),
-            or(eq(workspaces.owner, true), eq(workspaces.kind, 'family')),
-            eq(keyChallenges.domain, 'private-resources'),
-            eq(keyScopes.phase, 'ready'),
-            isNull(keyChallenges.consumedAt),
-            gt(keyChallenges.expiresAt, new Date()),
-            sql`${keyChallenges.value} ? 'proof'`,
-            sql`${keyChallenges.value}->'key'->>'generation' = ${keyScopes.generation}::text`,
-          ),
-        )
-        .orderBy(desc(keyChallenges.expiresAt), asc(keyChallenges.id))
-        .limit(32);
+      return work(tx);
     });
   }
 
@@ -265,6 +248,8 @@ export class Access {
         allowedActions = actions[grant.role];
       }
 
+      requireProductAware(tenant.product, actor.productAware, actor.principal.method !== 'local-agent');
+
       return work({ tx, actor, target, tenant, scope, ancestry, membership, actions: allowedActions });
     });
   }
@@ -280,13 +265,13 @@ export class Access {
 
       const [tenant] = await tx.select().from(tenants).where(eq(tenants.id, tenantId)).for('update');
 
-      if (tenant?.product !== this.policy.product) {
+      const policy = this.policies.find(({ product }) => product === tenant?.product);
+
+      if (!tenant || !policy) {
         throw new HttpError(403, 'scope_access_denied');
       }
 
-      if (tenant.policyHash !== this.policyHash) {
-        throw new HttpError(409, 'policy_migration_required');
-      }
+      requireVaultPolicy(tenant.policyHash, policy.hash);
 
       return work(tx, tenant);
     });
@@ -446,9 +431,20 @@ export class Access {
       includeDeleting?: boolean;
       kind?: VaultWorkspaceKind;
       lock?: boolean;
+      requiresUpdate?: boolean;
+      legacyOnly?: boolean;
+      product?: VaultProduct;
     } = {},
   ) {
-    const { after, includeDeleting = false, kind, lock = false } = options;
+    const {
+      after,
+      includeDeleting = false,
+      kind,
+      lock = false,
+      requiresUpdate = false,
+      legacyOnly = false,
+      product,
+    } = options;
     const directGrant = alias(grants, 'workspace_grant');
     const rootGrant = alias(grants, 'workspace_root_grant');
     const objectId = sql<string | null>`(
@@ -470,6 +466,7 @@ export class Access {
         createdAt: tenants.createdAt,
         owner: memberships.owner,
         kind: tenants.vaultKind,
+        product: sql<VaultProduct>`${tenants.product}`.as('workspace_product'),
         objectId,
         ...(includeDeleting ? { deletingBackup: scopes.deletingBackup } : {}),
       })
@@ -496,8 +493,9 @@ export class Access {
         and(
           eq(memberships.userId, userId),
           isNull(memberships.revokedAt),
-          eq(tenants.product, this.manifest.product),
-          eq(tenants.policyHash, this.policyHash),
+          matchingVaultPolicies(this.policies, requiresUpdate, true),
+          legacyOnly ? eq(tenants.product, legacyVaultProduct) : undefined,
+          product ? eq(tenants.product, product) : undefined,
           eq(scopes.kind, 'resource'),
           eq(scopes.objectBackup, true),
           or(eq(memberships.owner, true), inArray(sql`coalesce(${directGrant.role}, ${rootGrant.role})`, readable)),
@@ -513,21 +511,9 @@ export class Access {
     return lock ? query.for('update', { of: tenants }) : query;
   }
 
-  private async insertTenant(tx: Transaction, userId: string, vaultKind: VaultWorkspaceKind = 'personal') {
-    const id = randomUUID();
-
-    await tx.insert(tenants).values({ id, product: this.manifest.product, policyHash: this.policyHash, vaultKind });
-
-    await tx.insert(scopes).values({ id, tenantId: id, kind: 'tenant' });
-
-    await tx.insert(memberships).values({ tenantId: id, userId, owner: true, ...householdOwner(vaultKind) });
-
-    return { tenantId: id, scopeId: id };
-  }
-
-  private pendingVault(tx: Transaction, userId: string, kind: VaultWorkspaceKind) {
+  pendingVault(tx: Transaction, userId: string, kind: VaultWorkspaceKind, product?: VaultProduct) {
     return tx
-      .select({ tenantId: tenants.id, scopeId: scopes.id })
+      .select({ tenantId: tenants.id, scopeId: scopes.id, product: sql<VaultProduct>`${tenants.product}` })
       .from(memberships)
       .innerJoin(tenants, eq(tenants.id, memberships.tenantId))
       .innerJoin(scopes, and(eq(scopes.tenantId, tenants.id), eq(scopes.parentId, tenants.id)))
@@ -536,8 +522,8 @@ export class Access {
           eq(memberships.userId, userId),
           eq(memberships.owner, true),
           isNull(memberships.revokedAt),
-          eq(tenants.product, this.manifest.product),
-          eq(tenants.policyHash, this.policyHash),
+          matchingVaultPolicies(this.policies),
+          product ? eq(tenants.product, product) : undefined,
           eq(scopes.kind, 'resource'),
           eq(scopes.objectBackup, true),
           eq(scopes.deletingBackup, false),
@@ -547,6 +533,28 @@ export class Access {
       )
       .orderBy(desc(tenants.createdAt), asc(scopes.id))
       .limit(1);
+  }
+
+  private async insertTenant(
+    tx: Transaction,
+    userId: string,
+    vaultKind: VaultWorkspaceKind = 'personal',
+    product = this.manifest.product,
+  ) {
+    const id = randomUUID();
+    const hash = this.policies.find((policy) => policy.product === product)?.hash;
+
+    if (!hash) {
+      throw new HttpError(403, 'scope_access_denied');
+    }
+
+    await tx.insert(tenants).values({ id, product, policyHash: hash, vaultKind });
+
+    await tx.insert(scopes).values({ id, tenantId: id, kind: 'tenant' });
+
+    await tx.insert(memberships).values({ tenantId: id, userId, owner: true, ...householdOwner(vaultKind) });
+
+    return { tenantId: id, scopeId: id };
   }
 
   private async identity(tx: Transaction, actor: SessionActor) {

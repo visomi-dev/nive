@@ -478,7 +478,15 @@ export function readImportCfdi(
 
   return {
     ...parsed,
-    rows: owner ? parsed.rows : parsed.rows.map((row) => ({ ...row, cfdiNeedsOwnerRfc: true })),
+    rows: parsed.rows.map((row) => {
+      if (!owner) {
+        return { ...row, cfdiNeedsOwnerRfc: true };
+      }
+
+      return owner.side === 'received' && type === 'I' && row.kind === 'expense'
+        ? { ...row, merchantIssuer: owner.counterparty }
+        : row;
+    }),
     skipped: 0,
   };
 }

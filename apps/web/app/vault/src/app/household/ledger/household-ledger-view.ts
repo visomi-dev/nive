@@ -18,9 +18,10 @@ import type { ElementRef } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { shiftSpendingMonth, formatMoney, localCalendarDate } from '@nive/finance';
+import { shiftSpendingMonth, formatMoney, localCalendarDate, merchantWritesEnabled } from '@nive/finance';
 import {
   householdCapacity,
+  changeHouseholdMerchants,
   householdCapacityActionNoticeAt,
   householdCapacityNoticeAt,
   dueRecurring,
@@ -42,6 +43,13 @@ import {
 import { Alert, Button, Field, Heading, Input, Link, LinkButton, Select, Text } from '@nive/web-angular/ui';
 
 import { injectFinanceSaveFeedback } from '../../finance/finance-save-notice';
+import { ExpenseMerchant } from '../../finance/merchants/expense-merchant/expense-merchant';
+import {
+  expenseMerchantChoice,
+  merchantDirectoryVisible,
+  type MerchantSelection,
+  type NewExpenseMerchant,
+} from '../../finance/merchants/merchant-view';
 import { LedgerDay } from '../../finance/personal/ledger-day';
 import { LedgerDate, formatLedgerMoney, ledgerDayFormatter } from '../../finance/personal/ledger-view';
 import { OverviewAccounts } from '../../shared/overview-accounts/overview-accounts';
@@ -105,6 +113,7 @@ type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: 
     LedgerDate,
     ExpenseItemsDetail,
     ExpenseItemsEditor,
+    ExpenseMerchant,
     HouseholdExpenseAccount,
     HouseholdAccountPicker,
     OverviewAccounts,
@@ -179,6 +188,18 @@ export class HouseholdLedgerView {
         : '';
     },
   });
+  protected readonly merchantSelection = linkedSignal({
+    source: this.edit,
+    computation: (edit): MerchantSelection | undefined => {
+      const entry = edit?.entry;
+
+      return entry && 'merchantId' in entry && entry.merchantId ? { merchantId: entry.merchantId } : undefined;
+    },
+  });
+  protected readonly merchantDescription = linkedSignal({
+    source: this.edit,
+    computation: (edit) => this.description(edit?.entry),
+  });
 
   protected readonly accounts = computed(() => this.ledger().accounts ?? []);
   protected readonly accountRows = computed(() =>
@@ -232,6 +253,7 @@ export class HouseholdLedgerView {
   );
   protected readonly selected = computed(() => findHouseholdEntry(this.ledger(), this.fragment()));
   protected readonly monthName = computed(() => this.longMonth.format(new Date(`${this.month()}-01T00:00:00Z`)));
+  protected readonly showMerchants = computed(() => merchantDirectoryVisible(this.ledger().merchants ?? []));
   protected readonly warnItems = computed(() => this.ledger().expenses.every(({ items }) => !items?.length));
   protected readonly toPay = computed<ToPayGroup[]>(() => {
     const today = this.today();
@@ -259,6 +281,7 @@ export class HouseholdLedgerView {
       }));
   });
 
+  protected readonly merchantWritesEnabled = merchantWritesEnabled;
   protected readonly shortcuts = householdShortcuts;
   protected readonly icons = actionRowIcons;
   protected readonly expenseItems = householdExpenseItemsFor;
@@ -312,8 +335,8 @@ export class HouseholdLedgerView {
     return formatMoney(value, this.ledger().currency);
   }
 
-  protected money(value: string): string {
-    return formatLedgerMoney(value, this.ledger().currency, this.locale, 'own', true);
+  protected money(value: string, display: 'own' | 'code' = 'own'): string {
+    return formatLedgerMoney(value, this.ledger().currency, this.locale, display, true);
   }
 
   protected participant(entry: Entry | undefined): string {
@@ -400,16 +423,22 @@ export class HouseholdLedgerView {
   protected async submitEntry(event: Event, form: HTMLFormElement, edit: Edit): Promise<void> {
     event.preventDefault();
     const fields = new FormData(form);
+    const selection = merchantWritesEnabled && edit.kind === 'expense' ? this.merchantSelection() : undefined;
+    const { merchantId, newMerchant } = expenseMerchantChoice(selection);
 
-    await this.apply(() => {
-      const id = edit.entry?.id ?? this.draftEntryId() ?? crypto.randomUUID();
-      const amountMinor = householdEntryAmount(fields, this.ledger().currency);
-      const items = this.itemEditor()?.read(amountMinor);
+    await this.apply(
+      () => {
+        const id = edit.entry?.id ?? this.draftEntryId() ?? crypto.randomUUID();
+        const amountMinor = householdEntryAmount(fields, this.ledger().currency);
+        const items = this.itemEditor()?.read(amountMinor);
 
-      this.draftEntryId.set(id);
+        this.draftEntryId.set(id);
 
-      return items === null ? null : householdEntryChange(edit, fields, id, amountMinor, items);
-    }, edit);
+        return items === null ? null : householdEntryChange(edit, fields, id, { amountMinor, merchantId }, items);
+      },
+      edit,
+      newMerchant,
+    );
   }
 
   protected async rename(event: Event, form: HTMLFormElement): Promise<void> {
@@ -440,7 +469,11 @@ export class HouseholdLedgerView {
     this.message.set('');
   }
 
-  private async apply(change: () => HouseholdChange | null, original?: EntrySnapshot): Promise<void> {
+  private async apply(
+    change: () => HouseholdChange | null,
+    original?: EntrySnapshot,
+    newMerchant?: NewExpenseMerchant,
+  ): Promise<void> {
     if (!this.store.canSave()) {
       return;
     }
@@ -462,7 +495,11 @@ export class HouseholdLedgerView {
             throw new Error('household_ledger_changed');
           }
 
-          return applyHouseholdEntryChange(ledger, operation);
+          const prepared = newMerchant
+            ? changeHouseholdMerchants(ledger, { kind: 'add', value: { name: newMerchant.name } }, newMerchant.id)
+            : ledger;
+
+          return applyHouseholdEntryChange(prepared, operation);
         },
         undefined,
         save.beforeWrite,

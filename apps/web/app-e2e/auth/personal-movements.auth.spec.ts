@@ -261,7 +261,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   const voidDialog = page.getByRole('dialog', { name: 'Void movement?' });
 
-  await expect(voidDialog.getByText('Amount: $25')).toBeVisible();
+  await expect(voidDialog.getByText('Amount: MXN 25')).toBeVisible();
 
   const cancelVoid = voidDialog.getByRole('button', { name: 'Cancel' });
   const confirmVoid = voidDialog.getByRole('button', { name: 'Void movement', exact: true });
@@ -304,7 +304,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   const archiveDialog = page.getByRole('dialog', { name: 'Archive account?' });
 
-  await expect(archiveDialog.getByText('Savings · $0')).toBeVisible();
+  await expect(archiveDialog.getByText('Savings · MXN 0')).toBeVisible();
 
   await archiveDialog.getByRole('button', { name: 'Archive account', exact: true }).click();
 
@@ -420,7 +420,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
 
   await save.click();
 
-  await expect(editDialog.getByText('Amount: $5 → $6')).toBeVisible();
+  await expect(editDialog.getByText('Amount: MXN 5 → MXN 6')).toBeVisible();
 
   await editDialog.getByRole('button', { name: 'Cancel' }).click();
 

@@ -1,0 +1,95 @@
+<div>
+  <button
+    #row
+    type="button"
+    class="workspace-entry-row expense-merchant-row w-full text-start wrap-anywhere ui-focus-ring"
+    aria-haspopup="dialog"
+    [disabled]="disabled()"
+    (click)="picker.open()"
+  >
+    <strong i18n="@@merchantField">Merchant</strong>
+
+    <span class="text-end">
+      @if (pickedName(); as name) {
+        {{ name }}
+      } @else {
+        <span class="font-semibold text-brand" i18n="@@merchantAdd">Add merchant</span>
+      }
+
+      <span aria-hidden="true">›</span>
+    </span>
+  </button>
+</div>
+
+@if (!dismissed() && candidate(); as match) {
+  <section
+    class="mt-3 grid gap-2 rounded-xl border border-brand/30 bg-brand/5 p-3"
+    [attr.aria-labelledby]="prefix() + '-merchant-suggestion'"
+  >
+    <h2 appUI uiSize="sm" [id]="prefix() + '-merchant-suggestion'">{{ prompt(match.merchant.name) }}</h2>
+
+    <p class="text-sm text-muted">
+      @switch (match.reason) {
+        @case ('shared_identification') {
+          <ng-container i18n="@@merchantSharedId">Several merchants use this RFC.</ng-container>
+        }
+        @case ('alias') {
+          <ng-container i18n="@@merchantAliasMatch">It matches another name you saved.</ng-container>
+        }
+        @case ('exact') {
+          <ng-container i18n="@@merchantExactMatch">The RFC matches.</ng-container>
+        }
+        @default {
+          <ng-container i18n="@@merchantNameMatch">The name matches.</ng-container>
+        }
+      }
+    </p>
+
+    <div class="flex flex-wrap gap-1">
+      <button
+        appUI
+        type="button"
+        variant="secondary"
+        size="sm"
+        [disabled]="disabled()"
+        (click)="selection.set({ merchantId: match.merchant.id }); row.focus()"
+        i18n="@@merchantSuggestionYes"
+      >
+        Yes, link it
+      </button>
+
+      <button
+        appUI
+        type="button"
+        variant="ghost"
+        size="sm"
+        aria-haspopup="dialog"
+        [disabled]="disabled()"
+        (click)="picker.open()"
+        i18n="@@merchantSuggestionAnother"
+      >
+        Choose another
+      </button>
+
+      <button
+        appUI
+        type="button"
+        variant="ghost"
+        size="sm"
+        [disabled]="disabled()"
+        (click)="dismissed.set(true); row.focus()"
+        i18n="@@merchantSuggestionLater"
+      >
+        Not now
+      </button>
+    </div>
+  </section>
+}
+
+<app-merchant-picker
+  #picker
+  [prefix]="prefix()"
+  [merchants]="merchants()"
+  [selection]="selection()"
+  (picked)="selection.set($event); row.focus()"
+/>

@@ -5,10 +5,16 @@ import {
   assistantJobKeyKind,
   assistantJobKeyReaderOffer,
   exampleWorkspaceTargetSchema,
+  legacyVaultProduct,
+  niveVaultProduct,
   serializeDataEnvelope,
   syncCheckpointMessage,
+  vaultProductHeader,
+  vaultProductProtocol,
+  vaultWorkspaceResponseSchema,
   type MembershipPayload,
   type SyncHead,
+  type VaultProduct,
 } from '@visomi-stack/shared-db';
 import { and, eq, sql } from 'drizzle-orm';
 import { expect, it } from 'vitest';
@@ -49,11 +55,21 @@ const initial = { cursor: 0, checkpoint: null };
 const currentOffer = [2, assistantJobKeyReaderOffer];
 const upgradeRequired = { status: 409, body: { error: 'job_key_reader_required' } };
 
-async function setup(inline = false) {
+async function setup(inline = false, product: VaultProduct = legacyVaultProduct) {
   const f = await fixture();
-  const { owner } = f;
-  const workspace = await owner.call('/vault/workspaces/setup', 'POST', {});
-  const target = exampleWorkspaceTargetSchema.parse(workspace.body);
+  const legacy = product === legacyVaultProduct;
+  const owner = legacy
+    ? f.owner
+    : {
+        ...f.owner,
+        call: (path: string, method?: string, body?: unknown, headers?: Record<string, string>) =>
+          f.owner.call(path, method, body, { ...headers, [vaultProductHeader]: vaultProductProtocol }),
+      };
+  const access = legacy ? new Access(resource.db, policy) : Access.vault(resource.db);
+  const workspace = await (legacy
+    ? owner.call('/vault/workspaces/setup', 'POST', {}).then(({ body }) => body)
+    : access.startVault(owner.actor, {}, product));
+  const { product: _product, ...target } = vaultWorkspaceResponseSchema.parse(workspace);
 
   if (inline) {
     await resource.db
@@ -63,10 +79,9 @@ async function setup(inline = false) {
   }
 
   const path = vaultBase(target);
-  const access = new Access(resource.db, policy);
   const ready = () => access.withScope(owner.actor, target, 'read', allJobKeyReadersSupported);
   const device = identity();
-  const proof = await boot({ ...f, target }, device);
+  const proof = await boot({ owner, target }, device);
   const roster = () => membershipHead(owner, target);
 
   async function approval(
@@ -109,7 +124,7 @@ async function setup(inline = false) {
       .from(keyDevices)
       .where(and(eq(keyDevices.scopeId, target.scopeId), eq(keyDevices.id, id)));
 
-  return { ...f, target, path, ready, device, proof, roster, approval, change, signing, pull, reports };
+  return { ...f, owner, target, path, ready, device, proof, roster, approval, change, signing, pull, reports };
 }
 
 it('accepts old pulls, rejects edited offers, and stores only changed reports for the verified identity', async () => {
@@ -336,11 +351,17 @@ it('fails closed for a non-Personal or uninitialized roster and an active device
   await expect(ready()).resolves.toBe(false);
 });
 
-it.each(['inline', 'object-backed'] as const)(
-  'requires a fresh report against live and retained job keys on the %s stream',
-  async (storage) => {
+it.each([
+  ['inline', legacyVaultProduct],
+  ['object-backed', legacyVaultProduct],
+  ['object-backed', niveVaultProduct],
+] as const)(
+  'requires a fresh report against live and retained job keys on the %s %s stream',
+  async (storage, product) => {
     const inline = storage === 'inline';
-    const f = await setup(inline);
+    const f = await setup(inline, product);
+
+    expect(f.proof.key.product).toBe(product);
     const ordinary = push(f.device, f.proof, { id: '88888888-8888-8888-8888-888888888888' });
     const saved = await f.owner.call(`${f.path}/sync/push`, 'POST', ordinary);
     const first = pushHead(saved.body);

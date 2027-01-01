@@ -411,13 +411,15 @@ test(
 
         await expect(beans).toHaveAttribute('aria-pressed', 'false');
 
-        const todo = owner.getByRole('list', { name: 'Artículos' });
-        const cart = owner.getByRole('region', { name: 'Ya en el carrito' });
+        const checklist = owner.locator('app-household-purchases');
+        const pantry = checklist.getByRole('list', { name: 'Despensa' });
         const record = owner.getByRole('button', { name: 'Registrar compra', exact: true });
 
-        await expect(todo.getByRole('listitem').last()).toHaveText('Agregar artículo');
+        await expect(checklist.getByRole('button', { name: 'Agregar artículo' })).toBeVisible();
 
-        await expect(todo.getByRole('button', { name: 'Editar Frijol', exact: true })).toBeVisible();
+        await expect(pantry.getByRole('button', { name: 'Editar Frijol', exact: true })).toBeVisible();
+
+        await expect(pantry.getByRole('listitem').first()).toContainText('Frijol');
 
         const actions = await openMoreOptions(owner);
 
@@ -457,9 +459,9 @@ test(
           .toBe(0);
 
         const recordBounds = await record.boundingBox();
-        const todoBounds = await todo.boundingBox();
+        const pantryBounds = await pantry.boundingBox();
 
-        expect(recordBounds?.width).toBe(todoBounds?.width);
+        expect(recordBounds?.width).toBe(pantryBounds?.width);
         expect(recordBounds?.height).toBeGreaterThanOrEqual(50);
 
         await auditShopping(owner);
@@ -474,13 +476,15 @@ test(
 
         await owner.context().setOffline(true);
 
+        await beans.focus();
+
         await beans.press('Space');
 
-        await expect(todo.getByRole('button', { name: /^Frijol/ })).toHaveCount(0);
+        await expect(pantry.getByRole('button', { name: /^Frijol/ })).toHaveAttribute('aria-pressed', 'true');
 
-        await expect(cart.getByRole('button', { name: /^Frijol/ })).toHaveAttribute('aria-pressed', 'true');
+        await expect(beans).toBeFocused();
 
-        await expect(todo.getByRole('button', { name: /^Manzanas/ })).toBeFocused();
+        await expect(pantry.getByRole('listitem').first()).toContainText('Frijol');
 
         await owner.getByRole('button', { name: /^Manzanas/ }).tap();
 
@@ -491,6 +495,11 @@ test(
         await expect(owner.getByText('Tus marcas siguen pendientes de guardar.')).toBeVisible();
 
         await capture(owner, '08-offline-ticks', owner.getByRole('button', { name: /^Limones/ }));
+
+        const tortillaList = checklist.getByRole('list', { name: 'Panadería' });
+        const tortillaOrder = await tortillaList.getByRole('listitem').allTextContents();
+
+        expect(tortillaOrder[0]).toContain('Tortillas');
 
         await raceChecklistWrites(owner, member);
 
@@ -506,7 +515,7 @@ test(
 
         await expect(owner.getByRole('button', { name: /^Limones/ })).toContainText('Sin precio');
 
-        await expect(cart.getByRole('listitem').last()).toContainText('Tortillas');
+        await expect(tortillaList.getByRole('listitem')).toHaveText(tortillaOrder);
 
         await capture(owner, '04-partly-checked');
 
@@ -549,9 +558,9 @@ test(
 
         await expect(owner.getByText('Diferencia con el estimado')).toBeVisible();
 
-        await expect(cart.getByRole('listitem')).toHaveCount(4);
+        await expect(checklist.getByRole('listitem')).toHaveCount(4);
 
-        await expect(cart.getByRole('button')).toHaveCount(0);
+        await expect(checklist.getByRole('list').getByRole('button')).toHaveCount(0);
 
         await capture(owner, '06-recorded');
 
@@ -686,9 +695,9 @@ test('lists Personal spending separately for two currencies', { tag: '@personal'
 
   await page.locator('#personal-movement-months-toggle').click();
 
-  const row = panel.getByRole('button', { name: /MXN.*USD/ });
+  const row = panel.getByRole('button', { name: /\$180.*USD/ });
 
-  await expect(row).toContainText(/MXN\s*180/);
+  await expect(row).toContainText(/\$180\b/);
 
   await expect(row).toContainText(/USD\s*12\.50/);
 
@@ -696,5 +705,5 @@ test('lists Personal spending separately for two currencies', { tag: '@personal'
 
   await row.click();
 
-  await expect(panel.getByRole('button', { name: /MXN.*USD/ })).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: /\$180.*USD/ })).toHaveCount(0);
 });

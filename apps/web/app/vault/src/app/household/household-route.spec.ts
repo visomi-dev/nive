@@ -17,6 +17,11 @@ it.each([
   'expenses/recurring',
   'expenses/copy',
   'expenses/charts',
+  'merchants',
+  'merchants/add',
+  'merchants/detail',
+  'merchants/edit',
+  'merchants/unlinked',
   'settings',
   'settings/people',
   'settings/invitations',
@@ -35,6 +40,7 @@ it.each([
 it.each([
   '/household/invite',
   `/household/expenses/${id}`,
+  `/household/merchants/${id}`,
   `/household/expenses/edit;id=${id}`,
   '/household/settings/unknown',
 ])('leaves %s outside the routed workspace', (path) => {

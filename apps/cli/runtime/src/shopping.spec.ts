@@ -30,7 +30,10 @@ const signal = new AbortController().signal;
 it('routes shopping through CLI and MCP and writes one backdated expense on retry', async () => {
   const head: MembershipHead = {
     ownerId: accountId,
-    key: { ...vaultLocalKey({ tenantId: accountId, scopeId: movementId }), generation: 1 },
+    key: {
+      ...vaultLocalKey({ product: 'synthetic-example', tenantId: accountId, scopeId: movementId }),
+      generation: 1,
+    },
     pin: { epoch: 1, checkpoint: 'A'.repeat(43) },
     members: new Map(),
     previouslyEnrolled: new Set(),

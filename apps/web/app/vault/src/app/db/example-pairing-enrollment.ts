@@ -26,7 +26,8 @@ import type { ClientDatabase } from '../shared/db/database';
 import type { DatabaseHttp } from '../shared/db/http';
 import type { VaultSession } from '../shared/vault/vault-session';
 
-import { vaultLocalKey, rosterSchema, type VaultTarget } from './vault-contracts';
+import { vaultLocalKey, vaultPrivatePath, rosterSchema, type VaultTarget } from './vault-contracts';
+import { rethrowVaultDenial, rollbackVaultDenial } from './vault-workspace-product';
 import { DeferredRecovery } from './deferred-recovery';
 import { installApprovedKey, requirePasskeyBindingUse } from './vault-enrollment';
 import { deliveryRecipient, recoverCheckpointApproval, type readRecovery } from './example-vault-recovery';
@@ -73,12 +74,13 @@ export class ExamplePairingEnrollment {
       if (
         error instanceof HttpErrorResponse &&
         error.status === 404 &&
-        error.error?.error === 'device_delivery_unavailable'
+        error.error?.error === 'device_delivery_unavailable' &&
+        !rollbackVaultDenial(error, this.options.target.product)
       ) {
         return false;
       }
 
-      throw error;
+      rethrowVaultDenial(error, this.options.target.product);
     }
   }
 
@@ -372,16 +374,18 @@ export class ExamplePairingEnrollment {
     return encodeBytes(new Uint8Array(digest));
   }
 
-  static async readRoster(api: DatabaseHttp, path: string, signal: AbortSignal): Promise<VaultRoster> {
-    const raw = await api.vault(`${path}/devices`, undefined, signal, 'GET', {
-      waitIfLimited: true,
-    });
+  static async readRoster(api: DatabaseHttp, target: VaultTarget, signal: AbortSignal): Promise<VaultRoster> {
+    const raw = await api
+      .vault(`${vaultPrivatePath(target)}/devices`, undefined, signal, 'GET', {
+        waitIfLimited: true,
+      })
+      .catch((error: unknown) => rethrowVaultDenial(error, target.product));
 
     return rosterSchema.parse(raw);
   }
 
   async roster(ownerId: string, signal: AbortSignal): Promise<VaultRoster> {
-    const registry = await ExamplePairingEnrollment.readRoster(this.options.api, this.options.path, signal);
+    const registry = await ExamplePairingEnrollment.readRoster(this.options.api, this.options.target, signal);
 
     this.checkRoster(registry, ownerId);
 

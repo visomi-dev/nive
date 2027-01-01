@@ -26,6 +26,11 @@ import {
   nextMembership,
   syncCheckpointMessage,
   syncWriteMembers,
+  legacyVaultProduct,
+  niveVaultProduct,
+  vaultProductHeader,
+  vaultProductProtocol,
+  type VaultProduct,
   type DataEnvelope,
   type SyncBatch,
   type SyncEvent,
@@ -152,6 +157,8 @@ async function fixture(
     protocol = 2,
     objectId = '33333333-3333-4333-8333-333333333333',
     use = 'personal',
+    product = legacyVaultProduct,
+    tabStorage,
     ...routeData
   }: {
     offlinePersonal?: boolean;
@@ -159,16 +166,19 @@ async function fixture(
     protocol?: 1 | 2;
     objectId?: string;
     use?: VaultPasskeyUse;
+    product?: VaultProduct;
+    tabStorage?: Storage;
   } = {},
 ) {
   const target = {
+    product,
     tenantId: '11111111-1111-4111-8111-111111111111',
     scopeId: '22222222-2222-4222-8222-222222222222',
     objectId,
   };
   const binding: WrappingContext = {
     key: {
-      product: 'synthetic-example',
+      product,
       domain: 'private-resources',
       scope: { kind: 'resource', tenantId: target.tenantId, groupId: null, resourceId: target.scopeId },
       generation: lostBootstrapReply ? 1 : 2,
@@ -334,6 +344,7 @@ async function fixture(
 
   const session = new AbortController();
   const operationVersion = signal(0);
+  const forgetOfflineEligibility = vi.fn();
 
   TestBed.configureTestingModule({
     providers: [
@@ -346,10 +357,14 @@ async function fixture(
           full: signal(true),
           operationVersion,
           cancellation: () => session.signal,
+          forgetOfflineEligibility,
           token: async () => 'synthetic-csrf',
         },
       },
-      { provide: DOCUMENT, useValue: { defaultView: { crypto, indexedDB: {} } } },
+      {
+        provide: DOCUMENT,
+        useValue: { defaultView: { crypto, indexedDB: {}, localStorage: tabStorage } },
+      },
       { provide: ActivatedRoute, useValue: { snapshot: { data: { backedSample, ...routeData } } } },
       { provide: DatabaseHttp, useValue: api },
       {
@@ -378,6 +393,7 @@ async function fixture(
     checkpoint,
     session,
     operationVersion,
+    forgetOfflineEligibility,
   };
 }
 
@@ -1564,6 +1580,50 @@ it('locks Household custody immediately when the server denies membership access
   expect(f.api.vault).toHaveBeenCalledOnce();
   expect(f.vault.lockContext).toHaveBeenCalledWith(f.binding);
   expect(f.resource.object()).toBeNull();
+});
+
+describe.each(['roster', 'pull'] as const)('Personal access denied during %s', (stage) => {
+  it.each([
+    { product: legacyVaultProduct, marked: false, revoked: true },
+    { product: legacyVaultProduct, marked: true, revoked: true },
+    { product: niveVaultProduct, marked: false, revoked: false },
+    { product: niveVaultProduct, marked: true, revoked: true },
+  ])('locks $product with marker=$marked and revocation=$revoked', async ({ product, marked, revoked }) => {
+    const f = await fixture(1, 1, true, false, { offlinePersonal: true, product, tabStorage: localStorage });
+    const denial = new HttpErrorResponse({
+      status: 403,
+      headers: new HttpHeaders(marked ? { [vaultProductHeader]: vaultProductProtocol } : {}),
+    });
+    const open = () => f.resource.resume(f.target, f.binding, 'synthetic.example.test');
+
+    try {
+      if (stage === 'roster') {
+        f.api.vault.mockRejectedValueOnce(denial);
+
+        await expect(open()).rejects.toMatchObject({ code: revoked ? 'recovery-required' : 'unsupported-version' });
+      } else {
+        await open();
+
+        const reply = f.api.vault.getMockImplementation()!;
+
+        f.api.vault.mockImplementation((path, body) =>
+          path.endsWith('/sync/pull') ? Promise.reject(denial) : reply(path, body),
+        );
+
+        await expect(f.resource.synchronize(f.target, false)).rejects.toMatchObject({
+          code: revoked ? 'recovery-required' : 'unsupported-version',
+        });
+      }
+
+      expect(f.vault.lockContext).toHaveBeenCalledWith(f.binding);
+      expect(f.forgetOfflineEligibility).toHaveBeenCalledTimes(revoked ? 1 : 0);
+      expect(f.resource.membership()).toBeNull();
+      expect(f.resource.object()).toBeNull();
+      expect(Object.keys(localStorage).some((key) => key.endsWith(`:${f.target.scopeId}`))).toBe(revoked);
+    } finally {
+      localStorage.clear();
+    }
+  });
 });
 
 it('restores the retained PIN vault locally and verifies membership on the first authorized sync', async () => {

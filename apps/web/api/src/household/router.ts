@@ -5,12 +5,17 @@ import type { Request, Router } from 'express';
 import type { Access } from '../access/service';
 import { requireFull, requireFullBrowser } from '../auth/shared/identity';
 import { pairingOrigin } from '../db/pairing-origin';
+import { productAware } from '../db/vault-product';
 
 import { householdDomain, householdContracts as contracts } from './contracts';
 import { HouseholdVault } from './household';
 
-function actor(request: Request) {
-  return { sessionId: request.sessionID, principal: requireFullBrowser(request.user) };
+function actor(request: Request, browser = true) {
+  return {
+    sessionId: request.sessionID,
+    principal: browser ? requireFullBrowser(request.user) : requireFull(request.user),
+    productAware: productAware(request),
+  };
 }
 
 export function registerHouseholdRoutes(router: Router, access: Access, realtime?: RealtimePublisher) {
@@ -22,7 +27,7 @@ export function registerHouseholdRoutes(router: Router, access: Access, realtime
       contract: contracts.participants,
       handler: async (req, res, { params, body }) => {
         const result = await vault.participants(
-          { sessionId: req.sessionID, principal: requireFull(req.user) },
+          actor(req, false),
           params,
           body.authorization,
           // The vault POST guard validates the session CSRF token before this route.
@@ -35,7 +40,7 @@ export function registerHouseholdRoutes(router: Router, access: Access, realtime
     {
       contract: contracts.self,
       handler: async (req, res, { params }) => {
-        const result = await vault.self({ sessionId: req.sessionID, principal: requireFull(req.user) }, params);
+        const result = await vault.self(actor(req, false), params);
 
         return res.json(result);
       },

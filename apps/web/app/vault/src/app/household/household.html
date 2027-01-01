@@ -151,6 +151,7 @@
       [household]="workspace"
       [target]="copy.target"
       [initial-destination]="copy.destination"
+      [merchants]="copy.merchants ?? []"
       [movementId]="sharedMovementId()"
       (completed)="finishCopy()"
     >
@@ -249,6 +250,10 @@
             <app-household-account-view class="grid min-w-0 gap-4" [screen]="screen" [fragment]="fragment()">
               <ng-container [ngTemplateOutlet]="workspaceFeedback" />
             </app-household-account-view>
+          } @else if (screen === 'merchants' || screen.startsWith('merchants/')) {
+            <app-household-merchants [ledger]="ledger" [screen]="screen" [fragment]="fragment()" [online]="online">
+              <ng-container [ngTemplateOutlet]="workspaceFeedback" />
+            </app-household-merchants>
           } @else if (screen === 'expenses/charts') {
             <app-spending-charts area="household" [series]="spending()" [can-add]="store.canSave()">
               <ng-container [ngTemplateOutlet]="workspaceFeedback" />

@@ -62,7 +62,7 @@ const plan = bootstrapPlanSchema.parse({
 it('wraps keys and identity, restores a device only with its PIN and erases wrappers after revocation', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-vault-unit-'));
   const signal = new AbortController().signal;
-  const target = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() };
+  const target = { product: 'synthetic-example' as const, tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() };
 
   try {
     const storage = await FileVaultStorage.open(directory);
@@ -423,7 +423,10 @@ it('restores separate Household snapshots after a socket restart without changin
   try {
     for (const [index, scopeId] of scopes.entries()) {
       const storage = await FileVaultStorage.open(directory, index === 0 ? undefined : scopeId);
-      const key = { ...vaultLocalKey({ tenantId: crypto.randomUUID(), scopeId }), generation: 1 };
+      const key = {
+        ...vaultLocalKey({ product: 'synthetic-example', tenantId: crypto.randomUUID(), scopeId }),
+        generation: 1,
+      };
       const binding: WrappingContext = {
         deviceId: crypto.randomUUID(),
         ownerId,

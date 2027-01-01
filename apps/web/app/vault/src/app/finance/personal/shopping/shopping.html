@@ -221,7 +221,7 @@
               <p appUI i18n="@@personalShoppingEstimate">Estimated total</p>
 
               <p class="workspace-summary-amount">
-                {{ list.estimateMinor | ledgerMoney: list.currency : 'own' : true }}
+                {{ list.estimateMinor | ledgerMoney: list.currency : currencyDisplay() : true }}
               </p>
             }
           </div>
@@ -234,7 +234,7 @@
             </span>
           } @else if (hasPending && !route.routed) {
             <span i18n="@@shoppingEstimated">
-              Estimated {{ list.estimateMinor | ledgerMoney: list.currency : 'own' : true }}
+              Estimated {{ list.estimateMinor | ledgerMoney: list.currency : currencyDisplay() : true }}
             </span>
           }
 
@@ -242,23 +242,26 @@
             @if (!hasPending && budget.availableMinor.startsWith('-')) {
               <span i18n="@@shoppingOverBudget">
                 Over budget by
-                {{ budget.availableMinor.slice(1) | ledgerMoney: list.currency : 'own' : true }}
+                {{ budget.availableMinor.slice(1) | ledgerMoney: list.currency : currencyDisplay() : true }}
               </span>
             } @else {
               <span i18n="@@shoppingAvailable">
-                {{ budget.availableMinor | ledgerMoney: list.currency : 'own' : true }} available in this budget
+                {{ budget.availableMinor | ledgerMoney: list.currency : currencyDisplay() : true }} available in this
+                budget
               </span>
             }
 
             @if (hasPending && !unpricedCount && list.estimateDifferenceMinor; as difference) {
               @if (difference.startsWith('-')) {
                 <span i18n="@@shoppingUnder">
-                  Your estimate is {{ difference.slice(1) | ledgerMoney: list.currency : 'own' : true }} under what’s
+                  Your estimate is
+                  {{ difference.slice(1) | ledgerMoney: list.currency : currencyDisplay() : true }} under what’s
                   available.
                 </span>
               } @else if (difference !== '0') {
                 <span i18n="@@shoppingOver">
-                  Your estimate is {{ difference | ledgerMoney: list.currency : 'own' : true }} over what’s available.
+                  Your estimate is {{ difference | ledgerMoney: list.currency : currencyDisplay() : true }} over what’s
+                  available.
                 </span>
               }
             }
@@ -269,38 +272,62 @@
       </div>
 
       @if (hasPending) {
-        <ul class="workspace-list-card" aria-label="Pending items" i18n-aria-label="@@shoppingPending">
-          @for (item of list.pendingItems; track item.id) {
-            <li>
-              @if (!list.archived && itemEditorForList?.item?.id === item.id) {
-                <div class="space-y-3 py-3">
-                  <h3 appUI uiSize="sm">{{ item.name }}</h3>
+        @let grouped = list.itemGroups.length > 1;
+        @for (group of list.itemGroups; track group.category) {
+          @let categoryHeading = 'shopping-' + list.id + '-' + group.category;
+          <div class="grid min-w-0 gap-1.5">
+            @if (grouped) {
+              <div class="workspace-shopping-category">
+                <h3 [id]="categoryHeading">{{ itemCategoryLabels[group.category] }}</h3>
 
-                  <ng-container
-                    [ngTemplateOutlet]="itemEditor"
-                    [ngTemplateOutletContext]="{ $implicit: itemEditorForList }"
-                  />
-                </div>
-              } @else if (!list.archived && !edit) {
-                <button
-                  appUI
-                  app-action-row
-                  icon="edit"
-                  type="button"
-                  variant="ghost"
-                  [disabled]="!canWrite()"
-                  (click)="editItem(list, item)"
-                >
-                  <ng-container [ngTemplateOutlet]="itemLabel" [ngTemplateOutletContext]="{ $implicit: item }" />
-                </button>
-              } @else {
-                <div class="workspace-entry-row">
-                  <ng-container [ngTemplateOutlet]="itemLabel" [ngTemplateOutletContext]="{ $implicit: item }" />
-                </div>
+                @if (group.subtotal !== undefined) {
+                  <span>
+                    <span class="sr-only" i18n="@@shoppingCategorySubtotal">Estimated subtotal</span>
+                    {{ group.subtotal.toString() | ledgerMoney: list.currency : currencyDisplay() : true }}
+                  </span>
+                }
+              </div>
+            }
+
+            <ul
+              class="workspace-list-card"
+              aria-label="Pending items"
+              i18n-aria-label="@@shoppingPending"
+              [attr.aria-labelledby]="grouped ? categoryHeading : null"
+            >
+              @for (item of group.items; track item.id) {
+                <li>
+                  @if (!list.archived && itemEditorForList?.item?.id === item.id) {
+                    <div class="space-y-3 py-3">
+                      <strong class="block">{{ item.name }}</strong>
+
+                      <ng-container
+                        [ngTemplateOutlet]="itemEditor"
+                        [ngTemplateOutletContext]="{ $implicit: itemEditorForList }"
+                      />
+                    </div>
+                  } @else if (!list.archived && !edit) {
+                    <button
+                      appUI
+                      app-action-row
+                      icon="edit"
+                      type="button"
+                      variant="ghost"
+                      [disabled]="!canWrite()"
+                      (click)="editItem(list, item)"
+                    >
+                      <ng-container [ngTemplateOutlet]="itemLabel" [ngTemplateOutletContext]="{ $implicit: item }" />
+                    </button>
+                  } @else {
+                    <div class="workspace-entry-row">
+                      <ng-container [ngTemplateOutlet]="itemLabel" [ngTemplateOutletContext]="{ $implicit: item }" />
+                    </div>
+                  }
+                </li>
               }
-            </li>
-          }
-        </ul>
+            </ul>
+          </div>
+        }
 
         <ng-template #itemLabel let-item>
           <span>
@@ -308,7 +335,7 @@
 
             <span class="workspace-entry-context block tabular-nums">
               @if (item.estimateMinor) {
-                {{ item.estimateMinor | ledgerMoney: list.currency : 'own' : true }}
+                {{ item.estimateMinor | ledgerMoney: list.currency : currencyDisplay() : true }}
               } @else {
                 <ng-container i18n="@@shoppingItemNoEstimate">No estimate</ng-container>
               }
@@ -382,17 +409,25 @@
               <fieldset class="grid gap-2">
                 <legend class="mb-2 font-medium" i18n="@@shoppingPurchaseItems">Items in this purchase</legend>
 
-                @for (item of list.pendingItems; track item.id) {
-                  <label class="flex min-h-11 items-center gap-2">
-                    <input
-                      #checked
-                      appUI
-                      type="checkbox"
-                      [checked]="selected().has(item.id)"
-                      (change)="toggleItem(item.id, checked.checked)"
-                    />
-                    {{ item.name }}
-                  </label>
+                @for (group of list.itemGroups; track group.category) {
+                  <div>
+                    @if (list.itemGroups.length > 1) {
+                      <h3 class="workspace-shopping-category">{{ itemCategoryLabels[group.category] }}</h3>
+                    }
+
+                    @for (item of group.items; track item.id) {
+                      <label class="flex min-h-11 items-center gap-2 wrap-anywhere">
+                        <input
+                          #checked
+                          appUI
+                          type="checkbox"
+                          [checked]="selected().has(item.id)"
+                          (change)="toggleItem(item.id, checked.checked)"
+                        />
+                        {{ item.name }}
+                      </label>
+                    }
+                  </div>
                 }
               </fieldset>
 
@@ -500,12 +535,16 @@
             </app-field>
           </div>
 
+          <app-shopping-category-field prefix="shopping-item" [category]="current.item?.category" />
+
           <datalist id="shopping-item-suggestions">
             @for (suggestion of suggestionsFor(list.currency); track suggestion.name) {
               <option
                 [value]="suggestion.name"
                 [label]="
-                  suggestion.estimateMinor ? (suggestion.estimateMinor | ledgerMoney: list.currency : 'own' : true) : ''
+                  suggestion.estimateMinor
+                    ? (suggestion.estimateMinor | ledgerMoney: list.currency : currencyDisplay() : true)
+                    : ''
                 "
               ></option>
             }
@@ -543,14 +582,35 @@
               <li class="grid gap-1 py-3">
                 <p appUI class="tabular-nums">
                   <time [attr.datetime]="movement.date">{{ movement.date | ledgerDate }}</time>
-                  · {{ movement.amountMinor | ledgerMoney: list.currency : 'own' : true }}
+                  · {{ movement.amountMinor | ledgerMoney: list.currency : currencyDisplay() : true }}
                 </p>
 
-                <ul class="list-disc ps-5">
-                  @for (item of purchase.items; track item.id) {
-                    <li>{{ item.name }}</li>
-                  }
-                </ul>
+                @for (group of purchase.itemGroups; track group.category) {
+                  <div class="min-w-0">
+                    @let categoryHeading = 'receipt-' + purchase.movement.id + '-' + group.category;
+                    @if (purchase.itemGroups.length > 1) {
+                      <div class="workspace-shopping-category">
+                        <h4 [id]="categoryHeading">{{ itemCategoryLabels[group.category] }}</h4>
+
+                        @if (group.subtotal !== undefined) {
+                          <span>
+                            <span class="sr-only" i18n="@@shoppingCategorySubtotal">Estimated subtotal</span>
+                            {{ group.subtotal.toString() | ledgerMoney: list.currency : currencyDisplay() : true }}
+                          </span>
+                        }
+                      </div>
+                    }
+
+                    <ul
+                      class="list-disc ps-5"
+                      [attr.aria-labelledby]="purchase.itemGroups.length > 1 ? categoryHeading : null"
+                    >
+                      @for (item of group.items; track item.id) {
+                        <li class="wrap-anywhere">{{ item.name }}</li>
+                      }
+                    </ul>
+                  </div>
+                }
 
                 <a
                   app-action-row

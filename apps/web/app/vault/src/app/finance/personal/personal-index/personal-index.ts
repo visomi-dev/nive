@@ -6,13 +6,13 @@ import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import { Heading, Link, LinkButton, Text } from '@nive/web-angular/ui';
 import {
+  defaultCurrency,
   compareSpending,
   listMovements,
   movementReportKind,
   personalSpending,
   personalToPay,
   shiftSpendingMonth,
-  type Currency,
   type SpendingSeries,
 } from '@nive/finance';
 
@@ -22,6 +22,7 @@ import { PeriodControl } from '../../../shared/period-control/period-control';
 import { spendingComparisonText } from '../../../shared/spending-charts/spending-presentation';
 import { ToPay, type ToPayGroup } from '../../../shared/to-pay/to-pay';
 import { LedgerDay } from '../ledger-day';
+import { merchantDirectoryVisible } from '../../merchants/merchant-view';
 import { LedgerStore } from '../ledger-store';
 import { formatLedgerDate, formatLedgerMoney, ledgerCurrencyDisplay, LedgerMoney } from '../ledger-view';
 import { MovementRow } from '../movements/movement-row/movement-row';
@@ -66,15 +67,61 @@ export class PersonalIndex {
 
   protected readonly month = linkedSignal(this.currentMonth);
 
+  protected readonly showMerchants = computed(() => merchantDirectoryVisible(this.ledger()?.merchants ?? []));
   protected readonly hasAccounts = computed(() => Boolean(this.ledger()?.accounts.length));
   protected readonly canAdd = computed(() => Boolean(this.workspace.canWriteObject()));
   protected readonly accounts = computed(
     () => new Map(this.ledger()?.accounts.map((account) => [account.id, account])),
   );
-  protected readonly display = computed(() => ledgerCurrencyDisplay(this.ledger()?.accounts ?? []));
-  protected readonly balanceDisplay = computed(() =>
-    ledgerCurrencyDisplay(this.ledger()?.accounts.filter(({ archived }) => !archived) ?? []),
-  );
+  protected readonly recent = computed(() => {
+    const ledger = this.ledger();
+
+    if (!ledger) {
+      return [];
+    }
+
+    const month = this.month();
+
+    return listMovements(ledger, { month })
+      .reverse()
+      .filter((entry) => entry.movement.date <= this.today() && movementReportKind(entry) !== 'household-expense')
+      .sort((left, right) => right.movement.date.localeCompare(left.movement.date))
+      .slice(0, 3);
+  });
+  protected readonly summary = computed(() => {
+    const ledger = this.ledger();
+
+    return ledger ? personalSummary(ledger, this.today()) : undefined;
+  });
+  protected readonly toPay = computed<ToPayGroup[]>(() => {
+    const ledger = this.ledger();
+
+    if (!ledger || this.month() !== this.currentMonth()) {
+      return [];
+    }
+
+    const { current, next, shopping } = personalToPay(ledger, this.today());
+    const groups: ToPayGroup[] = [current, next]
+      .filter(({ items }) => items.length > 0)
+      .map((group) => ({
+        ...group,
+        items: group.items.map((item) => ({
+          ...item,
+          id: item.accountId,
+          path: '/personal/debts/detail',
+          fragment: item.accountId,
+        })),
+      }));
+
+    if (shopping.length) {
+      groups.push({
+        items: shopping.map((list) => ({ ...list, path: '/personal/shopping/detail', fragment: list.id })),
+      });
+    }
+
+    return groups;
+  });
+  protected readonly display = computed(() => ledgerCurrencyDisplay(this.ledger()));
   protected readonly accountRows = computed(() => {
     const ledger = this.ledger();
 
@@ -131,59 +178,11 @@ export class PersonalIndex {
       })
       .filter(({ comparison }) => comparison);
 
-    const defaultCurrency: Currency = this.ledger()?.accounts[0]?.currency ?? 'MXN';
+    const currency = this.ledger()?.accounts[0]?.currency ?? defaultCurrency;
 
-    return rows.length ? rows : [{ currency: defaultCurrency, minor: '0', comparison: '' }];
+    return rows.length ? rows : [{ currency, minor: '0', comparison: '' }];
   });
   protected readonly hasMovements = computed(() => Boolean(this.ledger()?.movements.length));
-  protected readonly recent = computed(() => {
-    const ledger = this.ledger();
-
-    if (!ledger) {
-      return [];
-    }
-
-    const month = this.month();
-
-    return listMovements(ledger, { month })
-      .reverse()
-      .filter((entry) => entry.movement.date <= this.today() && movementReportKind(entry) !== 'household-expense')
-      .sort((left, right) => right.movement.date.localeCompare(left.movement.date))
-      .slice(0, 3);
-  });
-  protected readonly summary = computed(() => {
-    const ledger = this.ledger();
-
-    return ledger ? personalSummary(ledger, this.today()) : undefined;
-  });
-  protected readonly toPay = computed<ToPayGroup[]>(() => {
-    const ledger = this.ledger();
-
-    if (!ledger || this.month() !== this.currentMonth()) {
-      return [];
-    }
-
-    const { current, next, shopping } = personalToPay(ledger, this.today());
-    const groups: ToPayGroup[] = [current, next]
-      .filter(({ items }) => items.length > 0)
-      .map((group) => ({
-        ...group,
-        items: group.items.map((item) => ({
-          ...item,
-          id: item.accountId,
-          path: '/personal/debts/detail',
-          fragment: item.accountId,
-        })),
-      }));
-
-    if (shopping.length) {
-      groups.push({
-        items: shopping.map((list) => ({ ...list, path: '/personal/shopping/detail', fragment: list.id })),
-      });
-    }
-
-    return groups;
-  });
 
   protected readonly shortcuts = [
     {

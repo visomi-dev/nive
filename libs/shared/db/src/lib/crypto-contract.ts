@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { assistantJobKeyKind, isAssistantJobKeyRecord } from './assistant-job-key-kind';
+import { vaultProductSchema } from './vault-product';
 
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
@@ -76,7 +77,7 @@ export function scopeContains(key: CryptoScope, target: CryptoScope): boolean {
 }
 
 export const keyDomainSchema = z.strictObject({
-  product: name,
+  product: vaultProductSchema,
   domain: name,
   scope: cryptoScopeSchema,
   generation: counter,
@@ -97,7 +98,6 @@ export const dataContextSchema = z
       !isAssistantJobKeyRecord({ kind }) ||
       (schemaVersion === 1 &&
         objectId[14] === '8' &&
-        key.product === 'synthetic-example' &&
         key.domain === 'private-resources' &&
         key.scope.kind === 'resource' &&
         key.scope.groupId === null &&

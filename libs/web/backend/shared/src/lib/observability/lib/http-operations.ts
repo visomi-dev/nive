@@ -115,6 +115,7 @@ export const httpOperations = {
   vault_sync_checkpoint: 'vault.sync.checkpoint',
   vault_sync_push: 'vault.sync.push',
   vault_workspaces: 'vault.workspaces.list',
+  vault_workspace_product: 'vault.workspaces.product',
   vault_start_setup: 'vault.workspaces.setup',
   vault_delete: 'vault.workspaces.delete',
   household_participants: 'household.participants.list',

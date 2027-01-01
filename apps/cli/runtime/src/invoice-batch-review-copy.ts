@@ -20,6 +20,7 @@ const es = {
   originals: 'Los archivos originales no se guardaron en Nive.',
   declined: 'Cancelaste la revisión.',
   terminalRequired: 'Abre una terminal interactiva para revisar las facturas.',
+  terminalOwnerRfcRequired: 'Guarda tu RFC con nive sat rfc <RFC> y vuelve a importar.',
   links: (count: number) => `Vínculos guardados: ${count}`,
   counts: {
     invoices: 'Facturas vigentes o sin estado del SAT',
@@ -77,6 +78,7 @@ const en: typeof es = {
   originals: 'The original files were not saved in Nive.',
   declined: 'You cancelled the review.',
   terminalRequired: 'Open an interactive terminal to review the invoices.',
+  terminalOwnerRfcRequired: 'Save your RFC with nive sat rfc <RFC> and import again.',
   links: (count) => `Links saved: ${count}`,
   counts: {
     invoices: 'Active invoices or invoices without a SAT status',

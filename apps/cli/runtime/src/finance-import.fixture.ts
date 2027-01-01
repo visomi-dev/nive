@@ -39,10 +39,14 @@ export const batch = importInput.parse({
   ],
 });
 
+export function financeKey(tenantId: string, scopeId: string) {
+  return { ...vaultLocalKey({ product: 'synthetic-example', tenantId, scopeId }), generation: 1 };
+}
+
 export function importFixture() {
   const head: MembershipHead = {
     ownerId: accountId,
-    key: { ...vaultLocalKey({ tenantId: accountId, scopeId: movementId }), generation: 1 },
+    key: financeKey(accountId, movementId),
     pin: { epoch: 1, checkpoint: 'A'.repeat(43) },
     members: new Map(),
     previouslyEnrolled: new Set(),
