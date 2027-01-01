@@ -53,6 +53,7 @@ import {
   LedgerMoney,
   movementName,
   sourceText,
+  ledgerCurrencyDisplay,
 } from '../ledger-view';
 import { MovementHistory } from '../movement-history/movement-history';
 import { LocalImport } from '../local-import/local-import';
@@ -267,14 +268,12 @@ export class Movements {
     return action === 'income' || action === 'expense' || action === 'transfer' ? action : null;
   });
   protected readonly capacity = computed(() => ledgerMovementCapacity(this.ledger()?.movements.length ?? 0));
-  protected readonly multipleCurrencies = computed(
-    () => new Set(this.ledger()?.accounts.map(({ currency }) => currency)).size > 1,
-  );
+  protected readonly accounts = computed(() => new Map(this.ledger()?.accounts.map((entry) => [entry.id, entry])));
+  protected readonly visibleRows = computed(() => this.displayRows().slice(0, this.visibleCount()));
+  protected readonly currencyDisplay = computed(() => ledgerCurrencyDisplay(this.ledger()));
   protected readonly canWrite = computed(() => this.workspace.canWriteObject() && !this.changes.busy());
   protected readonly filtered = computed(() => Object.values(this.selection()).some(Boolean));
-  protected readonly accounts = computed(() => new Map(this.ledger()?.accounts.map((entry) => [entry.id, entry])));
   protected readonly goals = computed(() => new Map(this.ledger()?.goals?.map((goal) => [goal.id, goal.name])));
-  protected readonly visibleRows = computed(() => this.displayRows().slice(0, this.visibleCount()));
   protected readonly dayGroups = computed(() => {
     const days = new Map<string, Movement[]>();
 
@@ -498,7 +497,7 @@ export class Movements {
     }
 
     const entry = ledgerMovement(before, operation.movementId);
-    const facts = movementFacts(before, entry, this.locale);
+    const facts = movementFacts(before, entry, this.locale, { display: 'code' });
 
     if (operation.kind === 'void_transaction') {
       return this.confirmation().request(
@@ -513,7 +512,7 @@ export class Movements {
       );
     }
 
-    const edited = movementFacts(after, ledgerMovement(after, entry.id), this.locale);
+    const edited = movementFacts(after, ledgerMovement(after, entry.id), this.locale, { display: 'code' });
     const lines = facts.flatMap(({ label, value, referenceId }, index) =>
       (referenceId ?? value) === (edited[index].referenceId ?? edited[index].value)
         ? []

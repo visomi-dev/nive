@@ -121,6 +121,8 @@ test(
 
     await expect(monthly(page).getByRole('columnheader')).toHaveText(['Mes', 'Personal', 'Hogar']);
 
+    await expect(monthly(page).getByRole('row').last().getByRole('cell')).toHaveText(['$145', '$2,310']);
+
     await checkChartScale(page);
 
     await auditLayouts(page);
@@ -192,9 +194,13 @@ test(
 
     await page.getByRole('navigation').getByRole('link', { name: 'Inicio', exact: true }).click();
 
-    await expect(monthly(page).locator('.spending-amount')).toHaveText([/MXN\s*145/, /USD\s*25/], householdSync);
+    await expect(monthly(page).locator('.spending-amount')).toHaveText(['$145', 'USD 25'], householdSync);
 
     await expect(monthly(page).getByRole('columnheader')).toHaveText(['Mes', 'Personal']);
+
+    await expect(monthly(page).getByRole('row').last().getByRole('cell')).toHaveText('$145');
+
+    await expect(recent(page)).toContainText('USD 25');
 
     await expect(monthly(page).locator('.bar.household')).toHaveCount(0);
 

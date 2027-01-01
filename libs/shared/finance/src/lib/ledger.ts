@@ -57,6 +57,7 @@ export {
   accountProfile,
   accountRecord,
   currency,
+  defaultCurrency,
   distinctLedgerLabel,
   formatMoney,
   isSavingsDestination,

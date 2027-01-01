@@ -1,6 +1,6 @@
 import { distinctLedgerLabel, movementKind, type Ledger } from '@nive/finance';
 
-import { formatLedgerDate, formatLedgerMoney, movementName } from '../ledger-view';
+import { formatLedgerDate, formatLedgerMoney, movementName, type LedgerCurrencyDisplay } from '../ledger-view';
 
 type Snapshot = Pick<Ledger['movements'][number], 'movement' | 'category' | 'householdLink'>;
 
@@ -8,7 +8,7 @@ export function movementFacts(
   { accounts, goals = [] }: Pick<Ledger, 'accounts' | 'goals'>,
   entry: Snapshot,
   locale: string,
-  { omitEmpty = false } = {},
+  { omitEmpty = false, display = 'own' }: { omitEmpty?: boolean; display?: LedgerCurrencyDisplay | 'code' } = {},
 ): { label: string; value: string; referenceId?: string }[] {
   const { movement, category } = entry;
   const source = accounts.find(({ id }) => id === movement.accountId)!;
@@ -24,7 +24,7 @@ export function movementFacts(
     { label: $localize`:@@personalConfirmDestination:Destination`, value: destination?.name ?? empty },
     {
       label: $localize`:@@personalMovementAmount:Amount`,
-      value: formatLedgerMoney(movement.amountMinor, source.currency, locale, 'own', true),
+      value: formatLedgerMoney(movement.amountMinor, source.currency, locale, display, true),
     },
     { label: $localize`:@@personalMovementDate:Date`, value: formatLedgerDate(movement.date, locale) },
     { label: $localize`:@@personalCategory:Category`, value: category ?? empty },

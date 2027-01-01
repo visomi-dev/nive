@@ -321,7 +321,7 @@
 
             <ul class="flex flex-wrap gap-x-4 gap-y-1 font-semibold tabular-nums">
               @for (row of shared.totals; track row.currency) {
-                <li>{{ row.minor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }}</li>
+                <li>{{ row.minor | ledgerMoney: row.currency : currencyDisplay() : true }}</li>
               }
             </ul>
 
@@ -331,7 +331,7 @@
                   <dt class="min-w-0">{{ row.accountName }}</dt>
 
                   <dd class="ms-auto tabular-nums">
-                    {{ row.minor | ledgerMoney: row.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+                    {{ row.minor | ledgerMoney: row.currency : currencyDisplay() : true }}
                   </dd>
                 </div>
               }
@@ -371,7 +371,7 @@
                       [id]="entry.id"
                       [entry]="entry"
                       [account]="accounts().get(entry.movement.accountId)"
-                      [currency-display]="multipleCurrencies() ? 'code' : 'own'"
+                      [currency-display]="currencyDisplay()"
                       [href]="detailHref() + '#' + entry.id"
                       (click)="followRow($event, entry.id)"
                     ></a>
@@ -473,12 +473,12 @@
           @if (route.routed) {
             <div class="workspace-summary">
               <p class="workspace-summary-amount">
-                {{ movement.amountMinor | ledgerMoney: source.currency : 'own' : true }}
+                {{ movement.amountMinor | ledgerMoney: source.currency : currencyDisplay() : true }}
               </p>
             </div>
           } @else {
             <span class="font-medium tabular-nums">
-              {{ movement.amountMinor | ledgerMoney: source.currency : 'own' : true }}
+              {{ movement.amountMinor | ledgerMoney: source.currency : currencyDisplay() : true }}
             </span>
           }
         }
@@ -504,6 +504,7 @@
 
       @if (source && movement.kind === 'expense' && movement.items?.length) {
         <app-expense-items-detail
+          [currency-display]="currencyDisplay()"
           [items]="movement.items"
           [currency]="source.currency"
           [amount-minor]="movement.amountMinor"

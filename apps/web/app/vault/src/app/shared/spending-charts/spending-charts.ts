@@ -6,7 +6,7 @@ import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Button, Heading, Link, LinkButton, Select, Text } from '@nive/web-angular/ui';
 
 import { LedgerDay } from '../../finance/personal/ledger-day';
-import { LedgerDate, LedgerMoney } from '../../finance/personal/ledger-view';
+import { LedgerDate, LedgerMoney, type LedgerCurrencyDisplay } from '../../finance/personal/ledger-view';
 import { WorkspaceBackLink } from '../workspace-back-link';
 
 import { extent, magnitude, spendingComparisonText } from './spending-presentation';
@@ -48,7 +48,6 @@ export class SpendingCharts {
         .sort(),
     })).sort((left, right) => right.months.length - left.months.length || left.code.localeCompare(right.code)),
   );
-
   private readonly selectedCurrency = linkedSignal({
     source: this.currencies,
     computation: (currencies, previous) =>
@@ -104,10 +103,21 @@ export class SpendingCharts {
     })),
   );
   protected readonly plotMax = computed(() => this.maximum(this.columns().map(({ total }) => total)));
+
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly currencyDisplay = input<LedgerCurrencyDisplay>('own', { alias: 'currency-display' });
   protected readonly comparisonText = computed(() => {
     const currency = this.currency()?.code;
 
-    return currency ? spendingComparisonText(this.comparison(), this.previousMonthName(), currency, this.locale) : '';
+    return currency
+      ? spendingComparisonText(
+          this.comparison(),
+          this.previousMonthName(),
+          currency,
+          this.locale,
+          this.currencyDisplay(),
+        )
+      : '';
   });
   protected readonly groupComparison = computed(() => {
     const { throughDay } = this.comparison();

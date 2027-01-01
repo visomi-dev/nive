@@ -247,6 +247,7 @@
 
         @if (expense() ? source() : undefined; as account) {
           <app-expense-items-editor
+            [currency-display]="currencyDisplay()"
             class="sm:col-span-2"
             [prefix]="prefix()"
             [currency]="account.currency"

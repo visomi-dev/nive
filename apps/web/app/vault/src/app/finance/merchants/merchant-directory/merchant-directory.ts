@@ -29,7 +29,7 @@ import { PeriodControl } from '../../../shared/period-control/period-control';
 import { WorkspaceBackLink } from '../../../shared/workspace-back-link';
 import { injectFinanceSaveFeedback } from '../../finance-save-notice';
 import { LedgerConfirmation } from '../../personal/ledger-confirmation';
-import { LedgerDate, formatLedgerMoney } from '../../personal/ledger-view';
+import { LedgerDate, formatLedgerMoney, type LedgerCurrencyDisplay } from '../../personal/ledger-view';
 import { MerchantEditor } from '../merchant-editor/merchant-editor';
 import {
   merchantReviewGroups,
@@ -113,9 +113,11 @@ export class MerchantDirectory {
   });
 
   readonly fragment = input<string | null>(null);
+
   protected readonly selected = computed(() => this.directory().merchants.find(({ id }) => id === this.fragment()));
 
   readonly screen = input<string | null>(null);
+
   protected readonly pageKey = computed(() => `${this.screen() ?? ''}:${this.selected()?.id ?? ''}`);
   protected readonly editOriginal = linkedSignal({
     source: this.pageKey,
@@ -130,9 +132,11 @@ export class MerchantDirectory {
   protected readonly list = computed(() => !this.screen() || (this.screen() === 'add' && !this.editorOpened()));
 
   protected readonly listLabel = $localize`:@@merchantList:Merchants`;
+
   protected readonly title = computed(() => (this.list() ? this.listLabel : this.detailTitle()));
 
   readonly space = input.required<'personal' | 'household'>();
+
   protected readonly base = computed(() => `/${this.space()}/merchants`);
   protected readonly unlinked = computed(() => this.screen() === 'unlinked');
   protected readonly edit = computed(() => this.screen() === 'add' || this.screen() === 'edit');
@@ -190,17 +194,17 @@ export class MerchantDirectory {
   protected readonly shopIcon = actionRowIcons.shop;
   protected readonly unlinkedLabel = $localize`:@@merchantUnlinked:No merchant`;
 
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly currencyDisplay = input<LedgerCurrencyDisplay>('own', { alias: 'currency-display' });
   readonly visible = input.required<boolean>();
   readonly editable = input(false);
   readonly save = input.required<MerchantSave>();
 
   protected money(minor: string | undefined, explicit = false): string {
     const currency = this.currency();
-    // The localized symbol keeps pesos as "$" in Spanish and tells other currencies apart.
-    const display = this.directory().currencies.length > 1 ? 'symbol' : 'own';
 
     return currency
-      ? formatLedgerMoney(minor ?? '0', currency, this.locale, explicit ? 'code' : display, !explicit)
+      ? formatLedgerMoney(minor ?? '0', currency, this.locale, explicit ? 'code' : this.currencyDisplay(), true)
       : '0';
   }
 

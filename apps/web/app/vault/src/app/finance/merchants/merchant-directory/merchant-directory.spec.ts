@@ -1,9 +1,9 @@
+import { LOCALE_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { localCalendarDate, maxMerchantLinks, merchantMatcher, type MerchantExpense } from '@nive/finance';
 import { vi } from 'vitest';
 
-import { formatLedgerMoney } from '../../personal/ledger-view';
 import { ExpenseMerchant } from '../expense-merchant/expense-merchant';
 import { MerchantEditor } from '../merchant-editor/merchant-editor';
 import { MerchantPicker } from '../merchant-picker/merchant-picker';
@@ -52,6 +52,7 @@ it('ranks by the selected currency and keeps archived purchases and voided expen
   fixture.componentRef.setInput('space', 'personal');
   fixture.componentRef.setInput('save', save);
   fixture.componentRef.setInput('visible', true);
+  fixture.componentRef.setInput('currency-display', 'symbol');
   fixture.componentRef.setInput('directory', {
     merchants: [active, archived, other],
     currencies: ['MXN', 'USD'],
@@ -143,10 +144,33 @@ it('shows zero months through the current month and all months of a past quarter
   expect(host.querySelector('.merchant-total p')?.textContent?.trim()).toBe('$49');
 });
 
-it('shows pesos like Household and tells other currencies apart in Spanish', () => {
-  expect(formatLedgerMoney('153600', 'MXN', 'es', 'symbol', true)).toBe('$1,536');
-  expect(formatLedgerMoney('153600', 'MXN', 'es', 'own', true)).toBe('$1,536');
-  expect(formatLedgerMoney('153600', 'USD', 'es', 'symbol', true).replace(/\s/u, ' ')).toBe('USD 1,536');
+it('uses the currency context supplied by the ledger while showing USD', async () => {
+  TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: LOCALE_ID, useValue: 'es' }] });
+  const fixture = TestBed.createComponent(MerchantDirectory);
+  const host = fixture.nativeElement as HTMLElement;
+  const directory = {
+    merchants: [active],
+    expenses: [expense({ merchantId: active.id, currency: 'USD', amountMinor: '153600' })],
+  };
+
+  fixture.componentRef.setInput('space', 'personal');
+  fixture.componentRef.setInput('save', vi.fn<MerchantSave>());
+  fixture.componentRef.setInput('visible', true);
+  fixture.componentRef.setInput('screen', 'detail');
+  fixture.componentRef.setInput('fragment', active.id);
+  fixture.componentRef.setInput('directory', { ...directory, currencies: ['USD'] });
+
+  const total = () => host.querySelector('.merchant-total p')?.textContent?.trim().replaceAll('\u00a0', ' ');
+
+  await fixture.whenStable();
+
+  expect(total()).toBe('$1,536');
+
+  fixture.componentRef.setInput('currency-display', 'symbol');
+
+  await fixture.whenStable();
+
+  expect(total()).toBe('USD 1,536');
 });
 
 it('commits a merge only after confirmation and returns to the surviving merchant', async () => {

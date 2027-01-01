@@ -695,9 +695,9 @@ test('lists Personal spending separately for two currencies', { tag: '@personal'
 
   await page.locator('#personal-movement-months-toggle').click();
 
-  const row = panel.getByRole('button', { name: /MXN.*USD/ });
+  const row = panel.getByRole('button', { name: /\$180.*USD/ });
 
-  await expect(row).toContainText(/MXN\s*180/);
+  await expect(row).toContainText(/\$180\b/);
 
   await expect(row).toContainText(/USD\s*12\.50/);
 
@@ -705,5 +705,5 @@ test('lists Personal spending separately for two currencies', { tag: '@personal'
 
   await row.click();
 
-  await expect(panel.getByRole('button', { name: /MXN.*USD/ })).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: /\$180.*USD/ })).toHaveCount(0);
 });

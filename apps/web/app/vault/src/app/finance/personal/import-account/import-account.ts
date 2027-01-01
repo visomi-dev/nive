@@ -34,7 +34,7 @@ import { Button, Card, Field, Input, Select } from '@nive/web-angular/ui';
 
 import { merchantExpenseSuggestion } from '../../merchants/merchant-view';
 import { importAccountRetryMessage, importCapacityMessage } from '../ledger-changes';
-import { formatLedgerDate, formatLedgerMoney, LedgerDate } from '../ledger-view';
+import { formatLedgerDate, formatLedgerMoney, ledgerCurrencyDisplay, LedgerDate } from '../ledger-view';
 
 type DraftRow = {
   id: string;
@@ -271,19 +271,17 @@ export class ImportAccount {
 
     const remaining = notItemizedMinor({ items: row.items, amountMinor: row.amountMinor });
 
-    return remaining > 0n ? `${formatMoney(remaining.toString(), row.currency)} ${row.currency}` : undefined;
+    return remaining > 0n ? this.format(remaining.toString(), row.currency) : undefined;
   }
 
   protected format(amount: string, code: Currency): string {
-    const currencies = new Set(
-      this.draft()
-        .rows.map((row) => row.code)
-        .filter(Boolean),
-    );
+    const display = ledgerCurrencyDisplay(this.before(), [
+      code,
+      this.destinationCurrency(),
+      ...this.draft().rows.map((row) => row.code || undefined),
+    ]);
 
-    currencies.add(code);
-
-    return formatLedgerMoney(amount, code, this.locale, currencies.size > 1 ? 'code' : 'own', true);
+    return formatLedgerMoney(amount, code, this.locale, this.preview() ? 'code' : display, true);
   }
 
   protected accountLabel(account: Ledger['accounts'][number]): string {
@@ -376,10 +374,7 @@ export class ImportAccount {
     return entry.reason === 'cfdi_payment_proposals' ? 'settle' : '';
   }
 
-  protected displayMinor(amount: string): string {
-    const code =
-      this.account() === 'new' ? this.draft().code : this.accounts().find(({ id }) => id === this.account())?.currency;
-
+  protected displayMinor(amount: string, code = this.destinationCurrency()): string {
     return code ? this.format(amount, code) : amount;
   }
 
@@ -453,6 +448,12 @@ export class ImportAccount {
     }
 
     this.edits.update((edits) => edits + 1);
+  }
+
+  private destinationCurrency(): Currency | undefined {
+    return this.account() === 'new'
+      ? this.draft().code || undefined
+      : this.accounts().find(({ id }) => id === this.account())?.currency;
   }
 
   private async previewGroup(plan: ImportReconciliationPlan): Promise<ImportAccountPreview> {

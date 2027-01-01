@@ -37,7 +37,7 @@ import { ExpenseMerchant } from '../../merchants/expense-merchant/expense-mercha
 import { expenseMerchantChoice, type MerchantSelection, type NewExpenseMerchant } from '../../merchants/merchant-view';
 import { LedgerChanges } from '../ledger-changes';
 import { LedgerStore } from '../ledger-store';
-import { localDate, movementName } from '../ledger-view';
+import { ledgerCurrencyDisplay, localDate, movementName } from '../ledger-view';
 
 type Movement = Ledger['movements'][number];
 
@@ -95,6 +95,7 @@ export class MovementEditor {
   protected readonly ledger = this.store.ledger;
 
   readonly original = input<Movement | null>(null);
+
   private readonly originalCurrency = computed(
     () => this.ledger()?.accounts.find(({ id }) => id === this.original()?.movement.accountId)?.currency,
   );
@@ -122,6 +123,7 @@ export class MovementEditor {
 
   protected readonly fields = form(this.draft, movementForm);
 
+  protected readonly currencyDisplay = computed(() => ledgerCurrencyDisplay(this.ledger()));
   protected readonly editable = computed(() => this.workspace.canWriteObject() && !this.changes.busy());
   protected readonly activeAccounts = computed(() => this.ledger()?.accounts.filter(({ archived }) => !archived) ?? []);
   protected readonly latest = computed(() => {

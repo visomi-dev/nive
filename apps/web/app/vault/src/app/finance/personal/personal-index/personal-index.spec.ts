@@ -79,16 +79,16 @@ it('shows active balances and spending by currency and excludes shared expenses 
   const { page } = await render(ledger);
   const spending = [...page.querySelectorAll('[data-personal-spent]')].map((amount) => amount.textContent?.trim());
 
-  expect(spending).toEqual(['MXN\u00a050', 'USD\u00a015']);
+  expect(spending).toEqual(['MX$50', '$15']);
   expect(
     [...page.querySelectorAll('section[app-overview-accounts] .workspace-entry-value')].map((row) =>
       row.textContent?.trim(),
     ),
-  ).toEqual(['MXN\u00a0820', 'USD\u00a085']);
+  ).toEqual(['MX$820', '$85']);
 
   expect(page.querySelector('.workspace-comparison')?.textContent).toContain('20 more than you spent');
-  expect(page.querySelector('dl')?.textContent).toContain('MXN\u00a0820');
-  expect(page.querySelector('dl')?.textContent).toContain('USD\u00a085');
+  expect(page.querySelector('dl')?.textContent).toContain('MX$820');
+  expect(page.querySelector('dl')?.textContent).toContain('$85');
   expect(page.textContent).not.toContain('Shared groceries');
 });
 
@@ -108,6 +108,7 @@ it('reserves the add slots below the total until writing is available', async ()
   expect(add.classList.contains('invisible')).toBe(true);
   expect(addLink.hasAttribute('href')).toBe(false);
   expect(page.querySelector('.workspace-empty')?.textContent).toContain('See where your money goes');
+  expect(page.querySelector('.workspace-field-label')?.textContent).toBe('You spent');
   expect(page.querySelector('[data-personal-spent]')?.textContent?.trim()).toBe('$0');
 
   canWrite.set(true);
@@ -174,8 +175,8 @@ it('shows separate currency totals and expands undated shopping lists after debt
 
   expect(page.querySelector('section[app-overview-accounts]')?.nextElementSibling).toBe(section.parentElement);
 
-  expect(section.textContent).toContain('MXN\u00a020');
-  expect(section.textContent).toContain('USD\u00a010');
+  expect(section.textContent).toContain('MX$20');
+  expect(section.textContent).toContain('$10');
   expect(rows()).toHaveLength(4);
   expect(rows()[0].getAttribute('href')).toBe(`/personal/debts/detail#${id(1)}`);
 
@@ -191,7 +192,7 @@ it('shows separate currency totals and expands undated shopping lists after debt
   expect(rows()).toHaveLength(6);
   expect(section.querySelectorAll('time')).toHaveLength(4);
   expect(rows()[4].getAttribute('href')).toBe(`/personal/shopping/detail#${id(6)}`);
-  expect(rows()[4].textContent).toContain('MXN\u00a04.50');
+  expect(rows()[4].textContent).toContain('MX$4.50');
   expect(rows()[5].textContent).toContain('No amount');
 });
 
@@ -228,7 +229,7 @@ it('links to all accounts when every account is archived', async () => {
   expect(section.textContent).not.toContain('Closed cash');
 });
 
-it('uses today’s balances with currency codes, missing balances and debt wording', async () => {
+it('uses today’s balances, missing balances and debt wording with a second account currency', async () => {
   let ledger = addAccount(emptyLedger(), id(1), { name: 'Cash', currency: 'MXN', openingMinor: '35000' });
 
   ledger = addAccount(ledger, id(2), { name: 'Travel', currency: 'USD', openingMinor: '0' });
@@ -270,15 +271,15 @@ it('uses today’s balances with currency codes, missing balances and debt wordi
     );
   const spending = () => page.querySelector('[data-personal-spent]')?.textContent?.trim();
 
-  expect(balances()).toEqual(['MXN 320', 'No balance yet', 'You owe MXN 80']);
-  expect(spending()).toBe('MXN 20');
+  expect(balances()).toEqual(['MX$320', 'No balance yet', 'You owe MX$80']);
+  expect(spending()).toBe('MX$20');
 
   page.querySelector<HTMLButtonElement>('app-period-control button')!.click();
 
   await fixture.whenStable();
 
-  expect(spending()).toBe('MXN 10');
-  expect(balances()).toEqual(['MXN 320', 'No balance yet', 'You owe MXN 80']);
+  expect(spending()).toBe('MX$10');
+  expect(balances()).toEqual(['MX$320', 'No balance yet', 'You owe MX$80']);
 });
 
 it('puts shortcuts in the title menu and keeps empty movement history reachable', async () => {

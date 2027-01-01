@@ -145,7 +145,7 @@
 
             <dd class="workspace-entry-value grid wrap-anywhere">
               @for (total of totals.accounts; track total.currency) {
-                <span>{{ total.minor | ledgerMoney: total.currency : balanceDisplay() : true }}</span>
+                <span>{{ total.minor | ledgerMoney: total.currency : display() : true }}</span>
               }
             </dd>
           </div>

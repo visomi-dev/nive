@@ -188,7 +188,11 @@ test(
 
     const confirmation = page.getByRole('dialog', { name: 'Approve carryover?' });
 
-    await expect(confirmation.getByText(calculation)).toBeVisible();
+    await expect(
+      confirmation.getByText(
+        'planned MXN 100 plus incoming carryover MXN 0 minus spent MXN 40 equals MXN 60 carried to',
+      ),
+    ).toBeVisible();
 
     await expect(confirmation.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
 
