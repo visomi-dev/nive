@@ -196,15 +196,11 @@ export class MerchantDirectory {
 
   protected money(minor: string | undefined, explicit = false): string {
     const currency = this.currency();
+    // The localized symbol keeps pesos as "$" in Spanish and tells other currencies apart.
+    const display = this.directory().currencies.length > 1 ? 'symbol' : 'own';
 
     return currency
-      ? formatLedgerMoney(
-          minor ?? '0',
-          currency,
-          this.locale,
-          explicit || this.directory().currencies.length > 1 ? 'code' : 'own',
-          this.space() === 'household' && !explicit,
-        )
+      ? formatLedgerMoney(minor ?? '0', currency, this.locale, explicit ? 'code' : display, !explicit)
       : '0';
   }
 
