@@ -456,7 +456,7 @@ export async function runHouseholdLedgerCommand(
       reportCliBatchNotice(json),
     );
 
-    writeHouseholdResult(result, json);
+    writeHouseholdResult(result, json, command.command);
 
     finish?.(runtimeResultOutcome(result, signal));
 

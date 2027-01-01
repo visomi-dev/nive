@@ -1,4 +1,4 @@
-import { canonicalFinanceInput, safeTerminalText, sha256 } from '@nive/finance';
+import { canonicalFinanceInput, reviewLine, safeTerminalText, sha256 } from '@nive/finance';
 import {
   changeHouseholdLedger,
   createHouseholdLedger,
@@ -49,7 +49,9 @@ function prepareCreate(input: Extract<HouseholdProfile, { kind: 'create' }>, cur
       'Create your Household profile. Household members will see these details.',
       `Your name: ${safeTerminalText(name)}`,
       `Currency: ${currency}`,
-      `Household name: ${householdName ? safeTerminalText(householdName) : '(none)'}`,
+      householdName === undefined
+        ? 'This Household will have no name.'
+        : `Household name: ${reviewLine(householdName)}`,
     ],
   };
 }

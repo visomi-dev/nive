@@ -208,26 +208,34 @@ it.each([false, true])(
   20_000,
 );
 
-it('shows creation details and declines without approval', async () => {
-  const { session, writeObject } = profileFixture();
-  const decline = vi.fn(async () => undefined);
+it.each([
+  { householdName: 'Casa', householdLine: 'Household name: "Casa"' },
+  { householdName: '(none)', householdLine: 'Household name: "(none)"' },
+  { householdName: undefined, householdLine: 'This Household will have no name.' },
+])(
+  'shows creation details for Household name $householdName and declines without approval',
+  async ({ householdName, householdLine }) => {
+    const { session, writeObject } = profileFixture();
+    const decline = vi.fn(async () => undefined);
+    const input = { ...create, householdName };
 
-  await expect(runHouseholdProfile(create, session)).resolves.toEqual({ status: 'declined' });
+    await expect(runHouseholdProfile(input, session)).resolves.toEqual({ status: 'declined' });
 
-  await expect(runHouseholdProfile(create, session, decline)).resolves.toEqual({ status: 'declined' });
+    await expect(runHouseholdProfile(input, session, decline)).resolves.toEqual({ status: 'declined' });
 
-  expect(decline).toHaveBeenCalledWith(expect.stringMatching(/^[a-f0-9]{64}$/), session.signal, {
-    scopeId: target.scopeId,
-    revision: 0,
-    lines: [
-      expect.stringContaining('Household members will see'),
-      `Your name: ${owner.name}`,
-      'Currency: MXN',
-      `Household name: ${create.householdName}`,
-    ],
-  });
-  expect(writeObject).not.toHaveBeenCalled();
-});
+    expect(decline).toHaveBeenCalledWith(expect.stringMatching(/^[a-f0-9]{64}$/), session.signal, {
+      scopeId: target.scopeId,
+      revision: 0,
+      lines: [
+        expect.stringContaining('Household members will see'),
+        `Your name: ${owner.name}`,
+        'Currency: MXN',
+        householdLine,
+      ],
+    });
+    expect(writeObject).not.toHaveBeenCalled();
+  },
+);
 
 it('refuses to create over an existing ledger', async () => {
   const { run, approve, writeObject } = profileFixture(createHouseholdLedger('USD', owner));
@@ -405,6 +413,36 @@ it('refuses terminal profile writes for a different scope and for a locked House
       stdout: expect.stringContaining('"error":"locked"'),
     });
   } finally {
+    await stop();
+
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('prints a success sentence for each terminal profile write and preserves JSON output', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-profile-output-'));
+  const invoke = vi.spyOn(VaultAgent.prototype, 'invoke').mockResolvedValue({ status: 'applied' });
+  const stop = await startVaultSocket(directory, origin);
+  const cli = (args: string[]) =>
+    execute(process.execPath, [join(dist, 'cli.mjs'), 'household', 'profile', ...args, '--scope', target.scopeId], {
+      env: { NIVE_RUNTIME_DIR: directory },
+      timeout: 7_500,
+    });
+
+  try {
+    const createArgs = ['create', '--name', owner.name, '--currency', 'MXN'];
+    const renameArgs = ['rename', '--name', rename.name];
+
+    await expect(cli(createArgs)).resolves.toMatchObject({ stdout: 'Household profile created.\n' });
+
+    await expect(cli(renameArgs)).resolves.toMatchObject({ stdout: 'Your name in the Household was updated.\n' });
+
+    await expect(cli([...createArgs, '--json'])).resolves.toMatchObject({ stdout: '{"status":"applied"}\n' });
+
+    await expect(cli([...renameArgs, '--json'])).resolves.toMatchObject({ stdout: '{"status":"applied"}\n' });
+  } finally {
+    invoke.mockRestore();
+
     await stop();
 
     await rm(directory, { recursive: true, force: true });
