@@ -8,7 +8,7 @@ import type { Transaction } from '../auth/shared/identity';
 
 import { hasActiveRecoveryCopy } from './recovery-copies';
 import { vaultHasBootstrap } from './vault-access';
-import { requireProductAware } from './vault-product';
+import { requireProductAware, requireUnfrozenVaults } from './vault-product';
 
 const { tenants, memberships, scopes } = persistenceSchema;
 const { keyScopes } = vaultSchema;
@@ -16,8 +16,14 @@ const domain = 'private-resources';
 
 // The caller holds the account and session locks shared with vault bootstrap.
 export async function requirePersonalVaultBackup(tx: Transaction, ownerId: string, aware?: boolean): Promise<void> {
+  await requireUnfrozenVaults(tx, ownerId);
+
   const personal = await tx
-    .select({ tenantId: tenants.id, scopeId: keyScopes.scopeId, product: tenants.product })
+    .select({
+      tenantId: tenants.id,
+      scopeId: keyScopes.scopeId,
+      product: tenants.product,
+    })
     .from(memberships)
     .innerJoin(tenants, eq(tenants.id, memberships.tenantId))
     .innerJoin(scopes, and(eq(scopes.tenantId, tenants.id), eq(scopes.parentId, tenants.id)))
@@ -58,6 +64,8 @@ export async function replacementVaults(
   aware?: boolean,
 ) {
   const access = Access.vault(database);
+
+  await requireUnfrozenVaults(tx, userId);
 
   if (lock) {
     await access.vaultWorkspaces(tx, userId, { lock: true });

@@ -19,7 +19,14 @@ import type { z } from 'zod';
 import { lockIdentity, requireFull, type Principal, type Transaction } from '../auth/shared/identity';
 import { vaultRegistry } from '../db/vault-access';
 import { validatePersistenceComposition } from '../db/composition';
-import { newVaultProduct, requireProductAware, vaultPolicies } from '../db/vault-product';
+import {
+  matchingVaultPolicies,
+  newVaultProduct,
+  requireProductAware,
+  requireUnfrozenVaults,
+  requireVaultPolicy,
+  vaultPolicies,
+} from '../db/vault-product';
 import { householdOwner } from '../household/scope';
 
 import { grantInputSchema, memberInputSchema, scopeInputSchema, targetSchema, type AccessTarget } from './contracts';
@@ -121,6 +128,8 @@ export class Access {
     return this.database.transaction(async (tx) => {
       // The account row lock is shared by setup and bootstrap, including requests from other sessions.
       await this.identity(tx, actor);
+
+      await requireUnfrozenVaults(tx, actor.principal.id, creationProduct !== undefined);
 
       const [pending] = await this.pendingVault(tx, actor.principal.id, kind, creationProduct);
 
@@ -262,9 +271,7 @@ export class Access {
         throw new HttpError(403, 'scope_access_denied');
       }
 
-      if (tenant.policyHash !== policy.hash) {
-        throw new HttpError(409, 'policy_migration_required');
-      }
+      requireVaultPolicy(tenant.policyHash, policy.hash);
 
       return work(tx, tenant);
     });
@@ -486,7 +493,7 @@ export class Access {
         and(
           eq(memberships.userId, userId),
           isNull(memberships.revokedAt),
-          this.policyMatches(requiresUpdate),
+          matchingVaultPolicies(this.policies, requiresUpdate, true),
           legacyOnly ? eq(tenants.product, legacyVaultProduct) : undefined,
           product ? eq(tenants.product, product) : undefined,
           eq(scopes.kind, 'resource'),
@@ -515,7 +522,7 @@ export class Access {
           eq(memberships.userId, userId),
           eq(memberships.owner, true),
           isNull(memberships.revokedAt),
-          this.policyMatches(),
+          matchingVaultPolicies(this.policies),
           product ? eq(tenants.product, product) : undefined,
           eq(scopes.kind, 'resource'),
           eq(scopes.objectBackup, true),
@@ -548,14 +555,6 @@ export class Access {
     await tx.insert(memberships).values({ tenantId: id, userId, owner: true, ...householdOwner(vaultKind) });
 
     return { tenantId: id, scopeId: id };
-  }
-
-  private policyMatches(requiresUpdate = false) {
-    const policies = this.policies.filter(({ product }) => !requiresUpdate || product !== legacyVaultProduct);
-
-    return policies.length
-      ? or(...policies.map(({ product, hash }) => and(eq(tenants.product, product), eq(tenants.policyHash, hash))))
-      : sql`false`;
   }
 
   private async identity(tx: Transaction, actor: SessionActor) {

@@ -62,6 +62,29 @@ export async function resolveWorkspaceProduct(
   return { ...address, product };
 }
 
+export async function isRetainedWorkspace(
+  sources: Sources,
+  { tenantId, scopeId }: Pick<VaultWorkspaceTarget, 'tenantId' | 'scopeId'>,
+  abortSignal: AbortSignal,
+): Promise<boolean> {
+  const local = await localWorkspaceProducts(sources, abortSignal);
+
+  if (!local.has(workspaceKey({ tenantId, scopeId }))) {
+    return false;
+  }
+
+  return sources.api.vault(`/workspaces/${tenantId}/${scopeId}/product`, undefined, abortSignal).then(
+    () => false,
+    (error: unknown) => {
+      abortSignal.throwIfAborted();
+
+      return (
+        error instanceof HttpErrorResponse && error.status === 425 && error.error?.error === 'vault_migration_retained'
+      );
+    },
+  );
+}
+
 export async function localWorkspaceProducts(
   sources: Sources,
   signal: AbortSignal,

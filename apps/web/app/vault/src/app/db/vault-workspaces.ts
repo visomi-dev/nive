@@ -27,6 +27,7 @@ import { findDirectoryWorkspace, preferWorkspace, selectPinPeer } from './vault-
 import {
   checkWorkspaceProduct,
   hasVerifiedLocalEnrollment,
+  isRetainedWorkspace,
   isRevokedDevice,
   rememberWorkspace,
   localWorkspaceProducts,
@@ -274,6 +275,12 @@ export class VaultWorkspaces {
     }
 
     if (selected && !workspace) {
+      const retained = await isRetainedWorkspace(this.productSources, selected, abortSignal);
+
+      if (retained) {
+        return this.householdTarget(abortSignal);
+      }
+
       throw Object.assign(new Error('scope_access_denied'), { code: 'scope_access_denied' });
     }
 

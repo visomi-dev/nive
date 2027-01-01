@@ -124,6 +124,8 @@ const vaultHttpCodes = new Map([
   ['device_approval_required', 'device_approval_required'],
   ['device_state_conflict', 'sync_conflict'],
   ['sync_protocol_unsupported', 'ledger_upgrade_required'],
+  ['policy_migration_required', 'ledger_upgrade_required'],
+  ['vault_migration_retained', 'ledger_upgrade_required'],
 ]);
 
 export type ReportBatch = (

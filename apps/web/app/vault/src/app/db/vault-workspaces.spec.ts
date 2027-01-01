@@ -53,6 +53,40 @@ it('reads an unfamiliar address as legacy when the old server lacks the product 
   );
 });
 
+it.each([
+  ['vault_migration_retained', true],
+  ['policy_migration_required', false],
+] as const)('reopens a bookmarked Household only when the older scope is retained (%s)', async (code, reopens) => {
+  const previous = { ...legacyAddress, product: legacyVaultProduct };
+  const family = {
+    tenantId: '33333333-3333-4333-8333-333333333333',
+    scopeId: '44444444-4444-4444-8444-444444444444',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    kind: 'family',
+    owner: true,
+    product: niveVaultProduct,
+  };
+  const response = { items: [family], next: null };
+  const vault = vi.fn<DatabaseHttp['vault']>().mockImplementation(async (path) => {
+    if (path.endsWith('/product')) {
+      return Promise.reject(new HttpErrorResponse({ status: 425, error: { error: code } }));
+    }
+
+    return response;
+  });
+  const { directory, signal } = setup(vault, [{ key: { ...vaultLocalKey(previous), generation: 1 } }]);
+  const result = directory.householdTarget(signal, false, previous);
+
+  if (reopens) {
+    await expect(result).resolves.toMatchObject({
+      target: { tenantId: family.tenantId, scopeId: family.scopeId, product: niveVaultProduct },
+      isDefault: true,
+    });
+  } else {
+    await expect(result).rejects.toMatchObject({ code: 'scope_access_denied' });
+  }
+});
+
 it('preserves the remembered Nive workspace and refuses setup when a rolled-back directory omits it', async () => {
   const vault = vi.fn<DatabaseHttp['vault']>().mockResolvedValue({ items: [], next: null });
   const { directory, signal } = setup(vault);
