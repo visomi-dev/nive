@@ -777,6 +777,9 @@ test(
         await approval.close();
       }
 
+      // The runtime and the browser approving it share the account's request limit.
+      await waitForRequestWindow(40);
+
       const link = local.command(['household', 'link', '--scope', workspace.scopeId]);
 
       try {

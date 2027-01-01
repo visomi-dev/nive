@@ -331,6 +331,22 @@ export function itemJson(value: string | undefined): unknown {
   }
 }
 
+export function comparisonRulesJson(value: string | undefined): unknown {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (value.length <= 16_384) {
+    try {
+      return JSON.parse(value);
+    } catch {
+      throw new InvalidFinanceInput('rules');
+    }
+  }
+
+  throw new InvalidFinanceInput('rules');
+}
+
 export function historyMonths(raw: string | undefined): number | undefined {
   if (raw !== undefined && !/^([1-9]|1[0-2])$/.test(raw)) {
     throw new InvalidFinanceInput('months');
