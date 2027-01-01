@@ -21,6 +21,7 @@ import {
   personalSpendingSelection,
   shoppingSelection,
 } from './finance-protocol';
+import { personalShoppingComparisonSelection } from './shopping-comparison-report';
 import type { VaultCommand } from './vault-protocol';
 import { callVault, type CallPersonalVault } from './vault-socket';
 
@@ -149,6 +150,12 @@ const tools = new Map(
       itemHistorySelection,
       true,
       (input) => ({ kind: 'finance-read', read: { query: 'item-history', ...input } }),
+    ),
+    nive_shopping_comparison: financeTool(
+      'See what changed in a recorded Personal purchase. Use movementId from nive_list_transactions. Amounts are exact minor-unit strings with a currency code. Optional rules name an item and set cadence (fortnightly, monthly or occasional) or oneOff: true. Rules apply to this answer only. Nothing is saved.',
+      personalShoppingComparisonSelection,
+      true,
+      (input) => ({ kind: 'finance-read', read: { query: 'shopping-comparison', ...input } }),
     ),
     nive_add_transaction: financeTool(
       'Add one income, expense or transfer. A transfer may include goalId to attribute a deposit into or a withdrawal from the goal account. Use a UUID requestId and reuse it on retry. amountMinor is a positive exact minor-unit string.',
