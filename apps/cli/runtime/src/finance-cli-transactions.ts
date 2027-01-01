@@ -1,4 +1,4 @@
-import { financeInput, historyMonths, InvalidFinanceInput, itemJson } from './finance-errors';
+import { comparisonRulesJson, financeInput, historyMonths, InvalidFinanceInput, itemJson } from './finance-errors';
 import { financeQuery } from './finance-protocol';
 import { householdShareInput, type HouseholdShareInput } from './household-protocol';
 import { requireTerminal, reviewHouseholdInTerminal, reviewTerminal } from './terminal';
@@ -13,6 +13,8 @@ function transactionReadQuery(command: string, option: (key: string) => string |
       return { query: 'transaction-source', movementId: option('id') };
     case 'tx revisions':
       return { query: 'transaction-history', movementId: option('id') };
+    case 'tx compare':
+      return { query: 'shopping-comparison', movementId: option('id'), rules: comparisonRulesJson(option('rules')) };
     case 'tx list':
       return {
         query: 'transactions',
