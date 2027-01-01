@@ -15,6 +15,7 @@ import {
 import { folio, invoiceVault, invoiceXml, writeInvoices, zip, zipHeaders } from './invoice-batch.fixture';
 import { request } from './finance-import.fixture';
 import { importMcpInvoices } from './invoice-batch-mcp';
+import * as localFile from './local-import-file';
 
 let root: string;
 
@@ -25,6 +26,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
+
   await rm(root, { recursive: true, force: true });
 });
 
@@ -206,6 +209,37 @@ it('shares the expanded limit across archives and loose files, including ignored
   await expect(read()).rejects.toThrow('sat_expanded_limit');
 });
 
+it('counts damaged ZIPs against the input limit before reading the next archive', async () => {
+  const paths = ['first.zip', 'second.zip', 'third.zip'].map((name) => join(root, name));
+
+  for (const path of paths) {
+    await writeFile(path, '');
+
+    await truncate(path, maxInvoiceZipBytes);
+  }
+
+  const reads = vi.spyOn(localFile, 'readLocalFile').mockResolvedValue(new ArrayBuffer(0));
+
+  await expect(read()).rejects.toThrow('sat_input_limit');
+
+  expect(reads).toHaveBeenCalledTimes(2);
+});
+
+it('reads an archive once for both metadata and XML', async () => {
+  const path = join(root, 'archive.zip');
+
+  await writeFile(path, zip({ 'entry.xml': invoiceXml(folio(1)), 'status.txt': `Uuid~Estatus\n${folio(1)}~1` }));
+
+  const reads = vi.spyOn(localFile, 'readLocalFile');
+  const { documents } = await openInvoiceBatchSource(path, request.signal);
+  const metadata = await documents('metadata').next();
+  const xml = await documents('xml').next();
+
+  expect(metadata.value).toMatchObject({ kind: 'metadata' });
+  expect(xml.value).toMatchObject({ kind: 'xml' });
+  expect(reads).toHaveBeenCalledOnce();
+});
+
 it('counts ignored directory entries and enforces the separate XML and ZIP caps', async () => {
   const directory = join(root, 'many');
 
@@ -215,6 +249,8 @@ it('counts ignored directory entries and enforces the separate XML and ZIP caps'
   );
 
   await expect(read(directory)).rejects.toThrow('sat_file_limit');
+
+  await rm(directory, { recursive: true });
 
   const xmlPath = join(root, 'large.xml');
   const zipPath = join(root, 'large.zip');

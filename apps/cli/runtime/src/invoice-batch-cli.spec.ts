@@ -41,7 +41,7 @@ function terminalFixture(tty = true) {
       invoke,
     });
 
-  return { stdout, stderr, terminal, run, invoke, ledger, write };
+  return { stdout, stderr, terminal, run, invoke, ledger, save, write };
 }
 
 it('uses relative paths, collects explicit choices and prints one JSON result after the final approval', async () => {
@@ -76,6 +76,23 @@ it('uses relative paths, collects explicit choices and prints one JSON result af
     links: [{ folio: folio(1), movementId }],
   });
   expect(fixture.write).toHaveBeenCalledOnce();
+});
+
+it('distinguishes otherwise identical terminal choices with stable ordinals', async () => {
+  const fixture = terminalFixture();
+
+  fixture.save(expense(fixture.ledger(), folio(101), { note: 'Books' }));
+
+  await writeInvoices(root, { 'books.xml': invoiceXml(folio(1)) });
+
+  fixture.terminal.question.mockResolvedValueOnce('q');
+
+  await expect(fixture.run([])).resolves.toBe(0);
+
+  const options = fixture.terminal.write.mock.lastCall?.[0];
+
+  expect(options).toContain('"Books" · Expense 1\n');
+  expect(options).toContain('"Books" · Expense 2\n');
 });
 
 it('reviews Spanish copy and declines the batch without a write', async () => {

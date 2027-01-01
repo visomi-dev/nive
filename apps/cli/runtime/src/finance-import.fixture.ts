@@ -86,7 +86,13 @@ export function importFixture() {
     }
 
     if (command.kind === 'prepare-import') {
-      return vault.prepareImport(head, command.batch, command.readOnly, command.expectedOwnerRfc);
+      return vault.prepareImport(
+        head,
+        command.batch,
+        command.readOnly,
+        command.expectedOwnerRfc,
+        command.rejectRecordedCfdi,
+      );
     }
 
     if (command.kind !== 'apply-plan') {
