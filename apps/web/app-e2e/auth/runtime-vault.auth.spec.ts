@@ -378,7 +378,7 @@ test(
 
     await expect(activity.getByRole('listitem')).toHaveCount(2);
 
-    await expect(activity.getByRole('listitem').first()).toContainText(`Added ${note}, MX$5`);
+    await expect(activity.getByRole('listitem').first().getByText(`Added ${note}, $5`, { exact: true })).toBeVisible();
 
     await expect(activity.getByText('Unnamed device')).toHaveCount(0);
 
@@ -428,7 +428,7 @@ test(
 
     await disclosure.click();
 
-    await expect(activity.getByRole('listitem').first()).toContainText(`Voided ${note}, MX$5`);
+    await expect(activity.getByRole('listitem').first().getByText(`Voided ${note}, $5`, { exact: true })).toBeVisible();
 
     expect(activityReads).toMatchObject([
       { after: null },

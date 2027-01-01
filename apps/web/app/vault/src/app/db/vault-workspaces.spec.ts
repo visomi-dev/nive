@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { personalLedgerObjectId } from '@nive/finance';
 import { householdLedgerObjectId } from '@nive/household';
 import { Session } from '@nive/web-angular/auth/session/session';
+import { legacyVaultProduct, niveVaultProduct, vaultLocalKey, type KeyDomain } from '@visomi-stack/shared-db';
 
 import { ClientDatabase } from '../shared/db/database';
 import { DatabaseHttp } from '../shared/db/http';
@@ -66,7 +67,13 @@ it('preserves the remembered Nive workspace and refuses setup when a rolled-back
     await expect(directory.startSetup(signal)).rejects.toMatchObject({ code: 'unsupported-version' });
 
     expect(vault.mock.calls).toEqual(
-      Array.from({ length: 2 }, () => ['/workspaces?includeDeleting=true', undefined, signal]),
+      Array.from({ length: 2 }, () => [
+        '/workspaces?includeDeleting=true',
+        undefined,
+        signal,
+        'GET',
+        { onResponse: expect.any(Function) },
+      ]),
     );
 
     expect(localStorage.getItem(rememberedPersonal)).toBe(cached);
@@ -77,6 +84,67 @@ it('preserves the remembered Nive workspace and refuses setup when a rolled-back
   }
 });
 
+it.each([
+  { product: legacyVaultProduct, marked: false, allowed: true },
+  { product: legacyVaultProduct, marked: true, allowed: true },
+  { product: niveVaultProduct, marked: false, allowed: false },
+  { product: niveVaultProduct, marked: true, allowed: true },
+])(
+  'handles missing $product scopes during Personal discovery and setup with marker=$marked',
+  async ({ product, marked, allowed }) => {
+    const { objectId, ...address } = legacyAddress;
+    const stale = { ...address, product };
+    const other = { ...address, scopeId: '33333333-3333-4333-8333-333333333333', product: legacyVaultProduct };
+    const household = { ...address, scopeId: '44444444-4444-4444-8444-444444444444', product };
+    const cache = JSON.stringify(stale);
+    const vault = vi.fn<DatabaseHttp['vault']>((path, _body, _signal, _method, options) => {
+      if (typeof options === 'object') {
+        options.onResponse?.(marked);
+      }
+
+      return Promise.resolve(
+        path.endsWith('/setup')
+          ? other
+          : {
+              items: [{ ...other, owner: true, kind: 'personal', createdAt: '2026-01-01T00:00:00.000Z' }],
+              next: null,
+            },
+      );
+    });
+    const bindings = [stale, household].map((target) => ({ key: { ...vaultLocalKey(target), generation: 1 } }));
+    const { directory, signal } = setup(vault, bindings);
+
+    localStorage.setItem(rememberedPersonal, cache);
+
+    try {
+      if (allowed) {
+        await expect(directory.discoverPersonal(signal)).resolves.toMatchObject({ target: { ...other, objectId } });
+
+        await expect(directory.householdTarget(signal, false, household)).rejects.toMatchObject({
+          code: 'scope_access_denied',
+        });
+
+        await expect(directory.startSetup(signal)).resolves.toEqual(other);
+
+        await expect(directory.personalTarget(signal, true)).resolves.toEqual({ ...other, objectId });
+      } else {
+        await expect(directory.discoverPersonal(signal)).rejects.toMatchObject({ code: 'unsupported-version' });
+
+        await expect(directory.householdTarget(signal, false, household)).rejects.toMatchObject({
+          code: 'unsupported-version',
+        });
+
+        await expect(directory.startSetup(signal)).rejects.toMatchObject({ code: 'unsupported-version' });
+
+        expect(vault.mock.calls.every(([path]) => !path.endsWith('/setup'))).toBe(true);
+        expect(localStorage.getItem(rememberedPersonal)).toBe(cache);
+      }
+    } finally {
+      localStorage.removeItem(rememberedPersonal);
+    }
+  },
+);
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => {
@@ -86,7 +154,7 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function setup(vault: DatabaseHttp['vault']) {
+function setup(vault: DatabaseHttp['vault'], bindings: { key: KeyDomain }[] = []) {
   const session = { ownerId: 'synthetic-resolution-owner', cancellation: new AbortController(), version: 0 };
 
   TestBed.configureTestingModule({
@@ -96,7 +164,7 @@ function setup(vault: DatabaseHttp['vault']) {
       { provide: DatabaseHttp, useValue: { vault } },
       {
         provide: ClientDatabase,
-        useValue: { vault: async () => ({ latestBindings: async () => [], close: () => undefined }) },
+        useValue: { vault: async () => ({ latestBindings: async () => bindings, close: () => undefined }) },
       },
       {
         provide: Session,
@@ -303,7 +371,9 @@ it('reuses the remembered use on a second visit with a new directory provider', 
   try {
     await expect(revisit.get(VaultWorkspaces).passkeyUse(workspace, signal)).resolves.toBe('personal');
 
-    expect(vault).toHaveBeenCalledExactlyOnceWith('/workspaces?includeDeleting=true', undefined, signal);
+    expect(vault).toHaveBeenCalledExactlyOnceWith('/workspaces?includeDeleting=true', undefined, signal, 'GET', {
+      onResponse: expect.any(Function),
+    });
   } finally {
     revisit.destroy();
   }
@@ -422,7 +492,9 @@ it('keeps the existing offline workspace after the directory supplies a differen
       objectId: personalLedgerObjectId,
     });
 
-    expect(vault).toHaveBeenCalledExactlyOnceWith('/workspaces?includeDeleting=true', undefined, signal);
+    expect(vault).toHaveBeenCalledExactlyOnceWith('/workspaces?includeDeleting=true', undefined, signal, 'GET', {
+      onResponse: expect.any(Function),
+    });
   } finally {
     localStorage.removeItem(cacheKey);
   }

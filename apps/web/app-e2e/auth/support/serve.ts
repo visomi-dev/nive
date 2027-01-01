@@ -281,35 +281,46 @@ async function serve(): Promise<void> {
     };
 
     const originalApi = process.env['E2E_ORIGIN_API_ENTRY'];
+    const startsCurrent = process.env['E2E_RELEASE_ROLLBACK'] === 'true';
     let restarting = false;
     let requestRestart: () => void = noop;
-    const restart = new Promise<'restart'>((resolve) => {
-      requestRestart = () => resolve('restart');
-    });
+    const restartGateway = () => requestRestart();
 
     if (originalApi) {
-      process.once('SIGHUP', requestRestart);
+      process.on('SIGHUP', restartGateway);
 
       await writeFile(join(directory, 'gateway-owner.json'), JSON.stringify({ pid: process.pid }), { mode: 0o600 });
     }
 
-    try {
-      ({ gateway: child, closed: childClosed } = startGateway(originalApi ?? ''));
-      const first = await Promise.race([stopped, childClosed, restart]);
+    const runGateway = async () => {
+      let entry = startsCurrent ? '' : (originalApi ?? '');
 
-      if (first === 'restart' && !signal.aborted) {
+      for (;;) {
+        const restart = new Promise<'restart'>((resolve) => {
+          requestRestart = () => resolve('restart');
+        });
+
+        ({ gateway: child, closed: childClosed } = startGateway(entry));
+        const event = await Promise.race([stopped, childClosed, restart]);
+
+        if (event !== 'restart' || signal.aborted) {
+          break;
+        }
+
         restarting = true;
 
         await stopGatewayForRestart(child, childClosed);
 
         signal.throwIfAborted();
         restarting = false;
-        ({ gateway: child, closed: childClosed } = startGateway(''));
-
-        await Promise.race([stopped, childClosed]);
+        entry = entry ? '' : originalApi!;
       }
+    };
+
+    try {
+      await runGateway();
     } finally {
-      process.off('SIGHUP', requestRestart);
+      process.off('SIGHUP', restartGateway);
     }
 
     if (!signal.aborted) {

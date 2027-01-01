@@ -1,7 +1,4 @@
-import { randomBytes } from 'node:crypto';
-import { unlink, writeFile } from 'node:fs/promises';
-
-import type { BrowserContext, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 import {
   legacyVaultProduct,
@@ -41,7 +38,7 @@ import {
   vaultSync,
 } from './support/ledger';
 import { openMoreOptions } from './support/more-options';
-import { offlineBrowserCookie, offlineGatePath } from './support/network-gate';
+import { disconnectBrowser } from './support/network-gate';
 import { enterResetPin, forgotPin, submitResetWords } from './support/pin-reset';
 import { recoveryTextFixture, reserveNiveVault } from './support/vault-products';
 import { beginVault, confirmPin, directory, localPin, makeVault, pin } from './support/vault-recovery';
@@ -429,24 +426,6 @@ test(
     await verifySharedPasskey(page, passkey);
   },
 );
-
-async function disconnectBrowser(context: BrowserContext, browserName: string, baseURL: string) {
-  if (browserName !== 'firefox') {
-    await context.setOffline(true);
-
-    return () => context.setOffline(false);
-  }
-
-  // Firefox's service worker can bypass Playwright's offline emulation.
-  const marker = randomBytes(16).toString('hex');
-  const gate = offlineGatePath(process.env['E2E_TELEMETRY_DIR']!, marker);
-
-  await context.addCookies([{ name: offlineBrowserCookie, value: marker, url: baseURL, httpOnly: true }]);
-
-  await writeFile(gate, '');
-
-  return () => unlink(gate);
-}
 
 test.describe('installed app', () => {
   test.use({ serviceWorkers: 'allow' });

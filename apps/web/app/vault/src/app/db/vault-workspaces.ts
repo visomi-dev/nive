@@ -23,7 +23,7 @@ import { vaultSetupReturn } from '../vault/vault-navigation';
 import { vaultStorageKey } from '../shared/storage/local-data';
 
 import { recoveryDeferralStatus } from './deferred-recovery';
-import { preferWorkspace, selectPinPeer } from './vault-workspace-selection';
+import { findDirectoryWorkspace, preferWorkspace, selectPinPeer } from './vault-workspace-selection';
 import {
   checkWorkspaceProduct,
   hasVerifiedLocalEnrollment,
@@ -34,6 +34,7 @@ import {
   readLocalAgentEnrollment,
   requireAvailableVaultProducts,
   resolveWorkspaceProduct,
+  rollbackVaultDenial,
   workspaceKey,
 } from './vault-workspace-product';
 import { checkMembership } from './example-membership';
@@ -160,7 +161,9 @@ export class VaultWorkspaces {
 
       abortSignal.throwIfAborted();
       this.loadFailure.set(null);
-      this.result.set({ ...page, items: [...(after ? (this.page()?.items ?? []) : []), ...page.items] });
+      const { productAware: _productAware, ...directory } = page;
+
+      this.result.set({ ...directory, items: [...(after ? (this.page()?.items ?? []) : []), ...page.items] });
     } catch {
       abortSignal.throwIfAborted();
       this.loadFailure.set({ after });
@@ -211,9 +214,16 @@ export class VaultWorkspaces {
     const cache = vaultStorageKey(`nive:personal-workspace:${ownerId}`);
     const retained = readRememberedWorkspace(this.document.defaultView, cache);
     const selected = retained?.product === niveVaultProduct ? retained : undefined;
-    const { workspace, pendingSetup, hasHousehold } = await this.findWorkspace('personal', abortSignal, selected);
+    const { workspace, pendingSetup, hasHousehold, productAware } = await findDirectoryWorkspace(
+      this.workspacePages(abortSignal),
+      'personal',
+      selected,
+      true,
+    ).catch((error: unknown) => {
+      throw selected && rollbackVaultDenial(error, selected.product) ? new VaultError('unsupported-version') : error;
+    });
 
-    if (selected && !workspace) {
+    if (selected && !workspace && !productAware) {
       throw new VaultError('unsupported-version');
     }
 
@@ -248,7 +258,15 @@ export class VaultWorkspaces {
     let isDefault = false;
 
     if (!workspace) {
-      const directory = await this.findWorkspace('family', abortSignal, selected);
+      const directory = await findDirectoryWorkspace(this.workspacePages(abortSignal), 'family', selected);
+
+      if (selected && !directory.workspace && !directory.productAware) {
+        const retained = await localWorkspaceProducts(this.productSources, abortSignal);
+
+        if (retained.get(workspaceKey(selected)) === niveVaultProduct) {
+          throw new VaultError('unsupported-version');
+        }
+      }
 
       workspace = directory.workspace;
       hasPersonal = directory.hasPersonal;
@@ -519,47 +537,6 @@ export class VaultWorkspaces {
     return households;
   }
 
-  private async findWorkspace(
-    kind: VaultWorkspaceKind,
-    abortSignal: AbortSignal,
-    selected?: Pick<VaultTarget, 'tenantId' | 'scopeId'>,
-  ) {
-    let primary: VaultWorkspacePage['items'][number] | undefined;
-    let explicit: VaultWorkspacePage['items'][number] | undefined;
-    const discovery = { pendingSetup: false, hasPersonal: false, hasHousehold: false };
-
-    for await (const page of this.workspacePages(abortSignal)) {
-      discovery.pendingSetup ||= page.pendingSetup === true;
-
-      for (const item of page.items) {
-        discovery.hasPersonal ||= preferWorkspace(item, undefined, 'personal');
-        discovery.hasHousehold ||= item.kind === 'family' && !item.deletingBackup;
-
-        if (preferWorkspace(item, primary, kind)) {
-          primary = item;
-        }
-
-        if (selected && preferWorkspace(item, undefined, kind, selected)) {
-          explicit = item;
-        }
-      }
-    }
-
-    const workspace = selected ? explicit : primary;
-
-    if (workspace?.deletingBackup) {
-      throw new VaultError('unavailable');
-    }
-
-    return {
-      workspace: workspace
-        ? { tenantId: workspace.tenantId, scopeId: workspace.scopeId, product: workspace.product }
-        : null,
-      isDefault: Boolean(workspace && workspace === primary),
-      ...discovery,
-    };
-  }
-
   private async *workspacePages(abortSignal: AbortSignal, openVault = false) {
     let after: string | null = null;
 
@@ -583,9 +560,11 @@ export class VaultWorkspaces {
       query.set('after', after);
     }
 
+    let productAware = false;
+    const onResponse = (current: boolean) => (productAware = current);
     const raw = await (openVault
-      ? this.api.readOpenVaultDirectory(query, abortSignal)
-      : this.api.vault(`/workspaces?${query}`, undefined, abortSignal));
+      ? this.api.readOpenVaultDirectory(query, abortSignal, onResponse)
+      : this.api.vault(`/workspaces?${query}`, undefined, abortSignal, 'GET', { onResponse }));
     const page = vaultWorkspacePageSchema.parse(raw);
     const local = await localWorkspaceProducts(this.productSources, abortSignal);
 
@@ -605,7 +584,7 @@ export class VaultWorkspaces {
       }
     }
 
-    return page;
+    return { ...page, productAware };
   }
 
   private workspaceKinds() {

@@ -50,6 +50,8 @@ it('keeps the authenticated Vault API under exactly one mount prefix and fails c
     host.use(createApp({ auth }));
 
     const actor = await client();
+    const nive = await Access.vault(resource.db).startVault(actor.actor, {}, niveVaultProduct);
+    const scope = `/vault/tenants/${nive!.tenantId}/scopes/${nive!.scopeId}/domains/private-resources`;
     const limited = await browserSession({ ...actor.actor.principal, level: 'unverified' });
     const headers = {
       cookie: `visomi.sid=${actor.browserAuth.cookie}`,
@@ -74,6 +76,9 @@ it('keeps the authenticated Vault API under exactly one mount prefix and fails c
       expect(anonymous.status).toBe(401);
       expect(unverified.status).toBe(403);
       expect(response.status).toBe(200);
+      expect(anonymous.headers.get(vaultProductHeader)).toBe(vaultProductProtocol);
+      expect(unverified.headers.get(vaultProductHeader)).toBe(vaultProductProtocol);
+      expect(response.headers.get(vaultProductHeader)).toBe(vaultProductProtocol);
       expect(response.headers.get('cache-control')).toBe('no-store');
       expect(document).toMatchObject({ policy: { product: 'synthetic-example' } });
       expect(document).not.toHaveProperty('objectBackups');
@@ -82,6 +87,7 @@ it('keeps the authenticated Vault API under exactly one mount prefix and fails c
         const old = await send(`${prefix}${path}`);
 
         expect(old.status).toBe(404);
+        expect(old.headers.get(vaultProductHeader)).toBeNull();
       }
 
       const legacyTenant = await send(`${prefix}/vault/tenants`, {});
@@ -90,6 +96,15 @@ it('keeps the authenticated Vault API under exactly one mount prefix and fails c
 
       expect(legacyTenant.status).toBe(404);
       expect(legacyRecords.status).toBe(404);
+      expect(legacyRecords.headers.get(vaultProductHeader)).toBe(vaultProductProtocol);
+
+      const validation = await send(`${prefix}/vault/workspaces/not-a-tenant/not-a-scope/product`);
+      const oldClient = await send(`${prefix}${scope}/devices`);
+
+      expect(validation.status).toBe(400);
+      expect(validation.headers.get(vaultProductHeader)).toBe(vaultProductProtocol);
+      expect(oldClient.status).toBe(425);
+      expect(oldClient.headers.get(vaultProductHeader)).toBe(vaultProductProtocol);
 
       const setup = await send(`${prefix}/vault/workspaces/setup`, {});
 
@@ -116,6 +131,7 @@ it('keeps the authenticated Vault API under exactly one mount prefix and fails c
     const doublePrefix = await send('/api/api/vault/policy');
 
     expect(doublePrefix.status).toBe(404);
+    expect(doublePrefix.headers.get(vaultProductHeader)).toBeNull();
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

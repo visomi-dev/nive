@@ -105,7 +105,7 @@ function safeError(error: unknown) {
   }
 
   if (error instanceof VaultError) {
-    return error.code;
+    return error.code === 'unsupported-version' ? 'ledger_upgrade_required' : error.code;
   }
 
   if (
@@ -463,7 +463,7 @@ export async function startVaultSocket(
 
     const { command, scopeId: requested } = financeInput(householdCommand, input);
     const target = await (command.kind === 'join'
-      ? VaultHttp.open(credentials, origin, lifetime).then((api) => api.household(lifetime, requested))
+      ? VaultHttp.householdForJoin(credentials, origin, lifetime, requested, householdAgent)
       : undefined);
     const scopeId = await (target?.scopeId ?? localHouseholdScope(canonicalDirectory, requested));
 

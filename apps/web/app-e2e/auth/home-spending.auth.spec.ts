@@ -346,15 +346,20 @@ async function openSpanishHousehold(page: Page) {
 }
 
 async function broadcastLock(page: Page) {
+  const returnUrl = page.url();
+  const lock = page.getByRole('button', { name: 'Bloquear ahora', exact: true });
+
   await page.getByRole('navigation').getByRole('link', { name: 'Menú', exact: true }).click();
 
   await page.getByRole('link', { name: 'Seguridad', exact: true }).click();
 
-  await page.getByRole('button', { name: 'Bloquear ahora', exact: true }).click();
+  await lock.click();
 
-  await page.goBack();
+  await expect(lock).toHaveCount(0);
 
-  await page.goBack();
+  await page.evaluate(() => history.go(-2));
+
+  await expect(page).toHaveURL(returnUrl);
 }
 
 async function checkChartScale(page: Page) {

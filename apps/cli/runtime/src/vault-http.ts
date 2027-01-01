@@ -1,6 +1,8 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
 import {
+  authoritativeVaultDenial,
+  hasVaultProductProtocol,
   rosterSchema,
   SyncBatchRejected,
   syncBatchPushTimeoutMs,
@@ -13,6 +15,7 @@ import {
   type KeyDomain,
   type SyncBatch,
   type VaultWorkspaceTarget,
+  type VaultProduct,
 } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
@@ -28,6 +31,7 @@ export class VaultHttpError extends Error {
   constructor(
     readonly status: number,
     readonly code?: string,
+    readonly productAware = false,
   ) {
     super('vault_request_failed');
   }
@@ -74,6 +78,19 @@ export class VaultHttp {
     return new VaultHttp(account, stored.accountId);
   }
 
+  static async householdForJoin(
+    credentials: AccountCredentials,
+    origin: string,
+    signal: AbortSignal,
+    scopeId: string | undefined,
+    local: (scopeId: string) => Promise<{ enrolledKey: KeyDomain | undefined }>,
+  ): Promise<Target> {
+    const api = await VaultHttp.open(credentials, origin, signal);
+    const agent = await (scopeId ? local(scopeId) : undefined);
+
+    return api.household(signal, scopeId, agent?.enrolledKey);
+  }
+
   get origin() {
     return this.account.origin;
   }
@@ -89,26 +106,7 @@ export class VaultHttp {
     method = body === undefined ? 'GET' : 'POST',
     timeoutMs = 15_000,
   ) {
-    const response = await fetch(new URL(`/api/vault${path}`, this.origin), {
-      method,
-      headers: {
-        Origin: this.origin,
-        Cookie: this.account.sessionCredential,
-        'X-CSRF-Token': this.csrf,
-        [vaultProductHeader]: vaultProductProtocol,
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      redirect: 'error',
-      signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
-    });
-    const value: unknown = await (response.status === 204 ? undefined : response.json().catch(() => undefined));
-
-    signal.throwIfAborted();
-
-    if (!response.ok) {
-      throw new VaultHttpError(response.status, errorSchema.safeParse(value).data?.error);
-    }
+    const { value } = await this.send(path, signal, body, method, timeoutMs);
 
     return value;
   }
@@ -124,17 +122,7 @@ export class VaultHttp {
     signal: AbortSignal,
     { create = false, stored }: { create?: boolean; stored?: KeyDomain } = {},
   ): Promise<Target> {
-    let primary: Workspace | undefined;
-
-    for await (const item of this.workspaces(signal)) {
-      if (stored && productMismatch(item, stored)) {
-        throw new VaultError('unsupported-version');
-      }
-
-      if (item.owner && item.kind === 'personal' && (!primary || item.createdAt < primary.createdAt)) {
-        primary = item;
-      }
-    }
+    const primary = await this.personalWorkspace(signal, stored);
 
     if (primary?.deletingBackup) {
       throw new Error('unavailable');
@@ -151,30 +139,42 @@ export class VaultHttp {
     const value = await this.request('/workspaces/setup', signal, {});
     const target = vaultWorkspaceResponseSchema.nullable().parse(value);
 
-    return target ?? this.workspace(signal);
+    if (target) {
+      checkStoredWorkspace(target, stored);
+    }
+
+    return target ?? this.workspace(signal, { stored });
   }
 
-  async household(signal: AbortSignal, scopeId?: string): Promise<Target> {
+  async household(signal: AbortSignal, scopeId?: string, stored?: KeyDomain): Promise<Target> {
     let match: Workspace | undefined;
+    let productAware = true;
 
-    for await (const item of this.workspaces(signal)) {
-      if (item.kind !== 'family' || (scopeId && item.scopeId !== scopeId)) {
-        continue;
+    for await (const page of this.workspacePages(signal)) {
+      productAware &&= page.productAware;
+
+      for (const item of page.items) {
+        if (item.kind !== 'family' || (scopeId && item.scopeId !== scopeId)) {
+          continue;
+        }
+
+        checkStoredWorkspace(item, stored);
+
+        if (match) {
+          throw new Error('household_scope_required');
+        }
+
+        match = item;
       }
 
-      if (scopeId) {
-        match = item;
+      if (match && scopeId) {
         break;
       }
-
-      if (match) {
-        throw new Error('household_scope_required');
-      }
-
-      match = item;
     }
 
     if (!match) {
+      requireAuthoritativeAbsence(stored, false, productAware);
+
       throw new Error('household_missing');
     }
 
@@ -185,13 +185,17 @@ export class VaultHttp {
     return { tenantId: match.tenantId, scopeId: match.scopeId, product: match.product };
   }
 
-  async roster(path: string, signal: AbortSignal) {
+  async roster(path: string, signal: AbortSignal, product?: VaultProduct) {
     try {
       const response = await this.request(`${path}/devices`, signal);
 
       return rosterSchema.parse(response);
     } catch (error) {
       if (error instanceof VaultHttpError && error.code === 'key_scope_uninitialized') {
+        if (product && !authoritativeVaultDenial(product, error.productAware)) {
+          throw error;
+        }
+
         return undefined;
       }
 
@@ -255,7 +259,55 @@ export class VaultHttp {
     });
   }
 
-  private async *workspaces(signal: AbortSignal) {
+  private async send(path: string, signal: AbortSignal, body?: unknown, method = 'GET', timeoutMs = 15_000) {
+    const response = await fetch(new URL(`/api/vault${path}`, this.origin), {
+      method,
+      headers: {
+        Origin: this.origin,
+        Cookie: this.account.sessionCredential,
+        'X-CSRF-Token': this.csrf,
+        [vaultProductHeader]: vaultProductProtocol,
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      redirect: 'error',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
+    });
+    const value: unknown = await (response.status === 204 ? undefined : response.json().catch(() => undefined));
+    const productAware = hasVaultProductProtocol(response.headers);
+
+    signal.throwIfAborted();
+
+    if (!response.ok) {
+      throw new VaultHttpError(response.status, errorSchema.safeParse(value).data?.error, productAware);
+    }
+
+    return { value, productAware };
+  }
+
+  private async personalWorkspace(signal: AbortSignal, stored: KeyDomain | undefined) {
+    let primary: Workspace | undefined;
+    let storedPresent = false;
+    let productAware = true;
+
+    for await (const page of this.workspacePages(signal)) {
+      productAware &&= page.productAware;
+
+      for (const item of page.items) {
+        storedPresent = checkStoredWorkspace(item, stored) || storedPresent;
+
+        if (item.owner && item.kind === 'personal' && (!primary || item.createdAt < primary.createdAt)) {
+          primary = item;
+        }
+      }
+    }
+
+    requireAuthoritativeAbsence(stored, storedPresent, productAware);
+
+    return primary;
+  }
+
+  private async *workspacePages(signal: AbortSignal) {
     let after: string | null = null;
 
     do {
@@ -265,10 +317,10 @@ export class VaultHttp {
         query.set('after', after);
       }
 
-      const response = await this.request(`/workspaces?${query}`, signal);
-      const page = vaultWorkspacePageSchema.parse(response);
+      const { value, productAware } = await this.send(`/workspaces?${query}`, signal);
+      const page = vaultWorkspacePageSchema.parse(value);
 
-      yield* page.items;
+      yield { items: page.items, productAware };
       after = page.next;
     } while (after);
   }
@@ -282,10 +334,33 @@ export function workspaceTarget({ scope }: Pick<KeyDomain, 'scope'>): Pick<Targe
   return { tenantId: scope.tenantId, scopeId: scope.resourceId };
 }
 
-function productMismatch(workspace: Workspace, key: KeyDomain): boolean {
-  const { tenantId, scopeId } = workspaceTarget(key);
+function checkStoredWorkspace(workspace: Target, key: KeyDomain | undefined): boolean {
+  if (!key) {
+    return false;
+  }
 
-  return workspace.tenantId === tenantId && workspace.scopeId === scopeId && workspace.product !== key.product;
+  const { tenantId, scopeId } = workspaceTarget(key);
+  const matches = workspace.tenantId === tenantId && workspace.scopeId === scopeId;
+
+  if (matches && workspace.product !== key.product) {
+    throw new VaultError('unsupported-version');
+  }
+
+  return matches;
+}
+
+function requireAuthoritativeAbsence(stored: KeyDomain | undefined, present: boolean, productAware: boolean): void {
+  if (stored && !present && !authoritativeVaultDenial(stored.product, productAware)) {
+    throw new VaultError('unsupported-version');
+  }
+}
+
+export function rollbackVaultDenial(error: unknown, product: VaultProduct): boolean {
+  return (
+    error instanceof VaultHttpError &&
+    (error.status === 403 || error.status === 404 || error.code === 'key_scope_uninitialized') &&
+    !authoritativeVaultDenial(product, error.productAware)
+  );
 }
 
 export function vaultPath(key: Pick<KeyDomain, 'scope'>) {
@@ -304,7 +379,13 @@ export function signedOut(error: unknown) {
 // These statuses explicitly reject a vault push. Other failures leave its outcome open.
 const terminalPushStatuses = new Set([400, 403, 409, 413]);
 
-export async function pushRuntimeWrite(api: VaultHttp, path: string, signal: AbortSignal, value: SyncBatch) {
+export async function pushRuntimeWrite(
+  api: VaultHttp,
+  path: string,
+  signal: AbortSignal,
+  value: SyncBatch,
+  product: VaultProduct,
+) {
   const request = api.request(
     `${path}/sync/push`,
     signal,
@@ -314,6 +395,10 @@ export async function pushRuntimeWrite(api: VaultHttp, path: string, signal: Abo
   );
   const response = await request.catch((error: unknown) => {
     signal.throwIfAborted();
+
+    if (rollbackVaultDenial(error, product)) {
+      throw error;
+    }
 
     if (error instanceof VaultHttpError && terminalPushStatuses.has(error.status)) {
       throw new SyncBatchRejected(error);

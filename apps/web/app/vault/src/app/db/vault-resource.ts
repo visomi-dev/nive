@@ -36,7 +36,6 @@ import {
 } from '@visomi-stack/web-frontend-db';
 import {
   VaultError,
-  legacyVaultProduct,
   syncWriteMembers,
   wrappingAad,
   type DataEnvelope,
@@ -62,7 +61,7 @@ import {
   vaultPrivatePath,
 } from './vault-contracts';
 import type { VaultObject, VaultTarget } from './vault-contracts';
-import { rememberRevokedDevice } from './vault-workspace-product';
+import { rememberRevokedDevice, rollbackVaultDenial } from './vault-workspace-product';
 import {
   vaultReplica,
   pullVaultPages,
@@ -698,12 +697,12 @@ export class VaultResource {
         this.noteHouseholdReadFailure(target, error);
       }
 
-      if (error instanceof HttpErrorResponse && error.status === 403 && this.offlinePersonal) {
-        if (target.product === legacyVaultProduct) {
-          throw this.lockRevokedPersonal();
-        }
+      if (!abortSignal.aborted) {
+        this.rejectRollbackDenial(error, target.product);
+      }
 
-        this.lockScope();
+      if (error instanceof HttpErrorResponse && error.status === 403 && this.offlinePersonal) {
+        throw this.lockRevokedPersonal();
       }
 
       if (!(error instanceof VaultError) || error.code !== 'nonce-budget-exhausted') {
@@ -1178,6 +1177,11 @@ export class VaultResource {
       current: () => this.current(access.signal),
       onPending: () => undefined,
       onConflict: (conflict) => this.conflictState.set(conflict),
+    }).catch((error: unknown) => {
+      this.current(access.signal);
+      this.rejectRollbackDenial(error, target.product);
+
+      throw error;
     });
 
     this.setPending(Boolean(this.localDraftId));
@@ -1623,6 +1627,16 @@ export class VaultResource {
     return new VaultError('recovery-required');
   }
 
+  private rejectRollbackDenial(error: unknown, product: VaultTarget['product']): void {
+    if (!rollbackVaultDenial(error, product)) {
+      return;
+    }
+
+    this.lockScope();
+
+    throw new VaultError('unsupported-version');
+  }
+
   private async open(
     target: VaultTarget,
     rpId: string,
@@ -1958,6 +1972,8 @@ export class VaultResource {
     ).catch((error: unknown) => {
       this.current(abortSignal);
 
+      this.rejectRollbackDenial(error, binding.key.product);
+
       const code = error instanceof VaultError ? error.code : undefined;
 
       if (
@@ -1965,7 +1981,7 @@ export class VaultResource {
         error instanceof HttpErrorResponse &&
         error.status === 403
       ) {
-        if (this.offlinePersonal && binding.key.product === legacyVaultProduct) {
+        if (this.offlinePersonal) {
           throw this.lockRevokedPersonal();
         }
 

@@ -1,4 +1,4 @@
-import { niveVaultProduct, VaultError, syncBatchPushTimeoutMs, syncWatchBody } from '@visomi-stack/shared-db';
+import { VaultError, syncBatchPushTimeoutMs, syncWatchBody } from '@visomi-stack/shared-db';
 import { signSyncRequest } from '@visomi-stack/web-frontend-db';
 import { type z } from 'zod';
 
@@ -15,7 +15,7 @@ import {
   refreshVaultMembership,
   requireVaultEnrollment,
 } from './vault-enrollment';
-import { signedOut, VaultHttp, VaultHttpError, type Target } from './vault-http';
+import { rollbackVaultDenial, signedOut, VaultHttp, VaultHttpError, type Target } from './vault-http';
 import type { RuntimeKeychain } from './vault-keychain';
 import type { BatchNotice } from './vault-outbox';
 import { VaultLedger } from './vault-ledger';
@@ -72,6 +72,10 @@ export class VaultAgent {
 
   waitForReconciliation() {
     return this.reconciliation;
+  }
+
+  get enrolledKey() {
+    return this.storage.enrollment?.binding.key;
   }
 
   async invoke(
@@ -194,9 +198,9 @@ export class VaultAgent {
 
       return result;
     } catch (error) {
-      await this.lockForFailure(error);
+      const failure = await this.lockForFailure(error);
 
-      throw error;
+      throw failure;
     } finally {
       this.opening = undefined;
       this.operation = undefined;
@@ -384,6 +388,14 @@ export class VaultAgent {
   }
 
   private async lockForFailure(error: unknown) {
+    const enrolled = this.enrolledKey;
+
+    if (enrolled && rollbackVaultDenial(error, enrolled.product)) {
+      this.lock();
+
+      return new VaultError('unsupported-version');
+    }
+
     const accessDenied = this.household && error instanceof VaultHttpError && error.code === 'scope_access_denied';
     const corrupt =
       this.custody?.vault.state === 'corrupt' ||
@@ -393,9 +405,11 @@ export class VaultAgent {
       this.lock();
     }
 
-    if (accessDenied && this.storage.enrollment?.binding.key.product !== niveVaultProduct) {
+    if (accessDenied) {
       await this.storage.reset(true);
     }
+
+    return error;
   }
 
   private async openCustody(binding: Enrollment['binding'], pin: Uint8Array, signal: AbortSignal, provision = false) {

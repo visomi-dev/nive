@@ -112,7 +112,7 @@ async function pairingRoster({ api, storage, household, signal }: VaultProvision
 
   const target = await (householdTarget ?? api.workspace(signal, { stored: stored?.binding.key }));
   const key = { ...vaultLocalKey(target), generation: 1 };
-  const roster = await api.roster(vaultPath(key), signal);
+  const roster = await api.roster(vaultPath(key), signal, key.product);
 
   requireRosterProduct(roster, stored?.binding.key ?? key);
 
@@ -165,7 +165,8 @@ export async function refreshVaultMembership(
   signal: AbortSignal,
 ) {
   const enrollment = requireVaultEnrollment(api, storage);
-  const roster = await api.roster(vaultPath(enrollment.binding.key), signal);
+  const { key } = enrollment.binding;
+  const roster = await api.roster(vaultPath(key), signal, key.product);
 
   if (!roster) {
     throw new Error('vault_missing');

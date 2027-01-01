@@ -1,6 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { localVaultOwner, type Session } from '@nive/web-angular/auth/session/session';
 import {
+  authoritativeVaultDenial,
+  hasVaultProductProtocol,
   legacyVaultProduct,
   niveVaultProduct,
   rosterSchema,
@@ -49,7 +51,7 @@ export async function resolveWorkspaceProduct(
   const raw = await sources.api
     .vault(`/workspaces/${address.tenantId}/${address.scopeId}/product`, undefined, signal)
     .catch((error: unknown) => {
-      if (error instanceof HttpErrorResponse && error.status === 404) {
+      if (error instanceof HttpErrorResponse && error.status === 404 && !hasVaultProductProtocol(error.headers)) {
         return {};
       }
 
@@ -107,7 +109,7 @@ export function checkWorkspaceProduct(products: Map<string, VaultProduct>, targe
 
 export async function requireAvailableVaultProducts(
   products: ReadonlyMap<string, VaultProduct>,
-  directory: AsyncIterable<{ items: readonly VaultWorkspaceTarget[] }>,
+  directory: AsyncIterable<{ items: readonly VaultWorkspaceTarget[]; productAware: boolean }>,
 ): Promise<void> {
   const retained = new Set([...products].filter(([, product]) => product === niveVaultProduct).map(([key]) => key));
 
@@ -115,7 +117,13 @@ export async function requireAvailableVaultProducts(
     return;
   }
 
-  for await (const { items } of directory) {
+  let productAware = true;
+
+  for await (const page of directory) {
+    productAware &&= page.productAware;
+
+    const { items } = page;
+
     for (const item of items) {
       retained.delete(workspaceKey(item));
     }
@@ -125,7 +133,21 @@ export async function requireAvailableVaultProducts(
     }
   }
 
-  throw new VaultError('unsupported-version');
+  if (!productAware) {
+    throw new VaultError('unsupported-version');
+  }
+}
+
+export function rollbackVaultDenial(error: unknown, product: VaultProduct): boolean {
+  return (
+    error instanceof HttpErrorResponse &&
+    (error.status === 403 || error.status === 404 || error.error?.error === 'key_scope_uninitialized') &&
+    !authoritativeVaultDenial(product, hasVaultProductProtocol(error.headers))
+  );
+}
+
+export function rethrowVaultDenial(error: unknown, product: VaultProduct): never {
+  throw rollbackVaultDenial(error, product) ? new VaultError('unsupported-version') : error;
 }
 
 export async function readLocalAgentEnrollment(sources: Sources, target: VaultTarget, signal: AbortSignal) {

@@ -336,7 +336,9 @@ it('uses the household currency for the summary, ledger, and recurring amounts',
       },
     ],
   };
-  const { host, open } = setup(ledger, 'es', '2026-12-15');
+  const { fixture, host, open } = setup(ledger, 'es', '2026-12-15');
+
+  fixture.componentRef.setInput('month', '2026-12');
 
   await open('');
 

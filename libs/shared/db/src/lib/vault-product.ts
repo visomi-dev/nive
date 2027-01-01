@@ -14,3 +14,12 @@ export function nonLegacyVaultProduct(product: VaultProduct) {
 
 export const vaultProductHeader = 'x-vault-protocol';
 export const vaultProductProtocol = 'product-v1';
+
+export function hasVaultProductProtocol(headers: { get: (name: string) => string | null }): boolean {
+  return headers.get(vaultProductHeader) === vaultProductProtocol;
+}
+
+/** Older servers can deny or omit a newer vault that still exists. */
+export function authoritativeVaultDenial(product: VaultProduct, productAware: boolean): boolean {
+  return product === legacyVaultProduct || productAware;
+}
