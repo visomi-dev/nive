@@ -398,8 +398,14 @@ it('shows, saves, declines and clears the RFC with the existing change-plan revi
 
   expect(terminal.write.mock.calls.flat().join('')).toContain(rfc);
 
+  terminal.write.mockClear();
+
   await expect(run(['--clear'], { command })).resolves.toEqual({ status: 'declined' });
 
+  const clearReview = terminal.write.mock.calls.flat().join('');
+
+  expect(clearReview).toContain('Clear your saved RFC.');
+  expect(clearReview).not.toMatch(/Save your RFC|\{"rfc":null\}/);
   expect(ledger().ownerRfc).toBe(rfc);
 
   await expect(run(['--clear'], { command })).resolves.toMatchObject({ status: 'applied' });

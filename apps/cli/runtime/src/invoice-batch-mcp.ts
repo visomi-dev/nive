@@ -82,7 +82,7 @@ export async function importMcpInvoices(
 
     const links = selectInvoiceLinks(review.proposals, answer.content ?? {});
 
-    const result = await saveInvoiceBatch(prepared, links, originals, request.reportBatch);
+    const { links: _links, ...result } = await saveInvoiceBatch(prepared, links, originals, request.reportBatch);
 
     return result;
   } catch (error) {

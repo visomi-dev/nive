@@ -209,16 +209,19 @@ async function main(): Promise<void> {
 
       const result = await session.run(request.signal, async (requiresApproval, markImportedText) => {
         const context = { ...request, requiresApproval, markImportedText, reportBatch };
+        let operation;
 
         if (isVaultTool(params.name)) {
-          return runVaultTool(params.name, params.arguments, server, directory, context);
+          operation = runVaultTool(params.name, params.arguments, server, directory, context);
+        } else {
+          const handle = isMerchantTool(params.name) ? runMerchantTool : runTool;
+
+          operation =
+            params.name === invoiceBatchTool.name
+              ? importMcpInvoices(params.arguments, server, directory, context)
+              : handle(params, server, directory, context);
         }
 
-        const handle = isMerchantTool(params.name) ? runMerchantTool : runTool;
-        const operation =
-          params.name === invoiceBatchTool.name
-            ? importMcpInvoices(params.arguments, server, directory, context)
-            : handle(params, server, directory, context);
         const value = await operation;
 
         return notices.size

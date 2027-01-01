@@ -117,6 +117,16 @@ export class VaultAgent {
           return { status: localVaultLockState(this.storage), ...this.pinWrapping() };
         }
 
+        if (value.kind === 'pending-batch-status') {
+          if (this.custody?.vault.state !== 'ready') {
+            throw new Error(localVaultLockState(this.storage));
+          }
+
+          const operationId = this.storage.pendingOperationId;
+
+          return operationId ? { status: 'pending_batch', operationId } : { status: 'no_pending_batch' };
+        }
+
         if (this.household && (value.kind === 'merchant-read' || value.kind === 'merchant-write')) {
           const api = await VaultHttp.open(this.credentials, this.origin, lifetime);
           const snapshot = await readHouseholdSession(this.ledgerSession(api, lifetime));
@@ -280,7 +290,7 @@ export class VaultAgent {
     const { head, roster } = membership;
 
     if (value.kind === 'discard-pending-batch') {
-      return ledger.discardPendingBatch();
+      return ledger.discardPendingBatch(value.expectedOperationId);
     }
 
     if (this.household) {

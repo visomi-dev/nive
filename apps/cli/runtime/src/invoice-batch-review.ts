@@ -7,6 +7,8 @@ import { invoiceBatchCopy } from './invoice-batch-review-copy';
 
 export const leaveInvoice = 'leave';
 
+type InvoiceChoice = { value: string; label: string };
+
 export function invoiceReviewLines({ path, counts, period, totals }: InvoiceBatchReview) {
   const copy = invoiceBatchCopy();
 
@@ -37,23 +39,58 @@ export function invoiceReviewFields(proposals: readonly InvoiceProposal[]) {
     return {
       key: `invoice_${index + 1}`,
       label,
-      choices: [
-        ...candidates.map((target) => ({
-          value: target.id,
-          label: [
-            reviewLine(target.accountName),
-            target.date,
-            currency && `${currency} ${formatMoney(target.amountMinor, currency)}`,
-            target.note && reviewLine(target.note),
-            target.hasInvoice && copy.alreadyHasInvoice,
-          ]
-            .filter(Boolean)
-            .join(' · '),
-        })),
-        { value: leaveInvoice, label: copy.leave },
-      ],
+      choices: [...invoiceChoices(candidates, currency), { value: leaveInvoice, label: copy.leave }],
     };
   });
+}
+
+function invoiceChoices(candidates: InvoiceCandidate[], currency: BatchInvoice['row']['currency']) {
+  const copy = invoiceBatchCopy();
+  const choices = candidates.map(({ id, accountName, date, amountMinor, note, hasInvoice }) => ({
+    value: id,
+    label: [
+      reviewLine(accountName),
+      date,
+      currency && `${currency} ${formatMoney(amountMinor, currency)}`,
+      note && reviewLine(note),
+      hasInvoice && copy.alreadyHasInvoice,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  }));
+  const duplicates = duplicateLabels(choices);
+  const withDetails = choices.map((choice, index) => {
+    if (!duplicates.has(choice.label)) {
+      return choice;
+    }
+
+    const references = candidates[index].bankReferences;
+    const detail = references?.length
+      ? references.map((reference) => `${copy.bankReference} ${reviewLine(reference)}`).join(' · ')
+      : copy.expenseOrdinal(index + 1);
+
+    return { ...choice, label: `${choice.label} · ${detail}` };
+  });
+  const remaining = duplicateLabels(withDetails);
+
+  return withDetails.map((choice, index) =>
+    remaining.has(choice.label) ? { ...choice, label: `${choice.label} · ${copy.expenseOrdinal(index + 1)}` } : choice,
+  );
+}
+
+function duplicateLabels(choices: InvoiceChoice[]) {
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+
+  for (const { label } of choices) {
+    if (seen.has(label)) {
+      duplicates.add(label);
+    }
+
+    seen.add(label);
+  }
+
+  return duplicates;
 }
 
 export type InvoiceLink = { invoice: BatchInvoice; target: InvoiceCandidate };

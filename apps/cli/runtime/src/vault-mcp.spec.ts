@@ -8,8 +8,9 @@ import { ElicitRequestSchema, type ElicitResult } from '@modelcontextprotocol/sd
 import { vaultLocalKey } from '@visomi-stack/shared-db';
 import { createPinMethodId, encodeBytes } from '@visomi-stack/web-frontend-db';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
-import { InvalidFinanceInput } from './finance-errors';
+import { financeErrors, financeInput, InvalidFinanceInput } from './finance-errors';
 import { VaultAgent } from './vault-agent';
 import { runVaultTool } from './vault-mcp';
 import * as socket from './vault-socket';
@@ -53,12 +54,20 @@ function approvalForm() {
   const answer = new Promise<ElicitResult>((done) => {
     respond = done;
   });
+  let show!: () => void;
+  const shown = new Promise<void>((done) => {
+    show = done;
+  });
   const client = {
     getClientCapabilities: () => ({ elicitation: { form: {} } }),
-    elicitInput: vi.fn(() => answer),
+    elicitInput: vi.fn(() => {
+      show();
+
+      return answer;
+    }),
   };
 
-  return { client, respond };
+  return { client, respond, shown };
 }
 
 async function enroll(storage: FileVaultStorage) {
@@ -112,7 +121,7 @@ it.each([
   await expect(status()).resolves.toEqual(expected);
 });
 
-it('returns unlocked counts over stdio and locks only Personal twice', async () => {
+it('returns unlocked counts and sync notices over stdio and locks only Personal twice', async () => {
   const storage = await FileVaultStorage.open(directory);
   const unlocked = {
     status: 'unlocked',
@@ -121,7 +130,12 @@ it('returns unlocked counts over stdio and locks only Personal twice', async () 
     budgets: 1,
     pinWrapping: 'pin-only-v1',
   } as const;
-  const invoke = vi.spyOn(VaultAgent.prototype, 'invoke').mockResolvedValueOnce(unlocked);
+  const notice = { id: crypto.randomUUID(), operationId: crypto.randomUUID(), code: 'sync_batch_discarded' } as const;
+  const invoke = vi.spyOn(VaultAgent.prototype, 'invoke').mockImplementationOnce(async (...args) => {
+    args[4]?.onBatchNotices?.([notice]);
+
+    return unlocked;
+  });
 
   await enroll(storage);
 
@@ -150,7 +164,10 @@ it('returns unlocked counts over stdio and locks only Personal twice', async () 
       });
     }
 
-    await expect(client.callTool({ name: statusTool })).resolves.toMatchObject({ structuredContent: unlocked });
+    await expect(client.callTool({ name: statusTool })).resolves.toHaveProperty('structuredContent', {
+      ...unlocked,
+      notices: [{ id: notice.id, code: notice.code, message: financeErrors.get(notice.code) }],
+    });
 
     for (let attempt = 0; attempt < 2; attempt++) {
       await expect(client.callTool({ name: lockTool })).resolves.toMatchObject({
@@ -175,6 +192,7 @@ it('returns unlocked counts over stdio and locks only Personal twice', async () 
 
     expect(invoke.mock.calls.map(([command]) => command)).toEqual([
       { kind: 'vault-status' },
+      { kind: 'acknowledge-batch-notices', ids: [notice.id] },
       { kind: 'lock' },
       { kind: 'lock' },
     ]);
@@ -187,8 +205,14 @@ it('asks in a form over stdio before sending discard and returns each outcome', 
   const outcomes = [
     ['pending_batch_saved', 'Your pending changes were already saved.'],
     ['pending_batch_discarded', 'Pending changes discarded from this computer.'],
-    ['no_pending_batch', 'No pending changes.'],
+    [
+      'pending_batch_changed',
+      'Nothing was discarded because the change you reviewed is no longer pending. Review your pending changes again.',
+    ],
   ] as const;
+  const operationId = crypto.randomUUID();
+  const pending = { status: 'pending_batch', operationId };
+  const check = { kind: 'pending-batch-status' };
   const invoke = vi.spyOn(VaultAgent.prototype, 'invoke');
 
   await startRuntime();
@@ -205,10 +229,11 @@ it('asks in a form over stdio before sending discard and returns each outcome', 
   let action: ElicitResult['action'] = 'decline';
 
   client.setRequestHandler(ElicitRequestSchema, ({ params }) => {
-    expect(invoke).not.toHaveBeenCalled();
+    expect(invoke.mock.calls.map(([command]) => command)).toEqual([check]);
     expect(params).toMatchObject({ mode: 'form', requestedSchema: { type: 'object', properties: {} } });
     expect(params.message).toContain('Changes waiting to sync on this computer will be lost.');
     expect(params.message).toContain('Changes already saved will stay.');
+    expect(JSON.stringify(params)).not.toContain(operationId);
 
     return { action };
   });
@@ -218,22 +243,28 @@ it('asks in a form over stdio before sending discard and returns each outcome', 
 
     const call = () => client.callTool({ name: discardTool });
 
-    await expect(call()).resolves.toHaveProperty('structuredContent', { status: 'decline' });
+    for (const choice of ['decline', 'cancel'] as const) {
+      action = choice;
+      invoke.mockClear().mockResolvedValueOnce(pending);
 
-    action = 'cancel';
+      await expect(call()).resolves.toHaveProperty('structuredContent', { status: choice });
 
-    await expect(call()).resolves.toHaveProperty('structuredContent', { status: 'cancel' });
-
-    expect(invoke).not.toHaveBeenCalled();
+      expect(invoke.mock.calls.map(([command]) => command)).toEqual([check]);
+    }
 
     action = 'accept';
 
     for (const [status, message] of outcomes) {
-      invoke.mockClear().mockResolvedValueOnce({ status });
+      invoke.mockClear().mockResolvedValueOnce(pending).mockResolvedValueOnce({ status });
 
-      await expect(call()).resolves.toHaveProperty('structuredContent', { status, message });
+      const result = await call();
 
-      expect(invoke.mock.calls.map(([command]) => command)).toEqual([{ kind: 'discard-pending-batch' }]);
+      expect(result).toHaveProperty('structuredContent', { status, message });
+      expect(JSON.stringify(result)).not.toContain(operationId);
+      expect(invoke.mock.calls.map(([command]) => command)).toEqual([
+        check,
+        { kind: 'discard-pending-batch', expectedOperationId: operationId },
+      ]);
     }
   } finally {
     await client.close();
@@ -241,7 +272,8 @@ it('asks in a form over stdio before sending discard and returns each outcome', 
 });
 
 it('returns the terminal command without form support and rejects all supplied arguments', async () => {
-  const command = vi.spyOn(socket, 'callVault');
+  const pending = { status: 'pending_batch', operationId: crypto.randomUUID() };
+  const command = vi.spyOn(socket, 'callVault').mockResolvedValueOnce(pending);
   const request = { requestId: 1, signal: new AbortController().signal };
 
   await expect(runVaultTool(discardTool, undefined, noForms, directory, request)).resolves.toEqual({
@@ -256,7 +288,76 @@ it('returns the terminal command without form support and rejects all supplied a
   }
 
   expect(noForms.elicitInput).not.toHaveBeenCalled();
-  expect(command).not.toHaveBeenCalled();
+  expect(command).toHaveBeenCalledOnce();
+});
+
+it.each([false, true])('reports a locked vault without asking for approval (agent running: %s)', async (running) => {
+  const storage = await FileVaultStorage.open(directory);
+
+  await enroll(storage);
+
+  if (running) {
+    await startRuntime();
+  }
+
+  const request = { requestId: 1, signal: new AbortController().signal };
+  const { client, respond } = approvalForm();
+
+  respond({ action: 'accept' });
+
+  await expect(runVaultTool(discardTool, {}, client, directory, request)).resolves.toEqual({
+    error: 'locked',
+    message: 'Vault locked. Run nive unlock in a terminal.',
+  });
+
+  expect(client.elicitInput).not.toHaveBeenCalled();
+});
+
+it('reports no pending changes without asking for approval', async () => {
+  const command = vi.spyOn(socket, 'callVault').mockResolvedValue({ status: 'no_pending_batch' });
+  const request = { requestId: 1, signal: new AbortController().signal };
+  const { client, respond } = approvalForm();
+
+  respond({ action: 'accept' });
+
+  await expect(runVaultTool(discardTool, {}, client, directory, request)).resolves.toEqual({
+    status: 'no_pending_batch',
+    message: 'No pending changes.',
+  });
+
+  expect(client.elicitInput).not.toHaveBeenCalled();
+  expect(command.mock.calls.map(([, input]) => input)).toEqual([{ kind: 'pending-batch-status' }]);
+});
+
+it.each([false, true])('fails safely with an older agent (initial check succeeds: %s)', async (checked) => {
+  const legacyDiscard = z.strictObject({ kind: z.literal('discard-pending-batch') });
+  const discard = vi.fn(() => ({ status: 'pending_batch_discarded' }));
+  const invoke = vi.spyOn(VaultAgent.prototype, 'invoke').mockImplementation(async (input) => {
+    financeInput(legacyDiscard, input);
+
+    return discard();
+  });
+
+  if (checked) {
+    const pending = { status: 'pending_batch', operationId: crypto.randomUUID() };
+
+    invoke.mockResolvedValueOnce(pending);
+  }
+
+  await startRuntime();
+
+  const request = { requestId: 1, signal: new AbortController().signal };
+  const { client, respond } = approvalForm();
+
+  respond({ action: 'accept' });
+
+  await expect(runVaultTool(discardTool, {}, client, directory, request)).resolves.toMatchObject({
+    error: 'approval_unavailable',
+  });
+
+  expect(client.elicitInput).toHaveBeenCalledTimes(checked ? 1 : 0);
+  expect(invoke).toHaveBeenCalledTimes(checked ? 2 : 1);
+  expect(discard).not.toHaveBeenCalled();
 });
 
 it('omits private fields from errors returned by the vault agent', async () => {
@@ -270,30 +371,45 @@ it('omits private fields from errors returned by the vault agent', async () => {
 it.each([false, true])('waits for approval when requiresApproval is %s', async (requiresApproval) => {
   const controller = new AbortController();
   const request = { requestId: 1, signal: controller.signal, requiresApproval };
-  const command = vi.spyOn(socket, 'callVault').mockResolvedValue({ status: 'no_pending_batch' });
-  const { client, respond } = approvalForm();
+  const operationId = crypto.randomUUID();
+  const pendingBatch = { status: 'pending_batch', operationId };
+  const command = vi.spyOn(socket, 'callVault').mockResolvedValueOnce(pendingBatch).mockResolvedValueOnce({
+    status: 'pending_batch_discarded',
+  });
+  const { client, respond, shown } = approvalForm();
   const pending = runVaultTool(discardTool, {}, client, directory, request);
+
+  await shown;
 
   expect(client.elicitInput).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ mode: 'form' }), {
     relatedRequestId: request.requestId,
     signal: request.signal,
     timeout: 5 * 60_000,
   });
-  expect(command).not.toHaveBeenCalled();
+  expect(command.mock.calls.map(([, input]) => input)).toEqual([{ kind: 'pending-batch-status' }]);
 
   respond({ action: 'accept' });
 
-  await expect(pending).resolves.toEqual({ status: 'no_pending_batch', message: 'No pending changes.' });
+  await expect(pending).resolves.toEqual({
+    status: 'pending_batch_discarded',
+    message: 'Pending changes discarded from this computer.',
+  });
 
-  expect(command).toHaveBeenCalledExactlyOnceWith(directory, { kind: 'discard-pending-batch' }, request.signal);
+  expect(command.mock.calls.map(([, input]) => input)).toEqual([
+    { kind: 'pending-batch-status' },
+    { kind: 'discard-pending-batch', expectedOperationId: operationId },
+  ]);
 });
 
-it('sends no command if the tool request is aborted during approval', async () => {
+it('sends no discard if the tool request is aborted during approval', async () => {
   const controller = new AbortController();
   const request = { requestId: 1, signal: controller.signal };
-  const command = vi.spyOn(socket, 'callVault');
-  const { client, respond } = approvalForm();
+  const pendingBatch = { status: 'pending_batch', operationId: crypto.randomUUID() };
+  const command = vi.spyOn(socket, 'callVault').mockResolvedValueOnce(pendingBatch);
+  const { client, respond, shown } = approvalForm();
   const pending = runVaultTool(discardTool, {}, client, directory, request);
+
+  await shown;
 
   expect(client.elicitInput).toHaveBeenCalledOnce();
 
@@ -302,5 +418,5 @@ it('sends no command if the tool request is aborted during approval', async () =
 
   await expect(pending).resolves.toEqual({ status: 'cancelled' });
 
-  expect(command).not.toHaveBeenCalled();
+  expect(command.mock.calls.map(([, input]) => input)).toEqual([{ kind: 'pending-batch-status' }]);
 });
