@@ -28,7 +28,7 @@ export const householdInviteReply = z.strictObject({
   data: z.strictObject({
     invites: z.array(runtimePendingInviteSchema.extend({ name: householdLabelSchema.nullable() })).optional(),
     id: z.uuid().optional(),
-    link: z.url().optional(),
+    link: z.url({ protocol: /^https?$/ }).optional(),
     message: z.string(),
   }),
 });

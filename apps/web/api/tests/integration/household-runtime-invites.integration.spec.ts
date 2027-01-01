@@ -213,6 +213,29 @@ it('shares invitation rules with the browser and checks the reviewed invitation 
   });
 });
 
+it('reports a reviewed invitation as unavailable after it was cancelled in the browser', async () => {
+  const room = await household();
+  const runtime = await agent(room, room.owner, room.signer);
+  const invitation = await invite(room);
+
+  await runtime.recognize();
+
+  const listed = await runtime.manage(list);
+  const pending = runtimeHouseholdInvitesResponseSchema.parse(listed.body);
+
+  if (pending.action !== 'list') {
+    throw new Error('Expected pending invitations');
+  }
+
+  const [{ id, ...expected }] = pending.invites;
+
+  expect(id).toBe(invitation.id);
+
+  await expect(room.owner.call(invitation.path, 'DELETE')).resolves.toMatchObject({ status: 200 });
+
+  await expect(runtime.manage({ action: 'cancel', id, expected })).resolves.toMatchObject(unavailable);
+});
+
 it('rejects member roles and foreign Households, and lets co-admins manage invitations', async () => {
   const room = await household();
   const foreign = await household();
