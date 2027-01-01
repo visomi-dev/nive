@@ -63,7 +63,10 @@ beforeAll(async () => {
 });
 
 async function fixture({ encrypted = false, pageSize = 3 } = {}) {
-  const key = { ...vaultLocalKey({ tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() }), generation: 1 };
+  const key = {
+    ...vaultLocalKey({ product: 'synthetic-example', tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() }),
+    generation: 1,
+  };
   const ownerId = crypto.randomUUID();
   const deviceId = crypto.randomUUID();
   const keys = await devices.publicKeys(identity);

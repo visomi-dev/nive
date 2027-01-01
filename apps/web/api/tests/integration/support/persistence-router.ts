@@ -1,5 +1,5 @@
 import type { BackupObjects } from '@visomi-stack/backend-db';
-import { syntheticHybridPolicy } from '@visomi-stack/shared-db';
+import { vaultPolicy, legacyVaultProduct } from '@visomi-stack/shared-db';
 import { defineRoute, HttpError, routes } from '@visomi-stack/web-backend-shared';
 import { json, Router } from 'express';
 import { z } from 'zod';
@@ -126,7 +126,7 @@ const recordContracts = {
 /** The inline scopes and server-readable records exist only on the isolated integration host. */
 export function createPersistenceFixtureRouter(auth: AuthRuntime, objects?: BackupObjects) {
   const router = Router();
-  const access = new Access(auth.database, syntheticHybridPolicy);
+  const access = new Access(auth.database, vaultPolicy(legacyVaultProduct));
   const records = new SaasRecords(access);
   const maintenance = new PersistenceMaintenance(access, objects);
   const beforeValidation = [...persistenceGuards(auth), json({ limit: '32kb' })];

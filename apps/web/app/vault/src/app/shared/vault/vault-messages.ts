@@ -129,7 +129,9 @@ const messages = new Map<string, () => string>([
 ]);
 
 export function vaultMessage(state: string, fallback = vaultUnavailable): string {
-  return (messages.get(state) ?? fallback)();
+  const code = state === 'vault_migration_retained' ? 'policy_migration_required' : state;
+
+  return (messages.get(code) ?? fallback)();
 }
 
 export function vaultErrorCode(error: unknown): string {

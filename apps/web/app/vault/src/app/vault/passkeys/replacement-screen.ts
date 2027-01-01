@@ -34,10 +34,17 @@ import { VaultSession } from '../../shared/vault/vault-session';
 import { CombinedPasskey } from '../../shared/passkey/combined-passkey';
 import { evaluateVaultPasskey } from '../../shared/vault/unlock-passkeys';
 import { vaultSelectionFragment } from '../vault-selection';
-import { vaultStorageKey } from '../../shared/storage/local-data';
 
 import { replacementErrorCode, restartReplacementCode, retryReplacementCode } from './replacement-code';
-import { ReplacementLocal, type ReplacementVault, type Scope } from './replacement-local';
+import {
+  ReplacementLocal,
+  pendingReplacementScopes,
+  rememberPendingReplacement,
+  replacementPinScopes,
+  replacementScopes,
+  type ReplacementChecklist,
+  type Scope,
+} from './replacement-local';
 
 type Options<T> = { challengeId: string; options: T };
 type Assertion = Options<PublicKeyCredentialRequestOptionsJSON> & { expiresAt: string };
@@ -213,9 +220,7 @@ export class ReplacementScreen {
           return;
         }
 
-        const pinScopes = this.entries().flatMap(({ tenantId, scopeId, generation }) =>
-          generation && this.pins.has(scopeId) ? [{ tenantId, scopeId, generation }] : [],
-        );
+        const pinScopes = replacementPinScopes(this.entries(), this.pins);
         const creation = await this.post<Options<PublicKeyCredentialCreationOptionsJSON>>('registration/options', {
           operationId,
           pinScopes,
@@ -269,7 +274,7 @@ export class ReplacementScreen {
         const { response, evaluation } = credential;
 
         try {
-          this.rememberPending(response.id, affected);
+          rememberPendingReplacement(this.view, this.ownerId(), response.id, affected);
 
           await this.post('commit', { operationId, challengeId: assertion.challengeId, response });
 
@@ -388,7 +393,7 @@ export class ReplacementScreen {
 
   private async prove(proof: object) {
     const operation = this.requireOperation();
-    const { vaults, expiresAt } = await this.post<{ vaults: ReplacementVault[]; expiresAt: string }>('proof', {
+    const { vaults, expiresAt } = await this.post<ReplacementChecklist>('proof', {
       operationId: operation.id,
       proof,
     });
@@ -396,7 +401,11 @@ export class ReplacementScreen {
     this.operation = { id: operation.id, version: operation.version, expiresAt, codeAttempts: 0 };
 
     const local = await this.local.localScopes(this.lifetime.signal, this.credential());
-    const scopes = [...vaults, ...local.filter(({ scopeId }) => vaults.every((scope) => !(scope.scopeId === scopeId)))];
+    const remote = replacementScopes(vaults);
+
+    await this.directory.verifyTargetProducts(remote, this.lifetime.signal);
+
+    const scopes = [...remote, ...local.filter(({ scopeId }) => remote.every((scope) => scope.scopeId !== scopeId))];
 
     const entries = await Promise.all(scopes.map((scope) => this.inspect(scope)));
 
@@ -420,7 +429,7 @@ export class ReplacementScreen {
       scopes.map((scope) => this.inspect({ ...scope, kind: scope.kind ?? null, objectId: scope.objectId ?? null })),
     );
 
-    const saved = this.savedScopes(this.credential());
+    const saved = pendingReplacementScopes(this.view, this.ownerId(), this.credential());
 
     this.pending.set(
       entries.filter(
@@ -465,32 +474,7 @@ export class ReplacementScreen {
     await this.local.usePin(entry.binding!, pin, this.lifetime.signal, { id, use: useFor(entry), evaluation });
 
     this.pending.update((entries) => entries.filter(({ scopeId }) => scopeId !== entry.scopeId));
-    this.rememberPending(id, this.pending());
-  }
-
-  private savedScopes(credentialId: string): string[] {
-    try {
-      const saved = this.view?.localStorage.getItem(vaultStorageKey(`nive:replace-passkey:${this.session.user()?.id}`));
-      const [id, ...scopes] = saved?.split(' ') ?? [];
-
-      return id === credentialId ? scopes : [];
-    } catch {
-      return [];
-    }
-  }
-
-  private rememberPending(credentialId: string, entries: Entry[]): void {
-    try {
-      const key = vaultStorageKey(`nive:replace-passkey:${this.session.user()?.id}`);
-
-      if (entries.length) {
-        this.view?.localStorage.setItem(key, [credentialId, ...entries.map(({ scopeId }) => scopeId)].join(' '));
-      } else {
-        this.view?.localStorage.removeItem(key);
-      }
-    } catch {
-      // Stale passkey wrappers also reveal unfinished work when storage is unavailable.
-    }
+    rememberPendingReplacement(this.view, this.ownerId(), id, this.pending());
   }
 
   private async cancelOperation() {

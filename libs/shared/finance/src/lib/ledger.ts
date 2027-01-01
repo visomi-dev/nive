@@ -26,6 +26,13 @@ import {
 import { importReceipt, movementImportSource } from './import-evidence';
 import { maxLedgerMovements, requireLedgerMovementCapacity } from './ledger-capacity';
 import { accountValuation, goalContributionPlan, savingsGoal, savingsWriteReferences } from './savings-goal-schema';
+import { merchantIssuer, merchantRequestsField, merchantsField } from './merchants';
+import {
+  correctedMovementMerchant,
+  hasPersonalMerchantData,
+  merchantReferencesValid,
+  requireActiveMovementMerchant,
+} from './personal-merchant-fields';
 import { storedShoppingCategory } from './shopping-categories';
 
 export {
@@ -50,6 +57,7 @@ export {
   accountProfile,
   accountRecord,
   currency,
+  defaultCurrency,
   distinctLedgerLabel,
   formatMoney,
   isSavingsDestination,
@@ -73,7 +81,12 @@ const movementFields = {
 
 const incomeInput = z.strictObject({ ...movementFields, kind: z.literal('income') });
 const expenseInput = z
-  .strictObject({ ...movementFields, kind: z.literal('expense'), items: categorizedExpenseItems.optional() })
+  .strictObject({
+    ...movementFields,
+    kind: z.literal('expense'),
+    items: categorizedExpenseItems.optional(),
+    merchantId: z.uuid().optional(),
+  })
   .refine(expenseItemsFit, { path: ['items'], message: expenseItemsTotalError });
 const legacyTransfer = z.strictObject({ ...movementFields, kind: z.literal('transfer'), destinationId: z.uuid() });
 
@@ -100,6 +113,7 @@ export const movementRecord = z.strictObject({
   voided: z.boolean().optional(),
   revision: z.number().int().positive().optional(),
   revisions: z.array(movementRevision).optional(),
+  merchantIssuer: merchantIssuer.optional(),
 });
 
 export const budgetLine = z
@@ -187,25 +201,30 @@ const ledgerFields = {
   shoppingLists: z.array(shoppingList).max(maxShoppingLists).optional(),
   imports: z.array(importReceipt).max(1000).default([]),
 };
+
+export const personalMerchantVersion = 6;
+
 const currentLedger = z.strictObject({
   ...ledgerFields,
-  version: z.literal([2, cfdi.cfdiLedgerVersion]),
+  version: z.literal([2, cfdi.cfdiLedgerVersion, personalMerchantVersion]),
   accounts: z.array(accountRecord).max(100),
   ...cfdi.cfdiLedgerFields,
   debtPlans: z.array(debtPlanRevision).optional(),
   valuations: z.array(accountValuation).optional(),
   goals: z.array(savingsGoal).optional(),
   goalContributionPlans: z.array(goalContributionPlan).optional(),
+  merchants: merchantsField,
+  merchantRequests: merchantRequestsField,
 });
 
 export const personalLedgerFields = currentLedger.omit({ version: true, movements: true, imports: true });
 
-export const ledgerSchema = currentLedger.overwrite((ledger) => {
-  const upgrade = cfdi.hasCfdiData(ledger) ? cfdi.cfdiLedgerVersion : undefined;
+export const ledgerSchema = currentLedger.refine(merchantReferencesValid).overwrite((ledger) => {
+  const version = cfdi.hasCfdiData(ledger) ? cfdi.cfdiLedgerVersion : 2;
 
-  return { ...ledger, version: upgrade ?? 2 };
+  return { ...ledger, version: hasPersonalMerchantData(ledger) ? personalMerchantVersion : version };
 });
-export type Ledger = z.infer<typeof ledgerSchema>;
+export type Ledger = z.infer<typeof currentLedger>;
 export const emptyLedger = (): Ledger => currentLedger.parse({ version: 2, accounts: [], movements: [] });
 
 export class LedgerUpgradeRequired extends Error {
@@ -215,7 +234,12 @@ export class LedgerUpgradeRequired extends Error {
 export function parseLedger(input: unknown): Ledger {
   const version = input && typeof input === 'object' && 'version' in input ? input.version : undefined;
 
-  if (Number.isInteger(version) && version !== 2 && version !== cfdi.cfdiLedgerVersion) {
+  if (
+    Number.isInteger(version) &&
+    version !== 2 &&
+    version !== cfdi.cfdiLedgerVersion &&
+    version !== personalMerchantVersion
+  ) {
     throw new LedgerUpgradeRequired();
   }
 
@@ -331,6 +355,8 @@ export function validateMovement(ledger: Ledger, input: MovementInput, previous?
 
   requireActiveAccount(source, previous?.accountId);
 
+  requireActiveMovementMerchant(ledger, movement, previous);
+
   if (movement.kind === 'transfer') {
     const destination = ledger.accounts.find((account) => account.id === movement.destinationId);
 
@@ -394,10 +420,11 @@ export const movementChanges = z
     note: movementNote.optional(),
     category: ledgerLabel.nullable().optional(),
     items: categorizedExpenseItems.nullable().optional(),
+    merchantId: z.uuid().nullable().optional(),
   })
   .refine((changes) => Object.values(changes).some((value) => value !== undefined));
 
-function reviseMovement(ledger: Ledger, id: string, changes: Partial<z.infer<typeof movementRecord>>): Ledger {
+export function reviseMovement(ledger: Ledger, id: string, changes: Partial<z.infer<typeof movementRecord>>): Ledger {
   const current = ledgerMovement(ledger, id);
 
   if (current.voided) {
@@ -479,7 +506,7 @@ export function editMovement(ledger: Ledger, id: string, input: z.infer<typeof m
   const changes = movementChanges.parse(input);
   const { category, items } = changes;
   const corrected = correctedItems(entry, correctedMovement(entry, changes), items);
-  const next = validateMovement(ledger, corrected, movement);
+  const next = validateMovement(ledger, correctedMovementMerchant(corrected, entry, changes.merchantId), movement);
 
   if (ledgerAccount(ledger, next.accountId).currency !== ledgerAccount(ledger, movement.accountId).currency) {
     throw new Error('account_currency_mismatch');

@@ -105,7 +105,7 @@ function safeError(error: unknown) {
   }
 
   if (error instanceof VaultError) {
-    return error.code;
+    return error.code === 'unsupported-version' ? 'ledger_upgrade_required' : error.code;
   }
 
   if (
@@ -124,6 +124,8 @@ const vaultHttpCodes = new Map([
   ['device_approval_required', 'device_approval_required'],
   ['device_state_conflict', 'sync_conflict'],
   ['sync_protocol_unsupported', 'ledger_upgrade_required'],
+  ['policy_migration_required', 'ledger_upgrade_required'],
+  ['vault_migration_retained', 'ledger_upgrade_required'],
 ]);
 
 export type ReportBatch = (
@@ -463,7 +465,7 @@ export async function startVaultSocket(
 
     const { command, scopeId: requested } = financeInput(householdCommand, input);
     const target = await (command.kind === 'join'
-      ? VaultHttp.open(credentials, origin, lifetime).then((api) => api.household(lifetime, requested))
+      ? VaultHttp.householdForJoin(credentials, origin, lifetime, requested, householdAgent)
       : undefined);
     const scopeId = await (target?.scopeId ?? localHouseholdScope(canonicalDirectory, requested));
 

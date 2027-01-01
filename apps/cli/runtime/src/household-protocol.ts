@@ -4,6 +4,7 @@ import {
   expenseItemHistoryResult,
   expenseItems,
   itemHistorySelection,
+  merchantName,
   shoppingCategoryChoice,
   shoppingCategoryReadFields,
 } from '@nive/finance';
@@ -62,6 +63,7 @@ export const householdOperations = {
       .extend({
         group: expense.shape.group.unwrap().nullable(),
         items: expenseItems.nullable(),
+        merchantId: z.uuid().nullable(),
         account: expense.shape.account.unwrap().nullable(),
         accountId: z.uuid().nullable(),
       })
@@ -351,7 +353,9 @@ export const householdShareInput = householdScopeSelection
     kind: z.enum(['expense', 'contribution']),
     account: householdAccountSchema.optional(),
     accountId: z.uuid().optional(),
+    merchant: z.union([z.strictObject({ merchantId: z.uuid() }), z.strictObject({ name: merchantName })]).optional(),
   })
+  .refine(({ kind, merchant }) => kind === 'expense' || !merchant, { path: ['merchant'] })
   .refine(({ kind, accountId }) => kind === 'contribution' || accountId === undefined, { path: ['accountId'] })
   .refine(({ kind, account: label }) => kind === 'expense' || label === undefined, { path: ['account'] });
 

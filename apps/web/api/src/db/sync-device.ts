@@ -8,6 +8,7 @@ import { input, type ScopeAccess } from '../access/service';
 import { verifyDeviceAction } from './device-proof';
 import { requireCurrentOperation } from './operation-time';
 import { keyDevicePredicate, type PrivatePolicy, type VaultAccess } from './vault-access';
+import { refuseProductMismatch } from './vault-product';
 
 export async function authorizeSyncDevice(
   vault: VaultAccess,
@@ -21,6 +22,10 @@ export async function authorizeSyncDevice(
 
   if (!authorization) {
     throw new HttpError(403, 'device_approval_required');
+  }
+
+  if (authorization.key.product !== context.tenant.product) {
+    refuseProductMismatch(context.actor.principal.method !== 'local-agent');
   }
 
   const { key, registry } = await vault.registry(context, policy);

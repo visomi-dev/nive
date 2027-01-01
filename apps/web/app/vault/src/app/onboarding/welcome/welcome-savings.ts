@@ -1,4 +1,11 @@
-import { isSavingsDestination, parseMoney, positiveMinor, type ChangePlan, type Ledger } from '@nive/finance';
+import {
+  defaultCurrency,
+  isSavingsDestination,
+  parseMoney,
+  positiveMinor,
+  type ChangePlan,
+  type Ledger,
+} from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
 import type { LedgerStore } from '../../finance/personal/ledger-store';
@@ -114,7 +121,12 @@ export function saveWelcomeSavings(
         operations.push({
           kind: 'add_account',
           accountId,
-          account: { name: savingsAccountName, currency: 'MXN', openingMinor: '0', profile: { kind: 'savings' } },
+          account: {
+            name: savingsAccountName,
+            currency: defaultCurrency,
+            openingMinor: '0',
+            profile: { kind: 'savings' },
+          },
         });
       }
 
@@ -124,7 +136,7 @@ export function saveWelcomeSavings(
         goal: {
           accountId,
           name: savingsGoalName,
-          currency: 'MXN',
+          currency: defaultCurrency,
           targetMinor: review.targetMinor,
           startDate: review.startDate,
           targetDate: review.targetDate,

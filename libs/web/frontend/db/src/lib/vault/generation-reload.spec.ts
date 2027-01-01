@@ -71,7 +71,7 @@ it.each(['rotating', 'surviving', 'recovered'] as const)(
       use: undefined,
       methodId: createPinMethodId(crypto),
       key: {
-        product: 'synthetic-example',
+        product: 'synthetic-example' as const,
         domain: 'private-resources',
         scope: { kind: 'resource', tenantId: crypto.randomUUID(), groupId: null, resourceId: crypto.randomUUID() },
         generation: 1,
@@ -171,7 +171,7 @@ it('defers passkey wrapping to an explicit unlock and preserves in-flight work o
     use: 'personal' as const,
     methodId: 'AQ',
     key: {
-      product: 'synthetic-example',
+      product: 'synthetic-example' as const,
       domain: 'private-resources',
       scope: { kind: 'tenant', tenantId: crypto.randomUUID() },
       generation: 1,
@@ -273,7 +273,7 @@ it.each(['pin-argon2id', 'passkey-prf'] as const)(
       deviceId: crypto.randomUUID(),
       origin: 'https://synthetic.example.test',
       key: {
-        product: 'synthetic-example',
+        product: 'synthetic-example' as const,
         domain: 'private-resources',
         scope: { kind: 'tenant' as const, tenantId: crypto.randomUUID() },
         generation: 2,
@@ -360,7 +360,7 @@ it('distinguishes a rejected PIN from a decryption failure after unlocking', asy
     use: undefined,
     methodId: createPinMethodId(crypto),
     key: {
-      product: 'synthetic-example',
+      product: 'synthetic-example' as const,
       domain: 'private-resources',
       scope: { kind: 'tenant', tenantId: crypto.randomUUID() },
       generation: 1,

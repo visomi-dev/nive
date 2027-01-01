@@ -16,7 +16,7 @@ import {
   rememberWorkspaceFragment,
 } from '@nive/web-angular/auth/session/workspace-return';
 
-import type { VaultTarget } from '../db/vault-contracts';
+import { vaultAddress, type VaultAddress, type VaultTarget } from '../db/vault-contracts';
 import { householdMatcher, householdReadScreen } from '../household/household-route';
 import { vaultStorageKey } from '../shared/storage/local-data';
 
@@ -26,7 +26,7 @@ export const pinRecoveryCompletion = Symbol();
 
 export type PinRecoveryCompletion = {
   [pinRecoveryCompletion]?: {
-    pairingParams: VaultTarget & { sample: string; kind?: string };
+    pairingParams: VaultAddress & { sample: string; kind?: string };
     passkeyRemoved: boolean;
   };
 };
@@ -35,11 +35,11 @@ export const chainedVaultUnlock = 'chained-vault-unlock';
 export const pairedHouseholdReturn = Symbol();
 const setupDiscovery = Symbol();
 
-function pinResetReturnKey(target: VaultTarget): string {
+function pinResetReturnKey(target: VaultAddress): string {
   return vaultStorageKey(`nive:pin-reset-return:${target.tenantId}:${target.scopeId}:${target.objectId}`);
 }
 
-export function savedPinResetReturn(view: Window | null, target: VaultTarget): string | undefined {
+export function savedPinResetReturn(view: Window | null, target: VaultAddress): string | undefined {
   try {
     return view?.sessionStorage.getItem(pinResetReturnKey(target)) ?? undefined;
   } catch {
@@ -274,7 +274,7 @@ export class VaultNavigation {
     return this.router.createUrlTree([path], {
       fragment: fragment && vaultFragmentTarget(fragment) ? fragment : undefined,
       queryParams: {
-        ...(!section || params.has('tenantId') ? target : {}),
+        ...(!section || params.has('tenantId') ? vaultAddress(target) : {}),
         open: section ? params.get('open') : null,
         personalSetup: params.get('personalSetup'),
         returnTo: vaultSetupReturn(params.get('returnTo')),

@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { syntheticHybridPolicy } from '@visomi-stack/shared-db';
+import { vaultPolicy, legacyVaultProduct } from '@visomi-stack/shared-db';
 import { Session } from '@nive/web-angular/auth/session/session';
 
 import { DatabaseHttp } from '../shared/db/http';
@@ -57,7 +57,7 @@ async function setup(fresh = false) {
         provide: DatabaseHttp,
         useValue: {
           vault: async () => ({
-            policy: syntheticHybridPolicy,
+            policy: vaultPolicy(legacyVaultProduct),
             origin: document.location.origin,
             rpId: document.location.hostname,
             objectBackups: true,
@@ -71,6 +71,7 @@ async function setup(fresh = false) {
           loadFailure: signal(null),
           page: directory,
           load: async () => directory.set({ items: [], next: null }),
+          resolveTarget: async () => ({ ...target, product: legacyVaultProduct }),
           reset: vi.fn(),
           verifiedEnrollment: async () => undefined,
           enrollment: async () => ({ phase: 'empty' }),

@@ -1,8 +1,8 @@
 export const personalPath =
-  /^\/personal(?:\/(?:charts|movements(?:\/(?:detail|edit|add(?:\/(?:expense|income|transfer|import))?))?|accounts(?:\/(?:add|detail))?|budget(?:\/(?:add|detail|carryover|payments))?|goals(?:\/(?:add|detail))?|debts(?:\/(?:add|detail))?|shopping(?:\/(?:add|detail))?))?\/?$/;
+  /^\/personal(?:\/(?:charts|movements(?:\/(?:detail|edit|add(?:\/(?:expense|income|transfer|import))?))?|accounts(?:\/(?:add|detail))?|budget(?:\/(?:add|detail|carryover|payments))?|goals(?:\/(?:add|detail))?|debts(?:\/(?:add|detail))?|shopping(?:\/(?:add|detail))?|merchants(?:\/(?:add|detail|edit|unlinked))?))?\/?$/;
 
 export const householdPath =
-  /^\/household(?:\/(?:expenses(?:\/(?:detail|add|contribution|edit|recurring|copy|charts))?|settings(?:\/(?:people|invitations|backup|devices|profile|delete))?))?\/?$/;
+  /^\/household(?:\/(?:expenses(?:\/(?:detail|add|contribution|edit|recurring|copy|charts))?|merchants(?:\/(?:add|detail|edit|unlinked))?|settings(?:\/(?:people|invitations|backup|devices|profile|delete))?))?\/?$/;
 
 const vaultReturnUuid =
   /^(?:[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;

@@ -1,7 +1,7 @@
 import { deepEqual, equal, notEqual, rejects, throws } from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { checkMemberships, countAccountRows } from './close-account-db.mjs';
+import { checkMemberships, countAccountRows, planAccount } from './close-account-db.mjs';
 import { backupKeys, closeArgs, closeEmail, closeToken, documentKeys } from './close-account.mjs';
 import { readTargets } from './data-operation-storage.mjs';
 
@@ -16,6 +16,21 @@ const environment = {
 };
 const id = '4ee9de2f-a521-47cb-b4bf-8647c08e9b30';
 const targets = readTargets(environment);
+
+test('stops before enumerating scopes when a tenant is marked for migration', async () => {
+  let calls = 0;
+  const db = {
+    query: async () => {
+      calls++;
+
+      return { rows: [{ migration_retained: true }] };
+    },
+  };
+
+  await rejects(planAccount(db, { id, role: 'user' }), /Account closure is paused/);
+
+  equal(calls, 1);
+});
 
 test('requires an exact account and target token with apply', () => {
   const token = closeToken(targets, id);

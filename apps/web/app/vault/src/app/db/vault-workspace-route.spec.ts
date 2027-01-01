@@ -12,7 +12,8 @@ import { filter, firstValueFrom } from 'rxjs';
 import { emptyLedger, addAccount } from '@nive/finance';
 import { createHouseholdLedger, householdLedgerObjectId, type HouseholdLedger } from '@nive/household';
 import {
-  syntheticHybridPolicy,
+  vaultPolicy,
+  legacyVaultProduct,
   VaultError,
   type MembershipRecord,
   type VaultState,
@@ -39,7 +40,7 @@ import { VaultPage } from '../vault/vault-page';
 import { vaultRoutes } from '../vault/vault-routes';
 import { BrowserRealtimeSession } from '../shared/realtime/browser-realtime-session';
 
-import { HouseholdSaveDeferred, vaultLocalKey, type VaultObject } from './vault-contracts';
+import { HouseholdSaveDeferred, vaultAddress, vaultLocalKey, type VaultObject } from './vault-contracts';
 import type { CheckedMembership } from './example-membership';
 import { membershipRemoval } from './vault-membership-removal';
 import { VaultWorkspace } from './vault-workspace';
@@ -52,16 +53,18 @@ import { PendingUploadError, VaultResource, type VaultTarget } from './vault-res
 class TestLayout {}
 
 const a: VaultTarget = {
+  product: 'synthetic-example' as const,
   tenantId: '11111111-1111-4111-8111-111111111111',
   scopeId: '22222222-2222-4222-8222-222222222222',
   objectId: '33333333-3333-4333-8333-333333333333',
 };
 const b: VaultTarget = {
+  product: 'synthetic-example' as const,
   tenantId: '44444444-4444-4444-8444-444444444444',
   scopeId: '55555555-5555-4555-8555-555555555555',
   objectId: '66666666-6666-4666-8666-666666666666',
 };
-const url = (target: VaultTarget, path = '/vault') => `${path}?${new URLSearchParams(target)}`;
+const url = (target: VaultTarget, path = '/vault') => `${path}?${new URLSearchParams(vaultAddress(target))}`;
 
 function fixture(
   guard: () => boolean | Promise<boolean> = () => true,
@@ -168,7 +171,7 @@ function fixture(
       if (path === '/policy') {
         return {
           objectBackups: true,
-          policy: syntheticHybridPolicy,
+          policy: vaultPolicy(legacyVaultProduct),
           origin: document.location.origin,
           rpId: document.location.hostname,
         };
@@ -242,6 +245,7 @@ function fixture(
       useValue: {
         personalTarget,
         householdTarget,
+        resolveTarget: async (address: Omit<VaultTarget, 'product'>) => ({ ...address, product: legacyVaultProduct }),
         verifyRecoveryAccount,
         deleting: signal(null),
         loadFailure: signal(null),

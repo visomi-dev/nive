@@ -35,7 +35,7 @@ const proof = {
   challenge: bytes(32),
   expiresAt: '2030-01-01T00:00:00.000Z',
   key: {
-    product: 'test',
+    product: 'synthetic-example',
     domain: 'private-resources',
     scope: { kind: 'resource', tenantId: id('4'), groupId: id('5'), resourceId: id('6') },
     generation: 1,
@@ -82,7 +82,7 @@ it('uses all eight digits and rejects samples at or above the unbiased boundary'
 
 it.each([
   { ...proof, ownerId: id('8') },
-  { ...proof, key: { ...proof.key, product: 'other' } },
+  { ...proof, key: { ...proof.key, product: 'nive' } },
   { ...proof, key: { ...proof.key, domain: 'other' } },
   { ...proof, key: { ...proof.key, scope: { kind: 'tenant' as const, tenantId: proof.key.scope.tenantId } } },
   withScope({ tenantId: id('8') }),

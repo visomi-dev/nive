@@ -8,7 +8,10 @@ import type { VaultSession } from '../shared/vault/vault-session';
 import { openHouseholdObject } from './household-ledger-replica';
 
 it('authenticates and opens a fully cached Household without network access', async () => {
-  const key = { ...vaultLocalKey({ tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() }), generation: 1 };
+  const key = {
+    ...vaultLocalKey({ product: 'synthetic-example', tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() }),
+    generation: 1,
+  };
   const binding = { key } as WrappingContext;
   const cipher = new WebCryptoCipher(crypto);
   const dataKey = await cipher.importDataKey(crypto.getRandomValues(new Uint8Array(32)));
@@ -43,6 +46,7 @@ it('authenticates and opens a fully cached Household without network access', as
       new TextEncoder().encode(text),
     );
   const root = await seal(householdLedgerObjectId, JSON.stringify(index));
+  const futureRoot = await seal(householdLedgerObjectId, JSON.stringify({ ...index, version: 5 }));
   const [block] = units;
   const envelope = await seal(block.objectId, block.text);
   const cached = new Map([[block.objectId, envelope]]);
@@ -62,6 +66,12 @@ it('authenticates and opens a fully cached Household without network access', as
 
   expect(unit).toHaveBeenCalledExactlyOnceWith(block.objectId);
 
+  await expect(openHouseholdObject(binding, vault, unit, futureRoot)).rejects.toMatchObject({
+    code: 'unsupported-version',
+  });
+
+  expect(unit).toHaveBeenCalledTimes(1);
+
   cached.delete(block.objectId);
 
   await expect(openHouseholdObject(binding, vault, unit, root)).rejects.toMatchObject({ code: 'corrupt' });
@@ -72,7 +82,11 @@ it('authenticates and opens a fully cached Household without network access', as
 
   await expect(openHouseholdObject(binding, vault, unit, root)).rejects.toMatchObject({ code: 'corrupt' });
 
-  const otherScope = vaultLocalKey({ tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() }).scope;
+  const otherScope = vaultLocalKey({
+    product: 'synthetic-example',
+    tenantId: crypto.randomUUID(),
+    scopeId: crypto.randomUUID(),
+  }).scope;
 
   const wrongScope = await seal(block.objectId, block.text, otherScope);
 

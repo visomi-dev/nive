@@ -28,6 +28,7 @@ import { requireHouseholdHistoryCapacity } from '../db/device-history';
 import { enrollmentChallenge, publicHash, verifyDeviceProof } from '../db/device-proof';
 import { appendMembership, requireBrowserSigner } from '../db/membership';
 import { authorizeSyncDevice } from '../db/sync-device';
+import { requireProductAware } from '../db/vault-product';
 import { VaultAccess } from '../db/vault-access';
 
 import { householdDomain, type HouseholdEnrollmentStep } from './contracts';
@@ -313,7 +314,8 @@ export class HouseholdVault {
         inviteUnavailable();
       }
 
-      const context = { tx, target, scope, ancestry: [scope] };
+      requireProductAware(tenant.product, actor.productAware, true);
+      const context = { tx, target, tenant, scope, ancestry: [scope] };
       const { key, registry } = await this.registry(context);
 
       await allowNewEnrollment(context, key, this.access.householdBlocks);

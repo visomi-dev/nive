@@ -45,11 +45,12 @@
       <p appUI i18n="@@personalIndexSetAside">Set aside</p>
 
       <p class="workspace-summary-amount">
-        {{ goal.progressMinor | ledgerMoney: goal.currency : 'own' : true }}
+        {{ goal.progressMinor | ledgerMoney: goal.currency : currencyDisplay() : true }}
       </p>
 
       <p appUI tone="muted" uiSize="sm" i18n="@@personalGoalTarget">
-        Target {{ goal.targetMinor | ledgerMoney: goal.currency : 'own' : true }} by {{ goal.targetDate | ledgerDate }}
+        Target {{ goal.targetMinor | ledgerMoney: goal.currency : currencyDisplay() : true }} by
+        {{ goal.targetDate | ledgerDate }}
       </p>
     </div>
 
@@ -95,6 +96,7 @@
     @if (target(); as account) {
       @for (entry of [account]; track entry.id) {
         <app-account-savings
+          [currency-display]="currencyDisplay()"
           [account]="entry"
           [show-valuation]="false"
           page-title="personal-goals"
@@ -127,7 +129,7 @@
 
         @for (total of totals(); track total.currency) {
           <p class="workspace-summary-amount">
-            {{ total.minor | ledgerMoney: total.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+            {{ total.minor | ledgerMoney: total.currency : currencyDisplay() : true }}
           </p>
         }
       </div>
@@ -170,7 +172,7 @@
             </span>
 
             <span class="ms-auto font-semibold tabular-nums">
-              {{ goal.progressMinor | ledgerMoney: goal.currency : (multipleCurrencies() ? 'code' : 'own') : true }}
+              {{ goal.progressMinor | ledgerMoney: goal.currency : currencyDisplay() : true }}
             </span>
           </a>
         </li>

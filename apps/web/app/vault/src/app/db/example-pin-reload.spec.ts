@@ -3,7 +3,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { syntheticHybridPolicy, VaultError, type WrappingContext } from '@visomi-stack/shared-db';
+import { vaultPolicy, legacyVaultProduct, VaultError, type WrappingContext } from '@visomi-stack/shared-db';
 import { Session } from '@nive/web-angular/auth/session/session';
 
 import { DatabaseHttp } from '../shared/db/http';
@@ -11,7 +11,7 @@ import { VaultUnlock } from '../vault/unlock/vault-unlock';
 import { VaultShell } from '../vault/vault-shell';
 import { VaultNavigation } from '../vault/vault-navigation';
 
-import { vaultLocalKey, type VaultTarget } from './vault-contracts';
+import { vaultAddress, vaultLocalKey, type VaultTarget } from './vault-contracts';
 import { VaultResource } from './vault-resource';
 import { VaultProfile } from './vault-profile';
 import { VaultWorkspaces } from './vault-workspaces';
@@ -26,7 +26,12 @@ it.each([
   { device: 'recovered', outcome: 'invalid' },
   { device: 'locked', outcome: 'wrong PIN' },
 ])('reloads the generation-two $device vault with policy $outcome', async ({ outcome }) => {
-  const target = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID(), objectId: crypto.randomUUID() };
+  const target = {
+    product: 'synthetic-example' as const,
+    tenantId: crypto.randomUUID(),
+    scopeId: crypto.randomUUID(),
+    objectId: crypto.randomUUID(),
+  };
   const binding: WrappingContext = {
     ownerId: crypto.randomUUID(),
     deviceId: crypto.randomUUID(),
@@ -85,6 +90,7 @@ it.each([
         {
           provide: VaultWorkspaces,
           useValue: {
+            resolveTarget: async () => target,
             deleting: signal(null),
             loadFailure: signal(null),
             page: signal(null),
@@ -127,7 +133,7 @@ it.each([
   });
 
   const harness = await RouterTestingHarness.create();
-  const query = `?${new URLSearchParams(target)}`;
+  const query = `?${new URLSearchParams(vaultAddress(target))}`;
   const router = TestBed.inject(Router);
 
   await harness.navigateByUrl(`/vault${query}`, VaultShell);
@@ -161,7 +167,7 @@ it.each([
     expect(input()?.getAttribute('aria-describedby')).toContain('vault-pin-error');
     expect(input()?.getAttribute('aria-invalid')).toBe('true');
     expect(router.url).toBe(`/vault/unlock${query}`);
-    acceptPolicy({ policy: syntheticHybridPolicy, origin: 'https://invalid.example' });
+    acceptPolicy({ policy: vaultPolicy(legacyVaultProduct), origin: 'https://invalid.example' });
 
     return;
   }
@@ -188,7 +194,7 @@ it.each([
 
   if (outcome !== 'rate-limited') {
     acceptPolicy({
-      policy: syntheticHybridPolicy,
+      policy: vaultPolicy(legacyVaultProduct),
       origin: outcome === 'validated' ? document.location.origin : 'https://invalid.example',
       rpId: document.location.hostname,
       objectBackups: true,

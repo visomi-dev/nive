@@ -57,7 +57,7 @@
 
     <app-field
       control-id="household-account-opening"
-      [description]="currency()"
+      [description]="currency() ?? ''"
       #openingField="appField"
       [label]="openingLabel()"
     >

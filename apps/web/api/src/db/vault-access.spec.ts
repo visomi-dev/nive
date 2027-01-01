@@ -1,4 +1,4 @@
-import { syntheticHybridPolicy } from '@visomi-stack/shared-db';
+import { vaultPolicy, legacyVaultProduct } from '@visomi-stack/shared-db';
 import { describe, expect, it } from 'vitest';
 
 import type { Access, ScopeAccess } from '../access/service';
@@ -8,16 +8,24 @@ import { VaultAccess, scopeId } from './vault-access';
 const tenantId = '11111111-1111-4111-8111-111111111111';
 const groupId = '22222222-2222-4222-8222-222222222222';
 const resourceId = '33333333-3333-4333-8333-333333333333';
-const vault = new VaultAccess({ policy: syntheticHybridPolicy } as Access);
+const vault = new VaultAccess({ policy: vaultPolicy(legacyVaultProduct) } as Access);
 const ancestry: ScopeAccess['scope'][] = [
   { id: resourceId, kind: 'resource', tenantId, parentId: groupId, objectBackup: false, deletingBackup: false },
   { id: groupId, kind: 'group', tenantId, parentId: tenantId, objectBackup: false, deletingBackup: false },
   { id: tenantId, kind: 'tenant', tenantId, parentId: null, objectBackup: false, deletingBackup: false },
 ];
-const context: Pick<ScopeAccess, 'target' | 'scope' | 'ancestry'> = {
+const context: Pick<ScopeAccess, 'target' | 'scope' | 'ancestry' | 'tenant'> = {
   target: { tenantId, scopeId: resourceId },
   scope: ancestry[0],
   ancestry,
+  tenant: {
+    id: tenantId,
+    product: legacyVaultProduct,
+    policyHash: '',
+    vaultKind: 'personal',
+    epoch: 1,
+    createdAt: new Date(0),
+  },
 };
 
 describe('key scope derivation separate from target authority', () => {
@@ -54,9 +62,11 @@ describe('key scope derivation separate from target authority', () => {
     expect(() => vault.policy('missing')).toThrow('domain_adapter_incompatible');
     for (const changed of [
       { location: 'local' },
-      { authorization: { ...syntheticHybridPolicy.domains[1].authorization, recordRules: 'domain-required' } },
+      {
+        authorization: { ...vaultPolicy(legacyVaultProduct).domains[1].authorization, recordRules: 'domain-required' },
+      },
     ]) {
-      const policy = structuredClone(syntheticHybridPolicy);
+      const policy = structuredClone(vaultPolicy(legacyVaultProduct));
 
       Object.assign(policy.domains[1], changed);
       expect(() => new VaultAccess({ policy } as Access).policy('private-resources')).toThrow(

@@ -31,6 +31,13 @@ import {
   type VerifiedMembership,
 } from './example-membership';
 
+export function hasOwnerRecoveryCopy(registry: VaultRoster, ownerId: string): boolean {
+  return registry.devices.some(
+    (device) =>
+      device.ownerId === ownerId && device.recoveryCopyAvailable && !device.revokedAt && !device.removalRequested,
+  );
+}
+
 export async function proofRecipient(devices: WebCryptoDevices, proof: DeviceProof) {
   const fingerprint = await devices.fingerprint(proof);
 

@@ -9,6 +9,7 @@ import {
   initialKey,
   initialRoster,
   installGrants,
+  requireRosterProduct,
   prepareInitialMembership,
   requireInitialRecoveryCopy,
   requestPairing,
@@ -79,28 +80,7 @@ export async function joinVault(
   householdTarget?: Target,
 ) {
   const { api, storage, household, signal, openCustody, activate } = provision;
-  const target = await (householdTarget ?? api.workspace(signal));
-  const key = { ...vaultLocalKey(target), generation: 1 };
-  const roster = await api.roster(vaultPath(key), signal);
-  const stored = storage.enrollment;
-
-  if (!roster?.objectBackup || Boolean(roster.household) !== household) {
-    throw new Error(household ? 'household_missing' : 'vault_missing');
-  }
-
-  if (roster.phase !== 'ready') {
-    throw new Error('rotation_pending');
-  }
-
-  const expected = { ...key, generation: roster.key.generation };
-
-  if (keyDomainId(api.ownerId, roster.key) !== keyDomainId(api.ownerId, expected)) {
-    throw new VaultError('corrupt');
-  }
-
-  if (stored && !expiredUnapprovedPairing(stored, roster)) {
-    throw new Error('unlock_existing');
-  }
+  const roster = await pairingRoster(provision, householdTarget);
 
   await storage.reset();
 
@@ -125,6 +105,36 @@ export async function joinVault(
 
     throw error;
   }
+}
+
+async function pairingRoster({ api, storage, household, signal }: VaultProvisioning, householdTarget?: Target) {
+  const stored = storage.enrollment;
+
+  const target = await (householdTarget ?? api.workspace(signal, { stored: stored?.binding.key }));
+  const key = { ...vaultLocalKey(target), generation: 1 };
+  const roster = await api.roster(vaultPath(key), signal, key.product);
+
+  requireRosterProduct(roster, stored?.binding.key ?? key);
+
+  if (!roster?.objectBackup || Boolean(roster.household) !== household) {
+    throw new Error(household ? 'household_missing' : 'vault_missing');
+  }
+
+  if (roster.phase !== 'ready') {
+    throw new Error('rotation_pending');
+  }
+
+  const expected = { ...key, generation: roster.key.generation };
+
+  if (keyDomainId(api.ownerId, roster.key) !== keyDomainId(api.ownerId, expected)) {
+    throw new VaultError('corrupt');
+  }
+
+  if (stored && (vaultPath(stored.binding.key) !== vaultPath(key) || !expiredUnapprovedPairing(stored, roster))) {
+    throw new Error('unlock_existing');
+  }
+
+  return roster;
 }
 
 export async function finishVaultEnrollment(
@@ -155,7 +165,8 @@ export async function refreshVaultMembership(
   signal: AbortSignal,
 ) {
   const enrollment = requireVaultEnrollment(api, storage);
-  const roster = await api.roster(vaultPath(enrollment.binding.key), signal);
+  const { key } = enrollment.binding;
+  const roster = await api.roster(vaultPath(key), signal, key.product);
 
   if (!roster) {
     throw new Error('vault_missing');

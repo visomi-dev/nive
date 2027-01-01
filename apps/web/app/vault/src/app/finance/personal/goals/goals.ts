@@ -11,7 +11,7 @@ import { AccountSavings } from '../accounts/account-savings/account-savings';
 import { LedgerChanges } from '../ledger-changes';
 import { LedgerDay } from '../ledger-day';
 import { LedgerStore } from '../ledger-store';
-import { LedgerDate, LedgerMoney } from '../ledger-view';
+import { LedgerDate, LedgerMoney, ledgerCurrencyDisplay } from '../ledger-view';
 import { WorkspaceBackLink } from '../../../shared/workspace-back-link';
 import { topicRoute } from '../personal-route';
 import { totalsByCurrency } from '../personal-summary';
@@ -66,9 +66,7 @@ export class Goals {
   protected readonly detail = computed(() => this.goals().find(({ id }) => id === this.id()));
   protected readonly canWrite = computed(() => Boolean(this.workspace.canWriteObject()) && !this.changes.busy());
   protected readonly totals = computed(() => totalsByCurrency(this.goals(), ({ progressMinor }) => progressMinor));
-  protected readonly multipleCurrencies = computed(
-    () => new Set(this.store.ledger()?.accounts.map(({ currency }) => currency)).size > 1,
-  );
+  protected readonly currencyDisplay = computed(() => ledgerCurrencyDisplay(this.store.ledger()));
   protected readonly goalAccount = computed(() =>
     this.store.ledger()?.accounts.find(({ id }) => id === this.detail()?.accountId),
   );

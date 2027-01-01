@@ -43,6 +43,7 @@ export function parseTransactionArgs(
         kind: option('kind'),
         account: option('account-label'),
         accountId: option('receiving-account'),
+        merchant: copyMerchant(option('merchant'), option('new-merchant')),
       }),
     };
   }
@@ -51,6 +52,22 @@ export function parseTransactionArgs(
 
   return read && { read: financeInput(financeQuery, read) };
 }
+
+function copyMerchant(merchantId?: string, name?: string) {
+  if (merchantId && name) {
+    throw new InvalidFinanceInput('merchant');
+  }
+
+  if (merchantId) {
+    return { merchantId };
+  }
+
+  return name ? { name } : undefined;
+}
+
+const editedMerchantId = (merchantId: string | undefined) => (merchantId === 'none' ? null : merchantId);
+
+const transactionMerchantField = (merchantId: string | undefined) => (merchantId === undefined ? {} : { merchantId });
 
 export function transactionWriteOperation(
   command: string,
@@ -66,6 +83,7 @@ export function transactionWriteOperation(
   const category = option('category');
   const note = option('note');
   const items = itemJson(option('items'));
+  const merchantId = option('merchant');
 
   switch (command) {
     case 'tx add':
@@ -79,6 +97,7 @@ export function transactionWriteOperation(
           date,
           note: note ?? '',
           ...(items !== undefined && { items }),
+          ...transactionMerchantField(merchantId),
           ...(destinationId !== undefined && { destinationId }),
           ...(goalId !== undefined && { goalId }),
         },
@@ -99,6 +118,7 @@ export function transactionWriteOperation(
           goalId: values['clear-goal'] ? null : goalId,
           note,
           items,
+          merchantId: editedMerchantId(merchantId),
         },
       };
     case 'tx void':

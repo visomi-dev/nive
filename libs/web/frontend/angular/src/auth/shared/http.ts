@@ -14,7 +14,13 @@ export class AuthHttp {
   private readonly destroyRef = inject(DestroyRef);
   private readonly locale = inject(LOCALE_ID).startsWith('es') ? 'es' : 'en';
 
-  async request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  async request<T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    signal?: AbortSignal,
+    additionalHeaders?: Record<string, string>,
+  ): Promise<T> {
     const version = this.session.operationVersion();
     const cancellation = this.session.cancellation();
 
@@ -31,7 +37,7 @@ export class AuthHttp {
         throw new DOMException('Cancelled', 'AbortError');
       }
 
-      const headers = { 'x-auth-locale': this.locale };
+      const headers = { ...additionalHeaders, 'x-auth-locale': this.locale };
       const result = await firstValueFrom(
         this.http.request<T>(method, `/api/auth${path}`, { body, headers, transferCache: false }).pipe(
           takeUntilDestroyed(this.destroyRef),

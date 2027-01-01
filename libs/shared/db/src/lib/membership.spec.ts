@@ -13,10 +13,11 @@ import {
   type MembershipPayload,
   type MembershipRecord,
 } from './membership';
+import { legacyVaultProduct, niveVaultProduct, vaultProductSchema, type VaultProduct } from './vault-product';
 
 const ownerId = id(100);
 const key = {
-  product: 'example',
+  product: legacyVaultProduct,
   domain: 'private-resources',
   scope: { kind: 'tenant' as const, tenantId: id(200) },
   generation: 1,
@@ -58,13 +59,13 @@ async function sign(privateKey: Awaited<ReturnType<typeof signingPair>>['private
   return Buffer.from(signature).toString('base64url');
 }
 
-async function member(number: number) {
+async function member(number: number, product: VaultProduct = legacyVaultProduct) {
   const pair = await signingPair();
   const signing = await subtle.exportKey('spki', pair.publicKey);
   const challenge: DeviceChallenge = {
     format: 'visomi.device-enrollment',
     version: 1,
-    key,
+    key: { ...key, product },
     ownerId,
     deviceId: id(number),
     requestId: id(number + 10),
@@ -99,7 +100,7 @@ async function record(
 ) {
   const payload: MembershipPayload = {
     ownerId,
-    key: { ...key, generation: (prior?.key.generation ?? 1) + Number(change.kind === 'rotate') },
+    key: { ...signer.challenge.key, generation: (prior?.key.generation ?? 1) + Number(change.kind === 'rotate') },
     epoch: (prior?.pin.epoch ?? 0) + 1,
     previous: prior?.pin.checkpoint ?? null,
     signer: signer.challenge.deviceId,
@@ -117,6 +118,22 @@ async function record(
 
   return { head, signed };
 }
+
+it.each(vaultProductSchema.options)('binds enrollment and signed membership to %s', async (product) => {
+  const signer = await member(1, product);
+  const bootstrap = await record(signer, { kind: 'bootstrap', memberKind: 'device', proof: signer.proof });
+  const log = { ownerId, records: [bootstrap.signed] };
+  const ownKey = signer.challenge.key;
+  const otherKey = { ...ownKey, product: product === legacyVaultProduct ? niveVaultProduct : legacyVaultProduct };
+
+  await expect(verifyMembershipLog(crypto, log, bootstrap.head.pin, ownerId, ownKey)).resolves.toMatchObject({
+    key: ownKey,
+  });
+
+  await expect(verifyMembershipLog(crypto, log, bootstrap.head.pin, ownerId, otherKey)).rejects.toThrow();
+
+  await expect(membershipRecipient(crypto, signer.proof, otherKey)).rejects.toThrow();
+});
 
 describe('v2 membership', () => {
   let a: Awaited<ReturnType<typeof member>>;

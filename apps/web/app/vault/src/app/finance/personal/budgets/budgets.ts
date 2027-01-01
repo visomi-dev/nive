@@ -54,7 +54,15 @@ import { topicRoute } from '../personal-route';
 import { PersonalState } from '../personal-state';
 import { currentBudgetKind, totalsByCurrency } from '../personal-summary';
 import { LedgerStore } from '../ledger-store';
-import { LedgerDate, LedgerMoney, formatLedgerDate, formatLedgerMoney, formatLedgerRange } from '../ledger-view';
+import {
+  LedgerDate,
+  LedgerMoney,
+  formatLedgerDate,
+  formatLedgerMoney,
+  formatLedgerRange,
+  ledgerCurrencyDisplay,
+  type LedgerCurrencyDisplay,
+} from '../ledger-view';
 
 type BudgetRow = ReturnType<typeof budgetViewForPeriod>['budgets'][number];
 const emptyDraft = { accountId: '', category: '', amount: '' };
@@ -201,9 +209,6 @@ export class Budgets {
       ({ availableMinor }) => availableMinor,
     ),
   );
-  protected readonly multipleCurrencies = computed(
-    () => new Set(this.store.ledger()?.accounts.map(({ currency }) => currency)).size > 1,
-  );
   protected readonly editing = computed(() => this.formTarget()?.editing ?? false);
   protected readonly accounts = computed(() => this.store.ledger()?.accounts.filter(({ archived }) => !archived) ?? []);
   protected readonly showForm = computed(() => {
@@ -220,6 +225,7 @@ export class Budgets {
         ({ digest }) => !this.dismissed().has(digest),
       ) ?? [],
   );
+  protected readonly currencyDisplay = computed(() => ledgerCurrencyDisplay(this.ledger()));
   protected readonly hasDismissed = computed(() =>
     (this.proposals.hasValue() ? this.proposals.value() : undefined)?.some(({ digest }) =>
       this.dismissed().has(digest),
@@ -342,7 +348,7 @@ export class Budgets {
           this.confirmation().request(
             {
               title: $localize`:@@budgetCarryoverConfirmTitle:Approve carryover?`,
-              lines: [this.explanation(proposal)],
+              lines: [this.explanation(proposal, 'code')],
               action: $localize`:@@budgetCarryoverConfirmAction:Apply carryover`,
             },
             commit,
@@ -372,9 +378,11 @@ export class Budgets {
     this.focusTarget.set('heading');
   }
 
-  protected explanation(line: CarryoverProposal): string {
-    const money = (amount: string) =>
-      formatLedgerMoney(amount, line.currency, this.locale, this.multipleCurrencies() ? 'code' : 'own', true);
+  protected explanation(
+    line: CarryoverProposal,
+    display: LedgerCurrencyDisplay | 'code' = this.currencyDisplay(),
+  ): string {
+    const money = (amount: string) => formatLedgerMoney(amount, line.currency, this.locale, display, true);
     const start = (period: BudgetPeriod) => formatLedgerDate(period.start, this.locale);
     const end = (period: BudgetPeriod) => formatLedgerDate(period.end, this.locale);
 

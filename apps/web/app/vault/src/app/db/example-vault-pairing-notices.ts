@@ -2,12 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { Service, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { PRIMARY_OUTLET, Router } from '@angular/router';
 import { z } from 'zod';
-import {
-  exampleVaultPairingListSchema,
-  pairingOriginSchema,
-  syntheticHybridPolicy,
-  type WrappingContext,
-} from '@visomi-stack/shared-db';
+import { vaultPairingLinksSchema, pairingOriginSchema, type WrappingContext } from '@visomi-stack/shared-db';
 import { Session } from '@nive/web-angular/auth/session/session';
 
 import { DatabaseHttp } from '../shared/db/http';
@@ -18,7 +13,7 @@ import { BrowserRealtimeSession } from '../shared/realtime/browser-realtime-sess
 import { watchVaultPairing } from './example-vault-pairing-watch';
 import { vaultPrivatePath } from './vault-contracts';
 
-type Request = z.infer<typeof exampleVaultPairingListSchema>[number];
+type Request = z.infer<typeof vaultPairingLinksSchema>[number];
 // Every step of a code exchange sends the same hint, but the inbox changes only when a request starts or ends.
 const inboxReadGap = 3000;
 const originResponse = z.object({ origin: pairingOriginSchema.nullable() });
@@ -118,10 +113,12 @@ export class ExampleVaultPairingNotices {
 
       // Only browsers with a local vault binding can review requests. Unlinked browsers need no inbox poll.
       const raw = await (scopes.size ? this.api.vault('/pairing-requests', undefined, abortSignal) : []);
-      const requests = exampleVaultPairingListSchema.parse(raw);
+      const requests = vaultPairingLinksSchema.parse(raw);
 
       if (!abortSignal.aborted) {
-        this.setNotices(requests.filter((request) => scopes.has(`${request.tenantId}/${request.scopeId}`)));
+        this.setNotices(
+          requests.filter((request) => scopes.has(`${request.product}/${request.tenantId}/${request.scopeId}`)),
+        );
       }
     } catch {
       if (!abortSignal.aborted) {
@@ -170,12 +167,8 @@ function reviewableScopes(bindings: readonly WrappingContext[]): Set<string> {
   const scopes = new Set<string>();
 
   for (const { key } of bindings) {
-    if (
-      key.product === syntheticHybridPolicy.product &&
-      key.domain === 'private-resources' &&
-      key.scope.kind === 'resource'
-    ) {
-      scopes.add(`${key.scope.tenantId}/${key.scope.resourceId}`);
+    if (key.domain === 'private-resources' && key.scope.kind === 'resource') {
+      scopes.add(`${key.product}/${key.scope.tenantId}/${key.scope.resourceId}`);
     }
   }
 

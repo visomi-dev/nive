@@ -4,6 +4,7 @@ import { vaultSchema } from '@visomi-stack/backend-db';
 import {
   exampleVaultWorkspacePageSchema,
   exampleWorkspaceTargetSchema,
+  vaultWorkspaceTargetSchema,
   verifyMembershipRecord,
 } from '@visomi-stack/shared-db';
 import { eq } from 'drizzle-orm';
@@ -137,8 +138,8 @@ it('requires a manifest grant for recovery and migrates existing personal and ho
   const access = new Access(resource.db, oldPolicy);
   const oldPersonal = await access.startVault(owner.actor, {});
   const oldFamily = await access.startVault(owner.actor, { kind: 'family' });
-  const target = exampleWorkspaceTargetSchema.parse(oldPersonal);
-  const family = exampleWorkspaceTargetSchema.parse(oldFamily);
+  const { product: _personalProduct, ...target } = vaultWorkspaceTargetSchema.parse(oldPersonal);
+  const { product: _familyProduct, ...family } = vaultWorkspaceTargetSchema.parse(oldFamily);
   const devices = new KeyDevices(access);
   const primaryDevice = identity();
   const recoveryDevice = identity(primaryDevice.encryption);

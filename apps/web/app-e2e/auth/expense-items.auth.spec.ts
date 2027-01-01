@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { localCalendarDate } from '@nive/finance';
 import type { Locator, Page } from '@playwright/test';
 
+import { expectUnlinkedCopyMerchant } from './support/merchant-options';
 import { openMoreOptions } from './support/more-options';
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import { createHousehold, householdHome, householdPin, householdSync } from './support/household';
@@ -298,6 +299,8 @@ test(
 
     const copy = page.locator('app-household-copy-form');
     const share = copy.getByRole('button', { name: 'Compartir este gasto', exact: true });
+
+    await expectUnlinkedCopyMerchant(copy, 'Comercio del Hogar');
 
     // Both vaults use the same PIN. Wait for the share action after the combined unlock.
     await expect(share).toBeEnabled(householdSync);

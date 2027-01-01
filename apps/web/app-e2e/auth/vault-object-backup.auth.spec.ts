@@ -342,13 +342,13 @@ test(
 
       await signup(outsider);
 
-      const denied = outsider.waitForResponse((response) => response.url().endsWith('/private-resources/devices'));
+      const denied = outsider.waitForResponse((response) => new URL(response.url()).pathname.endsWith('/product'));
 
       await outsider.goto(workspace.href);
 
-      const deniedResponse = await denied;
+      const checks = await Promise.all([denied, outsider.request.get(request.url().replace('/sync/push', '/devices'))]);
 
-      expect(deniedResponse.status()).toBe(403);
+      expect(checks.map((response) => response.status())).toEqual([403, 403]);
 
       await expect(outsider.getByText('This account doesn’t have access to the backup workspace.')).toBeVisible();
 

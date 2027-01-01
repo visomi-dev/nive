@@ -520,6 +520,18 @@
             {{ shortcut.label }}
           </a>
         }
+
+        @if (showMerchants()) {
+          <a
+            app-action-row
+            icon="shop"
+            routerLink="/household/merchants"
+            queryParamsHandling="preserve"
+            i18n="@@merchantList"
+          >
+            Merchants
+          </a>
+        }
       </app-more-options>
     }
 
@@ -774,10 +786,12 @@
     <app-field control-id="household-description" [label]="editor.kind === 'expense' ? descriptionLabel : noteLabel">
       <input
         appUI
+        #entryDescription
         id="household-description"
         name="description"
         maxlength="140"
         [value]="description(editor.entry)"
+        (input)="merchantDescription.set(entryDescription.value)"
         [required]="editor.kind === 'expense'"
       />
     </app-field>
@@ -806,6 +820,16 @@
           control-id="household-expense-account"
           [value]="entry && 'account' in entry ? (entry.account ?? '') : ''"
           [suggestions]="accountLabels()"
+        />
+      }
+
+      @if (merchantWritesEnabled) {
+        <app-expense-merchant
+          prefix="household-expense"
+          [merchants]="ledger().merchants ?? []"
+          [(selection)]="merchantSelection"
+          [description]="merchantDescription()"
+          [disabled]="!store.canSave()"
         />
       }
 
@@ -1060,7 +1084,7 @@
             <div>
               <dt i18n="@@householdAmount">Amount</dt>
 
-              <dd>{{ money(pending.entry.amountMinor) }}</dd>
+              <dd>{{ money(pending.entry.amountMinor, 'code') }}</dd>
             </div>
 
             <div>
