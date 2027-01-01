@@ -133,8 +133,12 @@ it('recognizes saved folios in active and archived accounts and reports cancelle
   let ledger = addAccount(fixture.ledger(), archive, money);
 
   ledger = expense(ledger, folio(104), { account: archive, amount: '999' });
-  ledger = withFolio(expense(ledger, folio(102), { account: archive }), folio(102), folio(1));
-  ledger = withFolio(expense(ledger, folio(103), { account: archive }), folio(103), folio(2));
+  ledger = withFolio(expense(ledger, folio(102), { account: archive, amount: '899' }), folio(102), folio(1));
+  ledger = withFolio(
+    expense(ledger, folio(103), { account: archive, amount: '999' }),
+    folio(103),
+    folio(2).toUpperCase(),
+  );
   ledger = withFolio(expense(ledger, movementId, { amount: '900' }), movementId, folio(3));
   fixture.save(archiveAccount(ledger, archive));
 
@@ -151,23 +155,37 @@ it('recognizes saved folios in active and archived accounts and reports cancelle
   expect(review.counts).toMatchObject({ invoices: 3, alreadySaved: 2, cancelled: 1, cancelledAlreadySaved: 1 });
   expect(review.proposals).toEqual([]);
   expect(review.totals).toEqual([{ currency: 'MXN', incomeMinor: '0', expenseMinor: '2175' }]);
-  const sourceLookups = fixture.invoke.mock.calls.flatMap(([, command]) =>
-    command.kind === 'finance-read' && command.read.query === 'transaction-source' ? [command.read.movementId] : [],
+  const reads = fixture.invoke.mock.calls.flatMap(([, command]) =>
+    command.kind === 'finance-read' ? [command.read.query] : [],
   );
 
-  expect(sourceLookups.sort()).toEqual([folio(102), folio(103)]);
+  expect(reads).toEqual(['import-profile', 'invoice-folios', 'accounts']);
   expect(fixture.ledger()).toEqual(archiveAccount(ledger, archive));
   expect(fixture.write).not.toHaveBeenCalled();
-  expect(fixture.invoke).toHaveBeenCalledWith(
-    terminalTestDirectory,
-    expect.objectContaining({
-      kind: 'prepare-import',
-      readOnly: true,
-      expectedOwnerRfc: ownerRfc,
-      batch: expect.objectContaining({ groups: [expect.objectContaining({ account: { id: archive } })] }),
-    }),
-    request.signal,
-  );
+});
+
+it('checks cancelled folios in one read even when many expenses have the same amount', async () => {
+  const fixture = invoiceVault();
+  let ledger = fixture.ledger();
+
+  for (let index = 0; index < 65; index++) {
+    ledger = expense(ledger, folio(index + 100));
+  }
+
+  fixture.save(withFolio(ledger, folio(164), folio(10).toUpperCase()));
+
+  await writeInvoices(root, {
+    'cancelled.xml': invoiceXml(folio(10)),
+    'metadata.txt': `Uuid~Estatus\n${folio(10)}~0`,
+  });
+
+  const { review } = await inspect(fixture);
+
+  expect(review.counts.cancelledAlreadySaved).toBe(1);
+  expect(fixture.invoke.mock.calls.map(([, command]) => command)).toEqual([
+    { kind: 'finance-read', read: { query: 'import-profile' } },
+    { kind: 'finance-read', read: { query: 'invoice-folios', folios: [folio(10)] } },
+  ]);
 });
 
 it.each([false, true])(
@@ -370,6 +388,32 @@ it.each([
   expect(JSON.stringify(options)).not.toContain(existingFolio);
 });
 
+it('adds a bank reference or ordinal only to colliding MCP choices', async () => {
+  const fixture = invoiceVault();
+  const second = folio(101);
+  const distinct = folio(102);
+  let ledger = expense(expense(fixture.ledger(), movementId), second);
+
+  ledger = expense(ledger, distinct, { note: 'Different note' });
+  fixture.save({
+    ...ledger,
+    movements: ledger.movements.map((entry) =>
+      entry.id === movementId ? { ...entry, sources: [{ format: 'csv', reference: 'BANK-123' }] } : entry,
+    ),
+  });
+
+  await writeInvoices(root, { 'invoice.xml': invoiceXml(folio(1)) });
+
+  await expect(call(fixture)).resolves.toEqual({ status: 'decline' });
+
+  const form = fixture.client.elicitInput.mock.lastCall?.[0];
+  const options: { const: string; title: string }[] = form.requestedSchema.properties.invoice_1.oneOf;
+
+  expect(options.find((option) => option.const === movementId)?.title).toMatch(/ · Bank reference "BANK-123"$/);
+  expect(options.find((option) => option.const === second)?.title).toMatch(/ · Expense 2$/);
+  expect(options.find((option) => option.const === distinct)?.title).toMatch(/ · "Different note"$/);
+});
+
 it('rejects an expense changed after review without applying any link', async () => {
   const fixture = invoiceVault();
 
@@ -401,12 +445,18 @@ it('saves only the confirmed link, and repeating the batch leaves the ledger unt
 
   fixture.client.elicitInput.mockResolvedValueOnce({ action: 'accept', content: { invoice_1: movementId } });
 
-  await expect(call(fixture)).resolves.toMatchObject({
+  const result = await call(fixture);
+
+  expect(result).toMatchObject({
     status: 'applied',
-    links: [{ folio: folio(1), movementId }],
+    linksSaved: 1,
     originalsSaved: false,
     originalsMessage: 'The original files were not saved in Nive.',
   });
+  expect(result).not.toHaveProperty('links');
+  expect(JSON.stringify(result)).not.toContain(folio(1));
+  expect(JSON.stringify(result)).not.toContain(movementId);
+  expect(fixture.client.elicitInput).toHaveBeenCalledOnce();
 
   expect(fixture.receivedApproval).toHaveBeenCalledOnce();
   expect(fixture.write).toHaveBeenCalledOnce();
@@ -422,13 +472,13 @@ it('saves only the confirmed link, and repeating the batch leaves the ledger unt
   fixture.write.mockClear();
   fixture.client.elicitInput.mockResolvedValueOnce({ action: 'accept' });
 
-  await expect(call(fixture)).resolves.toMatchObject({ status: 'applied', counts: { alreadySaved: 1 }, links: [] });
+  await expect(call(fixture)).resolves.toMatchObject({ status: 'applied', counts: { alreadySaved: 1 }, linksSaved: 0 });
 
   await writeFile(join(root, 'one.xml'), invoiceXml(folio(1), { note: 'Same folio, new download' }));
 
   fixture.client.elicitInput.mockResolvedValueOnce({ action: 'accept' });
 
-  await expect(call(fixture)).resolves.toMatchObject({ status: 'applied', counts: { alreadySaved: 1 }, links: [] });
+  await expect(call(fixture)).resolves.toMatchObject({ status: 'applied', counts: { alreadySaved: 1 }, linksSaved: 0 });
 
   expect(fixture.write).not.toHaveBeenCalled();
   expect(fixture.ledger()).toEqual(beforeRetry);

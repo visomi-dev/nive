@@ -4,8 +4,8 @@ import { z } from 'zod';
 
 import type { McpRequest } from './bootstrap-mcp';
 import { financeFailure, InvalidFinanceInput } from './finance-errors';
-import { localVaultLockState } from './vault-protocol';
-import { callVault } from './vault-socket';
+import { localVaultLockState, pendingBatchReply } from './vault-protocol';
+import { callVault, type ReportBatch } from './vault-socket';
 import { FileVaultStorage, pinWrappingSchema } from './vault-storage';
 
 const noInput = z.strictObject({});
@@ -56,7 +56,10 @@ const vaultStatus = z.discriminatedUnion('status', [
 const discardMessages = new Map([
   ['pending_batch_saved', 'Your pending changes were already saved.'],
   ['pending_batch_discarded', 'Pending changes discarded from this computer.'],
-  ['no_pending_batch', 'No pending changes.'],
+  [
+    'pending_batch_changed',
+    'Nothing was discarded because the change you reviewed is no longer pending. Review your pending changes again.',
+  ],
 ]);
 
 export async function runVaultTool(
@@ -84,7 +87,7 @@ export async function runVaultTool(
     const operation =
       tool.kind === 'discard-pending-batch'
         ? discardPendingChanges(client, directory, request)
-        : readOrLockVault(directory, tool.kind, signal);
+        : readOrLockVault(directory, tool.kind, signal, request.reportBatch);
     const result = await operation;
 
     return result;
@@ -93,13 +96,29 @@ export async function runVaultTool(
       return { status: 'cancelled' };
     }
 
-    return error instanceof InvalidFinanceInput ? { error: 'invalid_input' } : financeFailure(error);
+    if (error instanceof InvalidFinanceInput) {
+      if (tool.kind === 'discard-pending-batch') {
+        return {
+          error: 'approval_unavailable',
+          message: 'Nothing was discarded. Restart the Nive agent and try again.',
+        };
+      }
+
+      return { error: 'invalid_input' };
+    }
+
+    return financeFailure(error);
   }
 }
 
-async function readOrLockVault(directory: string, kind: 'lock' | 'vault-status', signal: AbortSignal) {
+async function readOrLockVault(
+  directory: string,
+  kind: 'lock' | 'vault-status',
+  signal: AbortSignal,
+  reportBatch?: ReportBatch,
+) {
   try {
-    const result = await callVault(directory, { kind }, signal);
+    const result = await callVault(directory, { kind }, signal, undefined, reportBatch);
 
     return kind === 'lock' ? lockReply.parse(result) : vaultStatus.parse(result);
   } catch (error) {
@@ -123,7 +142,21 @@ async function readOrLockVault(directory: string, kind: 'lock' | 'vault-status',
   return status === 'locked' ? { status, pinWrapping: storage.pinWrapping } : { status };
 }
 
-async function discardPendingChanges(client: ApprovalClient, directory: string, { requestId, signal }: McpRequest) {
+async function discardPendingChanges(
+  client: ApprovalClient,
+  directory: string,
+  { requestId, signal, reportBatch }: McpRequest,
+) {
+  const pending = await callVault(directory, { kind: 'pending-batch-status' }, signal, undefined, reportBatch);
+
+  signal.throwIfAborted();
+
+  if (pending.status === 'no_pending_batch') {
+    return { status: pending.status, message: 'No pending changes.' };
+  }
+
+  const { operationId } = pendingBatchReply.parse(pending);
+
   if (!client.getClientCapabilities()?.elicitation?.form) {
     return { status: 'approval_required', command: 'nive discard-pending-batch' };
   }
@@ -150,7 +183,13 @@ async function discardPendingChanges(client: ApprovalClient, directory: string, 
     return { status: answer.action };
   }
 
-  const { status } = await callVault(directory, { kind: 'discard-pending-batch' }, signal);
+  const { status } = await callVault(
+    directory,
+    { kind: 'discard-pending-batch', expectedOperationId: operationId },
+    signal,
+    undefined,
+    reportBatch,
+  );
   const message = discardMessages.get(status);
 
   if (!message) {

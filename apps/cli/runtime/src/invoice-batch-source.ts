@@ -10,6 +10,7 @@ export const maxInvoiceBatchFiles = 2_000;
 export const maxInvoiceXmlBytes = maxImportFileBytes;
 export const maxInvoiceZipBytes = 50 * 1024 * 1024;
 export const maxInvoiceBatchBytes = 100 * 1024 * 1024;
+const maxInvoiceBatchInputBytes = 100 * 1024 * 1024;
 const maxFolderDepth = 8;
 
 export type InvoiceSourceFile =
@@ -18,7 +19,8 @@ export type InvoiceSourceFile =
 
 type SourceEntry =
   | { fileName: string; kind: 'ignored' | 'damaged' }
-  | { fileName: string; file: LocalImportFile; hasMetadata?: boolean };
+  | { fileName: string; file: LocalImportFile }
+  | { fileName: string; archive: Archive };
 type Archive = ReturnType<typeof readZipDirectory>;
 type DocumentType = 'xml' | 'metadata' | 'ignored';
 
@@ -66,6 +68,7 @@ export async function openInvoiceBatchSource(path: string, signal: AbortSignal) 
   const entries: SourceEntry[] = [];
   let count = 0;
   let expanded = 0;
+  let input = 0;
 
   function countEntries(size: number) {
     count += size;
@@ -75,7 +78,7 @@ export async function openInvoiceBatchSource(path: string, signal: AbortSignal) 
     }
   }
 
-  function countBytes(size: number) {
+  function countExpandedBytes(size: number) {
     expanded += size;
 
     if (expanded > maxInvoiceBatchBytes) {
@@ -83,10 +86,20 @@ export async function openInvoiceBatchSource(path: string, signal: AbortSignal) 
     }
   }
 
+  function countInputBytes(size: number) {
+    input += size;
+
+    if (input > maxInvoiceBatchInputBytes) {
+      throw new Error('sat_input_limit');
+    }
+  }
+
   async function addZip(file: LocalImportFile, fileName: string, required: boolean) {
     if (file.before.size > maxInvoiceZipBytes) {
       throw new Error('sat_zip_limit');
     }
+
+    countInputBytes(Number(file.before.size));
 
     let archive: Archive;
 
@@ -121,14 +134,14 @@ export async function openInvoiceBatchSource(path: string, signal: AbortSignal) 
     countEntries(archive.length);
 
     for (const entry of archive) {
-      countBytes(entry.size);
+      countExpandedBytes(entry.size);
 
       if (archiveDocument(entry) === 'xml' && entry.size > maxInvoiceXmlBytes) {
         throw new Error('sat_xml_limit');
       }
     }
 
-    entries.push({ fileName, file, hasMetadata: archive.some((entry) => archiveDocument(entry) === 'metadata') });
+    entries.push({ fileName, archive: archive.sort((a, b) => a.name.localeCompare(b.name)) });
   }
 
   async function walk(folder: LocalImportFile, prefix: string, depth: number) {
@@ -162,7 +175,8 @@ export async function openInvoiceBatchSource(path: string, signal: AbortSignal) 
           throw new Error('sat_xml_limit');
         }
 
-        countBytes(Number(stat.size));
+        countExpandedBytes(Number(stat.size));
+        countInputBytes(Number(stat.size));
         entries.push({ fileName, file: { path: entryPath, before: stat } });
       } else {
         entries.push({ fileName, kind: 'ignored' });
@@ -193,32 +207,28 @@ export async function openInvoiceBatchSource(path: string, signal: AbortSignal) 
         continue;
       }
 
-      const { file, fileName } = entry;
-      const zip = entry.hasMetadata !== undefined;
-      const kind = documentType(fileName);
+      const { fileName } = entry;
 
-      if (zip ? only === 'metadata' && !entry.hasMetadata : only && only !== kind) {
+      if ('archive' in entry) {
+        yield* archiveDocuments(fileName, entry.archive, signal, only);
+
         continue;
       }
 
-      const bytes = await readLocalFile(file, signal).catch((error: unknown) => {
-        signal.throwIfAborted();
+      const kind = documentType(fileName);
 
-        if (file === root || (zip && only === 'metadata')) {
-          throw new Error('sat_zip_invalid', { cause: error });
-        }
+      if (only && only !== kind) {
+        continue;
+      }
+
+      const bytes = await readLocalFile(entry.file, signal).catch(() => {
+        signal.throwIfAborted();
 
         return undefined;
       });
 
       if (!bytes) {
         yield { fileName, kind: 'damaged' };
-
-        continue;
-      }
-
-      if (zip) {
-        yield* archiveDocuments(fileName, bytes, signal, only);
       } else if (kind !== 'ignored') {
         yield { fileName, kind, bytes };
       }
@@ -251,17 +261,11 @@ async function openInvoiceDirectory({ path, before }: LocalImportFile) {
 
 function* archiveDocuments(
   zipName: string,
-  bytes: ArrayBuffer,
+  entries: Archive,
   signal: AbortSignal,
   only?: 'xml' | 'metadata',
 ): Generator<InvoiceSourceFile> {
-  const entries = readZipDirectory(bytes, {
-    entries: maxInvoiceBatchFiles,
-    expandedBytes: maxInvoiceBatchBytes,
-    allowInvalidNames: true,
-  });
-
-  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+  for (const entry of entries) {
     signal.throwIfAborted();
     const fileName = `${zipName}/${entry.name}`;
     const kind = archiveDocument(entry);
