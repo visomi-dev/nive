@@ -113,10 +113,18 @@
     flex-direction: column;
   }
 
+  .setup-frame [data-slot='page-scroll']:has(app-welcome > app-agent-setup) {
+    scrollbar-gutter: stable both-edges;
+  }
+
   .setup-frame [data-slot='page-content'] {
     flex-shrink: 0;
     margin-block: auto;
     max-width: 40rem;
+  }
+
+  .setup-frame [data-slot='page-content']:has(app-welcome > app-agent-setup) {
+    margin-block: 0;
   }
 
   .setup-frame [data-slot='page-content']:has(.short-welcome) {
