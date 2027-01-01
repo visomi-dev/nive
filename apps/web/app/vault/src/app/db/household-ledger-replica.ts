@@ -1,3 +1,4 @@
+import { LedgerUpgradeRequired } from '@nive/finance';
 import { householdLedgerObjectId, readHouseholdLayout } from '@nive/household';
 import { VaultError, type DataEnvelope, type WrappingContext } from '@visomi-stack/shared-db';
 
@@ -39,6 +40,10 @@ export async function openHouseholdObject(
 
     return { ...object, draft, household: ledger, ...(layout && { householdLayout: layout }) };
   } catch (error) {
+    if (error instanceof LedgerUpgradeRequired) {
+      throw new VaultError('unsupported-version');
+    }
+
     if (error instanceof VaultError) {
       throw error;
     }

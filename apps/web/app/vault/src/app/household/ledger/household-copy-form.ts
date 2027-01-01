@@ -31,9 +31,11 @@ import {
   type HouseholdCopyDestination,
   type HouseholdCopyKind,
 } from '@nive/household';
-import { Button, Heading, Select, Text } from '@nive/web-angular/ui';
+import { merchantWritesEnabled } from '@nive/finance';
+import { Button, Heading, Input, Select, Text } from '@nive/web-angular/ui';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 
+import { copyMerchantChoice, copyMerchantOption, type MerchantChoice } from '../../finance/merchants/merchant-view';
 import { injectFinanceSaveFeedback } from '../../finance/finance-save-notice';
 import type { VaultTarget } from '../../db/vault-contracts';
 import { householdVaultScope } from '../../db/vault-resource';
@@ -56,6 +58,7 @@ import { householdCapacityFull, householdStorageLimitMessage } from './household
     WelcomeArt,
     Button,
     Heading,
+    Input,
     HouseholdExpenseAccount,
     HouseholdAccountPicker,
     LedgerDate,
@@ -103,7 +106,15 @@ export class HouseholdCopyForm {
         ? ''
         : (householdAccountSchema.safeParse(account?.name.slice(0, maxHouseholdLabelLength)).data ?? '');
 
-      return [{ entry, currency: account?.currency, reservedElsewhere, suggestedAccount }];
+      return [
+        {
+          entry,
+          currency: account?.currency,
+          reservedElsewhere,
+          suggestedAccount,
+          hasMerchant: Boolean(movement.merchantId),
+        },
+      ];
     });
   });
   private readonly selection = signal<ReadonlyMap<string, HouseholdCopyKind>>(new Map());
@@ -143,7 +154,9 @@ export class HouseholdCopyForm {
   private readonly saveFeedback = injectFinanceSaveFeedback('household');
   private readonly accountDrafts = signal<ReadonlyMap<string, string>>(new Map());
   private readonly reserved = new Map<string, string>();
+  private readonly merchantOptions = signal<ReadonlyMap<string, string>>(new Map());
 
+  private merchantChoices = new Map<string, MerchantChoice>();
   private copies: ReturnType<typeof householdCopyEntries> = [];
 
   protected readonly workspace = inject(VaultWorkspace);
@@ -152,6 +165,15 @@ export class HouseholdCopyForm {
   protected readonly busy = signal(true);
   protected readonly error = signal(false);
   protected readonly capacityError = signal('');
+
+  protected readonly missingMerchantChoice = computed(
+    () =>
+      merchantWritesEnabled &&
+      this.rows().some(
+        ({ entry, hasMerchant }) =>
+          this.selected().get(entry.id) === 'expense' && this.choiceFor(entry.id, hasMerchant) === undefined,
+      ),
+  );
 
   protected readonly receivingAccounts = signal<ReadonlyMap<string, string>>(new Map());
   protected readonly openingError = computed(() =>
@@ -167,7 +189,6 @@ export class HouseholdCopyForm {
   );
 
   readonly household = input.required<VaultWorkspace>();
-
   protected readonly active = computed(() => (this.phase() === 'household' ? this.household() : this.workspace));
   protected readonly ready = computed(() => {
     const workspace = this.active();
@@ -178,8 +199,11 @@ export class HouseholdCopyForm {
     this.accountLabels().some(([, value]) => value && !householdAccountSchema.safeParse(value).success),
   );
 
+  protected readonly merchantWritesEnabled = merchantWritesEnabled;
+  protected readonly merchantNames = signal<ReadonlyMap<string, string>>(new Map());
   protected readonly receivingLabel = $localize`:@@householdReceivingAccount:Receiving account`;
 
+  readonly merchants = input<readonly { id: string; name: string }[]>([]);
   readonly completed = output<void>();
 
   protected accountLabel(id: string, suggested: string): string {
@@ -213,9 +237,22 @@ export class HouseholdCopyForm {
     }
   }
 
+  protected chooseMerchant(id: string, value: string): void {
+    this.merchantOptions.update((entries) => new Map(entries).set(id, value));
+  }
+
+  protected merchantOption(id: string, hasMerchant: boolean): string {
+    return copyMerchantOption(this.merchantOptions().get(id), hasMerchant);
+  }
+
+  protected nameMerchant(id: string, value: string): void {
+    this.merchantNames.update((entries) => new Map(entries).set(id, value));
+  }
+
   protected async save(): Promise<void> {
     const cannotShare =
-      this.phase() === 'personal' && (!this.selected().size || this.invalidAccount() || this.openingError());
+      this.phase() === 'personal' &&
+      (!this.selected().size || this.invalidAccount() || this.openingError() || this.missingMerchantChoice());
 
     if (this.busy() || this.active().interactiveBusy() || !this.ready() || cannotShare) {
       return;
@@ -229,6 +266,8 @@ export class HouseholdCopyForm {
     try {
       if (this.phase() === 'personal') {
         const selected = this.selected();
+
+        this.merchantChoices = this.chosenMerchants(selected);
         const accounts = new Map(this.accountLabels());
         const receiving = new Map(
           [...this.receivingAccounts()].filter(([id, accountId]) => selected.get(id) === 'contribution' && accountId),
@@ -380,6 +419,24 @@ export class HouseholdCopyForm {
     }
   }
 
+  private choiceFor(id: string, hasMerchant: boolean) {
+    return copyMerchantChoice(this.merchants(), this.merchantOption(id, hasMerchant), this.merchantNames().get(id));
+  }
+
+  private chosenMerchants(selected: ReadonlyMap<string, HouseholdCopyKind>): Map<string, MerchantChoice> {
+    if (!merchantWritesEnabled) {
+      return new Map();
+    }
+
+    return new Map(
+      this.rows().flatMap(({ entry: { id }, hasMerchant }) => {
+        const choice = selected.get(id) === 'expense' ? this.choiceFor(id, hasMerchant) : undefined;
+
+        return choice ? [[id, choice] as const] : [];
+      }),
+    );
+  }
+
   private async saveHousehold(beforeWrite?: () => void): Promise<void> {
     if (!this.directory.directory()) {
       await this.directory.refresh();
@@ -399,7 +456,10 @@ export class HouseholdCopyForm {
 
     checkHouseholdCopyCapacity(householdCopyDestination(ledger, blocksEnabled), this.copies);
 
-    const next = copyHouseholdEntries(ledger, member, this.copies, description, blocksEnabled);
+    const next = copyHouseholdEntries(ledger, member, this.copies, description, {
+      blocksEnabled,
+      merchantChoices: this.merchantChoices,
+    });
 
     if (next === ledger) {
       beforeWrite?.();

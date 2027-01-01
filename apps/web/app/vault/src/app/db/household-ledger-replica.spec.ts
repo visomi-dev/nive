@@ -43,6 +43,7 @@ it('authenticates and opens a fully cached Household without network access', as
       new TextEncoder().encode(text),
     );
   const root = await seal(householdLedgerObjectId, JSON.stringify(index));
+  const futureRoot = await seal(householdLedgerObjectId, JSON.stringify({ ...index, version: 5 }));
   const [block] = units;
   const envelope = await seal(block.objectId, block.text);
   const cached = new Map([[block.objectId, envelope]]);
@@ -61,6 +62,12 @@ it('authenticates and opens a fully cached Household without network access', as
   });
 
   expect(unit).toHaveBeenCalledExactlyOnceWith(block.objectId);
+
+  await expect(openHouseholdObject(binding, vault, unit, futureRoot)).rejects.toMatchObject({
+    code: 'unsupported-version',
+  });
+
+  expect(unit).toHaveBeenCalledTimes(1);
 
   cached.delete(block.objectId);
 

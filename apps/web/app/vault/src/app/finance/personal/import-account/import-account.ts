@@ -14,6 +14,8 @@ import {
   importReconciliationTargets,
   isCfdiPaymentGroup,
   LedgerMovementLimit,
+  merchantMatcher,
+  merchantWritesEnabled,
   needsImportDestination,
   parseMoney,
   positiveMinor,
@@ -30,6 +32,7 @@ import {
 } from '@nive/finance';
 import { Button, Card, Field, Input, Select } from '@nive/web-angular/ui';
 
+import { merchantExpenseSuggestion } from '../../merchants/merchant-view';
 import { importAccountRetryMessage, importCapacityMessage } from '../ledger-changes';
 import { formatLedgerDate, formatLedgerMoney, LedgerDate } from '../ledger-view';
 
@@ -68,13 +71,14 @@ export class ImportAccount {
   private readonly edits = signal(0);
 
   readonly before = input.required<Ledger>();
+  private readonly matchMerchant = computed(() => merchantMatcher(this.before().merchants));
+
   readonly group = input.required<ImportGroup>();
   protected readonly accounts = computed(() => {
     const settlementOnly = isCfdiPaymentGroup(this.group());
 
     return this.before().accounts.filter(({ archived }) => !archived || settlementOnly);
   });
-
   protected readonly account = linkedSignal(() => {
     const proposed = this.group().account;
     const existing = this.accounts();
@@ -236,6 +240,29 @@ export class ImportAccount {
 
     return this.groupValue();
   });
+
+  protected invoiceMerchant(row: ImportRow, decision: ImportReconciliationDecision): string {
+    if (!merchantWritesEnabled || !row.merchantIssuer) {
+      return '';
+    }
+
+    const ledger = this.before();
+    const movement =
+      decision.action === 'link' ? ledger.movements.find(({ id }) => id === decision.targetId)?.movement : undefined;
+    const linked = movement?.kind === 'expense' ? movement.merchantId : undefined;
+    const suggestion = linked
+      ? undefined
+      : merchantExpenseSuggestion(this.matchMerchant(), row.note, row.merchantIssuer);
+    const merchant = ledger.merchants?.find(({ id }) => id === (linked ?? suggestion?.merchantId));
+
+    if (!merchant) {
+      return '';
+    }
+
+    return linked || (suggestion?.reason === 'exact' && row.cfdi?.type === 'standalone')
+      ? $localize`:@@merchantInvoiceLinked:Merchant: ${merchant.name}:name:`
+      : $localize`:@@merchantInvoiceSuggested:Suggested merchant: ${merchant.name}:name:`;
+  }
 
   protected itemRemainder(row: ImportRow): string | undefined {
     if (!row.items?.length || !row.amountMinor || !row.currency) {

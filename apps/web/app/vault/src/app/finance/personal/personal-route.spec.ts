@@ -45,6 +45,18 @@ describe('Personal links', () => {
     expect(takeWorkspaceReturn(window, `${route}?day=2026-12-24&schedule=monthly`)).toBe(detail);
   });
 
+  it.each(['personal', 'household'])('keeps merchant detail fragments in the browser tab for %s', (space) => {
+    const path = `/${space}/merchants/detail`;
+    const address = `${path}#${accountId}`;
+
+    rememberWorkspaceFragment(window, address);
+
+    expect(safeReturnTo(address, '/')).toBe(path);
+    expect(takeWorkspaceReturn(window, path)).toBe(address);
+    expect(safeReturnTo(`/${space}/merchants/${accountId}`, '/')).toBeNull();
+    expect(safeReturnTo(`${path}?id=${accountId}`, '/')).toBeNull();
+  });
+
   it('matches only fixed topic routes', () => {
     const match = topicMatcher('accounts', ['detail']);
 
