@@ -14,6 +14,7 @@ import { retireAgent } from './start-agent';
 import { financeCommands, financeUsage, runFinanceCommand } from './finance-cli';
 import { fileImportUsage, isFileImportCommand, runFileImportCommand } from './file-import-cli';
 import { invoiceBatchUsage, runInvoiceBatchCommand } from './invoice-batch-cli';
+import { merchantUsage, runMerchantCommand } from './merchant-cli';
 import { ledgerUpgradeMessage, vaultRelinkMessage } from './finance-errors';
 import { householdLedgerGroups, householdUsage, runHouseholdLedgerCommand } from './household-cli';
 import { ownerRfcUsage, runOwnerRfcCommand } from './owner-rfc-cli';
@@ -22,21 +23,6 @@ import { commandActivity, runtimeErrorOutcome } from './runtime-telemetry';
 import { runTelemetryCommand } from './telemetry-consent';
 import { runHouseholdCommand, runVaultCommand } from './vault-cli';
 import { agentAvailable, callVault, ReportedBatchNotice } from './vault-socket';
-
-const localCommands = new Map([
-  [
-    'sat',
-    (args: string[], directory: string, signal: AbortSignal) =>
-      args[0] === 'rfc'
-        ? runOwnerRfcCommand(args.slice(1), directory, signal)
-        : runInvoiceBatchCommand(args, directory, signal),
-  ],
-  ['telemetry', runTelemetryCommand],
-]);
-
-function localCliCommand([group, ...args]: string[]) {
-  return group === 'import' && isFileImportCommand(args) ? runFileImportCommand : localCommands.get(group);
-}
 
 const output = (message: string) => process.stdout.write(`${message}\n`);
 const usage = [
@@ -50,6 +36,7 @@ const usage = [
   fileImportUsage,
   invoiceBatchUsage,
   ownerRfcUsage,
+  merchantUsage,
   paymentReminderUsage,
   'nive telemetry enable|disable|status',
 ].join('\n');
@@ -233,6 +220,32 @@ function requireInitTerminal(args: string[]): void {
   }
 }
 
+function localCommand(args: string[], directory: string, signal: AbortSignal) {
+  if (args[0] === 'merchant') {
+    return runMerchantCommand(args.slice(1), directory, signal);
+  }
+
+  if (args[0] === 'household' && args[1] === 'merchant') {
+    return runMerchantCommand(args.slice(2), directory, signal, true);
+  }
+
+  if (args[0] === 'sat') {
+    return args[1] === 'rfc'
+      ? runOwnerRfcCommand(args.slice(2), directory, signal)
+      : runInvoiceBatchCommand(args.slice(1), directory, signal);
+  }
+
+  if (args[0] === 'import' && isFileImportCommand(args.slice(1))) {
+    return runFileImportCommand(args.slice(1), directory, signal);
+  }
+
+  if (args[0] === 'telemetry') {
+    return runTelemetryCommand(args.slice(1), directory, signal);
+  }
+
+  return undefined;
+}
+
 async function run(cancel: AbortController): Promise<number> {
   const args = process.argv.slice(2);
 
@@ -248,10 +261,10 @@ async function run(cancel: AbortController): Promise<number> {
 
   const directory = runtimeDirectory();
 
-  const localCommand = localCliCommand(args);
+  const local = localCommand(args, directory, cancel.signal);
 
-  if (localCommand) {
-    return localCommand(args.slice(1), directory, cancel.signal);
+  if (local) {
+    return local;
   }
 
   const finish = args[0] === 'init' ? undefined : commandActivity(directory, args);

@@ -2,6 +2,7 @@ import { inject } from '@visomi-stack/backend-shared';
 import { AuthHttpError } from '@visomi-stack/web-backend-shared';
 import type { Request, Response } from 'express';
 
+import { productAware } from '../../db/vault-product';
 import { SessionResponses } from '../sessions/response';
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
 import { destroySession, requireAnonymousSession, requirePrincipal, resolveMailLocale } from '../shared/http';
@@ -78,7 +79,12 @@ export class PasskeyRecoveryController {
 
   async replacementChecklist(request: Request, response: Response, { body }: ReplacementBody<'checklist'>) {
     requireVaultOrigin(request, this.config);
-    const result = await this.replacement.checklist(request.sessionID, requirePrincipal(request), body.operationId);
+    const result = await this.replacement.checklist(
+      request.sessionID,
+      requirePrincipal(request),
+      body.operationId,
+      productAware(request),
+    );
 
     response.json(replacementInventoryDto.parse(result));
   }

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { workspaceRoot } from '@nx/devkit';
 import type { Locator, Page, Route, TestInfo } from '@playwright/test';
+import { legacyVaultProduct, vaultLocalKey } from '@visomi-stack/shared-db';
 
 import { expect, signup, surfacePath, test } from './support/fixtures';
 
@@ -397,7 +398,7 @@ for (const theme of ['light', 'dark'] as const) {
           content: page.getByRole('button', { name: 'Accept invitation' }),
           response: {
             expiresAt: '2099-01-01T00:00:00Z',
-            key: { product: 'nive', domain: 'household', generation: 1, scope: { kind: 'tenant', tenantId } },
+            key: { ...vaultLocalKey({ tenantId, scopeId, product: legacyVaultProduct }), generation: 1 },
           },
         };
         const screens: Screen[] = [

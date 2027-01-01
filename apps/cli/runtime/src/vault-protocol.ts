@@ -23,6 +23,7 @@ import {
   writeHouseholdCommand,
   type HouseholdReview,
 } from './household-protocol';
+import { merchantReply, readMerchantCommand, writeMerchantCommand } from './merchant-protocol';
 import type { PairingNotice } from './vault-membership';
 import { paymentReminderCommand, paymentReminderReply } from './payment-reminder-protocol';
 import { batchNotices, maxBatchNotices } from './vault-outbox';
@@ -51,6 +52,7 @@ export const vaultReply = z.union([
   z.strictObject({ batchNotices }),
   z.strictObject({ error: z.string(), field: z.string().optional() }),
   financeReply,
+  merchantReply,
   paymentReminderReply,
   householdCapacityFailure,
   householdImportFailure,
@@ -86,6 +88,8 @@ export const householdActions = [
   readHouseholdCommand,
   writeHouseholdCommand,
   importHouseholdCommand,
+  readMerchantCommand,
+  writeMerchantCommand,
 ] as const;
 
 export const vaultCommand = z.discriminatedUnion('kind', [
@@ -108,6 +112,8 @@ export const vaultCommand = z.discriminatedUnion('kind', [
   writeHouseholdCommand,
   importHouseholdCommand,
   shareHouseholdCommand,
+  readMerchantCommand,
+  writeMerchantCommand,
 ]);
 
 export type VaultCommand = z.input<typeof vaultCommand>;

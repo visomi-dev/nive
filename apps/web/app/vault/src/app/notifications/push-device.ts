@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { Injector, Service, inject } from '@angular/core';
 
-import { scopeSchema, vaultLocalKey } from '../db/vault-contracts';
+import { savedWorkspaceSchema, vaultLocalKey } from '../db/vault-contracts';
 import { vaultStorageKey } from '../shared/storage/local-data';
 
 /** Reads the local Personal binding metadata without opening the vault or using its keys. */
@@ -10,18 +10,18 @@ export class PushDevice {
   private readonly document = inject(DOCUMENT);
   private readonly injector = inject(Injector);
 
-  async id(ownerId: string): Promise<string | undefined> {
+  async binding(ownerId: string) {
     try {
       const storage = this.document.defaultView?.localStorage;
       const saved = storage?.getItem(vaultStorageKey(`nive:personal-workspace:${ownerId}`));
 
       if (saved) {
         const { VaultSession } = await import('../shared/vault/vault-session');
-        const target = scopeSchema.parse(JSON.parse(saved) as unknown);
+        const target = savedWorkspaceSchema.parse(JSON.parse(saved) as unknown);
         const binding = await this.injector.get(VaultSession).localLatestBinding(vaultLocalKey(target));
 
         if (binding?.ownerId === ownerId) {
-          return binding.deviceId;
+          return { vaultDeviceId: binding.deviceId, vaultProduct: target.product };
         }
       }
     } catch {

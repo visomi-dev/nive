@@ -220,7 +220,7 @@ test(
 
     const review = due.getByRole('form', { name: 'Record recurring expense?' });
 
-    await expect(review.getByText('$24.50')).toBeVisible();
+    await expect(review.getByText('MXN 24.50', { exact: true })).toBeVisible();
 
     await expect(review.getByText(dueDateLabel, { exact: true })).toBeVisible();
 

@@ -12255,10 +12255,6 @@
         <source>Bought</source>
         <target state="translated">Compradas</target>
       </trans-unit>
-      <trans-unit id="householdShoppingCart" datatype="html">
-        <source>In the cart</source>
-        <target state="translated">Ya en el carrito</target>
-      </trans-unit>
       <trans-unit id="householdShoppingReady" datatype="html">
         <source>All set</source>
         <target state="translated">Todo listo</target>
@@ -13102,6 +13098,738 @@
       <trans-unit id="householdOverviewShortcuts" datatype="html">
         <source>Household shortcuts</source>
         <target>Atajos de Hogar</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryProduce" datatype="html">
+        <source>Fruit and vegetables</source>
+        <target state="translated">Frutas y verduras</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryMeatFish" datatype="html">
+        <source>Meat and fish</source>
+        <target state="translated">Carnes y pescados</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryDairyEggs" datatype="html">
+        <source>Dairy and eggs</source>
+        <target state="translated">Lácteos y huevos</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryBakery" datatype="html">
+        <source>Bakery</source>
+        <target state="translated">Panadería</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryPantry" datatype="html">
+        <source>Pantry</source>
+        <target state="translated">Despensa</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryFrozen" datatype="html">
+        <source>Frozen</source>
+        <target state="translated">Congelados</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryDrinks" datatype="html">
+        <source>Drinks</source>
+        <target state="translated">Bebidas</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryCleaning" datatype="html">
+        <source>Cleaning</source>
+        <target state="translated">Limpieza</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryPersonalCare" datatype="html">
+        <source>Personal care</source>
+        <target state="translated">Cuidado personal</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryHouseholdNeeds" datatype="html">
+        <source>Household needs</source>
+        <target state="translated">Otros del hogar</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryUncategorized" datatype="html">
+        <source>Uncategorized</source>
+        <target state="translated">Sin categoría</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategoryAutomatic" datatype="html">
+        <source>Automatic</source>
+        <target state="translated">Automática</target>
+      </trans-unit>
+      <trans-unit id="shoppingCategorySubtotal" datatype="html">
+        <source>Estimated subtotal</source>
+        <target state="translated">Subtotal estimado</target>
+      </trans-unit>
+      <trans-unit id="shoppingItemCategory" datatype="html">
+        <source>Category</source>
+        <target state="translated">Categoría</target>
+      </trans-unit>
+      <trans-unit id="merchantField" datatype="html">
+        <source>Merchant</source>
+        <target state="translated">Comercio</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/expense-merchant/expense-merchant.html</context>
+          <context context-type="linenumber">10,12</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantAdd" datatype="html">
+        <source>Add merchant</source>
+        <target state="translated">Agregar comercio</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/expense-merchant/expense-merchant.html</context>
+          <context context-type="linenumber">16,19</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">25,27</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">56,57</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantSharedId" datatype="html">
+        <source>Several merchants use this RFC.</source>
+        <target state="translated">Varios comercios usan este RFC.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/expense-merchant/expense-merchant.html</context>
+          <context context-type="linenumber">34,36</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantAliasMatch" datatype="html">
+        <source>It matches another name you saved.</source>
+        <target state="translated">Coincide con otro nombre que guardaste.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/expense-merchant/expense-merchant.html</context>
+          <context context-type="linenumber">37,39</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantExactMatch" datatype="html">
+        <source>The RFC matches.</source>
+        <target state="translated">Coincide el RFC.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/expense-merchant/expense-merchant.html</context>
+          <context context-type="linenumber">40,42</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantNameMatch" datatype="html">
+        <source>The name matches.</source>
+        <target state="translated">Coincide el nombre.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/expense-merchant/expense-merchant.html</context>
+          <context context-type="linenumber">43,45</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantSuggestionYes" datatype="html">
+        <source> Yes, link it </source>
+        <target state="translated">Sí, vincular</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/expense-merchant/expense-merchant.html</context>
+          <context context-type="linenumber">58,61</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantSuggestionAnother" datatype="html">
+        <source> Choose another </source>
+        <target state="translated">Elegir otro</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/expense-merchant/expense-merchant.html</context>
+          <context context-type="linenumber">71,75</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantSuggestionLater" datatype="html">
+        <source> Not now </source>
+        <target state="translated">Ahora no</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/expense-merchant/expense-merchant.html</context>
+          <context context-type="linenumber">83,86</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantSuggestion" datatype="html">
+        <source>Is this from <x id="name" equiv-text="name"/>?</source>
+        <target state="translated">¿Es de <x id="name" equiv-text="name"/>?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/expense-merchant/expense-merchant.ts</context>
+          <context context-type="linenumber">56</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantEditTitle" datatype="html">
+        <source>Edit merchant</source>
+        <target state="translated">Editar comercio</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">23,24</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantEarlier" datatype="html">
+        <source>Earlier period</source>
+        <target state="translated">Periodo anterior</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">82,83</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantLater" datatype="html">
+        <source>Later period</source>
+        <target state="translated">Periodo siguiente</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">83,84</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantCurrency" datatype="html">
+        <source>Currency</source>
+        <target state="translated">Moneda</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">92,94</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantArchived" datatype="html">
+        <source>Archived</source>
+        <target state="translated">Archivado</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">49,51</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">128,129</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantEmpty" datatype="html">
+        <source> No merchants yet. Add one here or when you record an expense. </source>
+        <target state="translated">Aún no tienes comercios. Agrega uno aquí o al registrar un gasto.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">145,147</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantArchivedList" datatype="html">
+        <source> Archived merchants </source>
+        <target state="translated">Comercios archivados</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">180,181</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantPeriodTotal" datatype="html">
+        <source>Period total</source>
+        <target state="translated">Total del periodo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">203,205</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantMonthly" datatype="html">
+        <source>By month</source>
+        <target state="translated">Por mes</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">252,254</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantNoExpenses" datatype="html">
+        <source>No expenses this period.</source>
+        <target state="translated">No hay gastos en este periodo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">323,325</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantItems" datatype="html">
+        <source>What you bought</source>
+        <target state="translated">Lo que compraste</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">268,270</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantWithoutItems" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ money(detail()?.withoutItemsMinor) }}"/> without item details. </source>
+        <target state="translated"><x id="INTERPOLATION" equiv-text="{{ money(detail()?.withoutItemsMinor, true) }}"/> sin detalle de artículos.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">287,288</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantExpenses" datatype="html">
+        <source>Expenses</source>
+        <target state="translated">Gastos</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">293,295</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantVoided" datatype="html">
+        <source>Voided</source>
+        <target state="translated">Anulado</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">311,312</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantReview" datatype="html">
+        <source> Review past expenses </source>
+        <target state="translated">Revisar gastos anteriores</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">217,218</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantReviewHeading" datatype="html">
+        <source>Suggested merchants</source>
+        <target state="translated">Comercios sugeridos</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">222,224</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantLinkGroup" datatype="html">
+        <source> Link expenses </source>
+        <target state="translated">Vincular gastos</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">239,240</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.ts</context>
+          <context context-type="linenumber">370</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantNoSuggestions" datatype="html">
+        <source>No suggestions for this period.</source>
+        <target state="translated">No hay sugerencias para este periodo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">243,245</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantSavedDetails" datatype="html">
+        <source> Names and identification </source>
+        <target state="translated">Nombres e identificación</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">333,334</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantRestore" datatype="html">
+        <source> Restore merchant </source>
+        <target state="translated">Restaurar comercio</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">359,360</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.ts</context>
+          <context context-type="linenumber">353</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantArchive" datatype="html">
+        <source> Archive merchant </source>
+        <target state="translated">Archivar comercio</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">370,371</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.ts</context>
+          <context context-type="linenumber">346</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantMerge" datatype="html">
+        <source>Merge merchants</source>
+        <target state="translated">Unir comercios</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">377,379</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.ts</context>
+          <context context-type="linenumber">362</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantMergeDestination" datatype="html">
+        <source>Keep this merchant</source>
+        <target state="translated">Conservar este comercio</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">381,383</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantChoose" datatype="html">
+        <source>Choose a merchant</source>
+        <target state="translated">Elige un comercio</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">384,386</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-picker/merchant-picker.html</context>
+          <context context-type="linenumber">9,11</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantMergeReview" datatype="html">
+        <source> Review merge </source>
+        <target state="translated">Revisar unión</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.html</context>
+          <context context-type="linenumber">401,402</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantList" datatype="html">
+        <source>Merchants</source>
+        <target state="translated">Comercios</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.ts</context>
+          <context context-type="linenumber">132</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/personal-index/personal-index.html</context>
+          <context context-type="linenumber">29,30</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">532,534</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantUnlinked" datatype="html">
+        <source>No merchant</source>
+        <target state="translated">Sin comercio</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.ts</context>
+          <context context-type="linenumber">191</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
+          <context context-type="linenumber">126,127</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantOnePurchase" datatype="html">
+        <source>1 purchase</source>
+        <target state="translated">1 compra</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.ts</context>
+          <context context-type="linenumber">223</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantPurchaseCount" datatype="html">
+        <source><x id="count" equiv-text="value"/> purchases</source>
+        <target state="translated"><x id="count" equiv-text="value"/> compras</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.ts</context>
+          <context context-type="linenumber">224</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantSaved" datatype="html">
+        <source>Your change was saved.</source>
+        <target state="translated">Guardaste el cambio.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.ts</context>
+          <context context-type="linenumber">319</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantLimit" datatype="html">
+        <source>This space or merchant has reached its limit.</source>
+        <target state="translated">Este espacio o comercio ya llegó a su límite.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.ts</context>
+          <context context-type="linenumber">285</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantSaveFailed" datatype="html">
+        <source>We couldn’t save your change. Check the latest details and try again.</source>
+        <target state="translated">No pudimos guardar tu cambio. Revisa los datos y vuelve a intentarlo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.ts</context>
+          <context context-type="linenumber">286</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantArchiveTitle" datatype="html">
+        <source>Archive <x id="name" equiv-text="name"/>?</source>
+        <target state="translated">¿Archivar <x id="name" equiv-text="name"/>?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.ts</context>
+          <context context-type="linenumber">344</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantArchiveEffect" datatype="html">
+        <source>You’ll keep its past expenses. It won’t appear when you choose a merchant.</source>
+        <target state="translated">Conservarás sus gastos anteriores. Ya no podrás elegirlo al registrar un gasto.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.ts</context>
+          <context context-type="linenumber">345</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantRestoreTitle" datatype="html">
+        <source>Restore <x id="name" equiv-text="name"/>?</source>
+        <target state="translated">¿Restaurar <x id="name" equiv-text="name"/>?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.ts</context>
+          <context context-type="linenumber">351</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantRestoreEffect" datatype="html">
+        <source>You can choose it again. Its past expenses stay linked.</source>
+        <target state="translated">Podrás elegirlo de nuevo. Sus gastos anteriores siguen vinculados.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.ts</context>
+          <context context-type="linenumber">352</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantMergeTitle" datatype="html">
+        <source>Merge into <x id="name" equiv-text="target"/>?</source>
+        <target state="translated">¿Unir con <x id="name" equiv-text="target"/>?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.ts</context>
+          <context context-type="linenumber">360</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantMergeEffect" datatype="html">
+        <source>Expenses, other names and identifications go to <x id="name" equiv-text="target"/>. We’ll archive <x id="source" equiv-text="name"/>. Amounts and items stay the same.</source>
+        <target state="translated">Los gastos, otros nombres e identificaciones pasan a <x id="name" equiv-text="target"/>. Archivaremos <x id="source" equiv-text="name"/>. Los montos y artículos quedan igual.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.ts</context>
+          <context context-type="linenumber">361</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantLinkTitle" datatype="html">
+        <source>Link these expenses?</source>
+        <target state="translated">¿Vincular estos gastos?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.ts</context>
+          <context context-type="linenumber">368</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantLinkEffect" datatype="html">
+        <source>Only the merchant changes. Amounts and items stay the same.</source>
+        <target state="translated">Solo cambia el comercio. Los montos y artículos quedan igual.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-directory/merchant-directory.ts</context>
+          <context context-type="linenumber">369</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantName" datatype="html">
+        <source>Name</source>
+        <target state="translated">Nombre</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-editor/merchant-editor.html</context>
+          <context context-type="linenumber">3</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantIdentification" datatype="html">
+        <source>Identification</source>
+        <target state="translated">Identificación</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-editor/merchant-editor.html</context>
+          <context context-type="linenumber">18,20</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantOptional" datatype="html">
+        <source>Optional</source>
+        <target state="translated">Opcional</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-editor/merchant-editor.html</context>
+          <context context-type="linenumber">20,23</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantIdentificationIndex" datatype="html">
+        <source>Identification <x id="INTERPOLATION" equiv-text="{{ index + 1 }}"/></source>
+        <target state="translated">Identificación <x id="INTERPOLATION" equiv-text="{{ index + 1 }}"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-editor/merchant-editor.html</context>
+          <context context-type="linenumber">26,28</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantCountry" datatype="html">
+        <source>Country</source>
+        <target state="translated">País</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-editor/merchant-editor.html</context>
+          <context context-type="linenumber">29,32</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantIdentificationType" datatype="html">
+        <source>Type</source>
+        <target state="translated">Tipo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-editor/merchant-editor.html</context>
+          <context context-type="linenumber">44,47</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantIdentificationNumber" datatype="html">
+        <source>Number</source>
+        <target state="translated">Número</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-editor/merchant-editor.html</context>
+          <context context-type="linenumber">57,60</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantRemoveIdentification" datatype="html">
+        <source> Remove identification </source>
+        <target state="translated">Quitar identificación</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-editor/merchant-editor.html</context>
+          <context context-type="linenumber">76,78</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantAddIdentification" datatype="html">
+        <source> Add identification </source>
+        <target state="translated">Agregar identificación</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-editor/merchant-editor.html</context>
+          <context context-type="linenumber">90,93</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantAliases" datatype="html">
+        <source>Also appears as</source>
+        <target state="translated">También aparece como</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-editor/merchant-editor.html</context>
+          <context context-type="linenumber">96,98</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantAliasHelp" datatype="html">
+        <source>Other names on receipts or statements.</source>
+        <target state="translated">Otros nombres en recibos o estados de cuenta.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-editor/merchant-editor.html</context>
+          <context context-type="linenumber">98,100</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantAliasIndex" datatype="html">
+        <source>Other name <x id="INTERPOLATION" equiv-text="{{ index + 1 }}"/></source>
+        <target state="translated">Otro nombre <x id="INTERPOLATION" equiv-text="{{ index + 1 }}"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-editor/merchant-editor.html</context>
+          <context context-type="linenumber">103,105</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantRemoveAlias" datatype="html">
+        <source>Remove other name</source>
+        <target state="translated">Quitar otro nombre</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-editor/merchant-editor.html</context>
+          <context context-type="linenumber">114,115</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantAddAlias" datatype="html">
+        <source> Add another name </source>
+        <target state="translated">Agregar otro nombre</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-editor/merchant-editor.html</context>
+          <context context-type="linenumber">131,133</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantSave" datatype="html">
+        <source> Save merchant </source>
+        <target state="translated">Guardar comercio</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-editor/merchant-editor.html</context>
+          <context context-type="linenumber">148,152</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantInvalidRfc" datatype="html">
+        <source>Enter a valid RFC.</source>
+        <target state="translated">Escribe un RFC válido.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-editor/merchant-editor.ts</context>
+          <context context-type="linenumber">124</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantInvalid" datatype="html">
+        <source>Check the name and identification details.</source>
+        <target state="translated">Revisa el nombre y los datos de identificación.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-editor/merchant-editor.ts</context>
+          <context context-type="linenumber">125</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantSearch" datatype="html">
+        <source>Search merchants</source>
+        <target state="translated">Buscar comercios</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-picker/merchant-picker.html</context>
+          <context context-type="linenumber">11</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantNoMatches" datatype="html">
+        <source>No merchants found.</source>
+        <target state="translated">No encontramos comercios.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-picker/merchant-picker.html</context>
+          <context context-type="linenumber">38,41</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantDirectoryFull" datatype="html">
+        <source>This space already has 500 merchants.</source>
+        <target state="translated">Este espacio ya tiene 500 comercios.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-picker/merchant-picker.html</context>
+          <context context-type="linenumber">54,59</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantRemove" datatype="html">
+        <source> Remove merchant </source>
+        <target state="translated">Quitar comercio</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-picker/merchant-picker.html</context>
+          <context context-type="linenumber">62,64</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantPickerAdd" datatype="html">
+        <source>Add “<x id="name" equiv-text="name"/>”</source>
+        <target state="translated">Agregar «<x id="name" equiv-text="name"/>»</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/merchants/merchant-picker/merchant-picker.ts</context>
+          <context context-type="linenumber">56</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantInvoiceLinked" datatype="html">
+        <source>Merchant: <x id="name" equiv-text="merchant.name"/></source>
+        <target state="translated">Comercio: <x id="name" equiv-text="merchant.name"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">263</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantInvoiceSuggested" datatype="html">
+        <source>Suggested merchant: <x id="name" equiv-text="merchant.name"/></source>
+        <target state="translated">Comercio sugerido: <x id="name" equiv-text="merchant.name"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">264</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantCopyField" datatype="html">
+        <source>Household merchant</source>
+        <target state="translated">Comercio del Hogar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
+          <context context-type="linenumber">110,112</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantCopyChoose" datatype="html">
+        <source> Choose how to share it </source>
+        <target state="translated">Elige cómo compartirlo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
+          <context context-type="linenumber">115,116</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantCopyNew" datatype="html">
+        <source>Add by name</source>
+        <target state="translated">Agregar por nombre</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
+          <context context-type="linenumber">123,125</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantCopyName" datatype="html">
+        <source>Merchant name</source>
+        <target state="translated">Nombre del comercio</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
+          <context context-type="linenumber">133,135</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="merchantCopyPrivacy" datatype="html">
+        <source> Merchant identification stays in Personal. </source>
+        <target state="translated">La identificación del comercio se queda en Personal.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
+          <context context-type="linenumber">147,148</context>
+        </context-group>
       </trans-unit>
     </body>
   </file>

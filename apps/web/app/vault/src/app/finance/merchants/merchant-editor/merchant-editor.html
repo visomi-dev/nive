@@ -1,0 +1,161 @@
+<form class="grid gap-4" (submit)="submit($event)">
+  <div class="workspace-form-card">
+    <app-field control-id="merchant-name" label="Name" i18n-label="@@merchantName">
+      <input
+        appUI
+        id="merchant-name"
+        #name
+        required
+        maxlength="140"
+        [value]="draft().name"
+        (input)="rename(name.value)"
+      />
+    </app-field>
+  </div>
+
+  <details class="workspace-form-card">
+    <summary class="min-h-11 cursor-pointer py-2 ui-focus-ring">
+      <ng-container i18n="@@merchantIdentification">Identification</ng-container>
+
+      <small class="ms-2 text-muted" i18n="@@merchantOptional">Optional</small>
+    </summary>
+
+    <div class="grid gap-3">
+      @for (id of draft().identifications; track $index; let index = $index) {
+        <fieldset class="grid min-w-0 gap-3 rounded-lg border border-current/20 p-3">
+          <legend class="px-1" i18n="@@merchantIdentificationIndex">Identification {{ index + 1 }}</legend>
+
+          <label class="grid gap-1">
+            <span i18n="@@merchantCountry">Country</span>
+
+            <select
+              appUI
+              #country
+              [value]="id.country"
+              (change)="identification(index, { country: country.value, type: country.value === 'MX' ? 'RFC' : '' })"
+            >
+              @for (item of countries(); track item.code) {
+                <option [value]="item.code" [selected]="item.code === id.country">{{ item.label }}</option>
+              }
+            </select>
+          </label>
+
+          <label class="grid gap-1">
+            <span i18n="@@merchantIdentificationType">Type</span>
+
+            <input
+              appUI
+              #type
+              maxlength="24"
+              [readOnly]="id.country === 'MX'"
+              [value]="id.type"
+              (input)="identification(index, { type: type.value })"
+            />
+          </label>
+
+          <label class="grid gap-1">
+            <span i18n="@@merchantIdentificationNumber">Number</span>
+
+            <input
+              appUI
+              #number
+              maxlength="64"
+              [value]="id.number"
+              (input)="identification(index, { number: number.value })"
+            />
+          </label>
+
+          <button
+            appUI
+            type="button"
+            variant="ghost"
+            class="justify-self-start"
+            (click)="removeIdentification(index)"
+            i18n="@@merchantRemoveIdentification"
+          >
+            Remove identification
+          </button>
+        </fieldset>
+      }
+
+      <button
+        appUI
+        type="button"
+        variant="secondary"
+        class="justify-self-start"
+        [disabled]="draft().identifications.length >= maxFields"
+        (click)="addIdentification()"
+        i18n="@@merchantAddIdentification"
+      >
+        Add identification
+      </button>
+    </div>
+  </details>
+
+  <section class="workspace-form-card grid gap-3" aria-labelledby="merchant-aliases">
+    <h2 appUI uiSize="sm" id="merchant-aliases" i18n="@@merchantAliases">Also appears as</h2>
+
+    <p class="text-sm text-muted" i18n="@@merchantAliasHelp">Other names on receipts or statements.</p>
+
+    @for (value of draft().aliases; track $index; let index = $index) {
+      <div class="flex items-center gap-2">
+        <label class="min-w-0 flex-1">
+          <span class="sr-only" i18n="@@merchantAliasIndex">Other name {{ index + 1 }}</span>
+
+          <input appUI #other maxlength="140" [value]="value" (input)="alias(index, other.value)" />
+        </label>
+
+        <button
+          appUI
+          type="button"
+          variant="ghost"
+          class="min-h-11 min-w-11"
+          (click)="removeAlias(index)"
+          aria-label="Remove other name"
+          i18n-aria-label="@@merchantRemoveAlias"
+        >
+          ×
+        </button>
+      </div>
+    }
+
+    <button
+      appUI
+      type="button"
+      variant="secondary"
+      class="justify-self-start"
+      [disabled]="draft().aliases.length >= maxFields"
+      (click)="addAlias()"
+      i18n="@@merchantAddAlias"
+    >
+      Add another name
+    </button>
+  </section>
+
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
+
+  <button
+    appUI
+    type="submit"
+    class="w-full"
+    uiBusyDelay="300"
+    [uiBusy]="busy()"
+    [disabled]="disabled() && !busy()"
+    i18n="@@merchantSave"
+  >
+    Save merchant
+  </button>
+
+  <a
+    appUI="button"
+    variant="ghost"
+    [routerLink]="cancelPath()"
+    queryParamsHandling="preserve"
+    [fragment]="cancelFragment()"
+    i18n="@@personalCancel"
+  >
+    Cancel
+  </a>
+</form>

@@ -28,7 +28,7 @@ import { vaultWorkspaceProviders } from '../db/vault-workspace-providers';
 import { ledgerChangeError } from '../finance/personal/ledger-changes';
 import { LedgerDay } from '../finance/personal/ledger-day';
 import { LedgerStore } from '../finance/personal/ledger-store';
-import { LedgerDate, LedgerMoney } from '../finance/personal/ledger-view';
+import { LedgerDate, LedgerMoney, ledgerCurrencyDisplay } from '../finance/personal/ledger-view';
 import { hasDebtPlan, hasSavingsGoal } from '../finance/personal/personal-summary';
 import { parsePositiveAmount } from '../finance/personal/positive-amount';
 import { WelcomeEntry } from '../onboarding/welcome-entry';
@@ -78,6 +78,7 @@ export class Home {
   private readonly session = inject(Session);
   private readonly view = inject(DOCUMENT).defaultView;
 
+  private readonly spending = viewChild(HomeSpending);
   private readonly dock = viewChild('homeDock', { read: ViewContainerRef });
   private readonly backupReminder = viewChild(RecoveryReminder);
 
@@ -148,6 +149,11 @@ export class Home {
     computation: ({ eligible, notice }, previous) => eligible && (!notice || previous?.value === true),
   });
 
+  protected readonly ledger = this.store.ledger;
+  protected readonly hasHousehold = this.entry.hasHousehold;
+  protected readonly currencyDisplay = computed(() =>
+    ledgerCurrencyDisplay(this.ledger(), [this.hasHousehold() ? this.spending()?.householdCurrency() : undefined]),
+  );
   protected readonly mainAccountCurrency = computed(() => this.signupAccount()?.currency);
   protected readonly expenseDefaults = computed(() => {
     const ledger = this.store.ledger();
@@ -185,7 +191,6 @@ export class Home {
 
   protected readonly vaultIssue = this.entry.homeIssue;
   protected readonly workspaceNotice = this.workspace.notice;
-
   protected readonly vaultNotice = computed(() => {
     const notice = this.workspaceNotice();
 
@@ -251,8 +256,6 @@ export class Home {
   );
   protected readonly focusTitle = computed(() => this.focusHomeHeading() && !this.opening.pending());
 
-  protected readonly ledger = this.store.ledger;
-  protected readonly hasHousehold = this.entry.hasHousehold;
   protected readonly canSaveExpense = this.workspace.canWriteObject;
 
   readonly returnVault = computed(() => this.workspace);

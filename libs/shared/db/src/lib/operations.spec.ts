@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { createOperationId, operationIdSchema, operationTimestamp, operationWindowMs } from './operations';
-import { syntheticHybridPolicy } from './example';
+import { vaultPolicy } from './example';
+import { legacyVaultProduct } from './vault-product';
 
 describe('time-bound operation identifiers', () => {
   it('matches the public RFC 9562 A.6 UUIDv7 example and recovers its exact issuance time', () => {
@@ -35,7 +36,7 @@ describe('time-bound operation identifiers', () => {
   });
 
   it('keeps receipts through the complete offline/deletion/tombstone horizon, with at least one day', () => {
-    const domain = structuredClone(syntheticHybridPolicy.domains[0]);
+    const domain = structuredClone(vaultPolicy(legacyVaultProduct).domains[0]);
 
     Object.assign(domain.retention, { offlineWindowDays: 0, deletionGraceDays: 0, tombstoneDays: 0 });
     expect(operationWindowMs(domain)).toBe(86_400_000);

@@ -80,6 +80,25 @@
   padding: 1rem;
 }
 
+.workspace-shopping-category {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-inline-size: 0;
+  padding-inline: 0.25rem;
+  color: var(--nive-muted);
+  font-size: 0.875rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.workspace-shopping-category > span {
+  max-inline-size: 45%;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
 .workspace-list-card > :last-child,
 .workspace-list-card > li:last-child > :is(.workspace-entry-row, .workspace-row) {
   border-block-end: 0;

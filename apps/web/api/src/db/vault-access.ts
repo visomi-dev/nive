@@ -1,12 +1,12 @@
 import { persistenceSchema, vaultSchema } from '@visomi-stack/backend-db';
-import type { DomainPolicy, KeyDomain, CryptoScope } from '@visomi-stack/shared-db';
+import { vaultProductSchema, type DomainPolicy, type KeyDomain, type CryptoScope } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
 import { and, eq, exists, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import type { Access, ScopeAccess } from '../access/service';
 
 export type PrivatePolicy = Extract<DomainPolicy, { readers: 'client-keys-only' }>;
-type ScopeContext = Pick<ScopeAccess, 'target' | 'scope' | 'ancestry'>;
+type ScopeContext = Pick<ScopeAccess, 'target' | 'tenant' | 'scope' | 'ancestry'>;
 const { keyDevices, keyMembership, keyScopes } = vaultSchema;
 const { scopes } = persistenceSchema;
 
@@ -97,7 +97,7 @@ export class VaultAccess {
     }
 
     return {
-      product: this.access.policy.product,
+      product: vaultProductSchema.parse(context.tenant.product),
       domain: policy.domain,
       generation,
       scope: this.identity(context, scope.kind),

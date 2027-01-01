@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { productPolicyHash } from '@visomi-stack/backend-db';
-import { parseProductPolicy, syntheticHybridPolicy } from '@visomi-stack/shared-db';
+import { parseProductPolicy, vaultPolicy, legacyVaultProduct } from '@visomi-stack/shared-db';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
@@ -42,7 +42,7 @@ it('upgrades only tenants with the previous Nive recovery policy through the pro
   try {
     await migrateBefore(pool, database.directory, '20261215062824_vault-recovery-policy');
 
-    const previous = structuredClone(syntheticHybridPolicy);
+    const previous = structuredClone(vaultPolicy(legacyVaultProduct));
     const domain = previous.domains.find((entry) => entry.domain === 'private-resources');
 
     if (domain?.readers !== 'client-keys-only') {
@@ -51,7 +51,7 @@ it('upgrades only tenants with the previous Nive recovery policy through the pro
 
     delete domain.objectBackedRecovery;
     const oldHash = productPolicyHash(parseProductPolicy(previous));
-    const newHash = productPolicyHash(syntheticHybridPolicy);
+    const newHash = productPolicyHash(vaultPolicy(legacyVaultProduct));
     const otherProduct = 'synthetic-other';
     const otherHash = productPolicyHash(parseProductPolicy({ ...previous, product: otherProduct }));
     const tenants = [

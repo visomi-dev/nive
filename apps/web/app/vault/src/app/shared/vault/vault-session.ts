@@ -379,7 +379,7 @@ export class VaultSession {
     void openLocalVault({
       vault: this,
       database: this.database,
-      key: vaultLocalKey({ tenantId: scope.tenantId, scopeId: scope.resourceId }),
+      key: vaultLocalKey({ tenantId: scope.tenantId, scopeId: scope.resourceId, product: primary.key.product }),
       rpId,
       ownerId,
       view: this.document.defaultView,

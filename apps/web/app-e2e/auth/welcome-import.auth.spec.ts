@@ -135,7 +135,7 @@ test(
 
     await expect(review.getByText(/24\.50.*Synthetic notebook/)).toBeVisible();
 
-    await expect(review.getByText(/\$2 · Synthetic pen/)).toBeVisible();
+    await expect(review.getByText(/MXN\s2 · Synthetic pen/)).toBeVisible();
 
     expect(writes).toHaveLength(0);
 

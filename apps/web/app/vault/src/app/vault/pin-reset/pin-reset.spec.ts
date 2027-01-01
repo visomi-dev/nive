@@ -24,7 +24,8 @@ import { PinRetirement } from './pin-retirement/pin-retirement';
 import { VaultPinResetAccess } from './pin-reset-access';
 import { VaultPinReset } from './pin-reset';
 
-const target = { tenantId: 'selected-tenant', scopeId: 'selected-scope', objectId: 'selected-object' };
+const address = { tenantId: 'selected-tenant', scopeId: 'selected-scope', objectId: 'selected-object' };
+const target = { ...address, product: 'synthetic-example' as const };
 const words = 'abacus '.repeat(12).trim();
 
 function deferred<T>() {
@@ -224,7 +225,7 @@ it('asks for account verification before words and applies the primary link dire
   const pairing = new URL(returnTo, 'https://local.test');
 
   expect(pairing.hash).toBe('');
-  expect(Object.fromEntries(pairing.searchParams)).toMatchObject({ ...target, kind: 'family', reset: 'pin' });
+  expect(Object.fromEntries(pairing.searchParams)).toMatchObject({ ...address, kind: 'family', reset: 'pin' });
   expect(returnTo).not.toContain(words);
   expect(host.querySelector('textarea')).toBeNull();
 });
@@ -281,7 +282,7 @@ it('asks again when the draft changes and cancels before any PIN commit', async 
 
   await click('Cancel');
 
-  expect(navigate).toHaveBeenCalledWith(['/household'], { queryParams: target, replaceUrl: false });
+  expect(navigate).toHaveBeenCalledWith(['/household'], { queryParams: address, replaceUrl: false });
   expect(openVault).not.toHaveBeenCalled();
 });
 
@@ -306,7 +307,7 @@ it('recognizes the current PIN and unlocks with it on request', async () => {
   await click('Unlock with PIN');
 
   expect(openVault).toHaveBeenCalledWith(target, 'pin-argon2id', expect.any(AbortSignal), expect.any(Uint8Array));
-  expect(navigate).toHaveBeenCalledWith(['/household'], { queryParams: target, replaceUrl: false });
+  expect(navigate).toHaveBeenCalledWith(['/household'], { queryParams: address, replaceUrl: false });
 });
 
 it('offers an existing passkey before the words, and clears the form on pagehide', async () => {
@@ -360,7 +361,7 @@ it('opens with a new PIN and clears the bytes without showing the words during n
   expect(cancel).toHaveBeenCalledOnce();
   expect(navigate).toHaveBeenCalledWith(
     ['/household'],
-    expect.objectContaining({ queryParams: target, replaceUrl: true }),
+    expect.objectContaining({ queryParams: address, replaceUrl: true }),
   );
 
   navigation.resolve(true);

@@ -251,6 +251,7 @@ export async function planAccount(db, { id, role }) {
   const { rows: memberships } = await db.query(
     `
     SELECT m.tenant_id, m.owner, m.revoked_at, t.vault_kind,
+      t.policy_hash LIKE 'vault-migration:%' AS migration_retained,
       t.vault_kind = 'family' AND NOT EXISTS (${tenantData}) AS empty_household,
       EXISTS (SELECT FROM persistence_memberships other
         WHERE other.tenant_id = m.tenant_id AND other.user_id <> m.user_id) AS other_members,
@@ -263,6 +264,10 @@ export async function planAccount(db, { id, role }) {
   `,
     [id],
   );
+
+  if (memberships.some(({ migration_retained }) => migration_retained)) {
+    refuse('Account closure is paused while vault migration data is retained.');
+  }
 
   checkMemberships(role, memberships);
 

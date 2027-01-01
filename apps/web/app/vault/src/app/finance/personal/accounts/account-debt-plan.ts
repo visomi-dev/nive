@@ -15,7 +15,7 @@ import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerConfirmation } from '../ledger-confirmation';
 import { LedgerDay } from '../ledger-day';
 import { LedgerStore } from '../ledger-store';
-import { debtPlanFragment, LedgerDate, LedgerMoney } from '../ledger-view';
+import { debtPlanFragment, LedgerDate, LedgerMoney, type LedgerCurrencyDisplay } from '../ledger-view';
 
 @Component({
   selector: 'app-account-debt-plan',
@@ -58,7 +58,7 @@ export class AccountDebtPlan {
   protected readonly preview = signal<Awaited<ReturnType<typeof proposeDebtPlan>> | null>(null);
 
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
-  readonly currencyDisplay = input<'code' | 'own'>('own', { alias: 'currency-display' });
+  readonly currencyDisplay = input<LedgerCurrencyDisplay>('own', { alias: 'currency-display' });
   readonly editable = input.required<boolean>();
 
   protected clearPreview(): void {

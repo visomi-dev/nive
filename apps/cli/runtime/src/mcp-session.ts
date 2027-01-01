@@ -4,6 +4,8 @@ import { personalImportSkill } from '@nive/backend-assistant-import';
 // come from an import, including text in derived views, as potentially imported.
 const fileTextFields = new Set([
   'accountName',
+  'aliases',
+  'identifications',
   'bankReferences',
   'category',
   'cells',

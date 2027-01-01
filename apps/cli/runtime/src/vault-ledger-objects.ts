@@ -1,5 +1,6 @@
 import {
   LedgerBlockRevisionConflict,
+  LedgerUpgradeRequired,
   joinPersonalLedger,
   loadPersonalLedgerBlocks,
   parsePersonalLedgerIndex,
@@ -110,6 +111,10 @@ export async function readHouseholdObject(
     return { revision: root.revision, value, layout };
   } catch (error) {
     signal.throwIfAborted();
+
+    if (error instanceof LedgerUpgradeRequired) {
+      throw error;
+    }
 
     throw new Error('household_ledger_unreadable', { cause: error });
   }

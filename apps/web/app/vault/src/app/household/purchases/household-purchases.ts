@@ -10,7 +10,6 @@ import {
   model,
   signal,
   viewChild,
-  viewChildren,
   type ElementRef,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
@@ -18,6 +17,7 @@ import {
   budgetPeriodContaining,
   formatMoney,
   expenseItemHistory,
+  groupShoppingItems,
   itemHistoryStart,
   localCalendarDate,
   nextBudgetPeriod,
@@ -56,6 +56,11 @@ import { isSyncConflict } from '../../db/vault-sync-conflict';
 import { LedgerDate, LedgerMoney } from '../../finance/personal/ledger-view';
 import { ItemIdentityFields } from '../../shared/item-identity-fields/item-identity-fields';
 import { PeriodControl } from '../../shared/period-control/period-control';
+import {
+  ShoppingCategoryField,
+  shoppingCategoryChange,
+  shoppingCategoryLabels,
+} from '../../shared/shopping-category-field/shopping-category-field';
 import { WorkspaceBackLink } from '../../shared/workspace-back-link';
 import { householdEntryValidationError } from '../ledger/household-entry-form';
 import { HouseholdAccountPicker } from '../account-picker/account-picker';
@@ -71,8 +76,6 @@ type Editor = {
   purchase?: PlannedPurchase;
   item?: PurchaseItem;
 };
-
-type ChecklistPosition = { replacementId?: string; top: number; scroll: Element | null };
 
 function field(data: FormData, name: string): string {
   return String(data.get(name) ?? '').trim();
@@ -108,6 +111,7 @@ const purchaseDetails = (purchase: PlannedPurchase | undefined) =>
     LedgerMoney,
     ItemIdentityFields,
     PeriodControl,
+    ShoppingCategoryField,
     WelcomeArt,
     HouseholdExpenseAccount,
     HouseholdAccountPicker,
@@ -126,14 +130,11 @@ export class HouseholdPurchases {
 
   private readonly focus = linkedSignal({
     source: this.page,
-    computation: (): 'heading' | 'editor' | ChecklistPosition | null => null,
+    computation: (): 'heading' | 'editor' | null => null,
   });
 
   private readonly heading = viewChild<ElementRef<HTMLHeadingElement>>('heading');
   private readonly editorHeading = viewChild<ElementRef<HTMLHeadingElement>>('editorHeading');
-  private readonly tickButtons = viewChildren<ElementRef<HTMLButtonElement>>('tickButton');
-  private readonly addItemButton = viewChild<ElementRef<HTMLButtonElement>>('addItemButton');
-  private readonly recordButton = viewChild<ElementRef<HTMLButtonElement>>('recordButton');
 
   protected readonly store = inject(HouseholdStore);
   private readonly saveFeedback = injectFinanceSaveFeedback('household', () => Boolean(this.store.ledger()));
@@ -220,8 +221,8 @@ export class HouseholdPurchases {
 
     return purchase ? this.checklist.items(purchase) : [];
   });
-  protected readonly toBuy = computed(() => this.items().filter(({ done }) => !done));
-  protected readonly inCart = computed(() => this.items().filter(({ done }) => done));
+  protected readonly checkedItems = computed(() => this.items().filter(({ done }) => done).length);
+  protected readonly itemGroups = computed(() => groupShoppingItems(this.items(), purchaseItemEstimate));
   protected readonly suggestedPrice = computed(() => {
     if (!this.itemName().trim() || this.typedPrice().trim()) {
       return undefined;
@@ -232,6 +233,7 @@ export class HouseholdPurchases {
     return expenseItemHistory(this.ledger().expenses, this.itemName(), itemHistoryStart(today), today)?.unitPriceMinor;
   });
 
+  protected readonly itemCategoryLabels = shoppingCategoryLabels;
   protected readonly previousLabel = $localize`:@@householdPreviousHalf:Previous half-month`;
   protected readonly nextLabel = $localize`:@@householdNextHalf:Next half-month`;
   protected readonly itemLimit = maxPurchaseItems;
@@ -306,23 +308,10 @@ export class HouseholdPurchases {
     return nextBudgetPeriod(budgetPeriodContaining('biweekly', purchase.date)).start;
   }
 
-  protected toggle(purchase: PlannedPurchase, item: PurchaseItem, button: HTMLButtonElement): void {
+  protected toggle(purchase: PlannedPurchase, item: PurchaseItem): void {
     if (this.editor() || this.saving()) {
       return;
     }
-
-    const section = item.done ? this.inCart() : this.toBuy();
-    const index = section.findIndex(({ id }) => id === item.id);
-
-    if (index === -1) {
-      return;
-    }
-
-    this.focus.set({
-      replacementId: (section[index + 1] ?? section[index - 1])?.id,
-      top: button.getBoundingClientRect().top,
-      scroll: button.closest('[data-slot="page-scroll"]') ?? button.ownerDocument.scrollingElement,
-    });
 
     this.checklist.tick({ kind: 'tick-purchase-item', id: purchase.id, itemId: item.id, done: !item.done });
   }
@@ -386,7 +375,8 @@ export class HouseholdPurchases {
     });
   }
 
-  private operation({ kind, id, purchase, item }: Editor, fields: FormData): HouseholdPurchaseChange {
+  private operation(editor: Editor, fields: FormData): HouseholdPurchaseChange {
+    const { kind, id, purchase } = editor;
     const date = field(fields, 'date');
 
     if (kind === 'purchase') {
@@ -412,17 +402,7 @@ export class HouseholdPurchases {
 
     switch (kind) {
       case 'item':
-        return {
-          kind: item ? 'edit-purchase-item' : 'add-purchase-item',
-          id: purchase.id,
-          item: {
-            id,
-            name: field(fields, 'name'),
-            quantity: field(fields, 'quantity').replace(',', '.') || '1',
-            unit: optionalField(fields, 'unit'),
-            unitPriceMinor: this.readAmount(fields, 'price'),
-          },
-        };
+        return this.itemChange(editor, fields, purchase.id);
       case 'record': {
         const accountId = optionalField(fields, 'accountId');
 
@@ -441,6 +421,21 @@ export class HouseholdPurchases {
       case 'delete':
         return { kind: 'delete-purchase', id: purchase.id };
     }
+  }
+
+  private itemChange({ id, item }: Editor, fields: FormData, purchaseId: string): HouseholdPurchaseChange {
+    return {
+      kind: item ? 'edit-purchase-item' : 'add-purchase-item',
+      id: purchaseId,
+      item: {
+        id,
+        name: field(fields, 'name'),
+        quantity: field(fields, 'quantity').replace(',', '.') || '1',
+        unit: optionalField(fields, 'unit'),
+        unitPriceMinor: this.readAmount(fields, 'price'),
+        category: shoppingCategoryChange(fields, item?.category),
+      },
+    };
   }
 
   private readAmount(fields: FormData, name: string): string | undefined {
@@ -533,72 +528,17 @@ export class HouseholdPurchases {
     }
   }
 
-  private nearestVisibleControl({ scroll, top }: ChecklistPosition): HTMLElement | undefined {
-    if (!scroll) {
-      return;
-    }
-
-    const viewport =
-      scroll === scroll.ownerDocument.scrollingElement
-        ? { top: 0, bottom: scroll.clientHeight }
-        : scroll.getBoundingClientRect();
-    const controls = [this.addItemButton(), this.recordButton(), this.heading(), ...this.tickButtons()];
-    let closest: HTMLElement | undefined;
-    let distance = Infinity;
-
-    for (const reference of controls) {
-      const control = reference?.nativeElement;
-
-      if (!control || control.matches(':disabled, [aria-disabled="true"]')) {
-        continue;
-      }
-
-      const rect = control.getBoundingClientRect();
-      const offset = Math.abs(rect.top - top);
-
-      if (rect.height > 0 && rect.bottom > viewport.top && rect.top < viewport.bottom && offset < distance) {
-        closest = control;
-        distance = offset;
-      }
-    }
-
-    return closest;
-  }
-
   private readonly focusPurchase = afterRenderEffect({
-    earlyRead: () => {
-      const position = this.focus();
+    write: () => {
+      const target = this.focus();
 
-      if (!position) {
+      if (!target) {
         return;
       }
 
-      if (position === 'heading' || position === 'editor') {
-        const heading = position === 'heading' ? this.heading() : this.editorHeading();
+      const heading = target === 'heading' ? this.heading() : this.editorHeading();
 
-        return { target: heading?.nativeElement };
-      }
-
-      const replacement = this.tickButtons().find(
-        ({ nativeElement }) => nativeElement.id === position.replacementId,
-      )?.nativeElement;
-      const target = replacement ?? this.nearestVisibleControl(position);
-      const delta = replacement ? replacement.getBoundingClientRect().top - position.top : 0;
-
-      return { target, delta, scroll: position.scroll, options: { preventScroll: true } };
-    },
-    write: (measurement) => {
-      const restore = measurement();
-
-      if (!restore) {
-        return;
-      }
-
-      if (restore.delta) {
-        restore.scroll?.scrollBy({ top: restore.delta, behavior: 'instant' });
-      }
-
-      restore.target?.focus(restore.options);
+      heading?.nativeElement.focus();
       this.focus.set(null);
     },
   });

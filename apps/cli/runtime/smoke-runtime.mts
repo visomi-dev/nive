@@ -74,6 +74,8 @@ async function checkMcp(entry: string) {
     const listing = await client.listTools(undefined, { timeout: 10_000 });
 
     assert.ok(listing.tools.some(({ name }) => name === 'nive_bootstrap'));
+    assert.ok(listing.tools.some(({ name }) => name === 'nive_list_merchants'));
+    assert.ok(listing.tools.every(({ name }) => !(name === 'nive_create_merchant')));
     console.log('Packed MCP stdio initialize and tools/list passed.');
   } finally {
     await client.close();
