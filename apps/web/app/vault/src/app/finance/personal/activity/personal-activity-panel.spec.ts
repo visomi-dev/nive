@@ -2,8 +2,10 @@ import { registerLocaleData } from '@angular/common';
 import localeEs from '@angular/common/locales/es';
 import { LOCALE_ID, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { addAccount, emptyLedger } from '@nive/finance';
 
 import type { PersonalActivity } from '../../../db/personal-activity';
+import { LedgerStore } from '../ledger-store';
 
 import { PersonalActivityPanel } from './personal-activity-panel';
 import { PersonalActivityState } from './personal-activity-state';
@@ -17,9 +19,11 @@ it('loads on disclosure and shows ten saves with details only where useful', asy
     device: index === 0 ? 'unlinked' : 'unnamed',
     action:
       index === 0
-        ? { kind: 'added', movement: { kind: 'expense', note: 'Tacos', amountMinor: '8500', currency: 'MXN' } }
+        ? { kind: 'added', movement: { kind: 'expense', note: 'Tacos', amountMinor: '8500', currency: 'USD' } }
         : { kind: 'saved' },
   }));
+  const usd = addAccount(emptyLedger(), crypto.randomUUID(), { name: 'Travel', currency: 'USD', openingMinor: '0' });
+  const ledger = addAccount(usd, crypto.randomUUID(), { name: 'Pesos', currency: 'MXN', openingMinor: '0' });
   const history = signal<PersonalActivity | null>(null);
   const loading = signal(false);
   const stop = vi.fn();
@@ -32,6 +36,7 @@ it('loads on disclosure and shows ten saves with details only where useful', asy
   TestBed.configureTestingModule({
     providers: [
       { provide: LOCALE_ID, useValue: 'es' },
+      { provide: LedgerStore, useValue: { ledger: () => ledger } },
       {
         provide: PersonalActivityState,
         useValue: { visible: () => true, history, loading, failed: () => false, watch, discover: () => stop },
@@ -60,7 +65,7 @@ it('loads on disclosure and shows ten saves with details only where useful', asy
   fixture.detectChanges();
 
   expect(panel.querySelectorAll('li')).toHaveLength(10);
-  expect(panel.textContent).toContain('Added Tacos, $85');
+  expect(panel.textContent?.replaceAll('\u00a0', ' ')).toContain('Added Tacos, USD 85');
   expect(panel.textContent).toContain('Unlinked device');
   expect(panel.textContent).not.toContain('Unnamed device');
 

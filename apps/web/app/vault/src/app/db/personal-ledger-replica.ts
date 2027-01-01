@@ -8,6 +8,7 @@ import {
   reuseStagedPersonalLedgerBlocks,
   LedgerStorageLimit,
   LedgerBlockRevisionConflict,
+  LedgerUpgradeRequired,
   type Ledger,
   type PersonalLedgerBlock,
   type PersonalLedgerLayout,
@@ -139,6 +140,10 @@ export async function openPersonalLedgerBlocks(
 
     return { object: freezeLedgerValue({ ...object, draft: undefined, text, layout }), verified };
   } catch (error) {
+    if (error instanceof LedgerUpgradeRequired) {
+      throw new VaultError('unsupported-version');
+    }
+
     if (error instanceof VaultError || error instanceof LedgerBlockRevisionConflict) {
       throw error;
     }

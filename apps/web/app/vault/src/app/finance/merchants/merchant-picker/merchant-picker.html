@@ -1,0 +1,69 @@
+<dialog
+  appUI
+  #picker="appUIDialog"
+  uiSize="sm"
+  [attr.aria-labelledby]="prefix() + '-merchant-picker'"
+  (close)="opened.set(false)"
+>
+  <div class="grid min-w-0 gap-4 wrap-anywhere">
+    <h2 appUI uiSize="sm" [id]="prefix() + '-merchant-picker'" i18n="@@merchantChoose">Choose a merchant</h2>
+
+    <app-field [control-id]="prefix() + '-merchant-search'" label="Search merchants" i18n-label="@@merchantSearch">
+      <input
+        appUI
+        #query
+        [id]="prefix() + '-merchant-search'"
+        type="search"
+        autocomplete="off"
+        maxlength="140"
+        autofocus
+        [value]="search()"
+        (input)="search.set(query.value)"
+      />
+    </app-field>
+
+    @if (opened()) {
+      <ul class="max-h-64 overflow-auto p-1">
+        @for (match of matches(); track match.id) {
+          <li class="border-b border-current/15">
+            <button
+              type="button"
+              class="min-h-11 w-full p-2 text-start wrap-anywhere ui-focus-ring"
+              (click)="choose({ merchantId: match.id })"
+            >
+              {{ match.name }}
+            </button>
+          </li>
+        } @empty {
+          <li class="py-2 text-sm text-muted" i18n="@@merchantNoMatches">No merchants found.</li>
+        }
+
+        @if (addName(); as name) {
+          <li>
+            <button
+              appUI
+              type="button"
+              variant="secondary"
+              class="min-h-11 w-full wrap-anywhere whitespace-normal"
+              (click)="choose({ name })"
+            >
+              {{ addLabel(name) }}
+            </button>
+          </li>
+        } @else if (search().trim() && merchants().length >= limit) {
+          <li class="py-2 text-sm text-muted" i18n="@@merchantDirectoryFull">This space already has 500 merchants.</li>
+        }
+      </ul>
+    }
+
+    <div class="flex flex-wrap justify-between gap-2">
+      @if (selection()) {
+        <button appUI type="button" variant="ghost" (click)="choose(null)" i18n="@@merchantRemove">
+          Remove merchant
+        </button>
+      }
+
+      <button appUI type="button" variant="ghost" (click)="picker.close()" i18n="@@personalCancel">Cancel</button>
+    </div>
+  </div>
+</dialog>

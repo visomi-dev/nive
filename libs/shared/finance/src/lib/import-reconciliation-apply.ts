@@ -1,3 +1,5 @@
+import { retainPersonalMerchantIssuer } from './personal-merchants';
+import { merchantExpenseMatch, merchantMatcher, merchantWritesEnabled } from './merchants';
 import { applyCfdiPayment, recordPendingInvoice } from './import-cfdi-settlement';
 import { requireLedgerMovementCapacity } from './ledger-capacity';
 import { canonicalFinanceInput, sha256 } from './digest';
@@ -182,6 +184,7 @@ function postImportRows(
   }
 
   const posted: Ledger['movements'] = [];
+  const match = merchantWritesEnabled && ledger.merchants?.length ? merchantMatcher(ledger.merchants) : undefined;
   const ids = new Set(next.movements.map(({ id }) => id));
   const movementIds = new Map(
     rowOptions.map(({ position, movementId }) => [`${position.group}:${position.row}`, movementId]),
@@ -214,7 +217,7 @@ function postImportRows(
       }
 
       ids.add(outcome.movementId);
-      posted.push(statementMovement(next, input, accountId, outcome.movementId));
+      posted.push(statementMovement(next, input, accountId, outcome.movementId, match));
     }
 
     return outcome;
@@ -233,9 +236,12 @@ function statementMovement(
   input: ImportBatch['groups'][number]['rows'][number],
   accountId: string | null,
   movementId: string,
+  match?: ReturnType<typeof merchantMatcher>,
 ) {
   const { kind, date, amountMinor, note, transfer } = input;
   const endpoints = accountId && transfer ? importTransferEndpoints(accountId, transfer) : { accountId };
+  const issuer = kind === 'expense' && match ? input.merchantIssuer : undefined;
+  const merchantId = issuer && match ? merchantExpenseMatch(match, note, issuer).automatic : undefined;
   const movement = movementInput.safeParse({
     kind,
     date,
@@ -243,6 +249,7 @@ function statementMovement(
     note,
     ...endpoints,
     ...(input.items && { items: input.items }),
+    ...(merchantId && { merchantId }),
   });
 
   if (!movement.success) {
@@ -256,6 +263,7 @@ function statementMovement(
     movement: movement.data,
     ...(input.category && { category: input.category }),
     sources: [statementSource(input, accountId)],
+    ...(issuer && { merchantIssuer: issuer }),
   });
 }
 
@@ -266,6 +274,7 @@ function attachReviewedSources(
   rowOutcomes: ImportRowOutcome[],
 ) {
   let next = ledger;
+  const match = merchantWritesEnabled && ledger.merchants?.length ? merchantMatcher(ledger.merchants) : undefined;
 
   for (const [
     index,
@@ -287,6 +296,8 @@ function attachReviewedSources(
     if (input.items?.length && target.movement.kind === 'expense' && target.movement.items === undefined) {
       next = editMovement(next, target.id, { items: input.items });
     }
+
+    next = retainPersonalMerchantIssuer(next, target.id, input.merchantIssuer, match);
 
     if (rows[index].reason !== 'cfdi_items_available') {
       next = attachImportSource(next, ledgerMovement(next, target.id), input, decision, source);

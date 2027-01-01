@@ -1,6 +1,6 @@
 import { LOCALE_ID, Pipe, inject } from '@angular/core';
 import type { PipeTransform } from '@angular/core';
-import { formatMoney, type Currency, type ImportSource, type MovementInput } from '@nive/finance';
+import { formatMoney, type Currency, type ImportSource, type Ledger, type MovementInput } from '@nive/finance';
 
 import type { ActivityDevice } from '../../db/personal-activity';
 
@@ -61,8 +61,21 @@ export function formatLedgerRange(start: string, end: string, locale: string, in
   return locale.startsWith('es') ? range.replaceAll(' de ', ' ').replace('–', ' – ') : range;
 }
 
-export function ledgerCurrencyDisplay(accounts: readonly { currency: Currency }[]): 'code' | 'own' {
-  return new Set(accounts.map(({ currency }) => currency)).size > 1 ? 'code' : 'own';
+export type LedgerCurrencyDisplay = 'own' | 'symbol';
+
+export function ledgerCurrencyDisplay(
+  ledger: Pick<Ledger, 'accounts'> | null | undefined,
+  extraCurrencies: readonly (Currency | undefined)[] = [],
+): LedgerCurrencyDisplay {
+  const currencies = new Set(ledger?.accounts.map(({ currency }) => currency));
+
+  for (const currency of extraCurrencies) {
+    if (currency !== undefined) {
+      currencies.add(currency);
+    }
+  }
+
+  return currencies.size > 1 ? 'symbol' : 'own';
 }
 
 export function formatLedgerMoney(

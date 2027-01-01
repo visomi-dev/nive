@@ -17,7 +17,7 @@ import {
   setBudget,
   type ChangePlan,
 } from '@nive/finance';
-import { vaultLocalKey, type MembershipHead } from '@visomi-stack/shared-db';
+import type { MembershipHead } from '@visomi-stack/shared-db';
 import { WebCryptoCipher } from '@visomi-stack/web-frontend-db';
 import { expect, it, vi } from 'vitest';
 
@@ -26,6 +26,7 @@ import { formatFinanceResult, parseFinanceArgs } from './finance-cli';
 import { readPlanForApply, writeExportedPlan } from './exported-plan';
 import { McpSession } from './mcp-session';
 import { financeFailure } from './finance-errors';
+import { financeKey } from './finance-import.fixture';
 import { runFinanceTool } from './finance-mcp';
 import type { RuntimeCustody } from './vault-custody';
 import type { VaultHttp } from './vault-http';
@@ -45,7 +46,7 @@ const plan: ChangePlan = { requestId, operations: [{ kind: 'edit_transaction', m
 it('round-trips a v2 ledger near the encrypted object limit and rejects the next oversized write', async () => {
   const cipher = new WebCryptoCipher(crypto);
   const key = await cipher.importDataKey(new Uint8Array(32));
-  const domain = { ...vaultLocalKey({ tenantId: accountId, scopeId: movementId }), generation: 1 };
+  const domain = financeKey(accountId, movementId);
   const context = {
     key: domain,
     target: domain.scope,
@@ -101,7 +102,7 @@ it('round-trips a v2 ledger near the encrypted object limit and rejects the next
 it('preserves a household link, writes one no-op receipt, and rejects request ID reuse', async () => {
   const head: MembershipHead = {
     ownerId: accountId,
-    key: { ...vaultLocalKey({ tenantId: accountId, scopeId: movementId }), generation: 1 },
+    key: financeKey(accountId, movementId),
     pin: { epoch: 1, checkpoint: 'A'.repeat(43) },
     members: new Map(),
     previouslyEnrolled: new Set(),
@@ -329,7 +330,7 @@ it('routes period budget commands and reviews the exact carryover calculation be
 it('reads the same Today summary in the vault, CLI output and MCP without an approval callback', async () => {
   const head: MembershipHead = {
     ownerId: accountId,
-    key: { ...vaultLocalKey({ tenantId: accountId, scopeId: movementId }), generation: 1 },
+    key: financeKey(accountId, movementId),
     pin: { epoch: 1, checkpoint: 'A'.repeat(43) },
     members: new Map(),
     previouslyEnrolled: new Set(),
@@ -517,7 +518,7 @@ it('marks imported text and gates normally immediate writes in the same MCP sess
   const session = new McpSession();
   const head: MembershipHead = {
     ownerId: accountId,
-    key: { ...vaultLocalKey({ tenantId: accountId, scopeId: movementId }), generation: 1 },
+    key: financeKey(accountId, movementId),
     pin: { epoch: 1, checkpoint: 'A'.repeat(43) },
     members: new Map(),
     previouslyEnrolled: new Set(),

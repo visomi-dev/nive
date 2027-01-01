@@ -2,17 +2,26 @@ import type { PersonalLedgerLayout } from '@nive/finance';
 import type { HouseholdLedger, HouseholdLedgerLayout } from '@nive/household';
 import { z } from 'zod';
 import {
-  type exampleWorkspacePageSchema,
   type VaultWorkspaceKind,
   productPolicySchema,
   VaultError,
-  syntheticHybridPolicy,
   exampleWorkspaceTargetSchema,
   exampleVaultTargetSchema,
+  vaultObjectTargetSchema,
+  vaultPolicy,
+  vaultProductSchema,
+  vaultWorkspaceResponseSchema,
+  type vaultWorkspacePageSchema,
 } from '@visomi-stack/shared-db';
 
-export const vaultTargetSchema = exampleVaultTargetSchema;
+export const vaultTargetSchema = vaultObjectTargetSchema;
 export type VaultTarget = z.infer<typeof vaultTargetSchema>;
+export const vaultAddressSchema = exampleVaultTargetSchema;
+export type VaultAddress = z.infer<typeof vaultAddressSchema>;
+
+export function vaultAddress({ tenantId, scopeId, objectId }: VaultAddress): VaultAddress {
+  return { tenantId, scopeId, objectId };
+}
 
 export type VaultObject = {
   text: string | null;
@@ -24,13 +33,14 @@ export type VaultObject = {
 };
 
 export const scopeSchema = exampleWorkspaceTargetSchema;
-export type VaultWorkspacePage = z.infer<typeof exampleWorkspacePageSchema>;
+export type VaultWorkspacePage = z.infer<typeof vaultWorkspacePageSchema>;
+export const savedWorkspaceSchema = vaultWorkspaceResponseSchema;
 
 export { personalLedgerObjectId } from '@nive/finance';
 
-export function readVaultTarget(params: Pick<URLSearchParams, 'get' | 'has'>): VaultTarget | null {
+export function readVaultTarget(params: Pick<URLSearchParams, 'get' | 'has'>): VaultAddress | null {
   return params.has('tenantId')
-    ? vaultTargetSchema.parse({
+    ? vaultAddressSchema.parse({
         tenantId: params.get('tenantId'),
         scopeId: params.get('scopeId'),
         objectId: params.get('objectId'),
@@ -67,7 +77,7 @@ export function vaultReviewParams({
 }
 
 export const vaultProfileSchema = z.strictObject({
-  policy: productPolicySchema,
+  policy: productPolicySchema.optional(),
   origin: z.url(),
   rpId: z.string().min(1).max(253),
   objectBackups: z.literal(true).optional(),
@@ -76,8 +86,16 @@ export const vaultProfileSchema = z.strictObject({
 export function readVaultProfile(raw: unknown, origin: string | undefined) {
   const profile = vaultProfileSchema.parse(raw);
 
-  if (JSON.stringify(profile.policy) !== JSON.stringify(syntheticHybridPolicy) || profile.origin !== origin) {
+  if (profile.origin !== origin) {
     throw new VaultError('unavailable');
+  }
+
+  if (profile.policy) {
+    const product = vaultProductSchema.parse(profile.policy.product);
+
+    if (JSON.stringify(profile.policy) !== JSON.stringify(vaultPolicy(product))) {
+      throw new VaultError('unavailable');
+    }
   }
 
   return profile;

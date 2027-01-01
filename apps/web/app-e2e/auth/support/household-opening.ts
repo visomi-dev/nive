@@ -1,16 +1,24 @@
 import type { Page } from '@playwright/test';
-import { exampleVaultWorkspacePageSchema, keyDomainId, vaultLocalKey } from '@visomi-stack/shared-db';
+import {
+  keyDomainId,
+  vaultLocalKey,
+  vaultProductHeader,
+  vaultProductProtocol,
+  vaultWorkspacePageSchema,
+} from '@visomi-stack/shared-db';
 
 import { expect } from './fixtures';
 import { householdSync } from './household';
 
 export async function holdHouseholdWrapperRead(page: Page) {
-  const response = await page.request.get('/api/vault/workspaces?includeDeleting=true');
+  const response = await page.request.get('/api/vault/workspaces?includeDeleting=true', {
+    headers: { [vaultProductHeader]: vaultProductProtocol },
+  });
 
   expect(response.ok()).toBe(true);
 
   const listing: unknown = await response.json();
-  const { items } = exampleVaultWorkspacePageSchema.parse(listing);
+  const { items } = vaultWorkspacePageSchema.parse(listing);
   const household = items.find(({ kind }) => kind === 'family');
 
   if (!household) {

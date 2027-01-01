@@ -1,7 +1,7 @@
 import { createEnvironmentInjector, EnvironmentInjector, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Session } from '@nive/web-angular/auth/session/session';
-import { syntheticHybridPolicy } from '@visomi-stack/shared-db';
+import { vaultPolicy, legacyVaultProduct } from '@visomi-stack/shared-db';
 
 import { DatabaseHttp } from '../shared/db/http';
 
@@ -10,7 +10,7 @@ import { VaultProfile } from './vault-profile';
 it('shares a verified policy across route scopes and fetches again for a new session', async () => {
   const initialSession = new AbortController();
   const cancellation = signal(initialSession.signal);
-  const response = { policy: syntheticHybridPolicy, origin: location.origin, rpId: location.hostname };
+  const response = { policy: vaultPolicy(legacyVaultProduct), origin: location.origin, rpId: location.hostname };
   const vault = vi.fn().mockResolvedValue(response);
 
   TestBed.configureTestingModule({

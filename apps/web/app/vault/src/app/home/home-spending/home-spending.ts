@@ -11,6 +11,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import {
+  defaultCurrency,
   compareSpending,
   personalSpending,
   spendingMonthSeries,
@@ -24,7 +25,7 @@ import { Heading, Link, LinkButton, Text } from '@nive/web-angular/ui';
 import { householdVaultScope } from '../../db/vault-resource';
 import { backgroundHousehold, VaultWorkspace } from '../../db/vault-workspace';
 import { vaultWorkspaceProviders } from '../../db/vault-workspace-providers';
-import { LedgerDate, LedgerMoney, movementName } from '../../finance/personal/ledger-view';
+import { LedgerDate, LedgerMoney, ledgerCurrencyDisplay, movementName } from '../../finance/personal/ledger-view';
 import { HouseholdStore } from '../../household/household-store';
 import { VaultSession, vaultSelectionOwner } from '../../shared/vault/vault-session';
 import { VaultSyncStatus } from '../../shared/vault/vault-sync-status';
@@ -59,13 +60,16 @@ export class HomeSpending {
   private readonly locale = inject(LOCALE_ID);
 
   readonly today = input.required<string>();
+
   private readonly month = computed(() => this.today().slice(0, 7));
 
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
   readonly hasHousehold = input.required<boolean>({ alias: 'has-household' });
+
   private readonly household = computed(() => (this.hasHousehold() ? this.store.ledger() : null));
 
   readonly ledger = input.required<Ledger>();
+
   private readonly personalSeries = computed(() => personalSpending(this.ledger()));
   private readonly householdSeries = computed(() => {
     const ledger = this.household();
@@ -95,7 +99,9 @@ export class HomeSpending {
 
     return (
       this.signupCurrency() ??
-      (active.includes('MXN') ? 'MXN' : (active[0] ?? this.personalSeries().keys().next().value ?? 'MXN'))
+      (active.includes(defaultCurrency)
+        ? defaultCurrency
+        : (active[0] ?? this.personalSeries().keys().next().value ?? defaultCurrency))
     );
   });
   protected readonly personalFigures = computed(() => {
@@ -108,11 +114,6 @@ export class HomeSpending {
     const ledger = this.household();
 
     return ledger ? this.figure(this.householdSeries(), ledger.currency) : null;
-  });
-  protected readonly useCurrencyCodes = computed(() => {
-    const household = this.household();
-
-    return this.personalFigures().length > 1 || (household !== null && household.currency !== this.mainCurrency());
   });
   protected readonly plotHousehold = computed(() => this.household()?.currency === this.mainCurrency());
   protected readonly columns = computed(() => {
@@ -138,6 +139,7 @@ export class HomeSpending {
   protected readonly upcoming = computed(() => upcomingExpenses(this.ledger(), this.household(), this.today()));
 
   protected readonly expenseName = movementName('expense');
+
   protected readonly recent = computed(() => {
     const today = this.today();
     const household = this.household();
@@ -164,12 +166,17 @@ export class HomeSpending {
 
     return [...personal, ...shared].sort((left, right) => right.date.localeCompare(left.date)).slice(0, 3);
   });
+  protected readonly currencyDisplay = computed(() =>
+    ledgerCurrencyDisplay(this.ledger(), [this.household()?.currency]),
+  );
 
   protected readonly sourceName = sources;
   protected readonly extent = extent;
 
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
   readonly personalOnScreen = input.required<boolean>({ alias: 'personal-on-screen' });
+
+  readonly householdCurrency = computed(() => this.store.ledger()?.currency);
 
   protected datePart(date: string): string {
     return this.shortMonth.format(this.monthDate(date.slice(0, 7)));
@@ -194,10 +201,6 @@ export class HomeSpending {
     }
   }
 
-  protected showCode(currency: Currency): boolean {
-    return this.useCurrencyCodes() || currency !== this.mainCurrency();
-  }
-
   private monthDate(month: string): Date {
     return new Date(`${month}-01T00:00:00Z`);
   }
@@ -213,6 +216,7 @@ export class HomeSpending {
         this.longMonth.format(this.monthDate(comparison.previous)),
         currency,
         this.locale,
+        this.currencyDisplay(),
       ),
     };
   }

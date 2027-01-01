@@ -6,6 +6,7 @@ import type { AuthRuntime } from '../auth/runtime';
 import { requireFullBrowser } from '../auth/shared/identity';
 import { digest } from '../auth/shared/secrets';
 import { csrf, rateLimit, requireVaultOrigin } from '../auth/shared/security';
+import { productAware } from '../db/vault-product';
 
 import { pushContracts } from './contract';
 import { paymentContracts } from './payment-contract';
@@ -78,7 +79,7 @@ export function createPushRouter(auth: AuthRuntime, push: PushNotifications, pay
       contract: pushContracts.register,
       beforeValidation: [...mutation, readJson],
       handler: async (request, response, { body }) => {
-        await push.register(request.sessionID, actor(request), body);
+        await push.register(request.sessionID, actor(request), body, productAware(request));
 
         return response.status(204).end();
       },
@@ -87,7 +88,7 @@ export function createPushRouter(auth: AuthRuntime, push: PushNotifications, pay
       contract: pushContracts.remove,
       beforeValidation: mutation,
       handler: async (request, response) => {
-        await push.remove(request.sessionID, actor(request).id);
+        await push.remove(request.sessionID, actor(request).id, productAware(request));
 
         return response.status(204).end();
       },

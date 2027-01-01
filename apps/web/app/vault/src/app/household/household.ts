@@ -17,7 +17,7 @@ import {
 import type { ElementRef } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { currency, localCalendarDate } from '@nive/finance';
+import { currency, localCalendarDate, merchantWritesEnabled } from '@nive/finance';
 import { createHouseholdLedger, householdMonthSchema, householdSpending } from '@nive/household';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import {
@@ -35,6 +35,7 @@ import {
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 
 import { injectFinanceSaveFeedback } from '../finance/finance-save-notice';
+import { HouseholdMerchants } from '../finance/merchants/household-merchants/household-merchants';
 import { PersonalCurrency } from '../finance/personal/personal-currency';
 import { VaultDevices } from '../vault/devices/vault-devices';
 import { HouseholdSaveDeferred, type VaultTarget } from '../db/vault-contracts';
@@ -84,6 +85,7 @@ import { HouseholdRecovery } from './members/household-recovery';
     Select,
     Text,
     HouseholdLedgerView,
+    HouseholdMerchants,
     HouseholdAccountView,
     SpendingCharts,
     HouseholdPurchases,
@@ -143,7 +145,11 @@ export class Household {
   protected readonly hasPasskey = signal(false);
   protected readonly copyTarget = linkedSignal({
     source: () => ({ screen: this.screen(), movement: this.sharedMovementId(), step: this.step() }),
-    computation: (): { target: VaultTarget; destination: HouseholdCopyDestination } | null => null,
+    computation: (): {
+      target: VaultTarget;
+      destination: HouseholdCopyDestination;
+      merchants?: { id: string; name: string }[];
+    } | null => null,
   });
   protected readonly deleteFailed = linkedSignal({ source: () => this.screen(), computation: () => false });
 
@@ -398,7 +404,13 @@ export class Household {
       const copying = this.step() === 'household-bring' || this.sharedMovementId();
 
       if (!this.copyTarget() && !this.workspace.busy() && ledger && target && copying) {
-        this.copyTarget.set({ target, destination: householdCopyDestination(ledger, this.store.blocksEnabled()) });
+        this.copyTarget.set({
+          target,
+          destination: householdCopyDestination(ledger, this.store.blocksEnabled()),
+          merchants: merchantWritesEnabled
+            ? ledger.merchants?.filter(({ archived }) => !archived).map(({ id, name }) => ({ id, name }))
+            : undefined,
+        });
       }
     },
   });

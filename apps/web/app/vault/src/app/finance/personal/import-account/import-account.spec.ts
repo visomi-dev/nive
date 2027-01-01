@@ -533,7 +533,7 @@ it('shows the amount to settle out of the full payment before and after reviewin
 
   await fixture.whenStable();
 
-  expect(host.querySelector('li')?.textContent).toContain(amount);
+  expect(host.querySelector('li')?.textContent).toContain('Settle MXN\u00a012.50 of MXN\u00a024.50');
 });
 
 it('locks a saved file outcome when the same batch arrives without file metadata', async () => {
@@ -581,4 +581,31 @@ it('offers only explicit post or skip for a voided reference and locks a saved s
   expect(labels().map((label) => label.textContent?.trim())).toEqual(['Add movement', 'Skip row']);
   expect(host.querySelectorAll('input[type=radio]:checked')).toHaveLength(0);
   expect(host.querySelectorAll('input[type=date]')).toHaveLength(1);
+});
+
+it('formats invoice item remainders in the currencies shown in the import review', async () => {
+  const ledger = addAccount(emptyLedger(), accountId, {
+    name: 'Synthetic USD account',
+    currency: 'USD',
+    openingMinor: '0',
+  });
+  const usd: ImportRow = {
+    ...bank,
+    currency: 'USD',
+    amountMinor: '153600',
+    items: [{ name: 'Synthetic supplies', quantity: '1', amountMinor: '3600' }],
+  };
+  const mxn: ImportRow = { ...usd, currency: 'MXN', source: { format: 'csv', row: 3 } };
+  const { fixture, host } = setup(ledger, [usd], []);
+
+  await fixture.whenStable();
+
+  expect(host.textContent).toContain('Not itemized · $1,500');
+
+  fixture.componentRef.setInput('group', { account: { id: accountId }, rows: [usd, mxn], budgets: [] });
+
+  await fixture.whenStable();
+
+  expect(host.textContent).toContain('Not itemized · $1,500');
+  expect(host.textContent).toContain('Not itemized · MX$1,500');
 });

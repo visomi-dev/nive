@@ -9,3 +9,5 @@ export * from './lib/household-checklist';
 export * from './lib/household-accounts';
 export * from './lib/household-to-pay';
 export * from './lib/household-copy';
+
+export * from './lib/household-merchants';

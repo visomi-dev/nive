@@ -4,6 +4,7 @@ import { Service, computed, inject, signal } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import {
   applyFinanceOperation,
+  changePersonalMerchants,
   classifyFinanceChange,
   ImportAccountAlreadyCreated,
   LedgerMovementLimit,
@@ -24,6 +25,7 @@ import { PendingUploadError } from '../../db/vault-resource';
 import { DeferredRecoveryRequired } from '../../db/deferred-recovery';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { vaultErrorCode } from '../../shared/vault/vault-messages';
+import type { NewExpenseMerchant } from '../merchants/merchant-view';
 
 import { LedgerStore } from './ledger-store';
 import { localDate } from './ledger-view';
@@ -41,6 +43,10 @@ export function importAccountRetryMessage(error: unknown): string {
 }
 
 export function personalConnectionError(error: unknown): string {
+  if (vaultErrorCode(error) === 'unsupported-version') {
+    return ledgerUpgradeMessage();
+  }
+
   if (error instanceof HttpErrorResponse && error.status === 0) {
     return $localize`:@@personalActionOffline:Couldn't connect. Try again when the connection is back.`;
   }
@@ -142,6 +148,7 @@ export class LedgerChanges {
     operation: FinanceOperation,
     confirm?: (before: Ledger, after: Ledger, commit: CommitLedgerChange) => Promise<WriteReference | null>,
     beforeWrite?: () => void,
+    newMerchant?: NewExpenseMerchant,
   ): Promise<WriteReference | null> {
     if (this.busy()) {
       return null;
@@ -150,8 +157,11 @@ export class LedgerChanges {
     const current = this.store.guardReady();
     const ledger = this.store.ledger()!;
     const today = localDate();
+    const prepared = newMerchant
+      ? changePersonalMerchants(ledger, { kind: 'add', value: { name: newMerchant.name } }, newMerchant.id)
+      : ledger;
     const updated = await applyFinanceOperation(
-      ledger,
+      prepared,
       operation,
       () => this.document.defaultView!.crypto.randomUUID(),
       today,

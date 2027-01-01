@@ -13,7 +13,10 @@ import { PersonalVaultDraft } from './personal-vault-draft';
 
 async function fixture() {
   const binding: WrappingContext = {
-    key: { ...vaultLocalKey({ tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() }), generation: 1 },
+    key: {
+      ...vaultLocalKey({ product: 'synthetic-example', tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() }),
+      generation: 1,
+    },
     ownerId: crypto.randomUUID(),
     deviceId: crypto.randomUUID(),
     origin: 'https://synthetic.example.test',

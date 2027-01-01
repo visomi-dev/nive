@@ -12,7 +12,8 @@ const scope = {
   groupId: null,
   resourceId: '22222222-2222-4222-8222-222222222222',
 };
-const domain = { product: 'synthetic-example', domain: 'private-resources', scope, generation: 1 };
+const nive = process.argv.includes('--nive');
+const domain = { product: nive ? 'nive' : 'synthetic-example', domain: 'private-resources', scope, generation: 1 };
 const referenceContext = {
   key: domain,
   target: scope,
@@ -184,10 +185,14 @@ const matrix = [
   return { id, dataKeyHex: key.toString('hex'), plaintextHex: plaintext.toString('hex'), aad, serialized };
 });
 
-for (const [name, value] of [
-  ['crypto-v1.json', fixture],
-  ['data-matrix-v2.json', matrix],
-]) {
+const fixtures = nive
+  ? [['crypto-nive-v1.json', fixture]]
+  : [
+      ['crypto-v1.json', fixture],
+      ['data-matrix-v2.json', matrix],
+    ];
+
+for (const [name, value] of fixtures) {
   const path = new URL(`../../../../shared/db/fixtures/${name}`, import.meta.url);
   const serialized = `${JSON.stringify(value, null, 2)}\n`;
 

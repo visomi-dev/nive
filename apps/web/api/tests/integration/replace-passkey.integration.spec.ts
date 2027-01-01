@@ -4,6 +4,7 @@ import { authSchema, createDatabase } from '@visomi-stack/backend-db';
 import { AuthMail } from '@visomi-stack/backend-shared';
 import { authenticator } from '@visomi-stack/dev-testing';
 import { testPostgres } from '@visomi-stack/dev-testing/postgres';
+import { niveVaultProduct } from '@visomi-stack/shared-db';
 import { and, eq, isNull } from 'drizzle-orm';
 import { generate } from 'otplib';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
@@ -14,7 +15,11 @@ import { PasskeyReplacement } from '../../src/auth/passkeys/replacement';
 import { Passkeys } from '../../src/auth/passkeys/service';
 import { authConfig } from '../../src/auth/shared/config';
 import { encryptSecret, totpSetup } from '../../src/auth/totp/secrets';
+import { Access } from '../../src/access/service';
+import { KeyDevices } from '../../src/db/devices';
 import { authService, sessionStore } from '../support/injection';
+
+import { bootstrapBody, domain, identity, prove } from './support/vault';
 
 const origin = 'https://vault.example.test';
 const config = authConfig({
@@ -117,6 +122,59 @@ async function stageReplacement(
   return { operationId, proof, creation, registration, assertion, candidate };
 }
 
+it('replaces a passkey only after the Nive PIN scope is included', async () => {
+  const service = authService(PasskeyReplacement, resource.db, config);
+  const { user, device, sid } = await replacementAccount();
+  const actor = { principal: user, sessionId: sid, productAware: true };
+  const access = Access.vault(resource.db);
+  const workspace = await access.startVault(actor, {}, niveVaultProduct);
+  const { product, ...target } = workspace!;
+  const keys = new KeyDevices(access);
+  const signer = identity();
+  const challenge = await keys.request(actor, target, domain, { deviceId: signer.id, keys: signer.keys });
+  const body = await bootstrapBody(signer, prove(signer, challenge));
+
+  await keys.bootstrap(actor, target, domain, body);
+
+  const { operationId, assertion } = await service.start(sid, user, 'passkey', 'en');
+  const { challengeId, options } = assertion!;
+  const proof = device.authenticate(options.challenge, origin, config.vaultRpId, { userId: user.id });
+
+  await expect(
+    service.prove(sid, user, operationId, { kind: 'passkey', challengeId, response: proof }, true),
+  ).resolves.toMatchObject({
+    vaults: [expect.objectContaining({ ...target, generation: 1, words: false, product })],
+  });
+
+  await expect(service.checklist(sid, user, operationId, false)).rejects.toMatchObject({ status: 425 });
+
+  const pinScope = { ...target, generation: 1 };
+
+  await expect(service.registrationOptions(sid, user, operationId, [pinScope], true)).rejects.toMatchObject({
+    code: 'vault_backup_required',
+  });
+
+  await expect(passkeys.vaultCredentialIds(user)).resolves.toEqual([device.id]);
+
+  const creation = await service.registrationOptions(sid, user, operationId, [{ ...pinScope, product }], true);
+  const candidate = authenticator();
+  const registration = candidate.register(creation.options.challenge, origin, config.vaultRpId);
+  const confirmation = await service.register(sid, user, operationId, creation.challengeId, registration);
+
+  await service.commit(
+    sid,
+    user,
+    operationId,
+    {
+      challengeId: confirmation.challengeId,
+      response: candidate.authenticate(confirmation.options.challenge, origin, config.vaultRpId, { userId: user.id }),
+    },
+    true,
+  );
+
+  await expect(passkeys.vaultCredentialIds(user)).resolves.toEqual([candidate.id]);
+});
+
 it('keeps the old passkey until the candidate assertion, then only one concurrent change wins', async () => {
   const service = authService(PasskeyReplacement, resource.db, config);
   const account = await replacementAccount();
@@ -151,13 +209,12 @@ it('keeps the old passkey until the candidate assertion, then only one concurren
   ).rejects.toMatchObject({ code: 'challenge_invalid' });
 
   const commit = (sid: string, step: typeof first) =>
-    service.commit(
-      sid,
-      user,
-      step.operationId,
-      step.assertion.challengeId,
-      step.candidate.authenticate(step.assertion.options.challenge, origin, config.vaultRpId, { userId: user.id }),
-    );
+    service.commit(sid, user, step.operationId, {
+      challengeId: step.assertion.challengeId,
+      response: step.candidate.authenticate(step.assertion.options.challenge, origin, config.vaultRpId, {
+        userId: user.id,
+      }),
+    });
   const results = await Promise.allSettled([commit(account.sid, first), commit(peer, second)]);
 
   expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
@@ -219,7 +276,7 @@ it('keeps the old passkey after a foreign assertion, cancellation and expiry', a
   const response = foreign.device.authenticate(staged.assertion.options.challenge, origin, config.vaultRpId);
 
   await expect(
-    service.commit(sid, user, staged.operationId, staged.assertion.challengeId, response),
+    service.commit(sid, user, staged.operationId, { challengeId: staged.assertion.challengeId, response }),
   ).rejects.toMatchObject({ code: 'passkey_invalid' });
 
   await service.cancel(sid, user, staged.operationId);
@@ -389,7 +446,7 @@ it('rejects a reserved candidate ID during registration and rolls back a collisi
   const response = staged.candidate.authenticate(staged.assertion.options.challenge, origin, config.vaultRpId);
 
   await expect(
-    service.commit(sid, user, staged.operationId, staged.assertion.challengeId, response),
+    service.commit(sid, user, staged.operationId, { challengeId: staged.assertion.challengeId, response }),
   ).rejects.toMatchObject({ code: 'passkey_invalid' });
 
   await expect(passkeys.vaultCredentialIds(user)).resolves.toEqual([device.id]);

@@ -306,7 +306,13 @@ export class Passkeys {
     });
   }
 
-  async revoke(sid: string, user: Express.User, id: string, authorization?: ChangeAuthorization) {
+  async revoke(
+    sid: string,
+    user: Express.User,
+    id: string,
+    authorization?: ChangeAuthorization,
+    productAware?: boolean,
+  ) {
     await this.database.transaction(async (tx) => {
       await lockIdentity(tx, sid, user);
 
@@ -321,7 +327,7 @@ export class Passkeys {
         throw new HttpError(404, 'credential_not_found');
       }
 
-      await requirePersonalVaultBackup(tx, user.id);
+      await requirePersonalVaultBackup(tx, user.id, productAware);
 
       const [identity] = await tx.select().from(users).where(eq(users.id, user.id));
 

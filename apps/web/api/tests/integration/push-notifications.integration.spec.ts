@@ -3,7 +3,12 @@ import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { json } from 'node:stream/consumers';
 
 import { authSchema, notificationSchema, vaultSchema } from '@visomi-stack/backend-db';
-import { syntheticHybridPolicy } from '@visomi-stack/shared-db';
+import {
+  legacyVaultProduct,
+  niveVaultProduct,
+  vaultProductHeader,
+  vaultProductProtocol,
+} from '@visomi-stack/shared-db';
 import { eq, sql } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 import { Cookie } from 'express-session';
@@ -276,46 +281,73 @@ it('moves subscriptions inside staged rotation only for the same account', async
   ).resolves.toEqual([]);
 });
 
-it('validates ownership of the Personal browser device and clears its row on revocation', async () => {
-  const account = await fixture.signup();
-  const [user] = await fixture.db.select().from(users).where(eq(users.id, account.userId));
-  const access = new Access(fixture.db, syntheticHybridPolicy);
-  const sessionId = await sidFor(account.browser.csrf);
-  const workspace = await access.startVault({ sessionId, principal: principal(user, 'password') }, {});
-  const { tenantId, scopeId } = workspace!;
-  const deviceId = randomUUID();
+it.each([legacyVaultProduct, niveVaultProduct])(
+  'validates and revokes a %s Personal browser device',
+  async (product) => {
+    const account = await fixture.signup();
+    const [user] = await fixture.db.select().from(users).where(eq(users.id, account.userId));
+    const access = Access.vault(fixture.db);
+    const sessionId = await sidFor(account.browser.csrf);
+    const workspace = await access.startVault({ sessionId, principal: principal(user, 'password') }, {}, product);
+    const { tenantId, scopeId } = workspace!;
+    const deviceId = randomUUID();
 
-  await fixture.db
-    .insert(vaultSchema.keyScopes)
-    .values({ tenantId, scopeId, domain: 'private-resources' })
-    .onConflictDoNothing();
+    await fixture.db
+      .insert(vaultSchema.keyScopes)
+      .values({ tenantId, scopeId, domain: 'private-resources' })
+      .onConflictDoNothing();
 
-  await fixture.db.insert(vaultSchema.keyDevices).values({
-    tenantId,
-    scopeId,
-    domain: 'private-resources',
-    id: deviceId,
-    ownerId: account.userId,
-    signing: 'synthetic-public-signing',
-    encryption: 'synthetic-public-encryption',
-  });
+    await fixture.db.insert(vaultSchema.keyDevices).values({
+      tenantId,
+      scopeId,
+      domain: 'private-resources',
+      id: deviceId,
+      ownerId: account.userId,
+      signing: 'synthetic-public-signing',
+      encryption: 'synthetic-public-encryption',
+    });
 
-  const input = { ...registration(), vaultDeviceId: deviceId };
-  const other = await fixture.signup();
+    const input = { ...registration(), vaultDeviceId: deviceId };
+    const other = await fixture.signup();
+    const headers = { [vaultProductHeader]: vaultProductProtocol };
+    const body = product === niveVaultProduct ? { ...input, vaultProduct: product } : input;
 
-  await expect(other.browser.call('PUT', path, input)).resolves.toMatchObject({ status: 403 });
+    await expect(other.browser.call('PUT', path, body, headers)).resolves.toMatchObject({ status: 403 });
 
-  await expect(account.browser.call('PUT', path, input)).resolves.toMatchObject({ status: 204 });
+    await expect(
+      account.browser.call('PUT', path, { ...registration(), vaultProduct: product }, headers),
+    ).resolves.toMatchObject({ status: 400 });
 
-  await fixture.db
-    .update(vaultSchema.keyDevices)
-    .set({ revokedAt: new Date() })
-    .where(eq(vaultSchema.keyDevices.id, deviceId));
+    if (product === niveVaultProduct) {
+      await expect(account.browser.call('PUT', path, input, headers)).resolves.toMatchObject({ status: 425 });
 
-  await expect(account.browser.call('GET', path)).resolves.toMatchObject({ data: { subscription: null } });
+      await expect(account.browser.call('PUT', path, input)).resolves.toMatchObject({ status: 425 });
+    } else {
+      await expect(account.browser.call('PUT', path, input)).resolves.toMatchObject({ status: 204 });
 
-  await expect(account.browser.call('PUT', path, input)).resolves.toMatchObject({ status: 403 });
-});
+      await expect(
+        account.browser.call('PUT', path, { ...input, vaultProduct: niveVaultProduct }, headers),
+      ).resolves.toMatchObject({ status: 425 });
+    }
+
+    await expect(account.browser.call('PUT', path, body, headers)).resolves.toMatchObject({ status: 204 });
+
+    if (product === niveVaultProduct) {
+      await expect(account.browser.call('PUT', path, registration())).resolves.toMatchObject({ status: 425 });
+
+      await expect(account.browser.call('DELETE', path)).resolves.toMatchObject({ status: 425 });
+    }
+
+    await fixture.db
+      .update(vaultSchema.keyDevices)
+      .set({ revokedAt: new Date() })
+      .where(eq(vaultSchema.keyDevices.id, deviceId));
+
+    await expect(account.browser.call('GET', path)).resolves.toMatchObject({ data: { subscription: null } });
+
+    await expect(account.browser.call('PUT', path, body, headers)).resolves.toMatchObject({ status: 403 });
+  },
+);
 
 it('skips expired and stale-version principals at delivery time', async () => {
   const one = await fixture.signup();
