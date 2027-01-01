@@ -72,7 +72,7 @@ it.each(['edit', 'new draft'])('saves an open %s to its original period after a 
 
     await fixture.whenStable();
 
-    expect(host.querySelector('[aria-label="Budget lines"]')?.textContent).toMatch(/MXN\s90\.00/);
+    expect(host.querySelector('[aria-label="Budget lines"]')?.textContent).toMatch(/\$90\b/);
     expect(description?.textContent?.trim()).toBe('This budget covers Jun 1, 2026 to Jun 30, 2026.');
     expect(input.value).toBe('65.00');
 

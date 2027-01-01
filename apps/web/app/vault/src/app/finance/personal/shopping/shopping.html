@@ -221,7 +221,7 @@
               <p appUI i18n="@@personalShoppingEstimate">Estimated total</p>
 
               <p class="workspace-summary-amount">
-                {{ list.estimateMinor | ledgerMoney: list.currency : 'own' : true }}
+                {{ list.estimateMinor | ledgerMoney: list.currency : currencyDisplay() : true }}
               </p>
             }
           </div>
@@ -234,7 +234,7 @@
             </span>
           } @else if (hasPending && !route.routed) {
             <span i18n="@@shoppingEstimated">
-              Estimated {{ list.estimateMinor | ledgerMoney: list.currency : 'own' : true }}
+              Estimated {{ list.estimateMinor | ledgerMoney: list.currency : currencyDisplay() : true }}
             </span>
           }
 
@@ -242,23 +242,26 @@
             @if (!hasPending && budget.availableMinor.startsWith('-')) {
               <span i18n="@@shoppingOverBudget">
                 Over budget by
-                {{ budget.availableMinor.slice(1) | ledgerMoney: list.currency : 'own' : true }}
+                {{ budget.availableMinor.slice(1) | ledgerMoney: list.currency : currencyDisplay() : true }}
               </span>
             } @else {
               <span i18n="@@shoppingAvailable">
-                {{ budget.availableMinor | ledgerMoney: list.currency : 'own' : true }} available in this budget
+                {{ budget.availableMinor | ledgerMoney: list.currency : currencyDisplay() : true }} available in this
+                budget
               </span>
             }
 
             @if (hasPending && !unpricedCount && list.estimateDifferenceMinor; as difference) {
               @if (difference.startsWith('-')) {
                 <span i18n="@@shoppingUnder">
-                  Your estimate is {{ difference.slice(1) | ledgerMoney: list.currency : 'own' : true }} under what’s
+                  Your estimate is
+                  {{ difference.slice(1) | ledgerMoney: list.currency : currencyDisplay() : true }} under what’s
                   available.
                 </span>
               } @else if (difference !== '0') {
                 <span i18n="@@shoppingOver">
-                  Your estimate is {{ difference | ledgerMoney: list.currency : 'own' : true }} over what’s available.
+                  Your estimate is {{ difference | ledgerMoney: list.currency : currencyDisplay() : true }} over what’s
+                  available.
                 </span>
               }
             }
@@ -280,7 +283,7 @@
                 @if (group.subtotal !== undefined) {
                   <span>
                     <span class="sr-only" i18n="@@shoppingCategorySubtotal">Estimated subtotal</span>
-                    {{ group.subtotal.toString() | ledgerMoney: list.currency : 'own' : true }}
+                    {{ group.subtotal.toString() | ledgerMoney: list.currency : currencyDisplay() : true }}
                   </span>
                 }
               </div>
@@ -332,7 +335,7 @@
 
             <span class="workspace-entry-context block tabular-nums">
               @if (item.estimateMinor) {
-                {{ item.estimateMinor | ledgerMoney: list.currency : 'own' : true }}
+                {{ item.estimateMinor | ledgerMoney: list.currency : currencyDisplay() : true }}
               } @else {
                 <ng-container i18n="@@shoppingItemNoEstimate">No estimate</ng-container>
               }
@@ -539,7 +542,9 @@
               <option
                 [value]="suggestion.name"
                 [label]="
-                  suggestion.estimateMinor ? (suggestion.estimateMinor | ledgerMoney: list.currency : 'own' : true) : ''
+                  suggestion.estimateMinor
+                    ? (suggestion.estimateMinor | ledgerMoney: list.currency : currencyDisplay() : true)
+                    : ''
                 "
               ></option>
             }
@@ -577,7 +582,7 @@
               <li class="grid gap-1 py-3">
                 <p appUI class="tabular-nums">
                   <time [attr.datetime]="movement.date">{{ movement.date | ledgerDate }}</time>
-                  · {{ movement.amountMinor | ledgerMoney: list.currency : 'own' : true }}
+                  · {{ movement.amountMinor | ledgerMoney: list.currency : currencyDisplay() : true }}
                 </p>
 
                 @for (group of purchase.itemGroups; track group.category) {
@@ -590,7 +595,7 @@
                         @if (group.subtotal !== undefined) {
                           <span>
                             <span class="sr-only" i18n="@@shoppingCategorySubtotal">Estimated subtotal</span>
-                            {{ group.subtotal.toString() | ledgerMoney: list.currency : 'own' : true }}
+                            {{ group.subtotal.toString() | ledgerMoney: list.currency : currencyDisplay() : true }}
                           </span>
                         }
                       </div>

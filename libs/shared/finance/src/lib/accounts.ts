@@ -3,6 +3,7 @@ import { z } from 'zod';
 // Nive v6 represents money as canonical signed minor-unit strings.
 export const currency = z.enum(['MXN', 'USD', 'EUR', 'JPY', 'KWD']);
 export type Currency = z.infer<typeof currency>;
+export const defaultCurrency = 'MXN' satisfies Currency;
 const precision: Record<Currency, number> = { MXN: 2, USD: 2, EUR: 2, JPY: 0, KWD: 3 };
 
 export const signedMinor = z.string().regex(/^(0|-?[1-9][0-9]{0,17})$/);

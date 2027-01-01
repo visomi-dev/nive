@@ -36,7 +36,7 @@ import { VaultWorkspace } from '../../../db/vault-workspace';
 import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerDay } from '../ledger-day';
 import { LedgerStore } from '../ledger-store';
-import { LedgerDate, LedgerMoney, localDate } from '../ledger-view';
+import { LedgerDate, LedgerMoney, ledgerCurrencyDisplay, localDate } from '../ledger-view';
 import {
   ShoppingCategoryField,
   shoppingCategoryChange,
@@ -134,9 +134,7 @@ export class Shopping {
 
     return selected ? [selected] : [];
   });
-  protected readonly multipleCurrencies = computed(
-    () => new Set(this.store.ledger()?.accounts.map(({ currency }) => currency)).size > 1,
-  );
+  protected readonly currencyDisplay = computed(() => ledgerCurrencyDisplay(this.store.ledger()));
   protected readonly toBuy = computed(() =>
     this.lists().reduce((total, list) => total + (list.archived ? 0 : list.pendingItems.length), 0),
   );

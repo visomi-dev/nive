@@ -184,9 +184,7 @@ export class HouseholdCopyForm {
       return this.selected().get(entry.id) === 'contribution' && account && entry.movement.date < account.openingDate;
     }),
   );
-  protected readonly currencyDisplay = computed(() =>
-    ledgerCurrencyDisplay([...(this.personal.ledger()?.accounts ?? []), { currency: this.currency() }]),
-  );
+  protected readonly currencyDisplay = computed(() => ledgerCurrencyDisplay(this.personal.ledger(), [this.currency()]));
 
   readonly household = input.required<VaultWorkspace>();
   protected readonly active = computed(() => (this.phase() === 'household' ? this.household() : this.workspace));

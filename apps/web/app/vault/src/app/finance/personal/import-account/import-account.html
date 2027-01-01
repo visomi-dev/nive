@@ -90,7 +90,12 @@
               @if (row.category) {
                 · {{ row.category }}
               }
-              · {{ paymentAmount(displayMinor(row.amountMinor!), entry.settlementAmountMinor) }} · {{ row.note }}
+              ·
+              {{
+                paymentAmount(displayMinor(row.amountMinor!, row.currency ?? undefined), entry.settlementAmountMinor)
+              }}
+              ·
+              {{ row.note }}
 
               @if (invoiceMerchant(row, decision); as merchant) {
                 <p>{{ merchant }}</p>

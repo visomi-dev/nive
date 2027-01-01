@@ -4,6 +4,7 @@ import { changePersonalMerchants } from '@nive/finance';
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { LedgerChanges } from '../../personal/ledger-changes';
 import { LedgerStore } from '../../personal/ledger-store';
+import { ledgerCurrencyDisplay } from '../../personal/ledger-view';
 import { topicRoute } from '../../personal/personal-route';
 import { personalMerchantDirectory } from '../merchant-adapters';
 import { MerchantDirectory } from '../merchant-directory/merchant-directory';
@@ -18,6 +19,7 @@ import { merchantDirectoryVisible, merchantDirectoryWritable, type MerchantSave 
       <app-merchant-directory
         space="personal"
         [directory]="data"
+        [currency-display]="currencyDisplay()"
         [screen]="route.view()"
         [fragment]="route.id()"
         [visible]="visible()"
@@ -37,6 +39,7 @@ export class PersonalMerchants {
 
     return ledger && personalMerchantDirectory(ledger);
   });
+  protected readonly currencyDisplay = computed(() => ledgerCurrencyDisplay(this.store.ledger()));
   protected readonly visible = computed(() => merchantDirectoryVisible(this.directory()?.merchants ?? []));
   protected readonly editable = computed(() =>
     merchantDirectoryWritable(Boolean(this.workspace.canWriteObject()) && !this.changes.busy()),

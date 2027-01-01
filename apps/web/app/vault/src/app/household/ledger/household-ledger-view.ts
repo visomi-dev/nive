@@ -335,8 +335,8 @@ export class HouseholdLedgerView {
     return formatMoney(value, this.ledger().currency);
   }
 
-  protected money(value: string): string {
-    return formatLedgerMoney(value, this.ledger().currency, this.locale, 'own', true);
+  protected money(value: string, display: 'own' | 'code' = 'own'): string {
+    return formatLedgerMoney(value, this.ledger().currency, this.locale, display, true);
   }
 
   protected participant(entry: Entry | undefined): string {

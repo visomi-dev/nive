@@ -21,7 +21,7 @@ import {
 } from '@nive/finance';
 import { Button, Field, Input, Text } from '@nive/web-angular/ui';
 
-import { LedgerMoney } from '../../finance/personal/ledger-view';
+import { LedgerMoney, type LedgerCurrencyDisplay } from '../../finance/personal/ledger-view';
 import { ItemIdentityFields } from '../item-identity-fields/item-identity-fields';
 
 type ItemDraft = { name: string; quantity: string; unitPrice: string; amount: string; category: string };
@@ -68,6 +68,8 @@ export class ExpenseItemsEditor {
   protected readonly nameLimit = maxExpenseItemNameLength;
   protected readonly itemLimit = maxExpenseItems;
 
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly currencyDisplay = input<LedgerCurrencyDisplay>('own', { alias: 'currency-display' });
   readonly prefix = input.required<string>();
   readonly categories = input(false);
   readonly warn = input(false);
