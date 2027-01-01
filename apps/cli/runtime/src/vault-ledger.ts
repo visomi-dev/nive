@@ -39,7 +39,7 @@ import {
   readPersonalLedgerLayout,
 } from './vault-ledger-objects';
 import { writeHousehold, legacyHouseholdWriteRevision, pendingAddsFirstAccount } from './vault-household-writes';
-import { queryPersonal } from './vault-ledger-queries';
+import { findInvoiceFolios, queryPersonal } from './vault-ledger-queries';
 import { VaultHttpError, type VaultHttp } from './vault-http';
 import { runtimeVaultReplica } from './vault-replica-transport';
 import { importAccountReview, prepareVaultImport, reconcileVaultImport, type ImportSnapshot } from './vault-import';
@@ -252,11 +252,23 @@ export class VaultLedger {
     batch: RuntimeImportBatch,
     readOnly = false,
     expectedOwnerRfc?: string | null,
+    rejectRecordedCfdi = false,
   ) {
     const snapshot = await this.readPersonalSnapshot();
 
     if (expectedOwnerRfc !== undefined && expectedOwnerRfc !== (snapshot.ledger.ownerRfc ?? null)) {
       throw new Error('plan_changed');
+    }
+
+    if (rejectRecordedCfdi) {
+      const folios = batch.groups.flatMap(({ rows }) =>
+        rows.flatMap(({ source }) => (source.format === 'cfdi' && source.reference ? [source.reference] : [])),
+      );
+
+      // The draft binds this snapshot's revision through to publication.
+      if (findInvoiceFolios(snapshot.ledger, folios).length) {
+        throw new Error('plan_changed');
+      }
     }
 
     const prepared = await prepareVaultImport(snapshot, batch).catch(importAccountReview);

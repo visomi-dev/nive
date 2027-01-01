@@ -22,6 +22,7 @@ import {
   financeOperation,
   movementFilters,
   movementRecord,
+  maxPersonalImportRows,
   ownerRfc,
   period,
   positiveMinor,
@@ -56,9 +57,14 @@ export const shoppingSelection = z.strictObject({ prefix: shoppingPrefix.optiona
 export const currencyDateSelection = z.strictObject({ currency: currency.optional(), asOf: z.iso.date().optional() });
 export const personalSpendingSelection = spendingMonthSelection.extend({ currency: currency.optional() });
 export const movementSelection = z.strictObject({ movementId: z.uuid() });
+const invoiceFolio = z.uuid();
 
 export const financeQuery = z.discriminatedUnion('query', [
   z.strictObject({ query: z.literal('import-profile') }),
+  z.strictObject({
+    query: z.literal('invoice-folios'),
+    folios: z.array(invoiceFolio).min(1).max(maxPersonalImportRows),
+  }),
   z.strictObject({ query: z.literal('accounts'), asOf: z.iso.date().optional() }),
   currencyDateSelection.extend({ query: z.literal('debts') }),
   debtPlanInput.extend({ query: z.literal('debt-plan') }),
@@ -91,6 +97,7 @@ export const prepareImportCommand = z.strictObject({
   batch: importBatchInput,
   expectedOwnerRfc: ownerRfc.nullable().optional(),
   readOnly: z.literal(true).optional(),
+  rejectRecordedCfdi: z.literal(true).optional(),
 });
 export const financePlan = z.union([changePlanSchema, runtimeImportPlanSchema]);
 export const applyFinanceCommand = z.strictObject({
@@ -212,6 +219,10 @@ export const financeData = z.union([
 
 export const financeReply = z.union([
   z.strictObject({ status: z.literal('import_profile'), ownerRfc: ownerRfc.nullable() }),
+  z.strictObject({
+    status: z.literal('invoice_folios'),
+    invoiceFolios: z.array(z.strictObject({ folio: invoiceFolio, onExpense: z.boolean() })).max(maxPersonalImportRows),
+  }),
   z.strictObject({ status: z.enum(['ok', 'applied']), data: financeData }),
   z.strictObject({ status: z.literal('approval_required'), summary: z.string(), plan: changePlanSchema.optional() }),
   z.strictObject({ status: z.literal('prepared'), plan: runtimeImportPlanSchema }),

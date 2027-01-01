@@ -128,6 +128,7 @@ async function applyLinks(vault: InvoiceVault, groups: [string, InvoiceLink[]][]
         entries.map(({ invoice }) => invoice),
       ),
     ),
+    { rejectRecordedCfdi: true },
   );
 
   if (prepared.status !== 'prepared' || !('plan' in prepared)) {

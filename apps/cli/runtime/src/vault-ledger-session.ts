@@ -104,6 +104,6 @@ export function runFinanceLedgerCommand(
         value.requireApproval,
       );
     case 'prepare-import':
-      return ledger.prepareImport(head, value.batch, value.readOnly, value.expectedOwnerRfc);
+      return ledger.prepareImport(head, value.batch, value.readOnly, value.expectedOwnerRfc, value.rejectRecordedCfdi);
   }
 }
