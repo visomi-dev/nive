@@ -28,3 +28,7 @@ export function vaultSpaceUsageBody(version: number, csrf: string) {
 export function shouldWarnVaultSpace(usage: VaultSpaceUsage): boolean {
   return 'usedBytes' in usage && usage.usedBytes * 5 >= usage.limitBytes * 4;
 }
+
+export function vaultSpacePercent({ usedBytes, limitBytes }: { usedBytes: number; limitBytes: number }): number {
+  return usedBytes >= limitBytes ? 100 : Math.min(99, Math.round((usedBytes / limitBytes) * 100));
+}

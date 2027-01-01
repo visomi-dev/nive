@@ -43,6 +43,12 @@ const tools = [
   ...householdToolDefinitions,
   ...merchantToolDefinitions,
   {
+    name: 'nive_vault_status',
+    description: 'Check the Personal vault status and space usage when available.',
+    inputSchema: z.toJSONSchema(z.strictObject({})),
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
     name: 'nive_bootstrap',
     description:
       'Show the full initial finance plan and request human approval in the MCP client. Applies only to an empty personal ledger. For terminal review, set exportPlan only at the person’s request.',
@@ -137,6 +143,12 @@ async function runTool(
   return { error: 'invalid' };
 }
 
+async function personalVaultStatus(input: unknown, directory: string, signal: AbortSignal, reportBatch: ReportBatch) {
+  z.strictObject({}).optional().parse(input);
+
+  return callVault(directory, { kind: 'vault-status', space: 'include' }, signal, undefined, reportBatch);
+}
+
 async function main(): Promise<void> {
   delete process.env['DEBUG'];
   const directory = runtimeDirectory();
@@ -205,12 +217,9 @@ async function main(): Promise<void> {
 
       const result = await session.run(request.signal, async (requiresApproval, markImportedText) => {
         const handle = isMerchantTool(params.name) ? runMerchantTool : runTool;
-        const value = await handle(params, server, directory, {
-          ...request,
-          requiresApproval,
-          markImportedText,
-          reportBatch,
-        });
+        const value = await (params.name === 'nive_vault_status'
+          ? personalVaultStatus(params.arguments, directory, request.signal, reportBatch)
+          : handle(params, server, directory, { ...request, requiresApproval, markImportedText, reportBatch }));
 
         return notices.size
           ? { ...value, notices: [...notices].map(([id, code]) => ({ id, code, message: financeErrors.get(code) })) }

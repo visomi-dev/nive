@@ -40,6 +40,7 @@ it.each(['first open', 'later pull'])('shows the Household view after a corrupt 
     pendingHouseholdUpload: no,
     notice,
     lock,
+    checkSpaceUsage: vi.fn(),
     privateResource: {
       object,
       householdBlocksEnabled: () => false,

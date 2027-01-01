@@ -266,7 +266,9 @@ have mode `0700` and the file mode `0600`, both owned by your user.
 On Windows, the [private ACL checks](#windows-and-claude-desktop) apply. `status` checks the session
 with Nive and shows a masked email. `logout` revokes the session before removing the file.
 You can also end it from **Security → Sessions**, and the next `status` will remove the
-stale credential.
+stale credential. When your Personal vault is unlocked and the server offers space
+usage, `nive status` warns at 80%. `nive status --json` includes
+`space: { usedBytes, limitBytes }` whenever usage is available.
 
 ## Initialize or join a vault
 
@@ -309,7 +311,10 @@ pending notices even when the vault agent is stopped. In MCP, a notice stays
 pending until stdout finishes writing the tool reply and the client makes
 another tool call in the same session. An MCP client that discards a reply
 after its own timeout can miss a notice. Check the vault status in the terminal
-for notices that are still pending.
+for notices that are still pending. Both vault status commands accept `--json`.
+Their space warning and optional usage fields are also available through the
+`nive_vault_status` and `nive_household_status` MCP tools. The optional read has a
+short deadline and older servers omit it.
 
 If a save loses its connection, the runtime keeps the encrypted change. On the
 next sync it checks authenticated history and retries with the original operation

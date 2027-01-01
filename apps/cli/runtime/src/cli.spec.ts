@@ -7,9 +7,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { Server } from 'socket.io';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { VaultAgent } from './vault-agent';
 import { readIpcIdentity } from './ipc-identity';
 import { agentAvailable, startVaultSocket } from './vault-socket';
 
@@ -174,7 +177,7 @@ it.each(['--help', '-h'])('prints the bare invocation usage to stdout and succee
   expect(lines.filter((line) => line.startsWith('nive household ') && line.includes('[--for'))).toEqual([
     'nive household unlock [--scope <id>] [--for <duration>]',
   ]);
-  expect(lines).toContain('nive household status|link|lock [--scope <id>]');
+  expect(lines).toContain('nive household status [--scope <id>] [--json] | nive household link|lock [--scope <id>]');
   expect(stdout).toContain('nive household to-pay [--date YYYY-MM-DD]');
   expect(lines).toContain('Unlock duration: whole minutes (1m–60m) or 1h.');
   expect(stderr).toBe('');
@@ -416,5 +419,62 @@ it('keeps the credential when the configured origin redirects to another host', 
     await expect(stat(path)).resolves.toBeDefined();
   } finally {
     await new Promise<void>((done) => other.close(() => done()));
+  }
+});
+
+it('returns Personal and Household usage only on status over CLI and MCP', async () => {
+  await login();
+
+  const scopeId = crypto.randomUUID();
+  const space = { usedBytes: 840, limitBytes: 1000 };
+  const warning = 'Your vault is 84% full.';
+  const invoke = vi.spyOn(VaultAgent.prototype, 'invoke').mockImplementation(async (command) => {
+    expect(command).toMatchObject({ kind: 'vault-status' });
+
+    return { status: 'unlocked', space, spaceWarning: warning };
+  });
+  const stop = await startVaultSocket(directory, origin);
+  const client = new Client({ name: 'test', version: '1.0.0' });
+
+  try {
+    const personal = await run('status', '--json');
+    const household = await run('household', 'status', '--scope', scopeId, '--json');
+
+    expect(JSON.parse(personal.stdout)).toMatchObject({ status: 'signed_in', space });
+    expect(JSON.parse(household.stdout)).toMatchObject({ status: 'unlocked', space });
+    const personalText = await run('status');
+    const householdText = await run('household', 'status', '--scope', scopeId);
+
+    expect(personalText.stdout).toContain(warning);
+    expect(householdText.stdout).toContain(warning);
+
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [resolve(import.meta.dirname, '../../../../dist/apps/cli/runtime/main.mjs')],
+        env: { NIVE_RUNTIME_DIR: directory },
+      }),
+    );
+
+    for (const [name, args] of [
+      ['nive_vault_status', {}],
+      ['nive_household_status', { scopeId }],
+    ] as const) {
+      await expect(client.callTool({ name, arguments: args })).resolves.toMatchObject({
+        structuredContent: { status: 'unlocked', space, spaceWarning: warning },
+      });
+    }
+
+    invoke.mockResolvedValue({ status: 'locked' });
+    const locked = await run('status', '--json');
+
+    expect(JSON.parse(locked.stdout)).not.toHaveProperty('space');
+    expect(invoke.mock.calls.map(([command]) => command)).toContainEqual({ kind: 'vault-status', space: 'only' });
+  } finally {
+    await client.close();
+
+    stop();
+
+    invoke.mockRestore();
   }
 });

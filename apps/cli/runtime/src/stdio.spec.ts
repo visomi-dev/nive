@@ -150,6 +150,7 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_transaction_history',
       'nive_transaction_source',
       'nive_update_shopping_list',
+      'nive_vault_status',
       'nive_void_transaction',
     ]);
 
@@ -211,6 +212,7 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
         result: { error: 'login_required', message: 'Signed out. Run nive login.' },
       },
       { name: 'nive_household_status', args: {}, result: { status: 'not_enrolled' } },
+      { name: 'nive_vault_status', args: {}, result: { status: 'not_enrolled' } },
     ]) {
       await expect(client.callTool({ name, arguments: args })).resolves.toEqual({
         isError: 'error' in result,

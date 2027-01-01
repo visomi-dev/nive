@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { shouldWarnVaultSpace, vaultSpaceUsageBody, vaultSpaceUsageResponseSchema } from './vault-space-usage';
+import {
+  shouldWarnVaultSpace,
+  vaultSpacePercent,
+  vaultSpaceUsageBody,
+  vaultSpaceUsageResponseSchema,
+} from './vault-space-usage';
 
 describe('vault space usage', () => {
   const limitBytes = 64 * 1024 * 1024;
@@ -14,6 +19,14 @@ describe('vault space usage', () => {
     const usage = vaultSpaceUsageResponseSchema.parse({ usedBytes, limitBytes, historyCleanupEnabled: false });
 
     expect(shouldWarnVaultSpace(usage)).toBe(warning);
+  });
+
+  it.each([
+    [999, 99],
+    [1000, 100],
+    [1001, 100],
+  ])('rounds %s of 1000 bytes to %s percent', (usedBytes, percent) => {
+    expect(vaultSpacePercent({ usedBytes, limitBytes: 1000 })).toBe(percent);
   });
 
   it('keeps the disabled reply explicit and the enabled reply limited to usage and cleanup', () => {

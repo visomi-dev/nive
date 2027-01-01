@@ -541,7 +541,7 @@ test(
 
 test(
   'the runtime joins a browser vault, unlocks its ledger and drops keys after revocation',
-  { tag: '@runtime' },
+  { tag: ['@runtime', '@vault-status'] },
   async ({ page, baseURL, runtime }) => {
     test.slow();
 
@@ -660,7 +660,7 @@ async function inspectHouseholdSnapshot(snapshot: string) {
 
 test(
   'a Household member links their own runtime, pulls pre-rotation history and loses access on removal',
-  { tag: ['@runtime', '@household'] },
+  { tag: ['@runtime', '@household', '@vault-status'] },
   async ({ page: owner, browser, baseURL, runtime }) => {
     // Setup, enrollment and rotation can consume separate gateway request windows.
     test.setTimeout(360_000);

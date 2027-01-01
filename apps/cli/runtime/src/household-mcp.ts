@@ -58,10 +58,10 @@ const tools = new Map(
       }),
     },
     nive_household_status: tool(
-      'Check the local Household vault status. Specify scopeId when several Households are linked.',
+      'Check the Household vault status and space usage when available. Specify scopeId when several Households are linked.',
       householdScopeSelection,
       true,
-      () => ({ kind: 'vault-status' }),
+      () => ({ kind: 'vault-status', space: 'include' }),
     ),
     nive_household_accounts: tool(
       'Read Household account IDs, names, opening dates, archive status and current balances in exact minor units.',

@@ -111,6 +111,7 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
             !name.startsWith('nive_household_transfer_') &&
             !name.startsWith('nive_household_account_') &&
             !/^nive_household_recurring_(add|edit|pause|resume)$/.test(name) &&
+            name !== 'nive_vault_status' &&
             name !== 'nive_household_accounts' &&
             name !== 'nive_household_to_pay' &&
             name !== 'nive_to_pay' &&

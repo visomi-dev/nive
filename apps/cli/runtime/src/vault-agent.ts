@@ -39,6 +39,7 @@ import {
   type Notice,
   type HouseholdLedgerCommand,
 } from './vault-protocol';
+import { readVaultSpaceStatus, spaceReadBudgetMs } from './vault-space-status';
 import type { Enrollment, FileVaultStorage } from './vault-storage';
 
 export class VaultAgent {
@@ -114,6 +115,13 @@ export class VaultAgent {
       const result = await this.withOperation(signal, async (lifetime) => {
         if (value.kind === 'vault-status' && !this.custody) {
           return { status: localVaultLockState(this.storage), ...this.pinWrapping() };
+        }
+
+        if (value.kind === 'vault-status' && value.space === 'only') {
+          const budget = AbortSignal.any([lifetime, AbortSignal.timeout(spaceReadBudgetMs)]);
+          const fields = await this.spaceStatus(budget);
+
+          return { status: 'unlocked', ...fields };
         }
 
         if (this.household && (value.kind === 'merchant-read' || value.kind === 'merchant-write')) {
@@ -282,10 +290,17 @@ export class VaultAgent {
       return ledger.discardPendingBatch();
     }
 
-    if (this.household) {
-      await ledger.readHousehold();
+    if (value.kind === 'vault-status') {
+      const space =
+        value.space === 'include'
+          ? this.spaceStatus(AbortSignal.any([signal, AbortSignal.timeout(spaceReadBudgetMs)]), api)
+          : undefined;
+      const [counts, fields] = await Promise.all([
+        this.household ? ledger.readHousehold().then(() => undefined) : ledger.counts(),
+        space,
+      ]);
 
-      return { status: 'unlocked', ...this.pinWrapping() };
+      return { status: 'unlocked', ...this.pinWrapping(), ...counts, ...fields };
     }
 
     if (value.kind === 'pair') {
@@ -318,9 +333,24 @@ export class VaultAgent {
       return runPaymentReminder(value.command, saved, requestPaymentReminder(api, session.custody, head, signal));
     }
 
-    const counts = await ledger.counts();
+    throw new Error('invalid');
+  }
 
-    return { status: 'unlocked', ...this.pinWrapping(), ...counts };
+  private async spaceStatus(signal: AbortSignal, openApi?: VaultHttp) {
+    const custody = this.custody;
+
+    if (!custody) {
+      return {};
+    }
+
+    try {
+      const api = await (openApi ?? VaultHttp.open(this.credentials, this.origin, signal));
+      const enrollment = requireVaultEnrollment(api, this.storage);
+
+      return readVaultSpaceStatus(api, custody, enrollment, signal);
+    } catch {
+      return {};
+    }
   }
 
   private async runHouseholdLedger(value: HouseholdLedgerCommand, signal: AbortSignal, approve?: Approve) {

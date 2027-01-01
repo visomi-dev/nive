@@ -28,6 +28,7 @@ import type { PairingNotice } from './vault-membership';
 import { paymentReminderCommand, paymentReminderReply } from './payment-reminder-protocol';
 import { batchNotices, maxBatchNotices } from './vault-outbox';
 import { pinWrappingSchema } from './vault-snapshot';
+import { vaultSpaceStatusFields } from './vault-space-status';
 import type { FileVaultStorage } from './vault-storage';
 
 const noticeSchema = z.union([
@@ -46,6 +47,7 @@ export const vaultStatusReply = z.strictObject({
   transactions: z.number().optional(),
   budgets: z.number().optional(),
   pinWrapping: pinWrappingSchema.optional(),
+  ...vaultSpaceStatusFields,
 });
 export const vaultReply = z.union([
   z.strictObject({ notice: noticeSchema }),
@@ -71,7 +73,10 @@ const unlockCommand = z.strictObject({
   milliseconds: z.number().int().min(1000).max(maxUnlockDuration),
 });
 const lockCommand = z.strictObject({ kind: z.literal('lock') });
-const statusCommand = z.strictObject({ kind: z.literal('vault-status') });
+const statusCommand = z.strictObject({
+  kind: z.literal('vault-status'),
+  space: z.enum(['only', 'include']).optional(),
+});
 const discardBatchCommand = z.strictObject({ kind: z.literal('discard-pending-batch') });
 const acknowledgeBatchCommand = z.strictObject({
   kind: z.literal('acknowledge-batch-notices'),
