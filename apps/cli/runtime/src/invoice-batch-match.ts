@@ -1,9 +1,4 @@
-import {
-  maxPersonalImportCandidates,
-  type Currency,
-  type ImportReconciliationRow,
-  type ImportSource,
-} from '@nive/finance';
+import { maxPersonalImportCandidates, type ImportReconciliationRow } from '@nive/finance';
 
 import type { RuntimeImportBatch, RuntimeImportPlan } from './import-plan';
 import type { BatchInvoice, InvoiceBatch } from './invoice-batch';
@@ -18,10 +13,10 @@ export type InvoiceCandidate = {
   amountMinor: string;
   note: string;
   hasInvoice: boolean;
+  bankReferences?: string[];
 };
 export type InvoiceProposal = { invoice: BatchInvoice; candidates: InvoiceCandidate[] };
 
-type AccountMatch = { id: string; currency: Currency; archived?: boolean };
 type AccountMatches = {
   saved: Set<string>;
   cancelledOnExpense: Set<string>;
@@ -38,7 +33,11 @@ export function invoiceGroup(
   return { account: { id: accountId }, budgets: [], rows: invoices.map(({ row }) => row) };
 }
 
-export function prepareInvoiceGroups(vault: InvoiceVault, groups: RuntimeImportBatch['groups']) {
+export function prepareInvoiceGroups(
+  vault: InvoiceVault,
+  groups: RuntimeImportBatch['groups'],
+  options?: { rejectRecordedCfdi: true },
+) {
   vault.signal.throwIfAborted();
 
   return vault.invoke(
@@ -48,6 +47,7 @@ export function prepareInvoiceGroups(vault: InvoiceVault, groups: RuntimeImportB
       batch: { requestId: crypto.randomUUID(), groups },
       expectedOwnerRfc: vault.ownerRfc,
       readOnly: true,
+      ...options,
     },
     vault.signal,
   );
@@ -75,6 +75,7 @@ export function invoiceCandidate(
     amountMinor: target.amountMinor ?? row.amountMinor,
     note: target.note,
     hasInvoice: Boolean(target.cfdiReferences?.length),
+    ...(target.bankReferences?.length && { bankReferences: target.bankReferences }),
   };
 }
 
@@ -115,27 +116,13 @@ export async function matchInvoiceBatch(batch: InvoiceBatch, vault: InvoiceVault
   };
 
   if (invoices.length) {
-    const result = await vault.invoke(
-      vault.directory,
-      { kind: 'finance-read', read: { query: 'accounts' } },
-      vault.signal,
+    await collectRecordedFolios(vault, invoices, matches);
+
+    await matchAccounts(
+      vault,
+      invoices.filter(({ cancelled, folio }) => !cancelled && !matches.saved.has(folio)),
+      matches,
     );
-
-    if (!('data' in result) || !('accounts' in result.data)) {
-      throw new Error('unavailable');
-    }
-
-    const { accounts } = result.data;
-
-    for (const account of accounts) {
-      const relevant = invoices.filter(({ row }) => row.currency === account.currency);
-
-      if (relevant.length) {
-        await matchAccount(vault, account, relevant, matches);
-      }
-    }
-
-    await recognizeArchivedPending(vault, accounts, invoices, matches.saved);
   }
 
   const { saved, cancelledOnExpense, tooMany, byFolio } = matches;
@@ -175,32 +162,7 @@ export async function matchInvoiceBatch(batch: InvoiceBatch, vault: InvoiceVault
   return { ...batch, counts, proposals };
 }
 
-async function matchAccount(
-  vault: InvoiceVault,
-  account: AccountMatch,
-  invoices: BatchInvoice[],
-  matches: AccountMatches,
-) {
-  const prepared = await prepareInvoiceGroups(vault, [invoiceGroup(account.id, invoices)]);
-
-  if (prepared.status === 'prepared' && 'plan' in prepared) {
-    collectMatches(prepared.plan, invoices, matches, account.archived === true);
-  } else if (!(account.archived && prepared.status === 'needs_review')) {
-    throw new Error('plan_changed');
-  }
-
-  // Archived destinations can hide classified rows. For cancelled folios, a
-  // reference on a movement also distinguishes expenses from pending invoices.
-  const lookup = invoices.filter(
-    ({ cancelled, folio }) => cancelled || (account.archived && !matches.saved.has(folio)),
-  );
-
-  if (lookup.length) {
-    await checkMovementFolios(vault, account.id, lookup, matches);
-  }
-}
-
-function collectMatches(plan: RuntimeImportPlan, invoices: BatchInvoice[], matches: AccountMatches, archived: boolean) {
+function collectMatches(plan: RuntimeImportPlan, invoices: BatchInvoice[], matches: AccountMatches) {
   const targets = new Map(plan.targets.map((target) => [target.id, target]));
 
   for (const entry of plan.rows) {
@@ -211,7 +173,7 @@ function collectMatches(plan: RuntimeImportPlan, invoices: BatchInvoice[], match
       matches.saved.add(folio);
     }
 
-    if (archived || !mayLink(invoice)) {
+    if (!mayLink(invoice)) {
       continue;
     }
 
@@ -232,126 +194,70 @@ function collectMatches(plan: RuntimeImportPlan, invoices: BatchInvoice[], match
   }
 }
 
-async function recognizeArchivedPending(
-  vault: InvoiceVault,
-  accounts: AccountMatch[],
-  invoices: BatchInvoice[],
-  saved: Set<string>,
-) {
-  const active = new Set(accounts.filter(({ archived }) => !archived).map(({ currency }) => currency));
-  const archivedOnly = new Set(accounts.map(({ currency }) => currency).filter((currency) => !active.has(currency)));
-
-  for (const currency of archivedOnly) {
-    const pending = invoices.filter(
-      ({ row, folio, cancelled }) =>
-        !cancelled && row.currency === currency && row.cfdi?.type === 'pending' && !saved.has(folio),
-    );
-
-    if (!pending.length) {
-      continue;
-    }
-
-    // Archived destinations can suppress the pending-folio result. A provisional
-    // destination makes that result visible in a read-only draft.
-    const prepared = await prepareInvoiceGroups(vault, [
-      {
-        account: { name: 'SAT invoice review', currency, openingMinor: '0' },
-        budgets: [],
-        rows: pending.map(({ row }) => row),
-      },
-    ]);
-
-    if (prepared.status !== 'prepared' || !('plan' in prepared)) {
-      continue;
-    }
-
-    for (const entry of prepared.plan.rows) {
-      const invoice = pending[entry.position.row - 1];
-
-      if (recognized(invoice, entry)) {
-        saved.add(invoice.folio);
-      }
-    }
-  }
-}
-
-async function checkMovementFolios(
+async function collectRecordedFolios(
   { directory, invoke, signal }: InvoiceVault,
-  accountId: string,
   invoices: BatchInvoice[],
-  matches: AccountMatches,
+  { saved, cancelledOnExpense }: AccountMatches,
 ) {
-  const wanted = new Map<string, Map<string, BatchInvoice>>();
-
-  for (const invoice of invoices) {
-    const { amountMinor } = invoice.row;
-
-    if (amountMinor) {
-      const folios = wanted.get(amountMinor) ?? new Map<string, BatchInvoice>();
-
-      folios.set(invoice.folio, invoice);
-      wanted.set(amountMinor, folios);
-    }
-  }
-
-  const listed = await invoke(
+  const byFolio = new Map(invoices.map((invoice) => [invoice.folio, invoice]));
+  const result = await invoke(
     directory,
-    { kind: 'finance-read', read: { query: 'transactions', filters: { accountId } } },
+    { kind: 'finance-read', read: { query: 'invoice-folios', folios: [...byFolio.keys()] } },
     signal,
   );
 
-  if (!('data' in listed) || !('transactions' in listed.data)) {
+  if (result.status !== 'invoice_folios' || !('invoiceFolios' in result)) {
     throw new Error('unavailable');
   }
 
-  const movements = listed.data.transactions.filter(({ voided, movement }) => !voided && movement.kind !== 'transfer');
+  for (const { folio, onExpense } of result.invoiceFolios) {
+    const invoice = byFolio.get(folio);
 
-  for (const { id, movement } of movements) {
-    signal.throwIfAborted();
-
-    if (!wanted.size) {
-      break;
-    }
-
-    const folios = wanted.get(movement.amountMinor);
-
-    if (!folios) {
+    if (!invoice) {
       continue;
     }
 
-    const result = await invoke(
-      directory,
-      { kind: 'finance-read', read: { query: 'transaction-source', movementId: id } },
-      signal,
-    );
-
-    if (!('data' in result) || !('sources' in result.data)) {
-      throw new Error('plan_changed');
-    }
-
-    recordMovementFolios(result.data.sources, movement.kind === 'expense', folios, matches);
-
-    if (!folios.size) {
-      wanted.delete(movement.amountMinor);
+    if (invoice.cancelled && onExpense) {
+      cancelledOnExpense.add(folio);
+    } else if (!invoice.cancelled && invoice.type !== 'P') {
+      saved.add(folio);
     }
   }
 }
 
-function recordMovementFolios(
-  sources: readonly ImportSource[],
-  expense: boolean,
-  wanted: Map<string, BatchInvoice>,
-  { saved, cancelledOnExpense }: AccountMatches,
-) {
-  for (const { format, reference } of sources) {
-    const invoice = reference && wanted.get(reference.toLowerCase());
+async function matchAccounts(vault: InvoiceVault, invoices: BatchInvoice[], matches: AccountMatches) {
+  if (!invoices.length) {
+    return;
+  }
 
-    if (format !== 'cfdi' || !invoice || (invoice.cancelled && !expense)) {
+  const result = await vault.invoke(
+    vault.directory,
+    { kind: 'finance-read', read: { query: 'accounts' } },
+    vault.signal,
+  );
+
+  if (!('data' in result) || !('accounts' in result.data)) {
+    throw new Error('unavailable');
+  }
+
+  for (const { id, currency, archived } of result.data.accounts) {
+    if (archived) {
       continue;
     }
 
-    (invoice.cancelled ? cancelledOnExpense : saved).add(invoice.folio);
-    wanted.delete(invoice.folio);
+    const relevant = invoices.filter(({ row }) => row.currency === currency);
+
+    if (!relevant.length) {
+      continue;
+    }
+
+    const prepared = await prepareInvoiceGroups(vault, [invoiceGroup(id, relevant)]);
+
+    if (prepared.status !== 'prepared' || !('plan' in prepared)) {
+      throw new Error('plan_changed');
+    }
+
+    collectMatches(prepared.plan, relevant, matches);
   }
 }
 
