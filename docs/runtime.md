@@ -1265,6 +1265,7 @@ write a private plaintext file for later review.
 | `nive_record_purchase`        | `requestId`, `listId`, selected `itemIds`, actual `amountMinor`, `date`, and optional `note` and `movementId`.                                    |
 | `nive_preview_file`           | Absolute local `path` and optional CSV `delimiter`. Returns the format, headers, and up to five rows per worksheet.                               |
 | `nive_import_file`            | `requestId`, `account`, `files` with absolute paths and per-file mappings for CSV/XLSX, and optional `exportPlan`.                                |
+| `nive_sat_import`             | Absolute `path` to a local SAT folder or ZIP. Review and approve links to existing expenses in one form, or use `nive sat import`.                |
 | `nive_set_owner_rfc`          | `requestId`, `rfc` (or `null` to clear), and optional `exportPlan`. Requires approval.                                                            |
 | `nive_prepare_import`         | Structured batch with `requestId`, up to eight account groups, and optional `exportPlan`. See [Personal finance imports](personal-import.md).     |
 | `nive_apply_plan`             | `plan` in the generic format above, with optional `exportPlan`                                                                                    |
