@@ -25,6 +25,7 @@ import {
   reviewFinanceTool,
   runFinanceTool,
 } from './finance-mcp';
+import { changeToolDefinitions, isChangeTool, runChangesTool } from './changes-client';
 import { financeErrors } from './finance-errors';
 import { householdToolDefinitions, isHouseholdTool, runHouseholdTool } from './household-mcp';
 import { mcpAppToolMetadata, registerMcpApps } from './mcp-apps';
@@ -33,10 +34,11 @@ import { importedTextGuidance, McpSession } from './mcp-session';
 import { NoticeTransport } from './notice-transport';
 import { isPaymentReminderTool, paymentReminderTools, runPaymentReminderTool } from './payment-reminder-mcp';
 import { runtimeErrorOutcome, runtimeResultOutcome, toolActivity } from './runtime-telemetry';
-import type { BatchNoticeCode } from './vault-outbox';
+import type { ReportedNotice } from './vault-outbox';
 import { callVault, type CallPersonalVault, type ReportBatch } from './vault-socket';
 
 const tools = [
+  ...changeToolDefinitions,
   ...paymentReminderTools,
   ...financeToolDefinitions,
   ...fileImportToolDefinitions,
@@ -137,6 +139,21 @@ async function runTool(
   return { error: 'invalid' };
 }
 
+function dispatchTool(
+  params: z.infer<typeof CallToolRequestSchema>['params'],
+  server: McpServer['server'],
+  directory: string,
+  request: McpRequest,
+) {
+  if (isChangeTool(params.name)) {
+    return runChangesTool(params.name, params.arguments, server, directory, request);
+  }
+
+  const handle = isMerchantTool(params.name) ? runMerchantTool : runTool;
+
+  return handle(params, server, directory, request);
+}
+
 async function main(): Promise<void> {
   delete process.env['DEBUG'];
   const directory = runtimeDirectory();
@@ -183,14 +200,14 @@ async function main(): Promise<void> {
   }));
   server.setRequestHandler(CallToolRequestSchema, async ({ params }, request) => {
     const finish = toolActivity(directory, params.name);
-    const notices = new Map<string, BatchNoticeCode>();
+    const notices = new Map<string, Pick<ReportedNotice, 'code' | 'message'>>();
     const acknowledgments: (() => Promise<void>)[] = [];
     const reportBatch: ReportBatch = async (pending, acknowledge) => {
       const ids: string[] = [];
 
-      for (const { id, code } of pending) {
+      for (const { id, code, message } of pending) {
         if (!notices.has(id)) {
-          notices.set(id, code);
+          notices.set(id, { code, message });
           ids.push(id);
         }
       }
@@ -204,16 +221,18 @@ async function main(): Promise<void> {
       await transport.waitForAcknowledgments();
 
       const result = await session.run(request.signal, async (requiresApproval, markImportedText) => {
-        const handle = isMerchantTool(params.name) ? runMerchantTool : runTool;
-        const value = await handle(params, server, directory, {
-          ...request,
-          requiresApproval,
-          markImportedText,
-          reportBatch,
-        });
+        const context = { ...request, requiresApproval, markImportedText, reportBatch };
+        const value = await dispatchTool(params, server, directory, context);
 
         return notices.size
-          ? { ...value, notices: [...notices].map(([id, code]) => ({ id, code, message: financeErrors.get(code) })) }
+          ? {
+              ...value,
+              notices: [...notices].map(([id, { code, message }]) => ({
+                id,
+                code,
+                message: message ?? financeErrors.get(code),
+              })),
+            }
           : value;
       });
       const response = toolResult(result);

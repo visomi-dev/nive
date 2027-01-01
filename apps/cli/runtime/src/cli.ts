@@ -13,7 +13,9 @@ import { privatePathTimeoutMessage, runtimeDirectory } from './private-path';
 import { retireAgent } from './start-agent';
 import { financeCommands, financeUsage, runFinanceCommand } from './finance-cli';
 import { merchantUsage, runMerchantCommand } from './merchant-cli';
-import { ledgerUpgradeMessage, vaultRelinkMessage } from './finance-errors';
+import { changesUsage, runChangesCli } from './changes-client';
+import { changeErrors } from './vault-change-protocol';
+import { financeErrors, ledgerUpgradeMessage, vaultRelinkMessage } from './finance-errors';
 import { householdLedgerGroups, householdUsage, runHouseholdLedgerCommand } from './household-cli';
 import { paymentReminderUsage, runPaymentReminderCommand } from './payment-reminder-cli';
 import { commandActivity, runtimeErrorOutcome } from './runtime-telemetry';
@@ -29,6 +31,7 @@ const usage = [
   'nive discard-pending-batch | nive household discard-pending-batch [--scope <id>]',
   'Unlock duration: whole minutes (1m–60m) or 1h.',
   householdUsage,
+  changesUsage,
   financeUsage,
   merchantUsage,
   paymentReminderUsage,
@@ -215,6 +218,10 @@ function requireInitTerminal(args: string[]): void {
 }
 
 function localCommand(args: string[], directory: string, signal: AbortSignal) {
+  if (args[0] === 'changes' || (args[0] === 'household' && args[1] === 'changes')) {
+    return runChangesCli(args, directory, signal);
+  }
+
   if (args[0] === 'merchant') {
     return runMerchantCommand(args.slice(1), directory, signal);
   }
@@ -378,6 +385,7 @@ async function runHousehold(
 }
 
 const messages = new Map([
+  ...changeErrors,
   ['usage', usage],
   [
     'account_mismatch',
@@ -466,7 +474,8 @@ void run(cancel)
       return;
     }
 
-    const message = error instanceof Error ? messages.get(error.message) : undefined;
+    const message =
+      error instanceof Error ? (messages.get(error.message) ?? financeErrors.get(error.message)) : undefined;
 
     process.stderr.write(
       `${message ?? 'Nive could not complete the command. Check the origin, connection and runtime directory.'}\n`,

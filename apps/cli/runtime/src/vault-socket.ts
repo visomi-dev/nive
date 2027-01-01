@@ -2,23 +2,19 @@ import { createHash } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import { createServer, type Socket } from 'node:net';
 
-import { HouseholdCapacityError } from '@nive/household';
 import { VaultError } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
-import { financeErrors, financeInput, householdOperationErrors, InvalidFinanceInput } from './finance-errors';
+import { financeInput } from './finance-errors';
 import { isFinanceCommand, type financeReply } from './finance-protocol';
-import { HouseholdImportRowsError, householdScopeSelection, type householdReply } from './household-protocol';
+import { householdScopeSelection, type householdReply } from './household-protocol';
 import type { PaymentReminderCommand, PaymentReminderReply } from './payment-reminder-protocol';
-import { AccountHttpError } from './account-client';
 import { AccountCredentials } from './account-credential';
 import { VaultAgent } from './vault-agent';
 import {
   decodeVaultReply,
   householdActions,
-  householdCapacityFailureReply,
   isHouseholdLedgerCommand,
-  legacyVaultReply,
   localVaultLockState,
   reportsPersonalRevocation,
   revokedVaultReply,
@@ -28,12 +24,15 @@ import {
 } from './vault-protocol';
 import { authenticateServer } from './ipc-handshake';
 import { ensureIpcIdentity, readIpcIdentity, rotateIpcIdentity, type IpcIdentity } from './ipc-identity';
-import { connectAgent, frames, listen, listenForAgent, send, sendMessage, socketPath } from './ipc-transport';
+import { connectAgent, frames, listen, listenForAgent, sendMessage, socketPath } from './ipc-transport';
 import type { RuntimeKeychain } from './vault-keychain';
-import { readAfterNotice, waitForApproval, type OnNotice } from './vault-review';
-import { VaultHttp, VaultHttpError } from './vault-http';
+import { readAfterNotice, type OnNotice } from './vault-review';
+import { VaultHttp } from './vault-http';
 import { acknowledgeBatchNotices } from './vault-notice-acknowledgment';
-import type { BatchNotice } from './vault-outbox';
+import type { ReportedNotice } from './vault-outbox';
+import { handleVaultSocket } from './vault-socket-handler';
+import { readChangeNoticeDetails } from './vault-change-notices';
+import { VaultChanges } from './vault-changes';
 import { FileVaultStorage, localHouseholdScope } from './vault-storage';
 
 export { agentAvailable, socketPath } from './ipc-transport';
@@ -50,95 +49,32 @@ export type HouseholdCommand = z.input<typeof householdCommand>;
 type SocketCommand = VaultCommand | HouseholdCommand | { kind: 'lock-all' | 'rotate-ipc' };
 const lockAll = z.strictObject({ kind: z.literal('lock-all') });
 const rotateIpc = z.strictObject({ kind: z.literal('rotate-ipc') });
-const batchNoticeRequest = z.strictObject({
-  acceptBatchNotices: z.literal(true),
-  acceptHouseholdCapacity: z.literal(true).optional(),
-  command: z.unknown(),
-});
 // The 0.3.0 agent rejects the Household capacity extension before dispatch.
 const householdFrameRejected = z.strictObject({ error: z.literal('invalid_input'), field: z.literal('kind') });
-
-const confirmation = z.strictObject({ saved: z.literal(true) });
 const defaultConnectionIdleMs = 6 * 60_000;
-const publicCodes = new Set([
-  'account_mismatch',
-  'busy',
-  'cancelled',
-  'init_resume',
-  'keychain_unavailable',
-  'household_missing',
-  'household_scope_required',
-  'household_ledger_unreadable',
-  'invalid',
-  'ledger_missing',
-  'ledger_not_empty',
-  'login_required',
-  'not_enrolled',
-  'plan_changed',
-  'recovery_exists',
-  'recovery_write_failed',
-  'revoked',
-  'rotation_pending',
-  'sync_conflict',
-  'unlock_existing',
-  'vault_exists',
-  'vault_missing',
-]);
-
-function safeError(error: unknown) {
-  if (error instanceof VaultHttpError && error.code) {
-    const code = vaultHttpCodes.get(error.code);
-
-    if (code) {
-      return code;
-    }
-  }
-
-  if (error instanceof VaultHttpError || error instanceof AccountHttpError) {
-    if (error.status === 401) {
-      return 'login_required';
-    }
-
-    if (error.status === 429) {
-      return 'rate_limited';
-    }
-  }
-
-  if (error instanceof VaultError) {
-    return error.code === 'unsupported-version' ? 'ledger_upgrade_required' : error.code;
-  }
-
-  if (
-    error instanceof Error &&
-    (publicCodes.has(error.message) || financeErrors.has(error.message) || householdOperationErrors.has(error.message))
-  ) {
-    return error.message;
-  }
-
-  return 'unavailable';
-}
-
-const vaultHttpCodes = new Map([
-  ['household_history_limit', 'household_history_limit'],
-  ['rotation_required', 'rotation_pending'],
-  ['device_approval_required', 'device_approval_required'],
-  ['device_state_conflict', 'sync_conflict'],
-  ['sync_protocol_unsupported', 'ledger_upgrade_required'],
-  ['policy_migration_required', 'ledger_upgrade_required'],
-  ['vault_migration_retained', 'ledger_upgrade_required'],
-]);
 
 export type ReportBatch = (
-  notices: readonly BatchNotice[],
+  notices: readonly ReportedNotice[],
   acknowledge: (ids: readonly string[], signal?: AbortSignal) => Promise<void>,
 ) => Promise<void>;
 
-async function unavailableVault(directory: string, command: SocketCommand): Promise<z.infer<typeof vaultStatusReply>> {
+async function unavailableVault(directory: string, command: SocketCommand) {
+  if (command.kind === 'changes-list') {
+    const storage = await FileVaultStorage.open(directory);
+
+    return new VaultChanges(storage).list();
+  }
+
   if (command.kind === 'household') {
     await AccountCredentials.open(directory);
 
     const scope = await localHouseholdScope(directory, command.scopeId);
     const storage = await (scope ? FileVaultStorage.open(directory, scope) : undefined);
+
+    if (command.command.kind === 'changes-list') {
+      return storage ? new VaultChanges(storage).list() : { status: 'changes', changes: [] };
+    }
+
     const status = localVaultLockState(storage);
 
     if (command.command.kind === 'vault-status') {
@@ -197,9 +133,10 @@ export async function callVault(
   reportBatch?: ReportBatch,
 ) {
   try {
-    const capacity = command.kind === 'household' && isHouseholdLedgerCommand(command.command);
+    const capacity =
+      (command.kind === 'household' && isHouseholdLedgerCommand(command.command)) || command.kind === 'share-household';
 
-    if (capacity || command.kind === 'share-household') {
+    if (capacity) {
       const frame = { acceptBatchNotices: true, acceptHouseholdCapacity: true, command };
       const options = { frame, reportBatch, retryHouseholdFrame: true as const };
       const result = await requestVault(directory, command, signal, onNotice, options);
@@ -251,7 +188,7 @@ async function requestVault(
     return unavailableVault(directory, command);
   }
 
-  let reportedNotices: readonly BatchNotice[] = [];
+  let reportedNotices: readonly ReportedNotice[] = [];
   const iterator = frames(socket);
 
   try {
@@ -271,11 +208,9 @@ async function requestVault(
       const result = decodeVaultReply(frame.value);
 
       if ('batchNotices' in result) {
-        await reportBatch?.(result.batchNotices, (ids, lifetime = signal) =>
-          acknowledgeBatchNotices(directory, ids, lifetime, command.kind === 'household' ? command : undefined),
-        );
+        const delivered = await reportReceivedNotices(directory, command, result.batchNotices, signal, reportBatch);
 
-        reportedNotices = reportBatch ? result.batchNotices : [];
+        reportedNotices = delivered;
         const next = await iterator.next();
 
         frame = next;
@@ -310,93 +245,23 @@ async function requestVault(
   }
 }
 
-async function handle(socket: Socket, invoke: VaultAgent['invoke'], connectionIdleMs: number) {
-  const controller = new AbortController();
-  const iterator = frames(socket);
-  const abort = () => socket.destroy();
-  let notices: readonly BatchNotice[] = [];
-  let response: object | undefined;
-  let acceptHouseholdCapacity = false;
-
-  socket.on('error', () => controller.abort());
-  socket.once('close', () => controller.abort());
-
-  try {
-    const first = await iterator.next();
-
-    if (first.done) {
-      return;
-    }
-
-    const request = batchNoticeRequest.safeParse(first.value);
-
-    acceptHouseholdCapacity = request.data?.acceptHouseholdCapacity === true;
-
-    const result = await invoke(
-      request.success ? request.data.command : first.value,
-      (value) => send(socket, { notice: value }),
-      async (signal, passphrase?: string) => {
-        send(socket, { notice: { recoverySaved: true, passphrase } });
-        signal.addEventListener('abort', abort, { once: true });
-
-        try {
-          signal.throwIfAborted();
-          const frame = await iterator.next();
-
-          if (frame.done || !confirmation.safeParse(frame.value).success) {
-            throw new Error('cancelled');
-          }
-
-          signal.throwIfAborted();
-        } finally {
-          signal.removeEventListener('abort', abort);
-        }
-      },
-      controller.signal,
-      {
-        onBatchNotices: request.success
-          ? (value) => {
-              notices = value;
-            }
-          : undefined,
-        approve: (digest, signal, householdReview, financeReview) =>
-          waitForApproval(
-            socket,
-            iterator,
-            { approvalDigest: digest, householdReview, financeReview },
-            {
-              signal,
-              connectionSignal: controller.signal,
-              connectionIdleMs,
-            },
-          ),
-      },
-    );
-
-    response = acceptHouseholdCapacity ? result : legacyVaultReply(result);
-  } catch (error) {
-    if (error instanceof HouseholdCapacityError) {
-      response = householdCapacityFailureReply(error, acceptHouseholdCapacity);
-    } else if (error instanceof HouseholdImportRowsError) {
-      response = { error: error.message, issues: error.issues };
-    } else if (error instanceof InvalidFinanceInput) {
-      response = { error: 'invalid_input', field: error.field };
-    } else {
-      response = { error: safeError(error) };
-    }
-  } finally {
-    if (notices.length) {
-      send(socket, { batchNotices: notices });
-    }
-
-    if (response) {
-      await sendMessage(socket, response).catch(() => socket.destroy());
-    }
-
-    socket.end();
-
-    await iterator.return(undefined);
+async function reportReceivedNotices(
+  directory: string,
+  command: SocketCommand,
+  pending: readonly ReportedNotice[],
+  signal: AbortSignal,
+  report?: ReportBatch,
+) {
+  if (!report) {
+    return [];
   }
+
+  const scope = command.kind === 'household' ? command : undefined;
+  const notices = await readChangeNoticeDetails(directory, pending, signal, scope);
+
+  await report(notices, (ids, lifetime = signal) => acknowledgeBatchNotices(directory, ids, lifetime, scope));
+
+  return notices;
 }
 
 export async function startVaultSocket(
@@ -537,7 +402,7 @@ export async function startVaultSocket(
 
     const handling = authenticateServer(socket, identity!.secret)
       .then(async () => {
-        await handle(
+        await handleVaultSocket(
           socket,
           (input, notify, confirm, signal, options) => {
             if (retiring) {

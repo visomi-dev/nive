@@ -26,8 +26,9 @@ import {
 import { merchantReply, readMerchantCommand, writeMerchantCommand } from './merchant-protocol';
 import type { PairingNotice } from './vault-membership';
 import { paymentReminderCommand, paymentReminderReply } from './payment-reminder-protocol';
-import { batchNotices, maxBatchNotices } from './vault-outbox';
+import { reportedBatchNotices, maxBatchNotices } from './vault-outbox';
 import { pinWrappingSchema } from './vault-snapshot';
+import { changeCommands, changeReply } from './vault-change-protocol';
 import type { FileVaultStorage } from './vault-storage';
 
 const noticeSchema = z.union([
@@ -49,8 +50,9 @@ export const vaultStatusReply = z.strictObject({
 });
 export const vaultReply = z.union([
   z.strictObject({ notice: noticeSchema }),
-  z.strictObject({ batchNotices }),
+  z.strictObject({ batchNotices: reportedBatchNotices }),
   z.strictObject({ error: z.string(), field: z.string().optional() }),
+  changeReply,
   financeReply,
   merchantReply,
   paymentReminderReply,
@@ -78,6 +80,8 @@ const acknowledgeBatchCommand = z.strictObject({
   ids: z.array(z.uuid()).min(1).max(maxBatchNotices),
 });
 
+const batchNoticeDetails = acknowledgeBatchCommand.extend({ kind: z.literal('batch-notice-details') });
+
 export const householdActions = [
   joinCommand,
   unlockCommand,
@@ -85,6 +89,8 @@ export const householdActions = [
   statusCommand,
   discardBatchCommand,
   acknowledgeBatchCommand,
+  batchNoticeDetails,
+  ...changeCommands,
   readHouseholdCommand,
   writeHouseholdCommand,
   importHouseholdCommand,
@@ -102,6 +108,8 @@ export const vaultCommand = z.discriminatedUnion('kind', [
   statusCommand,
   discardBatchCommand,
   acknowledgeBatchCommand,
+  batchNoticeDetails,
+  ...changeCommands,
   z.strictObject({ kind: z.literal('bootstrap'), plan: bootstrapPlanSchema }),
   readFinanceCommand,
   writeFinanceCommand,
@@ -146,7 +154,9 @@ export function revokedVaultReply(kind: string, cause?: unknown) {
   throw new Error('revoked', { cause });
 }
 
-export function isHouseholdLedgerCommand(value: VaultCommand): value is HouseholdLedgerCommand {
+export function isHouseholdLedgerCommand<T extends VaultCommand>(
+  value: T,
+): value is Extract<T, HouseholdLedgerCommand> {
   return value.kind === 'household-read' || value.kind === 'household-write' || value.kind === 'household-import';
 }
 

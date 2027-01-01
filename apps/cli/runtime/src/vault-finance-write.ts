@@ -64,11 +64,13 @@ export async function writeFinanceChange(
   {
     approval,
     requireApproval,
+    newId,
     signal,
     write,
   }: {
     approval?: string | Approve;
     requireApproval: boolean;
+    newId: () => string;
     signal: AbortSignal;
     write: (ledger: Ledger, revision: number) => Promise<void>;
   },
@@ -112,7 +114,7 @@ export async function writeFinanceChange(
     });
   }
 
-  const applied = await applyChangePlan(ledger, plan, digest, () => crypto.randomUUID(), today);
+  const applied = await applyChangePlan(ledger, plan, digest, newId, today);
 
   if (changesDebtPlan) {
     requireDebtPlanCapacity(applied.ledger);

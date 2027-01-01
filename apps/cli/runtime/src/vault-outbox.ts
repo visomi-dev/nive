@@ -27,6 +27,11 @@ export const maxBatchNotices = 16;
 
 export const batchNotices = z.array(batchNotice).max(maxBatchNotices);
 
+export const reportedBatchNotices = z
+  .array(batchNotice.extend({ message: z.string().optional() }))
+  .max(maxBatchNotices);
+export type ReportedNotice = z.output<typeof reportedBatchNotices>[number];
+
 export type BatchNotice = z.infer<typeof batchNotice>;
 export type BatchNoticeCode = BatchNotice['code'];
 
@@ -83,6 +88,21 @@ export function activeNotices({ notices, outbox }: OutboxState) {
   });
 }
 
+export function isLedgerCleanup(write: PendingWrite) {
+  return syncWriteMembers(write).every(({ envelope }) => envelope.context.kind === 'tombstone');
+}
+
+export async function finishLedgerCleanup(cleanup: () => Promise<void>, publishedIntent: boolean) {
+  try {
+    await cleanup();
+  } catch (error) {
+    // The person's change was confirmed when the index was published.
+    if (!publishedIntent) {
+      throw error;
+    }
+  }
+}
+
 export function deferPendingPush(state: OutboxState, operationId: string) {
   const entry = state.outbox;
 
@@ -91,7 +111,10 @@ export function deferPendingPush(state: OutboxState, operationId: string) {
   }
 
   entry.pushDeferred = true;
-  addBatchNotice(state.notices, operationId, 'sync_push_deferred');
+
+  if (!isLedgerCleanup(entry.write)) {
+    addBatchNotice(state.notices, operationId, 'sync_push_deferred');
+  }
 }
 
 export function recordRejectedBatch(state: OutboxState & { pin: { cursor: number } }, operationId: string) {
@@ -102,11 +125,17 @@ export function recordRejectedBatch(state: OutboxState & { pin: { cursor: number
   }
 
   if (batchProvenUnpublished(entry.write, entry, state.pin.cursor)) {
-    addBatchNotice(state.notices, operationId, 'sync_batch_discarded');
+    if (!isLedgerCleanup(entry.write)) {
+      addBatchNotice(state.notices, operationId, 'sync_batch_discarded');
+    }
+
     delete state.outbox;
   } else if (!entry.outcomeUnknown) {
     entry.outcomeUnknown = true;
-    addBatchNotice(state.notices, operationId, 'sync_batch_pending');
+
+    if (!isLedgerCleanup(entry.write)) {
+      addBatchNotice(state.notices, operationId, 'sync_batch_pending');
+    }
   }
 }
 
@@ -114,7 +143,7 @@ export async function requireNoPendingBatch(storage: FileVaultStorage, id: strin
   const pending = await storage.pending(id);
 
   if (pending) {
-    throw new Error('sync_batch_pending');
+    throw new Error(isLedgerCleanup(pending) ? 'sync_cleanup_pending' : 'sync_batch_pending');
   }
 }
 
@@ -201,18 +230,26 @@ function matchesPendingHead(pin: ReplicaPin, pending: PendingWrite) {
   );
 }
 
-export async function reconcilePendingWrite(outbox: Outbox, pending: PendingWrite) {
+export async function reconcilePendingWrite(outbox: Outbox, pending: PendingWrite, retry = true) {
   const { storage, id, signal } = outbox;
   const { operationId } = pending;
   const accepted = await acknowledgePending(storage, id, operationId);
 
-  if (accepted || storage.batchOutcomeUnknown(id, operationId)) {
+  if (accepted) {
+    return;
+  }
+
+  if (storage.batchOutcomeUnknown(id, operationId)) {
     return;
   }
 
   const [pin, needsRebase] = await Promise.all([storage.pin(id), storage.requiresRebase(id, operationId)]);
 
   if (!needsRebase && matchesPendingHead(pin, pending)) {
+    if (!retry) {
+      return;
+    }
+
     try {
       await flushPendingWrite(outbox, operationId);
     } catch (error) {

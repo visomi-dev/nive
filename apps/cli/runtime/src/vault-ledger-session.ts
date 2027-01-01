@@ -8,6 +8,7 @@ import type { VaultHttp } from './vault-http';
 import { VaultLedger } from './vault-ledger';
 import type { installGrants, Roster } from './vault-membership';
 import type { Approve, vaultCommand, VaultCommand } from './vault-protocol';
+import type { ChangeIntent } from './vault-changes';
 import type { FileVaultStorage } from './vault-storage';
 
 type Membership = Awaited<ReturnType<typeof installGrants>> & { roster: Roster };
@@ -17,7 +18,7 @@ export function vaultLedgerSession(
   api: VaultHttp,
   custody: RuntimeCustody,
   signal: AbortSignal,
-  refresh: (signal: AbortSignal) => Promise<Membership>,
+  { refresh, intent }: { refresh: (signal: AbortSignal) => Promise<Membership>; intent?: ChangeIntent },
 ) {
   return {
     api,
@@ -25,7 +26,7 @@ export function vaultLedgerSession(
     signal,
     load: async (lifetime = signal) => {
       const membership = await refresh(lifetime);
-      const replica = new VaultLedger(storage, custody, membership, api, lifetime);
+      const replica = new VaultLedger(storage, custody, membership, api, { signal: lifetime, intent });
 
       return { membership, replica };
     },

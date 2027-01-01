@@ -317,6 +317,63 @@ ID and signed bytes if the write still matches the vault head. The server return
 the original receipt if it already accepted the change. The runtime confirms the
 save after verifying the change in history or a signed recovered snapshot.
 
+### Review changes that could not sync
+
+When a queued Personal or Household change loses to another device’s save, Nive
+keeps the whole change encrypted on this computer. Unlock the space to see what
+you tried to save. Locked notices only tell you that a change needs review.
+
+```sh
+nive changes list
+nive changes reapply --id <change-id>
+nive changes discard --id <change-id>
+nive changes list --scope <household-id> --json
+```
+
+Use `--household` to select the only linked Household. In MCP, use
+`nive_list_unsaved_changes`, `nive_reapply_change`, or
+`nive_discard_change`. Supply `id` to reapply or discard,
+and `scopeId` to select a Household. MCP marks review text that may
+come from a file or another person as untrusted.
+
+Reapply and discard ask you to approve. If your assistant cannot ask for approval,
+use a terminal. Reapply checks the latest data and keeps the original request and
+entry IDs. If an account was archived or someone changed the same entry, the
+copy stays available. For a changed entry you see the current and proposed values.
+
+If Nive cannot confirm whether the change was saved, it keeps the copy and
+blocks reapply. A gap in the available history can leave the outcome unknown.
+If you discard the copy, the change may already be in your synced data.
+A published ledger index confirms the change even if block cleanup is still
+pending. Blocks staged before the index publish do not make the change visible.
+If syncing recovers an interrupted staging batch, review the whole change
+before applying it again.
+
+Each space can hold 16 copies. Review or discard one before starting another when
+the space is full. The private `.changes` file sits beside the vault snapshot.
+It uses the linked device’s existing local draft key. Large imports use multiple
+encrypted parts within the same copy and keep the existing runtime import limits.
+Older runtimes open the same vault snapshot and ignore the review file.
+
+Locking and signing out keep the encrypted copies. Rewrapping the same device’s
+local keys keeps access to its copies. Unlinking or replacing an enrollment, a
+PIN reset that removes the device key, and losing Household access can erase
+local keys. The encrypted file stays in place, as notices do. Copies whose key
+is gone are shown as unavailable. Your vault can still open if the changes file
+is unreadable or incomplete. To save new changes, move the unreadable file to a
+backup name in the same private runtime directory. For Personal, rename
+`vault.json.changes` to `vault.json.changes.quarantine`. For Household, rename
+`household-<scope-id>.json.changes` to `household-<scope-id>.json.changes.quarantine`.
+Choose an unused backup name and keep the file. Leave the vault snapshot and
+notices in place, then retry. The runtime treats an absent changes file as empty
+and creates a fresh one when it needs to keep a change.
+
+Personal-to-Household sharing keeps its reservation and link recovery. Run the
+same share with both spaces unlocked to finish an interrupted share. Its original
+entry IDs prevent duplicate Household entries. Payment reminders and membership
+actions use their own server requests and do not enter the ledger queue. The
+runtime has no separate command that queues an invitation label.
+
 If the runtime cannot read a notice file or reports it as corrupt, close your
 MCP client and stop the detached vault agent for that runtime directory. In the
 same private directory, rename `vault.json.notices` to

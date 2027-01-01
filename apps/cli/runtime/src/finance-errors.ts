@@ -6,6 +6,7 @@ import { merchantCopy } from './merchant-copy';
 import { householdCapacityErrorMessage } from './household-capacity-copy';
 import { householdImportByteLimit, HouseholdImportRowsError } from './household-protocol';
 import { importReviewCopy } from './import-review-copy';
+import { changeErrors } from './vault-change-protocol';
 import { remindersOffMessage } from './payment-reminder-protocol';
 
 const copy = importReviewCopy();
@@ -15,6 +16,7 @@ export const vaultRelinkMessage =
 export const ledgerUpgradeMessage = 'Update the Nive runtime to open your accounts.';
 
 export const financeErrors = new Map([
+  ...changeErrors,
   ['file_path_invalid', 'Use an absolute path to a local file.'],
   ['file_read_invalid', 'Choose a readable regular file up to 5 MB.'],
   ['file_approval_denied', 'Approve the file path to let Nive read the file.'],
@@ -68,6 +70,7 @@ export const financeErrors = new Map([
     'We couldn’t confirm whether your changes synced. Review your synced data before using nive discard-pending-batch or nive household discard-pending-batch.',
   ],
   ['sync_push_deferred', 'This device couldn’t sync your changes. It will retry any changes that are still pending.'],
+  ['sync_cleanup_pending', 'A saved change is still clearing old data. Sync this space before saving another change.'],
   ['sync_notices_full', 'Review the pending sync notices, then try again.'],
   ['account_duplicate', 'This accountId is already in use. Choose a new UUID.'],
   ['movement_conflict', 'This movementId is already in use. Choose a new UUID.'],
