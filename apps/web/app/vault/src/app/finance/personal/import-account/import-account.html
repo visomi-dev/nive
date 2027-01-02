@@ -254,21 +254,23 @@
 </ng-template>
 
 <ng-template #previewRows>
-  @if (preview(); as review) {
-    @for (entry of rowView.previewRows(review.plan.rows, review.plan.group); track entry.position.row) {
+  @if (preview()) {
+    @for (item of previewEntries(); track item.entry.position.row) {
+      @let entry = item.entry;
       @let i = entry.position.row - 1;
-      @let row = review.plan.group.rows[i];
+      @let row = item.row;
+      @let statement = item.statement;
       @let kind = entry.paymentKind ?? row.kind;
-      @let invoice = row.source.format === 'cfdi';
-      @let canChange = invoice && !rowView.invoiceAlreadyRecorded(entry) && entry.allowedChoices.length > 0;
+      @let canChange = !statement && !rowView.invoiceAlreadyRecorded(entry) && entry.allowedChoices.length > 0;
       @let saves = entry.decision && entry.decision.action !== 'skip';
-      @let total = row.amountMinor && row.currency ? format(row.amountMinor, row.currency) : '';
-      <li class="border-b border-(--nive-muted)/25 py-2 last:border-b-0">
+      <li class="border-b border-(--nive-muted)/25 pt-2 last:border-b-0" [class.pb-2]="!statement">
         <div class="grid grid-cols-[minmax(0,1fr)_fit-content(45%)] items-start gap-x-3">
-          @if (invoice) {
-            <div class="min-w-0">
-              <p class="font-semibold">{{ rowView.invoiceTitle(row) }}</p>
+          <div class="min-w-0">
+            <p class="font-semibold" [class.wrap-anywhere]="!!statement">
+              {{ statement?.title ?? rowView.invoiceTitle(row) }}
+            </p>
 
+            @if (!statement) {
               <p class="workspace-entry-context">
                 <span>{{ rowView.invoiceResult(entry, row, targets(), locale) }}</span>
 
@@ -276,33 +278,71 @@
                   · {{ rowView.shortDate(row.date, locale) }}
                 }
               </p>
-            </div>
-          } @else {
-            <div class="min-w-0">
-              <ng-container *ngTemplateOutlet="exactValues; context: { $implicit: row, entry, kind }" />
-            </div>
-          }
+            }
+          </div>
 
-          @if (total) {
+          @if (item.total) {
             <p class="workspace-entry-value">
-              {{ paymentAmount(total, saves ? entry.settlementAmountMinor : undefined) }}
+              {{ paymentAmount(item.total, saves ? entry.settlementAmountMinor : undefined) }}
             </p>
           }
         </div>
 
-        @if (invoice && (saves || canChange)) {
+        @if (statement) {
+          <p class="workspace-entry-context wrap-anywhere">
+            @if (row.date) {
+              <time [attr.datetime]="row.date">{{ statement.date }}</time>
+            } @else {
+              {{ statement.date }}
+            }
+
+            @if (statement.account) {
+              · {{ statement.account }}
+            }
+
+            @if (statement.kind) {
+              · {{ statement.kind }}
+            }
+          </p>
+
+          @if (statement.result) {
+            <p class="text-sm wrap-anywhere">{{ statement.result }}</p>
+          }
+
+          @if (statement.warning) {
+            <p class="text-sm wrap-anywhere">{{ statement.warning }}</p>
+          }
+        }
+
+        @if (statement || saves || canChange) {
           <div class="grid grid-cols-[minmax(0,1fr)_fit-content(45%)] items-start gap-x-3">
-            <div class="min-w-0">
-              @if (saves) {
-                <details>
-                  <summary class="import-disclosure invoice-details ui-focus-ring">
+            <div class="min-w-0" [class.col-span-2]="!!statement">
+              @if (statement || saves) {
+                <details #disclosure (toggle)="statement?.open.set(disclosure.open)">
+                  <summary
+                    class="import-disclosure invoice-details ui-focus-ring"
+                    [class]="statement ? '-mx-1.5 px-1.5 -outline-offset-2' : ''"
+                    [attr.aria-label]="statement?.detailsLabel"
+                  >
                     <span class="workspace-entry-context underline" i18n="@@importViewDetails">View details</span>
                   </summary>
 
                   <div class="space-y-2 pb-2 text-sm">
-                    <ng-container *ngTemplateOutlet="invoiceFacts; context: { $implicit: row }" />
+                    @if (statement) {
+                      @if (statement.open()) {
+                        <ng-container *ngTemplateOutlet="facts; context: { $implicit: statement.facts() }" />
 
-                    <ng-container *ngTemplateOutlet="exactValues; context: { $implicit: row, entry, kind }" />
+                        @if (statement.originals().length) {
+                          <p class="font-semibold" i18n="@@importOriginalValues">Original values</p>
+
+                          <ng-container *ngTemplateOutlet="facts; context: { $implicit: statement.originals() }" />
+                        }
+                      }
+                    } @else {
+                      <ng-container *ngTemplateOutlet="invoiceFacts; context: { $implicit: row }" />
+
+                      <ng-container *ngTemplateOutlet="exactValues; context: { $implicit: row, entry, kind }" />
+                    }
                   </div>
                 </details>
               }
@@ -710,8 +750,12 @@
 </ng-template>
 
 <ng-template #invoiceFacts let-row>
+  <ng-container *ngTemplateOutlet="facts; context: { $implicit: rowView.invoiceFacts(row, fileName()) }" />
+</ng-template>
+
+<ng-template #facts let-facts>
   <dl class="grid gap-2">
-    @for (fact of rowView.invoiceFacts(row, fileName()); track fact.label) {
+    @for (fact of facts; track $index) {
       <div>
         <dt class="workspace-entry-context">{{ fact.label }}</dt>
 
@@ -722,9 +766,6 @@
 </ng-template>
 
 <ng-template #exactValues let-row let-entry="entry" let-kind="kind">
-  @if (row.source.format !== 'cfdi') {
-    {{ rowView.sourceLabel(row) }} ·
-  }
   {{ rowView.reasonLabel(entry) }}
   @if (entry.transfer; as transfer) {
     ·
@@ -741,10 +782,8 @@
       @case ('post') {
         @if (row.cfdi?.type === 'pending') {
           <span i18n="@@importSavePendingInvoice">Save pending invoice</span>
-        } @else if (row.source.format === 'cfdi') {
-          <span i18n="@@importConfirmSettlement">Confirm payment and add transaction</span>
         } @else {
-          <span i18n="@@importPost">Add movement</span>
+          <span i18n="@@importConfirmSettlement">Confirm payment and add transaction</span>
         }
       }
       @case ('settle') {

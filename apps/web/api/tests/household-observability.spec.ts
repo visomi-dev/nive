@@ -2,6 +2,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
+import { runtimeHouseholdInvitesRoute } from '@nive/household/access';
 import { initializeObservability } from '@visomi-stack/web-backend-shared';
 import { InMemorySpanExporter } from '@opentelemetry/sdk-trace';
 import { json, Router, type RequestHandler } from 'express';
@@ -11,6 +12,7 @@ import { createApp } from '../src/app';
 import type * as AuthRouter from '../src/auth/router';
 import type { AuthRuntime } from '../src/auth/runtime';
 import { householdContracts } from '../src/household/contracts';
+import { runtimeHouseholdInvitesContract } from '../src/household/runtime-invites';
 
 vi.mock('../src/auth/router', async (importOriginal) => {
   const actual = await importOriginal<typeof AuthRouter>();
@@ -24,6 +26,7 @@ const operationNames: Record<string, string> = {
   household_participants: 'household.participants.list',
   household_directory: 'household.directory.read',
   household_self: 'household.self.read',
+  household_runtime_invites: 'household.invite.runtime',
   household_invite_create: 'household.invite.create',
   household_invite_revoke: 'household.invite.revoke',
   household_enrollment: 'household.enrollment',
@@ -48,20 +51,37 @@ it('exports only reviewed span attributes for all Household routes and their con
     role: 'co-admin',
     code: 'SYNTHETIC-ENROLLMENT-CODE',
     error: 'Synthetic private storage error',
+    email: 'invitee@example.test',
+    secret: 'A'.repeat(43),
+    link: 'https://example.test/app/en/household/invite#secret=synthetic',
   };
   const spans = new InMemorySpanExporter();
+  const logs: string[] = [];
   const telemetry = initializeObservability({
     service: 'web-api',
     version: '0.0.1',
     environment: 'test',
-    destination: { write: () => undefined },
+    destination: {
+      write: (line) => {
+        logs.push(line);
+      },
+    },
     spanExporter: spans,
   });
   // Drive outcomes after the real app has matched its routes, without a database or an auth flow.
   const finish: RequestHandler = (request, response, next) => {
+    if (request.path === '/openapi.json') {
+      next();
+
+      return;
+    }
+
     switch (request.query['fixture']) {
       case 'success':
         response.status(204).end();
+        break;
+      case 'runtime-create':
+        response.json({ version: 1, action: 'create', id: sensitive.invitationId, secret: sensitive.secret });
         break;
       case 'error':
         next(new Error(sensitive.error));
@@ -92,7 +112,17 @@ it('exports only reviewed span attributes for all Household routes and their con
         .replace(':tenantId', sensitive.householdId)
         .replace(':scopeId', sensitive.scopeId)
         .replace(':id', template.includes('/members/') ? sensitive.memberId : sensitive.invitationId)}`;
-    const contracts = Object.values(householdContracts);
+    const doc = await fetch(`${origin}/openapi.json`);
+    const document: { paths: Record<string, unknown> } = await doc.json();
+    const documentedPath = `/vault${runtimeHouseholdInvitesRoute.replaceAll(/:([a-zA-Z]+)/g, '{$1}')}`;
+
+    expect(document.paths[documentedPath]).toMatchObject({
+      post: { operationId: 'household_runtime_invites', security: expect.any(Array), requestBody: expect.any(Object) },
+    });
+
+    spans.reset();
+
+    const contracts = [...Object.values(householdContracts), runtimeHouseholdInvitesContract];
 
     expect(contracts.map(({ operationId }) => operationId).sort()).toEqual(Object.keys(operationNames).sort());
 
@@ -118,6 +148,11 @@ it('exports only reviewed span attributes for all Household routes and their con
 
     await error.body?.cancel();
 
+    const runtime = path(runtimeHouseholdInvitesContract.path);
+    const created = await fetch(`${runtime}?fixture=runtime-create`, input);
+
+    await expect(created.json()).resolves.toMatchObject({ id: sensitive.invitationId, secret: sensitive.secret });
+
     await expect(fetch(`${invite}?fixture=cancelled`, input)).rejects.toThrow();
 
     const expected = [
@@ -128,6 +163,7 @@ it('exports only reviewed span attributes for all Household routes and their con
       })),
       { operation: 'household.invite.create', outcome: 'success', status: 204 },
       { operation: 'household.invite.create', outcome: 'error', status: 500 },
+      { operation: 'household.invite.runtime', outcome: 'success', status: 200 },
       { operation: 'household.invite.create', outcome: 'cancelled', status: 200 },
     ].map(({ operation, outcome, status }) => ({
       name: 'http.request',
@@ -136,9 +172,10 @@ it('exports only reviewed span attributes for all Household routes and their con
         operation,
         feature: 'household',
         outcome,
-        'error.category': { 403: 'forbidden', 204: 'none', 500: 'internal', 200: 'cancelled' }[
-          status as 403 | 204 | 500 | 200
-        ],
+        'error.category':
+          outcome === 'cancelled'
+            ? 'cancelled'
+            : { 403: 'forbidden', 204: 'none', 500: 'internal', 200: 'none' }[status as 403 | 204 | 500 | 200],
         'http.response.status_code': status,
       },
     }));
@@ -146,6 +183,10 @@ it('exports only reviewed span attributes for all Household routes and their con
 
     expect(exported.map(({ name, events, attributes }) => ({ name, events, attributes }))).toEqual(expected);
     expect(exported.every(({ status }) => !status.message)).toBe(true);
+
+    for (const value of Object.values(sensitive)) {
+      expect(logs.join('')).not.toContain(value);
+    }
   } finally {
     server.closeAllConnections();
 
