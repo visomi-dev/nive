@@ -70,6 +70,7 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_categorize_transaction',
       'nive_create_shopping_list',
       'nive_daily_summary',
+      'nive_discard_pending_changes',
       'nive_edit_transaction',
       'nive_get_merchant',
       'nive_household_account_add',
@@ -125,6 +126,7 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_list_payment_reminders',
       'nive_list_shopping',
       'nive_list_transactions',
+      'nive_lock_vault',
       'nive_mark_household_withdrawal',
       'nive_mark_payment_reminder_paid',
       'nive_postpone_payment_reminder',
@@ -139,6 +141,7 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_remove_payment_reminder',
       'nive_rename_account',
       'nive_review_merchant_matches',
+      'nive_sat_import',
       'nive_save_payment_reminder',
       'nive_set_account_balance',
       'nive_set_account_profile',
@@ -216,7 +219,6 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
         result: { error: 'login_required', message: 'Signed out. Run nive login.' },
       },
       { name: 'nive_household_status', args: {}, result: { status: 'not_enrolled' } },
-      { name: 'nive_vault_status', args: {}, result: { status: 'not_enrolled' } },
     ]) {
       await expect(client.callTool({ name, arguments: args })).resolves.toEqual({
         isError: 'error' in result,

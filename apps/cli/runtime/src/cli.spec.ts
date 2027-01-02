@@ -422,7 +422,7 @@ it('keeps the credential when the configured origin redirects to another host', 
   }
 });
 
-it('returns Personal and Household usage only on status over CLI and MCP', async () => {
+it('returns usage in CLI status and Household MCP status', async () => {
   await login();
 
   const scopeId = crypto.randomUUID();
@@ -438,14 +438,18 @@ it('returns Personal and Household usage only on status over CLI and MCP', async
 
   try {
     const personal = await run('status', '--json');
+    const vault = await run('vault-status', '--json');
     const household = await run('household', 'status', '--scope', scopeId, '--json');
 
     expect(JSON.parse(personal.stdout)).toMatchObject({ status: 'signed_in', space });
+    expect(JSON.parse(vault.stdout)).toMatchObject({ status: 'unlocked', space });
     expect(JSON.parse(household.stdout)).toMatchObject({ status: 'unlocked', space });
     const personalText = await run('status');
+    const vaultText = await run('vault-status');
     const householdText = await run('household', 'status', '--scope', scopeId);
 
     expect(personalText.stdout).toContain(warning);
+    expect(vaultText.stdout).toContain(warning);
     expect(householdText.stdout).toContain(warning);
 
     await client.connect(
@@ -456,14 +460,9 @@ it('returns Personal and Household usage only on status over CLI and MCP', async
       }),
     );
 
-    for (const [name, args] of [
-      ['nive_vault_status', {}],
-      ['nive_household_status', { scopeId }],
-    ] as const) {
-      await expect(client.callTool({ name, arguments: args })).resolves.toMatchObject({
-        structuredContent: { status: 'unlocked', space, spaceWarning: warning },
-      });
-    }
+    await expect(client.callTool({ name: 'nive_household_status', arguments: { scopeId } })).resolves.toMatchObject({
+      structuredContent: { status: 'unlocked', space, spaceWarning: warning },
+    });
 
     invoke.mockResolvedValue({ status: 'locked' });
     const locked = await run('status', '--json');

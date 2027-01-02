@@ -113,15 +113,25 @@ export class VaultAgent {
 
     try {
       const result = await this.withOperation(signal, async (lifetime) => {
-        if (value.kind === 'vault-status' && !this.custody) {
-          return { status: localVaultLockState(this.storage), ...this.pinWrapping() };
-        }
+        if (value.kind === 'vault-status') {
+          if (!this.custody) {
+            return { status: localVaultLockState(this.storage), ...this.pinWrapping() };
+          }
 
-        if (value.kind === 'vault-status' && value.space === 'only') {
-          const budget = AbortSignal.any([lifetime, AbortSignal.timeout(spaceReadBudgetMs)]);
-          const fields = await this.spaceStatus(budget);
+          if (value.space === 'only') {
+            const budget = AbortSignal.any([lifetime, AbortSignal.timeout(spaceReadBudgetMs)]);
+            const fields = await this.spaceStatus(budget);
 
-          return { status: 'unlocked', ...fields };
+            return { status: 'unlocked', ...fields };
+          }
+        } else if (value.kind === 'pending-batch-status') {
+          if (this.custody?.vault.state !== 'ready') {
+            throw new Error(localVaultLockState(this.storage));
+          }
+
+          const operationId = this.storage.pendingOperationId;
+
+          return operationId ? { status: 'pending_batch', operationId } : { status: 'no_pending_batch' };
         }
 
         if (this.household && (value.kind === 'merchant-read' || value.kind === 'merchant-write')) {
@@ -287,7 +297,7 @@ export class VaultAgent {
     const { head, roster } = membership;
 
     if (value.kind === 'discard-pending-batch') {
-      return ledger.discardPendingBatch();
+      return ledger.discardPendingBatch(value.expectedOperationId);
     }
 
     if (value.kind === 'vault-status') {

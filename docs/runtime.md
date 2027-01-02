@@ -305,16 +305,29 @@ unchanged. The runtime locks one hour after unlock even while you use it, limiti
 an agent can read or change data after a single PIN entry.
 `nive lock`, `nive logout`, and an agent restart discard unlocked custody.
 
+Your assistant can use `nive_vault_status` to check whether the Personal vault is unlocked, locked, revoked, or
+not enrolled. It shows the PIN protection mode for a linked vault and account, transaction, and budget counts
+while unlocked. When the server enables space warnings, it also shows usage and any warning.
+Checking an unlocked vault uses the same sync and idle timer behavior as `nive vault-status`.
+`nive_lock_vault` locks Personal on this computer without approval. Run `nive unlock` in your terminal to unlock it.
+Both tools work with the vault agent stopped and leave it stopped.
+
+`nive_discard_pending_changes` asks for approval in a form before discarding pending Personal changes on this
+computer. It checks what is pending before opening the form. If that change is replaced or cleared while the
+form is open, Nive discards nothing and asks you to review again. Changes already saved stay. If the vault is
+locked or there is nothing pending, the tool tells you without opening the form. If your assistant cannot show
+the form, run `nive discard-pending-batch` in your terminal. This command needs an unlocked Personal vault.
+
 `nive vault-status` shows pending sync notices for your personal vault. For a
 household, use `nive household status --scope <id>`. Both commands can show
 pending notices even when the vault agent is stopped. In MCP, a notice stays
 pending until stdout finishes writing the tool reply and the client makes
 another tool call in the same session. An MCP client that discards a reply
 after its own timeout can miss a notice. Check the vault status in the terminal
-for notices that are still pending. Both vault status commands accept `--json`.
-Their space warning and optional usage fields are also available through the
-`nive_vault_status` and `nive_household_status` MCP tools. The optional read has a
-short deadline and older servers omit it.
+for notices that are still pending. `nive status`, `nive vault-status`, and
+`nive household status` accept `--json` and include space information when the
+server provides it. The optional read has a short deadline. Your assistant can
+also check Household space with `nive_household_status`.
 
 If a save loses its connection, the runtime keeps the encrypted change. On the
 next sync it checks authenticated history and retries with the original operation
@@ -1344,6 +1357,7 @@ before enabling merchant writes. Older Personal clients reject the newer index. 
 | `nive_record_purchase`               | `requestId`, `listId`, selected `itemIds`, actual `amountMinor`, `date`, and optional `note` and `movementId`.                                    |
 | `nive_preview_file`                  | Absolute local `path` and optional CSV `delimiter`. Returns the format, headers, and up to five rows per worksheet.                               |
 | `nive_import_file`                   | `requestId`, `account`, `files` with absolute paths and per-file mappings for CSV/XLSX, and optional `exportPlan`.                                |
+| `nive_sat_import`                    | Absolute `path` to a local SAT folder or ZIP. Review and approve links to existing expenses in one form, or use `nive sat import`.                |
 | `nive_set_owner_rfc`                 | `requestId`, `rfc` (or `null` to clear), and optional `exportPlan`. Requires approval.                                                            |
 | `nive_prepare_import`                | Structured batch with `requestId`, up to eight account groups, and optional `exportPlan`. See [Personal finance imports](personal-import.md).     |
 | `nive_apply_plan`                    | `plan` in the generic format above, with optional `exportPlan`                                                                                    |

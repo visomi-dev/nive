@@ -150,10 +150,8 @@ async function unavailableVault(directory: string, command: SocketCommand): Prom
   if (reportsPersonalRevocation(command.kind)) {
     const storage = await FileVaultStorage.open(directory);
 
-    if (command.kind === 'vault-status' || storage.revoked) {
-      return command.kind === 'vault-status'
-        ? { status: localVaultLockState(storage) }
-        : revokedVaultReply(command.kind);
+    if (storage.revoked) {
+      return revokedVaultReply(command.kind);
     }
 
     if (isFinanceCommand(command.kind) || command.kind === 'payment-reminders') {
@@ -612,13 +610,15 @@ export async function startVaultSocket(
 }
 
 export function approveReviewedPlan(notice: Notice, digest: string) {
-  const isReview = 'approvalDigest' in notice;
+  if ('approvalDigest' in notice) {
+    if (notice.approvalDigest !== digest) {
+      throw new Error('plan_changed');
+    }
 
-  if (isReview && notice.approvalDigest !== digest) {
-    throw new Error('plan_changed');
+    return digest;
   }
 
-  return isReview ? digest : undefined;
+  return undefined;
 }
 
 export type CallPersonalVault = (...args: Parameters<typeof callVault>) => ReturnType<typeof callVault>;

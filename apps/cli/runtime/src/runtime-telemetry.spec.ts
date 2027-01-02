@@ -20,6 +20,7 @@ const dist = resolve(import.meta.dirname, '../../../../dist/apps/cli/runtime');
 const exec = promisify(execFile);
 const marker = 'SYNTHETIC_PRIVATE_RUNTIME_VALUE';
 const processTimeoutMs = 5_000;
+const vaultTools = ['nive_vault_status', 'nive_lock_vault', 'nive_discard_pending_changes'];
 
 it.each([
   [['accounts'], 'accounts list'],
@@ -111,7 +112,6 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
             !name.startsWith('nive_household_transfer_') &&
             !name.startsWith('nive_household_account_') &&
             !/^nive_household_recurring_(add|edit|pause|resume)$/.test(name) &&
-            name !== 'nive_vault_status' &&
             name !== 'nive_household_accounts' &&
             name !== 'nive_household_to_pay' &&
             name !== 'nive_to_pay' &&
@@ -128,7 +128,7 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
             ),
         )
         .sort(),
-    ).toEqual([...runtimeTools].sort());
+    ).toEqual([...runtimeTools, 'nive_sat_import', ...vaultTools].sort());
 
     await Promise.all([
       expect(cli(['telemetry', 'status'])).resolves.toMatchObject({ stdout: 'Runtime telemetry is off.\n' }),
@@ -173,6 +173,10 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
     await active.callTool({ name: 'nive_household_transfer_add', arguments: { value: { note: marker } } });
 
     await cli(['household', 'transfer', 'add', '--from', marker]).catch(() => undefined);
+
+    for (const name of vaultTools) {
+      await active.callTool({ name });
+    }
 
     if (requests.length < 2) {
       await once(reports, 'received', { signal: AbortSignal.timeout(processTimeoutMs) });
