@@ -1,4 +1,6 @@
 import {
+  isCfdiPaymentGroup,
+  type Currency,
   type ImportGroup,
   type ImportReconciliationDecision,
   type ImportReconciliationRow,
@@ -10,6 +12,14 @@ import {
 
 import { merchantExpenseSuggestion } from '../../merchants/merchant-view';
 import { formatLedgerDate } from '../ledger-view';
+
+export function availableImportAccounts(ledger: Ledger, group: ImportGroup, code?: Currency | null) {
+  const settlementOnly = isCfdiPaymentGroup(group);
+
+  return ledger.accounts.filter(
+    ({ archived, currency }) => (!archived || settlementOnly) && (!code || currency === code),
+  );
+}
 
 export const itemizationMessages = {
   too_many_items: $localize`:@@importTooManyItems:This invoice has over 200 items. You can save the total.`,

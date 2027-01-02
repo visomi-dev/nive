@@ -190,7 +190,7 @@ test(
       await expect(disclosure).toHaveJSProperty('open', true);
 
       await expect(importer.getByLabel('Local file', { exact: true })).toHaveAccessibleDescription(
-        'Bank statement (CSV or XLSX) or invoice (XML)',
+        'Choose invoices (XML) together or one bank statement (CSV or XLSX).',
       );
 
       await upload(debitFile);
