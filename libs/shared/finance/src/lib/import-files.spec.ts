@@ -74,6 +74,40 @@ async function workbookFiles() {
   return unzipSync(bytes);
 }
 
+it('reads a streaming XLSX with local ZIP64 sizes and central 32-bit sizes', async () => {
+  const files = await workbookFiles();
+  const [name] = Object.keys(files);
+  const zip = zipSync({ ...files, [name]: [files[name], { level: 0, extra: { 0xcafe: new Uint8Array(16) } }] });
+  const view = new DataView(zip.buffer);
+  const directory = view.getUint32(zip.length - 22 + 16, true);
+  const local = view.getUint32(directory + 42, true);
+  const localExtra = local + 30 + view.getUint16(local + 26, true);
+
+  // Patch only the local extra field into ZIP64 format.
+  view.setUint16(localExtra, 1, true);
+  view.setUint16(local + 4, 45, true);
+  view.setUint16(local + 8, 8, true);
+  view.setUint32(local + 18, 0xffffffff, true);
+  view.setUint32(local + 22, 0xffffffff, true);
+  view.setBigUint64(localExtra + 4, BigInt(files[name].byteLength), true);
+  view.setBigUint64(localExtra + 12, BigInt(files[name].byteLength), true);
+
+  const [table] = await readImportWorkbook(zip.buffer);
+
+  expect(table.rows).toEqual(expect.arrayContaining([expect.objectContaining({ row: 3 })]));
+});
+
+it('keeps strict UTF-8 decoding even for an unused XLSX entry', async () => {
+  const files = await workbookFiles();
+  const zip = zipSync({ 'unused.bin': strToU8('unused'), ...files });
+  const view = new DataView(zip.buffer);
+  const directory = view.getUint32(zip.length - 22 + 16, true);
+
+  zip[directory + 46] = 0xff;
+
+  await expect(readImportWorkbook(zip.buffer)).rejects.toThrow('file_table_invalid');
+});
+
 it('keeps worksheets distinct when their names normalize to the same locator', async () => {
   const files = await workbookFiles();
   const workbook = 'xl/workbook.xml';

@@ -18,6 +18,7 @@ import {
   type McpRequest,
 } from './bootstrap-mcp';
 import { fileImportToolDefinitions, importMcpFiles, previewMcpFile, setMcpOwnerRfc } from './file-import-mcp';
+import { importMcpInvoices, invoiceBatchTool } from './invoice-batch-mcp';
 import {
   financeToolDefinitions,
   isFinanceTool,
@@ -40,6 +41,7 @@ const tools = [
   ...paymentReminderTools,
   ...financeToolDefinitions,
   ...fileImportToolDefinitions,
+  invoiceBatchTool,
   ...householdToolDefinitions,
   ...merchantToolDefinitions,
   {
@@ -204,13 +206,13 @@ async function main(): Promise<void> {
       await transport.waitForAcknowledgments();
 
       const result = await session.run(request.signal, async (requiresApproval, markImportedText) => {
+        const context = { ...request, requiresApproval, markImportedText, reportBatch };
         const handle = isMerchantTool(params.name) ? runMerchantTool : runTool;
-        const value = await handle(params, server, directory, {
-          ...request,
-          requiresApproval,
-          markImportedText,
-          reportBatch,
-        });
+        const operation =
+          params.name === invoiceBatchTool.name
+            ? importMcpInvoices(params.arguments, server, directory, context)
+            : handle(params, server, directory, context);
+        const value = await operation;
 
         return notices.size
           ? { ...value, notices: [...notices].map(([id, code]) => ({ id, code, message: financeErrors.get(code) })) }
