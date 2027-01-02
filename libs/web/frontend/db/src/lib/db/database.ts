@@ -42,14 +42,30 @@ export class ReplicaDatabase extends Dexie {
   }
 }
 
+export function isStorageQuota(error: unknown): boolean {
+  const failure = error as { name?: unknown; inner?: { name?: unknown } | null } | null;
+
+  // Dexie can wrap the native quota error when a transaction aborts at commit.
+  return (
+    failure?.name === 'QuotaExceededError' ||
+    (failure?.name === 'AbortError' && failure.inner?.name === 'QuotaExceededError')
+  );
+}
+
 export function storageError(error: unknown): VaultError {
   if (error instanceof VaultError) {
     return error;
   }
 
-  const name = (error as { name?: unknown } | null)?.name;
+  if (isStorageQuota(error)) {
+    const quota = new VaultError('quota');
 
-  return new VaultError(name === 'QuotaExceededError' ? 'quota' : 'unavailable');
+    quota.name = 'QuotaExceededError';
+
+    return quota;
+  }
+
+  return new VaultError('unavailable');
 }
 
 /** Abort an in-flight write even after its last request succeeds, until IndexedDB commits it. */

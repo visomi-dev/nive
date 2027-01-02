@@ -114,7 +114,6 @@ const accountForm: SchemaFn<AccountDraft> = (path) => {
 })
 export class Accounts {
   private readonly store = inject(LedgerStore);
-  private readonly changes = inject(LedgerChanges);
   private readonly workspace = inject(VaultWorkspace);
   private readonly locale = inject(LOCALE_ID);
   private readonly state = inject(PersonalState, { optional: true });
@@ -134,6 +133,7 @@ export class Accounts {
   private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
   private readonly balanceInput = viewChild<ElementRef<HTMLInputElement>>('balanceInput');
 
+  protected readonly changes = inject(LedgerChanges);
   protected readonly debts = inject(ActivatedRoute).snapshot.data['debts'] === true;
 
   protected readonly createProfileFields = viewChild.required<AccountProfileFields>('createProfile');

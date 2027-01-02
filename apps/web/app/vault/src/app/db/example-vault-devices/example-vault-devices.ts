@@ -125,6 +125,11 @@ export class ExampleVaultDevices {
   protected readonly reviewCode = signal('');
   protected readonly approving = signal(false);
 
+  protected readonly recoveredVault = computed(
+    () =>
+      this.pairing.recoveryResults().some(({ status }) => status === 'recovered') ||
+      Boolean(this.pairing.recoveredFileIdentity()),
+  );
   protected readonly recoveryText = computed(() => {
     const material = this.pairing.recoveryInput();
 
@@ -188,6 +193,12 @@ export class ExampleVaultDevices {
 
   protected recoveryReturn(target: VaultTarget): UrlTree | undefined {
     return vaultPrivatePath(target) === vaultPrivatePath(this.target()) ? this.returnLink() : undefined;
+  }
+
+  protected opensPersonalVault(destination: string | UrlTree): boolean {
+    const url = typeof destination === 'string' ? destination : this.route.serializeUrl(destination);
+
+    return url.split(/[?#]/, 1)[0] === '/vault';
   }
 
   protected workspaceParams(target: VaultTarget) {

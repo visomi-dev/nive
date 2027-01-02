@@ -61,7 +61,7 @@ async function setup(url = listPath) {
         },
       ]),
       { provide: LedgerStore, useValue: { ledger } },
-      { provide: LedgerChanges, useValue: { busy: signal(false), save } },
+      { provide: LedgerChanges, useValue: { busy: signal(false), volatileWrite: () => false, save } },
       { provide: VaultWorkspace, useValue: { canWriteObject: () => true } },
       {
         provide: PersonalActivityState,

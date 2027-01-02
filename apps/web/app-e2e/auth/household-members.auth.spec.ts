@@ -147,7 +147,7 @@ async function recoverPersonalWhenHouseholdNeedsAFile(
 
   await expect(page.getByText('Needs a recovery file or has no backup.', { exact: true })).toBeVisible();
 
-  await page.getByRole('link', { name: 'Unlock your vault', exact: true }).click();
+  await page.getByRole('link', { name: 'View my Personal vault', exact: true }).click();
 
   await expect(page.getByRole('link', { name: 'Open personal finances', exact: true })).toBeVisible();
 
