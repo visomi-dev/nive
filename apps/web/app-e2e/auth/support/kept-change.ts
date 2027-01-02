@@ -2,6 +2,25 @@ import type { Page } from '@playwright/test';
 
 import { expect } from './fixtures';
 
+export async function mockVaultSpaceWarning(page: Page) {
+  await page.route('**/domains/private-resources/space-usage', (route) =>
+    route.fulfill({ json: { usedBytes: 840, limitBytes: 1000, historyCleanupEnabled: false } }),
+  );
+}
+
+export async function expectSeparateVaultNotices(page: Page) {
+  const space = page.locator('app-vault-space-notice').getByRole('status');
+  const change = keptChangeNotice(page);
+
+  await expect(space).toHaveText(/Your vault is 84% full/);
+
+  await expect(change).toBeVisible();
+
+  const [spaceBounds, changeBounds] = await Promise.all([space.boundingBox(), change.boundingBox()]);
+
+  expect(spaceBounds!.y + spaceBounds!.height).toBeLessThanOrEqual(changeBounds!.y);
+}
+
 export function keptChangeNotice(page: Page) {
   return page.locator('app-kept-change-review').getByRole('region');
 }

@@ -266,7 +266,9 @@ have mode `0700` and the file mode `0600`, both owned by your user.
 On Windows, the [private ACL checks](#windows-and-claude-desktop) apply. `status` checks the session
 with Nive and shows a masked email. `logout` revokes the session before removing the file.
 You can also end it from **Security → Sessions**, and the next `status` will remove the
-stale credential.
+stale credential. When your Personal vault is unlocked and the server offers space
+usage, `nive status` warns at 80%. `nive status --json` includes
+`space: { usedBytes, limitBytes }` whenever usage is available.
 
 ## Initialize or join a vault
 
@@ -305,7 +307,8 @@ an agent can read or change data after a single PIN entry.
 
 Your assistant can use `nive_vault_status` to check whether the Personal vault is unlocked, locked, revoked, or
 not enrolled. It shows the PIN protection mode for a linked vault and account, transaction, and budget counts
-while unlocked. Checking an unlocked vault uses the same sync and idle timer behavior as `nive vault-status`.
+while unlocked. When the server enables space warnings, it also shows usage and any warning.
+Checking an unlocked vault uses the same sync and idle timer behavior as `nive vault-status`.
 `nive_lock_vault` locks Personal on this computer without approval. Run `nive unlock` in your terminal to unlock it.
 Both tools work with the vault agent stopped and leave it stopped.
 
@@ -326,7 +329,10 @@ pending notices even when the vault agent is stopped. In MCP, a notice stays
 pending until stdout finishes writing the tool reply and the client makes
 another tool call in the same session. An MCP client that discards a reply
 after its own timeout can miss a notice. Check the vault status in the terminal
-for notices that are still pending.
+for notices that are still pending. `nive status`, `nive vault-status`, and
+`nive household status` accept `--json` and include space information when the
+server provides it. The optional read has a short deadline. Your assistant can
+also check Household space with `nive_household_status`.
 
 If a save loses its connection, the runtime keeps the encrypted change. On the
 next sync it checks authenticated history and retries with the original operation

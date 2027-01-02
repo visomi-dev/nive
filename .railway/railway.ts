@@ -76,7 +76,6 @@ export default defineRailway((context) => {
     ),
     replicas: { [region]: 1 },
     tracing: { enabled: false },
-    volumeMounts: { [postgresMount]: databaseVolume },
     deploy: { requiredMountPath: postgresMount },
     env: {
       PGDATA: `${postgresMount}/pgdata`,
@@ -87,6 +86,16 @@ export default defineRailway((context) => {
         'postgresql://${{POSTGRES_USER}}:${{POSTGRES_PASSWORD}}@${{RAILWAY_PRIVATE_DOMAIN}}:5432/${{POSTGRES_DB}}',
     },
   });
+
+  // The mount shorthand omits backup schedules, which an apply would remove.
+  appDatabase.volumeAttachments = {
+    [databaseVolume.name]: {
+      volume: databaseVolume.address,
+      mountPath: postgresMount,
+      volumeConfig: databaseVolume.config,
+      backupSchedules: ['DAILY', 'WEEKLY'],
+    },
+  };
 
   const brokerData = volume('redis-volume', { sizeMB: 50000, region });
   const broker = service('Redis', {
@@ -109,7 +118,7 @@ export default defineRailway((context) => {
     },
   });
 
-  const traces = volume('jaeger-data', { sizeMB: 1024, region });
+  const traces = volume('jaeger-volume', { sizeMB: 50000, region });
   const jaeger = service('jaeger', {
     source: image(
       'jaegertracing/jaeger:2.22.0@sha256:4d9387a02389204ef9a256cf291a36cfbae91983010e403b4d300202d07eff2a',

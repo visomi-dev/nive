@@ -60,10 +60,10 @@ const tools = new Map(
       }),
     },
     nive_household_status: tool(
-      'Check the local Household vault status. Specify scopeId when several Households are linked.',
+      'Check the Household vault status and space usage when available. Specify scopeId when several Households are linked.',
       householdScopeSelection,
       true,
-      () => ({ kind: 'vault-status' }),
+      () => ({ kind: 'vault-status', space: 'include' }),
     ),
     nive_household_create_profile: tool(
       'Create the profile for an already linked and unlocked Household with no ledger. Only the owner can create it. Choose the owner name, currency, and optional Household name with the person. Household members will see these details. Requires human approval. If a newer save prevents this change from syncing, review the current profile and enter the change again.',

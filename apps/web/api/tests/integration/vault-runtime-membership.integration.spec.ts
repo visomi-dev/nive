@@ -4,12 +4,15 @@ import {
   exampleWorkspaceTargetSchema,
   rosterSchema,
   syncReadBody,
+  vaultSpaceUsageBody,
+  vaultSpaceUsageVersion,
 } from '@visomi-stack/shared-db';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { membershipCrypto } from '../../src/db/device-proof';
+import * as opaque from '../../src/db/opaque';
 
-import { browserSession, enableBackupObjects, fixture, pairingNotice } from './support/persistence';
+import { backupObjects, browserSession, enableBackupObjects, fixture, pairingNotice } from './support/persistence';
 import {
   authorize,
   boot,
@@ -23,6 +26,7 @@ import {
 } from './support/vault';
 
 enableBackupObjects((objects) => objects);
+vi.stubEnv('VAULT_SPACE_WARNING', undefined);
 
 it.each(['bootstrap', 'join'] as const)('recognizes a runtime vault member after %s', async (mode) => {
   const f = await fixture();
@@ -92,4 +96,26 @@ it.each(['bootstrap', 'join'] as const)('recognizes a runtime vault member after
   const roster = rosterSchema.parse(result.body);
 
   expect(roster.devices.filter(({ localAgent }) => localAgent).map(({ id }) => id)).toEqual([device.id]);
+
+  const { key, pin } = await membershipHead(f.owner, target);
+  const version = vaultSpaceUsageVersion;
+  const authorization = authorize(device, key, pin.epoch, 'sync', {
+    body: vaultSpaceUsageBody(version, session.csrf),
+  });
+  const usage = vi.spyOn(opaque, 'readOpaqueUsage');
+  const remove = vi.spyOn(backupObjects!, 'delete');
+
+  try {
+    await expect(agent.call(`${vaultBase(target)}/space-usage`, 'POST', { version, authorization })).resolves.toEqual({
+      status: 200,
+      cache: 'no-store',
+      body: { enabled: false },
+    });
+
+    expect(usage).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+  } finally {
+    usage.mockRestore();
+    remove.mockRestore();
+  }
 });

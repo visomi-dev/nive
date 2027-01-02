@@ -12,7 +12,14 @@ import {
   joinHousehold,
   openHousehold,
 } from './support/household';
-import { captureKeptChange, keptChangeDialog, keptChangeNotice, useMineReview } from './support/kept-change';
+import {
+  captureKeptChange,
+  expectSeparateVaultNotices,
+  keptChangeDialog,
+  keptChangeNotice,
+  mockVaultSpaceWarning,
+  useMineReview,
+} from './support/kept-change';
 import { setupPersonalVault, vaultSync } from './support/ledger';
 import { openMoreOptions } from './support/more-options';
 import { encryptedLedger } from './support/sync-retry';
@@ -176,6 +183,8 @@ test(
     try {
       const member = await peer.newPage();
 
+      await mockVaultSpaceWarning(owner);
+
       await signup(owner);
 
       const email = await signup(member);
@@ -211,6 +220,10 @@ test(
       await expect(notice).toContainText('Another change was saved first.');
 
       await expect(review).toBeVisible();
+
+      await householdHome(owner);
+
+      await expectSeparateVaultNotices(owner);
 
       const kept = await encryptedLedger(owner);
 

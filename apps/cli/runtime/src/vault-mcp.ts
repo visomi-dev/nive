@@ -6,6 +6,7 @@ import type { McpRequest } from './bootstrap-mcp';
 import { financeFailure, InvalidFinanceInput } from './finance-errors';
 import { localVaultLockState, pendingBatchReply } from './vault-protocol';
 import { callVault, type ReportBatch } from './vault-socket';
+import { vaultSpaceStatusFields } from './vault-space-status';
 import { FileVaultStorage, pinWrappingSchema } from './vault-storage';
 
 const noInput = z.strictObject({});
@@ -14,7 +15,7 @@ const tools = new Map(
     nive_vault_status: {
       kind: 'vault-status',
       description:
-        'Check Personal vault status and PIN protection. See account, transaction, and budget counts while unlocked.',
+        'Check Personal vault status and PIN protection. While unlocked, see account, transaction, and budget counts and space usage when available.',
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     },
     nive_lock_vault: {
@@ -51,6 +52,7 @@ const vaultStatus = z.discriminatedUnion('status', [
     accounts: z.number().int().nonnegative(),
     transactions: z.number().int().nonnegative(),
     budgets: z.number().int().nonnegative(),
+    ...vaultSpaceStatusFields,
   }),
 ]);
 
@@ -119,9 +121,24 @@ async function readOrLockVault(
   reportBatch?: ReportBatch,
 ) {
   try {
-    const result = await callVault(directory, { kind }, signal, undefined, reportBatch);
+    const options = [signal, undefined, reportBatch] as const;
 
-    return kind === 'lock' ? lockReply.parse(result) : vaultStatus.parse(result);
+    if (kind === 'lock') {
+      const result = await callVault(directory, { kind }, ...options);
+
+      return lockReply.parse(result);
+    }
+
+    const result = await callVault(directory, { kind, space: 'include' }, ...options).catch((error: unknown) => {
+      // An agent predating space usage accepts the original status command.
+      if (error instanceof InvalidFinanceInput && ['input', 'space'].includes(error.field)) {
+        return callVault(directory, { kind }, ...options);
+      }
+
+      throw error;
+    });
+
+    return vaultStatus.parse(result);
   } catch (error) {
     // The socket client uses a VaultError for an absent agent. Agent replies use plain Errors.
     if (!(error instanceof VaultError) || error.code !== 'locked') {

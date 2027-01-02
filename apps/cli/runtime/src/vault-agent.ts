@@ -18,14 +18,12 @@ import type { RuntimeKeychain } from './vault-keychain';
 import type { ReportedNotice } from './vault-outbox';
 import { VaultLedger } from './vault-ledger';
 import { vaultLedgerSession, type VaultLedgerSession } from './vault-ledger-session';
-import { runVaultRuntimeCommand, retentionIntent } from './vault-command';
+import { checkHouseholdCommand, readRuntimeVaultSpace, runVaultRuntimeCommand, retentionIntent } from './vault-command';
 import { VaultChanges, type ChangeIntent } from './vault-changes';
 import { discardRetainedChange, readPendingBatchStatus, runRetainedChange } from './vault-change-review';
 import { initialKey } from './vault-membership';
 import {
   defaultUnlockIdle,
-  isHouseholdLedgerCommand,
-  type HouseholdLedgerCommand,
   maxUnlockDuration,
   localVaultLockState,
   reportsVaultRevocation,
@@ -116,19 +114,28 @@ export class VaultAgent {
 
     try {
       const result = await this.withOperation(signal, async (lifetime) => {
-        if (value.kind === 'vault-status' && !this.custody) {
-          return { status: localVaultLockState(this.storage), ...this.pinWrapping() };
-        }
+        if (value.kind === 'vault-status') {
+          if (!this.custody) {
+            return { status: localVaultLockState(this.storage), ...this.pinWrapping() };
+          }
 
-        if (value.kind === 'changes-list' || value.kind === 'pending-batch-status') {
+          if (value.space === 'only') {
+            const fields = await readRuntimeVaultSpace(
+              (budget) => VaultHttp.open(this.credentials, this.origin, budget),
+              this.storage,
+              this.custody,
+              lifetime,
+            );
+
+            return { status: 'unlocked', ...fields };
+          }
+        } else if (value.kind === 'changes-list' || value.kind === 'pending-batch-status') {
           return value.kind === 'changes-list'
             ? new VaultChanges(this.storage, this.custody).list()
             : readPendingBatchStatus(this.storage, this.custody);
         }
 
-        if (isHouseholdLedgerCommand(value)) {
-          return this.runHouseholdLedger(value, lifetime, options.approve);
-        }
+        checkHouseholdCommand(value, this.storage, this.household, this.custody);
 
         if (value.kind === 'changes-discard') {
           return discardRetainedChange(value.id, this.storage, this.custody, lifetime, options.approve);
@@ -270,26 +277,12 @@ export class VaultAgent {
     }
   }
 
-  private async runHouseholdLedger(
-    value: Extract<z.output<typeof vaultCommand>, HouseholdLedgerCommand>,
-    signal: AbortSignal,
-    approve?: Approve,
-  ) {
-    if (!this.household || !this.custody) {
-      throw new Error(this.household ? localVaultLockState(this.storage) : 'invalid');
-    }
-
-    const api = await VaultHttp.open(this.credentials, this.origin, signal);
-    const session = this.ledgerSession(api, signal, retentionIntent(value));
-
-    return runVaultRuntimeCommand(value, session, true, undefined, approve);
-  }
-
   private ledgerSession(api: VaultHttp, signal: AbortSignal, intent?: ChangeIntent) {
     const custody = this.requireCustody(api);
 
     return vaultLedgerSession(this.storage, api, custody, signal, {
       intent,
+      readSpace: () => readRuntimeVaultSpace(() => api, this.storage, custody, signal),
       refresh: async (lifetime) => {
         const membership = await refreshVaultMembership(api, custody, this.storage, this.household, lifetime);
 

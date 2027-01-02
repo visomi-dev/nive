@@ -5,6 +5,7 @@ export function startMcpApp(view: 'summary' | 'import' | 'household', version: s
     status?: string;
     error?: string;
     summary?: string;
+    spaceWarning?: string;
     unresolved?: { group: number; account: boolean; rows: number[] }[];
     data?: {
       summary?: {
@@ -238,6 +239,8 @@ export function startMcpApp(view: 'summary' | 'import' | 'household', version: s
 
     if (view === 'import') {
       renderImport(result, labels);
+    } else if (view === 'household' && typeof result.spaceWarning === 'string') {
+      add(details, 'p', result.spaceWarning, 'card');
     }
   }
 

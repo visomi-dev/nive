@@ -10,6 +10,7 @@ import { FileVaultStorage, localHouseholdScope, type PinWrapping } from './vault
 import { readPlanForApply } from './exported-plan';
 import { startAgent } from './start-agent';
 import { defaultUnlockIdle, maxUnlockDuration, type Notice } from './vault-protocol';
+import { spaceReadBudgetMs } from './vault-space-status';
 import { excludeRuntimeBackup } from './vault-keychain';
 import type { ReportedNotice } from './vault-outbox';
 import { requireTerminal, reviewInTerminal, reviewTerminal, terminalQuestion } from './terminal';
@@ -79,10 +80,11 @@ type Invoke = (
 
 export async function runVaultCommand(
   command: string,
-  options: { recovery?: string; for?: string; plan?: string; request?: string },
+  options: { recovery?: string; for?: string; plan?: string; request?: string; json?: boolean },
   { directory, origin, signal, output }: VaultTerminal,
 ) {
   const expected = new Map([
+    ['vault-status', 'json'],
     ['unlock', 'for'],
     ['bootstrap', 'plan'],
     ['pair', 'request'],
@@ -92,10 +94,11 @@ export async function runVaultCommand(
     throw new Error('usage');
   }
 
-  const invoke: Invoke = (value, notice) => callVault(directory, value, signal, notice, reportCliBatchNotice());
+  const invoke: Invoke = (value, notice) =>
+    callVault(directory, value, signal, notice, reportCliBatchNotice(options.json));
 
   if (command === 'lock' || command === 'vault-status') {
-    return localStatus(command, directory, invoke, output);
+    return localStatus(command, directory, invoke, output, options.json);
   }
 
   if (command === 'discard-pending-batch') {
@@ -182,13 +185,14 @@ function pairingNotice(output: VaultTerminal['output']) {
   };
 }
 
-function householdCommandScope(action: string, options: { scope?: string; for?: string }) {
+function householdCommandScope(action: string, options: { scope?: string; for?: string; json?: boolean }) {
   const parsedScope = z.uuid().optional().safeParse(options.scope);
 
   if (
     !parsedScope.success ||
     !['status', 'link', 'unlock', 'lock', 'discard-pending-batch'].includes(action) ||
-    (options.for !== undefined && action !== 'unlock')
+    (options.for !== undefined && action !== 'unlock') ||
+    (options.json !== undefined && action !== 'status')
   ) {
     throw new Error('usage');
   }
@@ -198,12 +202,12 @@ function householdCommandScope(action: string, options: { scope?: string; for?: 
 
 export async function runHouseholdCommand(
   action: string,
-  options: { scope?: string; for?: string },
+  options: { scope?: string; for?: string; json?: boolean },
   { directory, origin, signal, output }: VaultTerminal,
 ) {
   const scopeId = householdCommandScope(action, options);
   const invoke = (command: HouseholdCommand['command'], notice?: ReturnType<typeof pairingNotice>) =>
-    callVault(directory, { kind: 'household', scopeId, command }, signal, notice, reportCliBatchNotice());
+    callVault(directory, { kind: 'household', scopeId, command }, signal, notice, reportCliBatchNotice(options.json));
 
   if (action === 'discard-pending-batch') {
     const result = await invoke({ kind: action });
@@ -214,11 +218,18 @@ export async function runHouseholdCommand(
   if (action === 'status' || action === 'lock') {
     const kind = action === 'lock' ? 'lock' : 'vault-status';
     const running = await agentAvailable(directory);
-    const result = await (running ? invoke({ kind }) : localHouseholdStatus(kind, directory, scopeId));
+    const result = await (running
+      ? invoke(kind === 'vault-status' ? { kind, space: 'include' } : { kind })
+      : localHouseholdStatus(kind, directory, scopeId, options.json));
     const { status } = result;
 
-    output(`Household vault ${status.replaceAll('_', ' ')}.`);
-    showPinProtection(result, output);
+    if (options.json) {
+      output(JSON.stringify(result));
+    } else {
+      output(`Household vault ${status.replaceAll('_', ' ')}.`);
+      showPinProtection(result, output);
+      showSpaceWarning(result, output);
+    }
 
     return status === 'revoked' ? 1 : 0;
   }
@@ -277,7 +288,12 @@ function showDiscardResult(status: string, output: VaultTerminal['output']) {
   return 0;
 }
 
-async function localHouseholdStatus(kind: 'lock' | 'vault-status', directory: string, requested?: string) {
+async function localHouseholdStatus(
+  kind: 'lock' | 'vault-status',
+  directory: string,
+  requested?: string,
+  json = false,
+) {
   const scope = await localHouseholdScope(directory, requested);
 
   if (kind === 'lock') {
@@ -289,7 +305,7 @@ async function localHouseholdStatus(kind: 'lock' | 'vault-status', directory: st
   if (saved) {
     const notices = await new VaultChanges(saved).describeNotices(saved.batchNotices);
 
-    await writeCliBatchNotices(notices);
+    await writeCliBatchNotices(notices, json);
   }
 
   if (!saved || !saved.enrollment) {
@@ -304,6 +320,7 @@ async function localStatus(
   directory: string,
   invoke: Invoke,
   output: VaultTerminal['output'],
+  json = false,
 ) {
   const running = await agentAvailable(directory);
 
@@ -311,34 +328,52 @@ async function localStatus(
     const storage = await FileVaultStorage.open(directory);
     const revoked = kind === 'vault-status' && storage.revoked;
 
-    output(revoked ? 'Vault revoked.' : 'Vault locked.');
+    const status = revoked ? 'revoked' : 'locked';
+
+    output(json ? JSON.stringify({ status }) : `Vault ${status}.`);
 
     if (kind === 'vault-status') {
-      if (storage.enrollment) {
+      if (storage.enrollment && !json) {
         showPinProtection({ pinWrapping: storage.pinWrapping }, output);
       }
 
       const notices = await new VaultChanges(storage).describeNotices(storage.batchNotices);
 
-      await writeCliBatchNotices(notices);
+      await writeCliBatchNotices(notices, json);
     }
 
     return revoked ? 1 : 0;
   }
 
-  const result = await invoke({ kind });
+  const result = await invoke(kind === 'vault-status' ? { kind, space: 'include' } : { kind });
 
-  if (result.status === 'unlocked' && 'accounts' in result) {
-    output(
-      `Vault unlocked. ${result.accounts} accounts, ${result.transactions} transactions, ${result.budgets} budgets.`,
-    );
+  if (json) {
+    output(JSON.stringify(result));
   } else {
-    output(`Vault ${result.status.replaceAll('_', ' ')}.`);
+    const message =
+      result.status === 'unlocked' && 'accounts' in result
+        ? `Vault unlocked. ${result.accounts} accounts, ${result.transactions} transactions, ${result.budgets} budgets.`
+        : `Vault ${result.status.replaceAll('_', ' ')}.`;
+
+    output(message);
+    showPinProtection(result, output);
+    showSpaceWarning(result, output);
   }
 
-  showPinProtection(result, output);
-
   return result.status === 'revoked' ? 1 : 0;
+}
+
+export function showSpaceWarning(result: object, output: VaultTerminal['output']) {
+  if ('spaceWarning' in result && typeof result.spaceWarning === 'string') {
+    output(result.spaceWarning);
+  }
+}
+
+export async function accountVaultSpace(directory: string, signal: AbortSignal) {
+  const budget = AbortSignal.any([signal, AbortSignal.timeout(spaceReadBudgetMs)]);
+  const result = await callVault(directory, { kind: 'vault-status', space: 'only' }, budget).catch(() => undefined);
+
+  return result && 'space' in result ? { space: result.space, spaceWarning: result.spaceWarning } : {};
 }
 
 async function preparePinSetup(directory: string, signal: AbortSignal, output: VaultTerminal['output']) {

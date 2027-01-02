@@ -42,6 +42,7 @@ import { HouseholdSaveDeferred, type VaultTarget } from '../db/vault-contracts';
 import { VaultWorkspace } from '../db/vault-workspace';
 import { householdVaultScope } from '../db/vault-resource';
 import { vaultWorkspaceProviders } from '../db/vault-workspace-providers';
+import { VaultSpaceNotice } from '../shared/vault/space-notice/space-notice';
 import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
 import { VaultCeremony } from '../vault/ceremony/vault-ceremony';
 import { VaultUnlock } from '../vault/unlock/vault-unlock';
@@ -70,6 +71,7 @@ import { HouseholdRecovery } from './members/household-recovery';
     MoreOptions,
     LoadingStatus,
     VaultDevices,
+    VaultSpaceNotice,
     PinRetirement,
     PinRecoveryReview,
     KeptChangeReview,

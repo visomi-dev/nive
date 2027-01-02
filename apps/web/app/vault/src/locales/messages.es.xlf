@@ -5311,46 +5311,6 @@
           <context context-type="linenumber">91,93</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="vaultBatchOutcomeUnknown" datatype="html">
-        <source> We couldn’t confirm whether your changes synced. Check your synced data before trying again. </source>
-        <target>No pudimos confirmar si tus cambios se sincronizaron. Revisa tus datos antes de volver a intentarlo.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">93,96</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">95,97</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="personalVaultSyncConflict" datatype="html">
-        <source> Your change couldn’t sync. Load the synced version before editing again. </source>
-        <target>No pudimos sincronizar tu cambio. Carga la versión sincronizada antes de seguir editando.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">97,101</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultDiscardLocalBatch" datatype="html">
-        <source>Discard local copy and load synced version</source>
-        <target>Descartar la copia local y cargar la versión sincronizada</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">117,119</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">116,117</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="personalDiscardPending" datatype="html">
-        <source>Discard change and load synced version</source>
-        <target>Descartar cambio y cargar versión sincronizada</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">119,121</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="onboardingImportSaved" datatype="html">
         <source> Import complete </source>
         <target>Importación lista</target>
@@ -6134,22 +6094,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
           <context context-type="linenumber">85,87</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="householdConflictHelp" datatype="html">
-        <source>Load the synced version before editing again.</source>
-        <target>Carga la versión sincronizada antes de volver a editar.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">98,101</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="householdUseSynced" datatype="html">
-        <source>Discard changes and load synced version</source>
-        <target>Descartar cambios y cargar la versión sincronizada</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">118,120</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdPending" datatype="html">
@@ -13830,6 +13774,19 @@
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
           <context context-type="linenumber">147,148</context>
         </context-group>
+      </trans-unit>
+
+      <trans-unit id="vaultSpaceNoticeFull" datatype="html">
+        <source>Your vault is <x id="INTERPOLATION" equiv-text="{{ percent }}"/>% full.</source>
+        <target>Has usado el <x id="INTERPOLATION" equiv-text="{{ percent }}"/> % del espacio.</target>
+      </trans-unit>
+      <trans-unit id="vaultSpaceNoticeLimit" datatype="html">
+        <source>You can still see your data. Changes that need more space than you have left won’t save.</source>
+        <target>Puedes seguir viendo tus datos. Si un cambio no cabe en el espacio que queda, no podrás guardarlo.</target>
+      </trans-unit>
+      <trans-unit id="vaultSpaceNoticeDismiss" datatype="html">
+        <source>Dismiss for this session</source>
+        <target>Ocultar durante esta sesión</target>
       </trans-unit>
       <trans-unit id="keptChangeCloseReview" datatype="html">
         <source> Close review </source>

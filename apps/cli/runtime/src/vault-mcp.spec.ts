@@ -121,7 +121,23 @@ it.each([
   await expect(status()).resolves.toEqual(expected);
 });
 
-it('returns unlocked counts and sync notices over stdio and locks only Personal twice', async () => {
+it('keeps the status fields when an older agent rejects the space option', async () => {
+  const unlocked = { status: 'unlocked', accounts: 2, transactions: 5, budgets: 1 };
+  const call = vi
+    .spyOn(socket, 'callVault')
+    .mockRejectedValueOnce(new InvalidFinanceInput('input'))
+    .mockResolvedValueOnce(unlocked);
+  const request = { requestId: 1, signal: new AbortController().signal };
+
+  await expect(runVaultTool(statusTool, undefined, noForms, directory, request)).resolves.toEqual(unlocked);
+
+  expect(call.mock.calls.map(([, command]) => command)).toEqual([
+    { kind: 'vault-status', space: 'include' },
+    { kind: 'vault-status' },
+  ]);
+});
+
+it('returns unlocked counts, optional space and sync notices over stdio and locks only Personal twice', async () => {
   const storage = await FileVaultStorage.open(directory);
   const unlocked = {
     status: 'unlocked',
@@ -130,12 +146,20 @@ it('returns unlocked counts and sync notices over stdio and locks only Personal 
     budgets: 1,
     pinWrapping: 'pin-only-v1',
   } as const;
+  const withSpace = {
+    ...unlocked,
+    space: { usedBytes: 840, limitBytes: 1000 },
+    spaceWarning: 'Your vault is 84% full.',
+  };
   const notice = { id: crypto.randomUUID(), operationId: crypto.randomUUID(), code: 'sync_batch_discarded' } as const;
-  const invoke = vi.spyOn(VaultAgent.prototype, 'invoke').mockImplementationOnce(async (...args) => {
-    args[4]?.onBatchNotices?.([notice]);
+  const invoke = vi
+    .spyOn(VaultAgent.prototype, 'invoke')
+    .mockResolvedValueOnce(unlocked)
+    .mockImplementationOnce(async (...args) => {
+      args[4]?.onBatchNotices?.([notice]);
 
-    return unlocked;
-  });
+      return withSpace;
+    });
 
   await enroll(storage);
 
@@ -164,8 +188,10 @@ it('returns unlocked counts and sync notices over stdio and locks only Personal 
       });
     }
 
+    await expect(client.callTool({ name: statusTool })).resolves.toHaveProperty('structuredContent', unlocked);
+
     await expect(client.callTool({ name: statusTool })).resolves.toHaveProperty('structuredContent', {
-      ...unlocked,
+      ...withSpace,
       notices: [{ id: notice.id, code: notice.code, message: financeErrors.get(notice.code) }],
     });
 
@@ -191,7 +217,8 @@ it('returns unlocked counts and sync notices over stdio and locks only Personal 
     await expect(socket.agentAvailable(directory)).resolves.toBe(false);
 
     expect(invoke.mock.calls.map(([command]) => command)).toEqual([
-      { kind: 'vault-status' },
+      { kind: 'vault-status', space: 'include' },
+      { kind: 'vault-status', space: 'include' },
       { kind: 'acknowledge-batch-notices', ids: [notice.id] },
       { kind: 'lock' },
       { kind: 'lock' },

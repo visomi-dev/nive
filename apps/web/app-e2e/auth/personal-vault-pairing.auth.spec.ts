@@ -16,8 +16,10 @@ import {
 import {
   captureKeptChange,
   discardKeptChange,
+  expectSeparateVaultNotices,
   keptChangeDialog,
   keptChangeNotice,
+  mockVaultSpaceWarning,
   useMineReview,
 } from './support/kept-change';
 import { openLocalImporter } from './support/import';
@@ -123,6 +125,8 @@ test(
     test.setTimeout(360_000);
 
     await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+
+    await mockVaultSpaceWarning(page);
 
     await signup(page);
 
@@ -349,6 +353,13 @@ async function reviewOfflineExpense(page: Page, peer: Page, accountName: string)
   const dialog = keptChangeDialog(page);
 
   await expect(notice).toContainText('Demo Pharmacy');
+
+  await page
+    .getByRole('navigation', { name: 'Primary navigation' })
+    .getByRole('link', { name: 'Personal', exact: true })
+    .click();
+
+  await expectSeparateVaultNotices(page);
 
   await captureKeptChange(page, 'personal-message-en');
 

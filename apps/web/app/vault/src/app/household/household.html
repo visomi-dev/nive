@@ -141,6 +141,10 @@
     }
   }
 
+  @if (showOverview && !hiddenWorkspace) {
+    <app-vault-space-notice />
+  }
+
   @if (!shoppingLedger && hiddenWorkspace) {
     <ng-container [ngTemplateOutlet]="workspaceFeedback" />
   }

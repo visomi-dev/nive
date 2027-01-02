@@ -32,6 +32,7 @@ const safePaths = new Set([
   '/data/totals/members/0/paidMinor',
   '/data/totals/spentMinor',
   '/status',
+  '/spaceWarning',
   '/summary',
 ]);
 
