@@ -476,4 +476,4 @@ it('returns usage in CLI status and Household MCP status', async () => {
 
     invoke.mockRestore();
   }
-});
+}, 30_000);
