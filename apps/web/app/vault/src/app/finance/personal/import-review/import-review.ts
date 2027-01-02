@@ -28,13 +28,17 @@ import { WorkspaceBackLink } from '../../../shared/workspace-back-link';
 import { injectFinanceSaveFeedback } from '../../finance-save-notice';
 import { ImportAccount, type ReviewedImportAccount } from '../import-account/import-account';
 import { importAccountRetryMessage, importCapacityMessage } from '../ledger-changes';
+import { ImportFileNotices } from '../local-import/import-file-notices/import-file-notices';
+import type { InvoiceNotice } from '../local-import/local-invoices';
+
+import { invoiceDestinations } from './invoice-destinations';
 
 export type ApprovedImport = { plan: FinalizedImportReconciliationPlan; accountIds: (string | null)[] };
 type InvoicePosition = { group: number; row: number };
 
 @Component({
   selector: 'app-import-review',
-  imports: [ImportAccount, Button, Link, NavigationHeading, NgTemplateOutlet, WorkspaceBackLink],
+  imports: [ImportAccount, ImportFileNotices, Button, Link, NavigationHeading, NgTemplateOutlet, WorkspaceBackLink],
   templateUrl: './import-review.html',
 })
 export class ImportReview {
@@ -110,6 +114,23 @@ export class ImportReview {
 
     return this.activeInvoice() >= 0 ? 'invoices' : 'statements';
   });
+  protected readonly finalAccountGroups = computed(() => {
+    const plans = this.plans();
+    const byAccount = new Map<string | number, ImportAccount[]>();
+
+    for (const [index, editor] of this.accounts().entries()) {
+      const key = plans[index]?.accountId ?? index;
+      const group = byAccount.get(key);
+
+      if (group) {
+        group.push(editor);
+      } else {
+        byAccount.set(key, [editor]);
+      }
+    }
+
+    return [...byAccount.values()];
+  });
   protected readonly headingKey = computed(() => {
     const invoice = this.invoices()[this.activeInvoice()];
 
@@ -167,9 +188,22 @@ export class ImportReview {
   protected readonly complete = computed(
     () => this.plans().every((plan) => plan !== null) && this.plans().some((plan) => Boolean(plan?.accountId)),
   );
+  protected readonly proposedAccounts = computed(() =>
+    this.accounts().flatMap((editor) => {
+      const proposal = editor.proposedAccount();
+
+      return proposal ? [proposal] : [];
+    }),
+  );
+
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly invoiceFiles = input<readonly string[]>([], { alias: 'invoice-files' });
+  protected readonly groupedFinal = computed(() => this.page() === 'final' && this.invoiceFiles().length > 1);
 
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
   readonly fileName = input('', { alias: 'file-name' });
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly fileNotices = input<readonly InvoiceNotice[]>([], { alias: 'file-notices' });
   readonly visible = input(true);
   readonly standalone = input(false);
   readonly importFiles = output<void>();
@@ -289,8 +323,18 @@ export class ImportReview {
         return;
       }
 
+      if (this.invoiceFiles().length && this.complete()) {
+        await this.validatePlans(this.plans().filter((plan) => plan !== null));
+
+        if (this.destroy.destroyed) {
+          return;
+        }
+      }
+
       this.returnToFinal.set(false);
       this.step.set('final');
+    } catch (error) {
+      this.reviewError.set(this.reviewFailure(error));
     } finally {
       this.preparing.set(false);
     }
@@ -322,21 +366,7 @@ export class ImportReview {
     this.validating.set(true);
 
     try {
-      const accountIds = plans.map(({ accountId }) => accountId);
-      const destinations = accountIds.filter((id) => id !== null);
-
-      if (new Set(destinations).size !== destinations.length) {
-        throw new Error('account_conflict');
-      }
-
-      const plan = await validateImportReconciliation(this.before(), {
-        version: 1,
-        batch: { requestId: this.batch().requestId, groups: plans.map(({ group }) => group) },
-        rowOptions: this.options(),
-        rows: plans.flatMap(({ rows }, index) =>
-          rows.map((entry) => ({ ...entry, position: { ...entry.position, group: index + 1 } })),
-        ),
-      });
+      const { plan, accountIds } = await this.validatePlans(plans);
 
       if (this.destroy.destroyed || this.plans() !== pending) {
         feedback.reportFailure();
@@ -344,17 +374,10 @@ export class ImportReview {
         return;
       }
 
-      if (plans.length > 1) {
-        applyImportDecisions(this.before(), plan, accountIds);
-      }
-
       this.approved.emit({ plan, accountIds });
     } catch (error) {
       feedback.reportFailure(() => {
-        const message =
-          error instanceof LedgerMovementLimit
-            ? importCapacityMessage(this.before())
-            : importAccountRetryMessage(error);
+        const message = this.reviewFailure(error);
 
         if (message) {
           this.reviewError.set(message);
@@ -367,5 +390,56 @@ export class ImportReview {
     } finally {
       this.validating.set(false);
     }
+  }
+
+  private async validatePlans(plans: readonly ReviewedImportAccount[]): Promise<ApprovedImport> {
+    const { requestId } = this.batch();
+    const options = this.options();
+    const submitted = this.invoiceFiles().length
+      ? invoiceDestinations(requestId, plans, options)
+      : {
+          accountIds: plans.map(({ accountId }) => accountId),
+          plan: {
+            version: 1,
+            batch: { requestId, groups: plans.map(({ group }) => group) },
+            rowOptions: options,
+            rows: plans.flatMap(({ rows }, index) =>
+              rows.map((entry) => ({ ...entry, position: { ...entry.position, group: index + 1 } })),
+            ),
+          },
+        };
+    const { accountIds } = submitted;
+    const destinations = accountIds.filter((id) => id !== null);
+
+    if (new Set(destinations).size !== destinations.length) {
+      throw new Error('account_conflict');
+    }
+
+    const before = this.before();
+    const plan = await validateImportReconciliation(before, submitted.plan);
+
+    if (plans.length > 1) {
+      applyImportDecisions(before, plan, accountIds);
+    }
+
+    return { plan, accountIds };
+  }
+
+  private reviewFailure(error: unknown): string {
+    if (error instanceof LedgerMovementLimit) {
+      return importCapacityMessage(this.before());
+    }
+
+    const retry = importAccountRetryMessage(error);
+
+    if (retry || !this.invoiceFiles().length) {
+      return retry;
+    }
+
+    if (error instanceof Error && error.message === 'cfdi_payment_selection_invalid') {
+      return $localize`:@@importInvoicePaymentConflict:Check that the selected payments fit within each invoice balance.`;
+    }
+
+    return $localize`:@@importInvoiceBatchInvalid:These choices can’t be saved together. Check the accounts and choose each matching transaction only once.`;
   }
 }

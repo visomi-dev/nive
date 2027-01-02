@@ -4268,16 +4268,16 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalImportFileHelp" datatype="html">
-        <source>Bank statement (CSV or XLSX) or invoice (XML)</source>
-        <target>Estado de cuenta (CSV o XLSX) o factura (XML)</target>
+        <source>Choose invoices (XML) together or one bank statement (CSV or XLSX).</source>
+        <target>Elige tus facturas (XML) juntas o un solo estado de cuenta (CSV o XLSX).</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.html</context>
           <context context-type="linenumber">83,84</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalChooseFile" datatype="html">
-        <source>Choose file</source>
-        <target state="translated">Elegir archivo</target>
+        <source>Choose files</source>
+        <target state="translated">Elegir archivos</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.html</context>
           <context context-type="linenumber">101,103</context>
@@ -4776,8 +4776,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalImportStatement" datatype="html">
-        <source>Import bank statement</source>
-        <target>Importar estado de cuenta</target>
+        <source>Import files</source>
+        <target>Importar archivos</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.html</context>
           <context context-type="linenumber">136,138</context>
@@ -12466,30 +12466,58 @@
       <trans-unit id="importInvoiceItemsAvailable" datatype="html">
         <source>Add items to the saved expense</source>
         <target>Puedes agregar artículos al gasto guardado</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-row-view.ts</context>
+          <context context-type="linenumber">24</context>
+        </context-group>
       </trans-unit>
       <trans-unit id="importTooManyItems" datatype="html">
         <source>This invoice has over 200 items. You can save the total.</source>
         <target>Esta factura tiene más de 200 artículos. Puedes guardar el total.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-row-view.ts</context>
+          <context context-type="linenumber">16</context>
+        </context-group>
       </trans-unit>
       <trans-unit id="importInvalidItems" datatype="html">
         <source>We couldn’t use the invoice’s items. Check the total before saving.</source>
         <target>No pudimos leer los artículos de la factura. Revisa el total antes de guardar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-row-view.ts</context>
+          <context context-type="linenumber">17</context>
+        </context-group>
       </trans-unit>
       <trans-unit id="importItemsTotal" datatype="html">
         <source>The items don’t fit the expense total. Check the total before saving.</source>
         <target>Los artículos rebasan el total del gasto. Revisa el total antes de guardar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-row-view.ts</context>
+          <context context-type="linenumber">18</context>
+        </context-group>
       </trans-unit>
       <trans-unit id="importInvoiceItemCount" datatype="html">
         <source>Items on invoice · <x id="INTERPOLATION"/></source>
         <target>Artículos en la factura · <x id="INTERPOLATION"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.html</context>
+          <context context-type="linenumber">778</context>
+        </context-group>
       </trans-unit>
       <trans-unit id="importInvoiceUnitemized" datatype="html">
         <source>Not itemized · <x id="INTERPOLATION"/></source>
         <target>Sin desglosar · <x id="INTERPOLATION"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.html</context>
+          <context context-type="linenumber">783</context>
+        </context-group>
       </trans-unit>
       <trans-unit id="importLinkItems" datatype="html">
         <source>Add items to expense</source>
         <target>Agregar artículos al gasto</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-row-view.ts</context>
+          <context context-type="linenumber">109</context>
+        </context-group>
       </trans-unit>
       <trans-unit id="personalForHousehold" datatype="html">
         <source>For the Household</source>
@@ -14333,6 +14361,150 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-review/import-review.html</context>
           <context context-type="linenumber">112</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importRereadInvoices" datatype="html">
+        <source>Your data changed. Select the invoices again to review them with your current RFC.</source>
+        <target>Tus datos cambiaron. Vuelve a elegir las facturas para revisarlas con tu RFC actual.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
+          <context context-type="linenumber">51</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importMixedSelection" datatype="html">
+        <source>You selected invoices and a bank statement at the same time. Import them separately.</source>
+        <target>Elegiste facturas y un estado de cuenta a la vez. Impórtalos por separado.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import-errors.ts</context>
+          <context context-type="linenumber">12</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importStatementSelection" datatype="html">
+        <source>Choose your invoices together or one bank statement on its own.</source>
+        <target>Elige tus facturas juntas o un solo estado de cuenta.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import-errors.ts</context>
+          <context context-type="linenumber">13</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importInvoiceCountLimit" datatype="html">
+        <source>Choose up to 8 invoices at a time.</source>
+        <target>Elige hasta 8 facturas a la vez.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import-errors.ts</context>
+          <context context-type="linenumber">13</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importInvoiceBytesLimit" datatype="html">
+        <source>Choose invoices that add up to 5 MB or less.</source>
+        <target>Elige facturas que juntas pesen hasta 5 MB.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import-errors.ts</context>
+          <context context-type="linenumber">14</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importInvoiceGroupsLimit" datatype="html">
+        <source>This selection needs more than 8 account groups. Choose fewer invoices at a time.</source>
+        <target>Esta selección requiere más de 8 grupos por cuenta. Elige menos facturas a la vez.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import-errors.ts</context>
+          <context context-type="linenumber">15</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importExcludedFiles" datatype="html">
+        <source>Files left out</source>
+        <target>Archivos que quedaron fuera</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/import-file-notices/import-file-notices.ts</context>
+          <context context-type="linenumber">280</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importInvoiceTooLarge" datatype="html">
+        <source>Over 5 MB.</source>
+        <target>Pesa más de 5 MB.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-invoices.ts</context>
+          <context context-type="linenumber">18</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importNotInvoice" datatype="html">
+        <source>This file isn’t an invoice XML.</source>
+        <target>Este archivo no es una factura XML.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-invoices.ts</context>
+          <context context-type="linenumber">19</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importInvoiceDamaged" datatype="html">
+        <source>We couldn’t read this XML.</source>
+        <target>No pudimos leer este XML.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-invoices.ts</context>
+          <context context-type="linenumber">20</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importInvoiceCurrencyUnsupported" datatype="html">
+        <source>This invoice uses a currency Nive doesn’t support.</source>
+        <target>Esta factura usa una moneda que Nive no admite.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-invoices.ts</context>
+          <context context-type="linenumber">21</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importInvoiceNoMovement" datatype="html">
+        <source>This invoice has no movement to add.</source>
+        <target>Esta factura no tiene un movimiento que agregar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-invoices.ts</context>
+          <context context-type="linenumber">22</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importInvoiceRepeated" datatype="html">
+        <source>You already selected this invoice.</source>
+        <target>Ya elegiste esta factura.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-invoices.ts</context>
+          <context context-type="linenumber">23</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importInvoiceConflict" datatype="html">
+        <source>Another file has this folio with different details.</source>
+        <target>Otro archivo tiene este folio con datos distintos.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-invoices.ts</context>
+          <context context-type="linenumber">24</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importInvoiceAccountCurrency" datatype="html">
+        <source> Choose a <x id="INTERPOLATION" equiv-text="{{ code }}"/> account for this invoice. </source>
+        <target>Elige una cuenta en <x id="INTERPOLATION" equiv-text="{{ code }}"/> para esta factura.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.html</context>
+          <context context-type="linenumber">201</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importUseProposedAccount" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ item.account.name }}"/> (<x id="INTERPOLATION_1" equiv-text="{{ item.account.currency }}"/>, new) </source>
+        <target><x id="INTERPOLATION" equiv-text="{{ item.account.name }}"/> (<x id="INTERPOLATION_1" equiv-text="{{ item.account.currency }}"/>, nueva)</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-account/import-account.html</context>
+          <context context-type="linenumber">353</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importInvoicePaymentConflict" datatype="html">
+        <source>Check that the selected payments fit within each invoice balance.</source>
+        <target>Revisa que los pagos elegidos no rebasen el saldo de cada factura.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-review/import-review.ts</context>
+          <context context-type="linenumber">418</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importInvoiceBatchInvalid" datatype="html">
+        <source>These choices can’t be saved together. Check the accounts and choose each matching transaction only once.</source>
+        <target>No pudimos guardar estas opciones juntas. Revisa las cuentas y elige cada movimiento una sola vez.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-review/import-review.ts</context>
+          <context context-type="linenumber">421</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultSpaceNoticeFull" datatype="html">
