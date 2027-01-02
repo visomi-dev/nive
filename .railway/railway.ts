@@ -201,9 +201,6 @@ export default defineRailway((context) => {
       PRIVATE_S3_SECRET_KEY: ref(privateFiles, 'SECRET_ACCESS_KEY'),
       ...otlp,
       JAEGER_QUERY_URL: 'http://${{jaeger.RAILWAY_PRIVATE_DOMAIN}}:16686',
-      HOUSEHOLD_BLOCKS: 'on',
-      HOUSEHOLD_ACCOUNTS: 'on',
-      PAYMENT_REMINDERS: 'on',
       WEB_PUSH_PUBLIC_KEY: preserve(),
       WEB_PUSH_PRIVATE_KEY: preserve(),
     },
@@ -224,7 +221,6 @@ export default defineRailway((context) => {
     env: {
       // Railway forwards service variables to the Dockerfile as build args.
       APP_NAME: 'jobs-worker',
-      PAYMENT_REMINDERS: 'on',
       DATABASE_URL: appDatabase.env.DATABASE_URL,
       WEB_PUSH_PUBLIC_KEY: gateway.env.WEB_PUSH_PUBLIC_KEY,
       WEB_PUSH_PRIVATE_KEY: gateway.env.WEB_PUSH_PRIVATE_KEY,

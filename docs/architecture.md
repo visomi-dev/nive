@@ -163,11 +163,12 @@ If the time occurs twice, delivery uses the first occurrence. Postponing uses
 tomorrow at the chosen local time and keeps the monthly day for future reminders.
 Marking a reminder paid dismisses the occurrence without recording a movement.
 
-With `PAYMENT_REMINDERS=on`, the standalone `jobs-worker` checks its database
-and VAPID configuration, starts the sender and drains it before closing its pool.
-This mode can run independently of the assistant handler and Redis. The web server
-uses its own switch and VAPID configuration to advertise and accept new reminders.
-Existing reminders can be read and removed even with delivery turned off. There
+With a VAPID key pair, the standalone `jobs-worker` checks its database
+connection, starts the sender and drains it before closing its pool.
+It can deliver reminders independently of the assistant handler and Redis.
+The gateway and standalone API advertise and accept new reminders when configured
+with a VAPID pair. Without keys, both can still list and remove saved reminders.
+The worker skips payment delivery and exits cleanly if it has no other jobs. There
 is one poll in flight per process, with a 30-second interval after each batch and
 up to 12 claims per batch. The poll has an 11-second delivery budget and stops
 claiming when fewer than seven seconds remain. This reserves time for database
