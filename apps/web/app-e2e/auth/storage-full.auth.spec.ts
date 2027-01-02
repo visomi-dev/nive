@@ -2,19 +2,21 @@ import { rm } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 
 import { localCalendarDate } from '@nive/finance';
-import { chromium as chromiumLauncher, type CDPSession, type Locator, type Page } from '@playwright/test';
+import { syncPushRequestSchema } from '@visomi-stack/shared-db';
+import { chromium as chromiumLauncher, type Browser, type CDPSession, type Page, type Route } from '@playwright/test';
 
-import { expect, signup, test as authTest, waitForRequestWindow } from './support/fixtures';
+import { authClientHeaders, expect, signup, test as authTest, waitForRequestWindow } from './support/fixtures';
 import { addExpense, createHousehold, householdHome, householdPin, householdSync } from './support/household';
 import {
   createLedgerAccount,
+  navigateWithinVault,
   personalTopic,
   seedLedgerMovement,
   setupPersonalVault,
   vaultSync,
 } from './support/ledger';
 import { openMoreOptions } from './support/more-options';
-import { capture, expectVaultCopyFits } from './support/site-data-eviction';
+import { capture } from './support/site-data-eviction';
 import { encryptedLedger } from './support/sync-retry';
 
 const original = 'Libros de prueba';
@@ -26,13 +28,10 @@ const english = process.env['STORAGE_FULL_LOCALE'] === 'en';
 const locale = english ? 'en' : 'es';
 const pinLabel = english ? 'Your PIN' : 'Tu PIN';
 const synced = english ? 'Your data is synced' : 'Tus datos están sincronizados';
-const editorMessage = english
-  ? 'Your browser ran out of space before saving the change. Keep this form open and try saving again when there’s room.'
-  : 'Tu navegador se quedó sin espacio y no guardó el cambio. Deja abierto el formulario y vuelve a guardar cuando haya espacio.';
-const unlockMessage = english
-  ? 'Your browser ran out of space before saving the change. Free up space, unlock your vault, and make the change again.'
-  : 'Tu navegador se quedó sin espacio y no guardó el cambio. Libera espacio, desbloquea tu bóveda y vuelve a hacer el cambio.';
-const checkNarrowCopy = english || Boolean(process.env['SITE_DATA_EVICTION_CAPTURE_DIR']);
+const unsavedMessage = english
+  ? "This change isn't saved yet. Keep Nive open until you're back online."
+  : 'Este cambio aún no se guarda. No cierres Nive hasta que vuelva internet.';
+const pushPath = '**/sync/push';
 
 const test = authTest.extend({
   context: async (
@@ -80,9 +79,8 @@ test.beforeEach(async ({ context }) => {
 test(
   'Personal keeps saved expenses when a local edit hits the storage quota',
   { tag: ['@personal', '@sync'] },
-  async ({ page, browserName }) => {
-    test.setTimeout(180_000);
-
+  async ({ page, browser, browserName }) => {
+    test.setTimeout(300_000);
     const account = 'Cuenta de prueba';
     const date = localCalendarDate();
 
@@ -104,59 +102,17 @@ test(
 
     await openSpace(page, 'personal', personalPin);
 
-    const row = (note: string) => page.locator('[data-movement-row]').filter({ hasText: note });
-    const openEditor = async () => {
-      await personalTopic(page, 'movements');
+    await exerciseQuota(page, browser, browserName === 'chromium', 'personal', personalPin);
 
-      await expect(row(original)).toContainText('$8.50');
-
-      await expect(row(unchanged)).toContainText('$7.25');
-
-      await row(original).getByRole('link').click();
-
-      const options = await openMoreOptions(page.locator('app-personal-movements section'));
-
-      await options.getByRole('button', { name: english ? 'Edit' : 'Editar', exact: true }).click();
-    };
-
-    await openEditor();
-
-    const scope = page.locator('app-personal-movements');
-
-    await rejectAndRetryEdit(page, browserName === 'chromium', {
-      space: 'personal',
-      noteLabel: english ? 'Note' : 'Nota',
-      saveLabel: english ? 'Save changes' : 'Guardar cambios',
-      alert: scope.getByRole('alert'),
-      success: english ? 'Saved to your data.' : 'Guardado en tus datos.',
-      reopen: async () => {
-        await openSpace(page, 'personal', personalPin);
-
-        await openEditor();
-      },
-    });
-
-    await waitForRequestWindow(16);
-
-    await openSpace(page, 'personal', personalPin);
-
-    await personalTopic(page, 'movements');
-
-    await expect(row(edited)).toHaveCount(1);
-
-    await expect(row(edited)).toContainText('$18');
-
-    await expect(row(unchanged)).toContainText('$7.25');
-
-    await expect(row(original)).toHaveCount(0);
+    await expect(vaultSync(page)).toHaveText(synced);
   },
 );
 
 test(
   'Household keeps saved expenses when a local edit hits the storage quota',
   { tag: ['@household', '@sync'] },
-  async ({ page, browserName }) => {
-    test.setTimeout(180_000);
+  async ({ page, browser, browserName }) => {
+    test.setTimeout(300_000);
 
     await signup(page);
 
@@ -178,167 +134,347 @@ test(
 
     await openSpace(page, 'household', householdPin);
 
-    const row = (note: string) => page.getByRole('link', { name: new RegExp(note) });
-    const openEditor = async () => {
-      await expect(row(original)).toContainText('$8.50');
+    await exerciseQuota(page, browser, browserName === 'chromium', 'household', householdPin);
 
-      await expect(row(unchanged)).toContainText('$8.50');
-
-      await row(original).click();
-
-      const options = await openMoreOptions(page);
-
-      await options.getByRole('link', { name: english ? 'Edit' : 'Editar', exact: true }).click();
-    };
-
-    await openEditor();
-
-    await rejectAndRetryEdit(page, browserName === 'chromium', {
-      space: 'household',
-      noteLabel: english ? 'Description' : 'Descripción',
-      saveLabel: english ? 'Save transaction' : 'Guardar movimiento',
-      alert: page.locator('app-household-ledger-view').getByRole('alert'),
-      reopen: async () => {
-        await openSpace(page, 'household', householdPin);
-
-        await openEditor();
-      },
-    });
-
-    await waitForRequestWindow(16);
-
-    await openSpace(page, 'household', householdPin);
-
-    await expect(row(edited)).toHaveCount(1);
-
-    await expect(row(edited)).toContainText('$18');
-
-    await expect(row(unchanged)).toContainText('$8.50');
-
-    await expect(row(original)).toHaveCount(0);
+    await expect(vaultSync(page)).toHaveText(synced);
   },
 );
 
-async function openSpace(page: Page, space: 'personal' | 'household', pin: string) {
+type Space = 'personal' | 'household';
+
+async function openSpace(page: Page, space: Space, pin: string) {
+  await waitForRequestWindow(24);
+
   await page.goto(`/app/${locale}/${space}`);
+
+  await expect(page.getByLabel(pinLabel, { exact: true })).toBeVisible(householdSync);
 
   await page.getByLabel(pinLabel, { exact: true }).fill(pin);
 
   await expect(vaultSync(page)).toHaveText(synced, householdSync);
 }
 
-async function rejectAndRetryEdit(
-  page: Page,
-  chromium: boolean,
-  options: {
-    space: string;
-    noteLabel: string;
-    saveLabel: string;
-    alert: Locator;
-    success?: string;
-    reopen: () => Promise<void>;
-  },
-) {
-  const { space, noteLabel, saveLabel, alert, success } = options;
-  const note = page.getByLabel(noteLabel, { exact: true });
-  const amount = page.getByLabel(english ? 'Amount' : 'Monto', { exact: true });
-  const save = page.getByRole('button', { name: saveLabel, exact: true });
-  const saved = page.getByText(success ?? edited, { exact: true }).first();
-  const locked = page.getByRole('status').filter({ hasText: unlockMessage });
+async function movementList(page: Page, space: Space) {
+  if (space === 'personal') {
+    await personalTopic(page, 'movements');
+  } else if (!new URL(page.url()).pathname.endsWith('/household')) {
+    await navigateWithinVault(page, `/app/${locale}/household`);
+  }
+}
 
-  await expect(note).toHaveValue(original);
+function movementRow(page: Page, space: Space, note: string) {
+  return space === 'personal'
+    ? page.locator('[data-movement-row]').filter({ hasText: note })
+    : page.getByRole('link', { name: new RegExp(note) });
+}
 
-  await note.fill(edited);
+function movementEditorCopy(space: Space) {
+  const personalCopy = english ? { note: 'Note', save: 'Save changes' } : { note: 'Nota', save: 'Guardar cambios' };
+  const householdCopy = english
+    ? { note: 'Description', save: 'Save transaction' }
+    : { note: 'Descripción', save: 'Guardar movimiento' };
 
-  await amount.fill(updatedAmount);
+  return space === 'personal' ? personalCopy : householdCopy;
+}
 
-  const previous = await encryptedLedger(page);
-  const units = previous.filter(({ store }) => store === 'units').flatMap(({ values }) => values);
-  const outbox = previous.filter(({ store }) => store === 'outbox').flatMap(({ values }) => values);
+async function editMovement(page: Page, space: Space, from: string, to: string) {
+  await movementList(page, space);
 
-  expect(units.length).toBeGreaterThan(0);
-  expect(outbox).toHaveLength(0);
+  const personal = space === 'personal';
+  const copy = movementEditorCopy(space);
+  const row = movementRow(page, space, from);
 
-  let pushes = 0;
+  await (personal ? row.getByRole('link') : row).click();
 
-  page.on('request', (request) => {
-    if (new URL(request.url()).pathname.endsWith('/sync/push')) {
-      pushes += 1;
-    }
+  const menu = await openMoreOptions(personal ? page.locator('app-personal-movements section') : page);
+
+  await menu.getByRole(personal ? 'button' : 'link', { name: english ? 'Edit' : 'Editar', exact: true }).click();
+
+  const note = page.getByLabel(copy.note, { exact: true });
+
+  await expect(note).toHaveValue(from);
+
+  await note.fill(to);
+
+  await page.getByLabel(english ? 'Amount' : 'Monto', { exact: true }).fill(updatedAmount);
+
+  await page.getByRole('button', { name: copy.save, exact: true }).click();
+}
+
+async function expectMovement(page: Page, space: Space, note: string, previous: string) {
+  await movementList(page, space);
+
+  const row = movementRow(page, space, note);
+
+  await expect(row).toHaveCount(1, householdSync);
+
+  await expect(row).toContainText('$18');
+
+  await expect(movementRow(page, space, previous)).toHaveCount(0);
+
+  await expect(movementRow(page, space, unchanged)).toContainText(space === 'personal' ? '$7.25' : '$8.50');
+}
+
+async function exerciseQuota(page: Page, browser: Browser, chromium: boolean, space: Space, pin: string) {
+  // Start a fresh browser context from a copy taken before any quota edit.
+  const storageState = await page.context().storageState({ indexedDB: true });
+  const witness = await browser.newContext({
+    baseURL: new URL(page.url()).origin,
+    extraHTTPHeaders: authClientHeaders(),
+    storageState,
+    serviceWorkers: 'block',
   });
 
-  const quota = await failQuota(page, chromium);
+  await witness.route('**://www.gonive.com/**', (route) => route.abort());
+
+  const other = await witness.newPage();
+  const notice = page.getByRole('status').filter({ hasText: unsavedMessage });
+  const continued = 'Libros sin interrupción';
+  const waiting = 'Libros al reconectar';
+  const recovered = 'Libros con espacio';
+  const before = await encryptedLedger(page);
+  let quota = await failQuota(page, chromium);
 
   try {
-    await save.click();
+    const push = await holdOnlinePush(page);
 
-    await expect.poll(quota.errors).toContain('QuotaExceededError');
+    try {
+      await editMovement(page, space, original, edited);
 
-    if (chromium) {
-      await expect(locked).toHaveText(unlockMessage);
+      await push.requested;
 
-      await expect(page.getByLabel(pinLabel, { exact: true })).toBeVisible();
+      await expect.poll(quota.errors).toContain('QuotaExceededError');
 
-      await expect(save).toHaveCount(0);
+      await expect(notice).toHaveCount(0);
+
+      const protection = await unloadProtected(page);
+
+      expect(protection).toBe(true);
+    } finally {
+      push.release();
+    }
+
+    await expect(vaultSync(page)).toHaveText(synced, householdSync);
+
+    await expect(notice).toHaveCount(0);
+
+    const whileFull = await encryptedLedger(page);
+
+    expect(isDeepStrictEqual(unitRecords(whileFull), unitRecords(before))).toBe(true);
+
+    await expect(page.getByLabel(pinLabel, { exact: true })).toHaveCount(0);
+
+    await expectMovement(page, space, edited, original);
+
+    if (space === 'personal') {
+      await expect(
+        page.getByText(english ? 'Saved to your data.' : 'Guardado en tus datos.', { exact: true }),
+      ).toBeVisible();
+    }
+
+    await movementRow(page, space, edited).scrollIntoViewIfNeeded();
+
+    await capture(page, `${space}-saved-online`);
+
+    await openSpace(other, space, pin);
+
+    await expectMovement(other, space, edited, original);
+
+    // Keep the disk full through the reload and verify the change arrives from the server.
+    if (!chromium) {
+      await quota.restore();
+    }
+
+    await openSpace(page, space, pin);
+
+    await expectMovement(page, space, edited, original);
+
+    if (!chromium) {
+      const injectedQuota = await failQuota(page, false);
+
+      quota = injectedQuota;
+    }
+
+    await waitForRequestWindow(30);
+
+    const bodies: string[] = [];
+    const loseResponse = async (route: Route) => {
+      bodies.push(route.request().postData()!);
+
+      if (bodies.length === 1) {
+        const response = await route.fetch();
+
+        expect(response.ok()).toBe(true);
+
+        await route.abort('failed');
+      } else {
+        expect(bodies.at(-1) === bodies[0]).toBe(true);
+
+        await route.continue();
+      }
+    };
+
+    await page.route(pushPath, loseResponse);
+
+    await editMovement(page, space, edited, continued);
+
+    await expect.poll(() => bodies.length, householdSync).toBeGreaterThan(1);
+
+    await expect(vaultSync(page)).toHaveText(synced, householdSync);
+
+    await page.unroute(pushPath, loseResponse);
+
+    await waitForRequestWindow(30);
+
+    const unavailable = (route: Route) => route.abort('failed');
+
+    if (space === 'personal') {
+      await page.context().setOffline(true);
     } else {
-      await expect(alert).toHaveText(editorMessage);
-
-      await expect(note).toHaveValue(edited);
-
-      await expect(amount).toHaveValue(updatedAmount);
-
-      await expect(save).toBeEnabled();
-
-      await alert.scrollIntoViewIfNeeded();
+      await page.route(pushPath, unavailable);
     }
 
-    const afterRejection = await encryptedLedger(page);
+    await editMovement(page, space, continued, waiting);
 
-    expect(
-      isDeepStrictEqual(ledgerRecordState(afterRejection), ledgerRecordState(previous)),
-      'Saved ledger records and outbox after the rejected edit',
-    ).toBe(true);
-    expect(pushes).toBe(0);
+    await expect(notice).toBeVisible(householdSync);
 
-    if (checkNarrowCopy) {
-      await expectVaultCopyFits(page, chromium ? locked : alert);
+    await expect(notice).toHaveCount(1);
+
+    await expect(page.getByLabel(pinLabel, { exact: true })).toHaveCount(0);
+
+    const protectedEdit = await unloadProtected(page);
+
+    expect(protectedEdit).toBe(true);
+
+    if (space === 'household') {
+      await expect(page.getByRole('button', { name: movementEditorCopy(space).save, exact: true })).toBeDisabled();
     }
 
-    await capture(page, `${space}-quota-error`);
+    await capture(page, `${space}-offline-notice`);
+
+    await waitForRequestWindow(24);
+
+    await lockWithHeldWrite(page);
+
+    await expect(notice).toBeVisible();
+
+    const protectedWhileLocked = await unloadProtected(page);
+
+    expect(protectedWhileLocked).toBe(true);
+
+    if (space === 'personal') {
+      await page.context().setOffline(false);
+    } else {
+      await page.unroute(pushPath, unavailable);
+    }
+
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+
+    await page.getByLabel(pinLabel, { exact: true }).fill(pin);
+
+    await expect(vaultSync(page)).toHaveText(synced, householdSync);
+
+    await expect(notice).toHaveCount(0, householdSync);
+
+    await expect.poll(() => unloadProtected(page), householdSync).toBe(false);
+
+    await expectMovement(page, space, waiting, continued);
+
+    await openSpace(other, space, pin);
+
+    await expectMovement(other, space, waiting, continued);
   } finally {
+    await page.context().setOffline(false);
+
     await quota.restore();
+
+    await witness.close();
   }
 
   if (chromium) {
-    await waitForRequestWindow(22);
+    await expect
+      .poll(() => checkIndexedDbQuota(page), { timeout: 40_000, intervals: [1_000, 2_000, 4_000] })
+      .toBeNull();
 
-    await options.reopen();
-
-    await expect(note).toHaveValue(original);
-
-    await note.fill(edited);
-
-    await amount.fill(updatedAmount);
+    await page.evaluate(() => {
+      indexedDB.deleteDatabase('e2e-quota-probe');
+    });
   }
 
-  await save.click();
+  await waitForRequestWindow(18);
+
+  const pushed = page.waitForResponse(
+    (response) => response.ok() && response.url().endsWith('/sync/push'),
+    householdSync,
+  );
+
+  await editMovement(page, space, waiting, recovered);
+
+  const receipt = await pushed;
+  const { writes } = syncPushRequestSchema.parse(receipt.request().postDataJSON());
+
+  const save = page.getByRole('button', { name: movementEditorCopy(space).save, exact: true });
 
   await expect(save).toHaveCount(0, householdSync);
 
-  await expect(saved).toBeVisible(householdSync);
-
-  await expect(alert.filter({ hasText: editorMessage })).toHaveCount(0);
-
   await expect(vaultSync(page)).toHaveText(synced, householdSync);
 
-  expect(pushes).toBeGreaterThan(0);
+  await expectMovement(page, space, recovered, waiting);
+
+  const after = await encryptedLedger(page);
+  const units = unitRecords(after).flatMap(({ values }) => values);
+
+  expect(after.flatMap(({ store, values }) => (store === 'outbox' ? values : []))).toHaveLength(0);
+  expect(writes.every(({ envelope }) => units.some((unit) => isDeepStrictEqual(unit, envelope)))).toBe(true);
 }
 
-function ledgerRecordState(stores: Awaited<ReturnType<typeof encryptedLedger>>) {
-  return stores
-    .filter(({ store }) => store === 'units' || store === 'outbox')
-    .map((store) => JSON.stringify(store))
-    .sort();
+async function holdOnlinePush(page: Page) {
+  let release!: () => void;
+  let reportRequest!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const requested = new Promise<void>((resolve) => {
+    reportRequest = resolve;
+  });
+
+  await page.route(
+    pushPath,
+    async (request) => {
+      const response = await request.fetch();
+
+      expect(response.ok()).toBe(true);
+      reportRequest();
+
+      await held;
+
+      await request.fulfill({ response });
+    },
+    { times: 1 },
+  );
+
+  return { requested, release };
+}
+
+function unloadProtected(page: Page) {
+  return page.evaluate(() => {
+    const event = new Event('beforeunload', { cancelable: true });
+
+    window.dispatchEvent(event);
+
+    return event.defaultPrevented;
+  });
+}
+
+async function lockWithHeldWrite(page: Page) {
+  // Page visibility changes invoke the real vault lock without replacing the document.
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+
+  await expect(page.getByLabel(pinLabel, { exact: true })).toBeVisible(householdSync);
+}
+
+function unitRecords(rows: Awaited<ReturnType<typeof encryptedLedger>>) {
+  return rows.filter(({ store }) => store === 'units');
 }
 
 async function failQuota(page: Page, chromium: boolean) {
@@ -369,7 +505,7 @@ async function failQuota(page: Page, chromium: boolean) {
     IDBObjectStore.prototype.put = function (...args: Parameters<typeof put>) {
       const transaction = this.transaction;
 
-      if (!nativeQuota && this.name === 'outbox' && transaction.db.name.startsWith('visomi-sync:')) {
+      if (!nativeQuota && transaction.db.name.startsWith('visomi-sync:')) {
         const error = new DOMException('Synthetic IndexedDB storage quota reached', 'QuotaExceededError');
 
         errors.push(error.name);
@@ -403,20 +539,24 @@ async function failQuota(page: Page, chromium: boolean) {
     };
   }, chromium);
 
+  let restored = false;
+
   return {
     errors: () => state.evaluate(({ errors }) => errors),
     restore: async () => {
+      if (restored) {
+        return;
+      }
+
+      restored = true;
+
       if (cdp) {
         await cdp.send('Storage.overrideQuotaForOrigin', { origin });
 
         await cdp.detach();
-
-        await page.evaluate(() => {
-          indexedDB.deleteDatabase('e2e-quota-probe');
-        });
+      } else {
+        await state.evaluate(({ restore }) => restore());
       }
-
-      await state.evaluate(({ restore }) => restore());
 
       await state.dispose();
     },

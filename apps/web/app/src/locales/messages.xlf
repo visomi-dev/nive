@@ -3820,14 +3820,14 @@
         <source>Wait a moment and try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/vault-workspace.ts</context>
-          <context context-type="linenumber">299</context>
+          <context context-type="linenumber">292</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultUnlockReady" datatype="html">
         <source>Try unlocking again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/vault-workspace.ts</context>
-          <context context-type="linenumber">300</context>
+          <context context-type="linenumber">293</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdSaveUnconfirmed" datatype="html">
@@ -7572,42 +7572,42 @@
         <source>Your accounts and saved plans are out of space. Review your saved data and try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/ledger-changes.ts</context>
-          <context context-type="linenumber">110</context>
+          <context context-type="linenumber">106</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalLedgerBlockLimit" datatype="html">
         <source>This transaction and its saved history are out of space.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/ledger-changes.ts</context>
-          <context context-type="linenumber">114</context>
+          <context context-type="linenumber">110</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalActionInvalid" datatype="html">
         <source>Check the details you entered and try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/ledger-changes.ts</context>
-          <context context-type="linenumber">118</context>
+          <context context-type="linenumber">114</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalActionError" datatype="html">
         <source>We couldn&apos;t save this. Try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/ledger-changes.ts</context>
-          <context context-type="linenumber">121</context>
+          <context context-type="linenumber">117</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalLedgerUpgradeRequired" datatype="html">
         <source>Update Nive on the web and on your device to open your accounts.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/ledger-changes.ts</context>
-          <context context-type="linenumber">125</context>
+          <context context-type="linenumber">121</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importMovementLimit" datatype="html">
         <source>You can add at most <x id="remaining" equiv-text="remainingLedgerMovements(ledger)"/> of these rows. Choose Skip row for the extras, then review again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/ledger-changes.ts</context>
-          <context context-type="linenumber">129</context>
+          <context context-type="linenumber">125</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalActivityAssistantMark" datatype="html">
@@ -8095,7 +8095,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.ts</context>
-          <context context-type="linenumber">528</context>
+          <context context-type="linenumber">529</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/shopping/shopping.html</context>
@@ -8497,7 +8497,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.ts</context>
-          <context context-type="linenumber">341</context>
+          <context context-type="linenumber">342</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalVoid" datatype="html">
@@ -8511,63 +8511,63 @@
         <source>Mark as a household transfer?</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.ts</context>
-          <context context-type="linenumber">338</context>
+          <context context-type="linenumber">339</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalHouseholdWithdrawalHelp" datatype="html">
         <source>Your balance stays the same. This movement counts as a transfer.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.ts</context>
-          <context context-type="linenumber">339</context>
+          <context context-type="linenumber">340</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalVoidTitle" datatype="html">
         <source>Void movement?</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.ts</context>
-          <context context-type="linenumber">505</context>
+          <context context-type="linenumber">506</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalVoidDescription" datatype="html">
         <source>You’ll still see the transaction in the list. It will no longer count toward balances, totals or budgets.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.ts</context>
-          <context context-type="linenumber">506</context>
+          <context context-type="linenumber">507</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalConfirmFact" datatype="html">
         <source><x id="label" equiv-text="label"/>: <x id="value" equiv-text="value"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.ts</context>
-          <context context-type="linenumber">507</context>
+          <context context-type="linenumber">508</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalVoidAction" datatype="html">
         <source>Void movement</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.ts</context>
-          <context context-type="linenumber">509</context>
+          <context context-type="linenumber">510</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalConfirmDifference" datatype="html">
         <source><x id="label" equiv-text="label"/>: <x id="before" equiv-text="value"/> → <x id="after" equiv-text="edited[index].value"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.ts</context>
-          <context context-type="linenumber">519</context>
+          <context context-type="linenumber">520</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalConfirmEdit" datatype="html">
         <source>Confirm movement edit</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.ts</context>
-          <context context-type="linenumber">525</context>
+          <context context-type="linenumber">526</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalConfirmEditIdentity" datatype="html">
         <source><x id="kind" equiv-text="kind.value"/> · <x id="date" equiv-text="date.value"/> · <x id="account" equiv-text="account.value"/> · <x id="amount" equiv-text="amount.value"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.ts</context>
-          <context context-type="linenumber">526</context>
+          <context context-type="linenumber">527</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalOverviewShortcuts" datatype="html">
@@ -10077,7 +10077,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-entry-form.ts</context>
-          <context context-type="linenumber">286</context>
+          <context context-type="linenumber">281</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAccountSaveFailed" datatype="html">
@@ -10995,91 +10995,91 @@
         <source>Choose a date on or after the account’s opening date.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-entry-form.ts</context>
-          <context context-type="linenumber">114</context>
+          <context context-type="linenumber">113</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAccountRecurring" datatype="html">
         <source>Pause or change the recurring expenses that use this account first.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-entry-form.ts</context>
-          <context context-type="linenumber">116</context>
+          <context context-type="linenumber">115</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAccountDuplicate" datatype="html">
         <source>Choose a different account name.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-entry-form.ts</context>
-          <context context-type="linenumber">118</context>
+          <context context-type="linenumber">117</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAccountLimit" datatype="html">
         <source>Your Household can keep up to 20 accounts.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-entry-form.ts</context>
-          <context context-type="linenumber">120</context>
+          <context context-type="linenumber">119</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAccountInvalidDetails" datatype="html">
         <source>Check the name, amount and opening date.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-entry-form.ts</context>
-          <context context-type="linenumber">122</context>
+          <context context-type="linenumber">121</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAccountChooseAvailable" datatype="html">
         <source>Choose an available Household account.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-entry-form.ts</context>
-          <context context-type="linenumber">124</context>
+          <context context-type="linenumber">123</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdTransferDifferent" datatype="html">
         <source>Choose two different accounts.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-entry-form.ts</context>
-          <context context-type="linenumber">126</context>
+          <context context-type="linenumber">125</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAccountsDisabled" datatype="html">
         <source>You can’t add an account yet.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-entry-form.ts</context>
-          <context context-type="linenumber">128</context>
+          <context context-type="linenumber">127</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAccountAmountInvalid" datatype="html">
         <source>Enter a valid amount.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-entry-form.ts</context>
-          <context context-type="linenumber">130</context>
+          <context context-type="linenumber">129</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAccountCapacity" datatype="html">
         <source>Your Household has reached its transaction limit.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-entry-form.ts</context>
-          <context context-type="linenumber">132</context>
+          <context context-type="linenumber">131</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRecurringAlreadyPosted" datatype="html">
         <source>This expense has already been recorded for this month.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-entry-form.ts</context>
-          <context context-type="linenumber">134</context>
+          <context context-type="linenumber">133</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRecurringMonth" datatype="html">
         <source>Choose a date in the original month for this recurring expense.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-entry-form.ts</context>
-          <context context-type="linenumber">136</context>
+          <context context-type="linenumber">135</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdExpenseItemsTotal" datatype="html">
         <source>Enter an amount that covers the items.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-entry-form.ts</context>
-          <context context-type="linenumber">138</context>
+          <context context-type="linenumber">137</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/expense-items/expense-items-editor.ts</context>
@@ -11090,14 +11090,14 @@
         <source>Your details are still in this form. Try saving again when you’re connected and the upload has finished.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-entry-form.ts</context>
-          <context context-type="linenumber">276</context>
+          <context context-type="linenumber">271</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdSaveError" datatype="html">
         <source>Couldn’t save the change. Check the details and try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-entry-form.ts</context>
-          <context context-type="linenumber">292</context>
+          <context context-type="linenumber">287</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/purchases/household-purchases.ts</context>
@@ -11503,7 +11503,7 @@
         <source>Your household change was saved.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.ts</context>
-          <context context-type="linenumber">528</context>
+          <context context-type="linenumber">534</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAppointCoAdmin" datatype="html">
@@ -12350,11 +12350,18 @@
           <context context-type="linenumber">86,88</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="vaultVolatileWrite" datatype="html">
+        <source> This change isn&apos;t saved yet. Keep Nive open until you&apos;re back online. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
+          <context context-type="linenumber">107,110</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="financeSaveDismiss" datatype="html">
         <source> Dismiss </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
-          <context context-type="linenumber">117,119</context>
+          <context context-type="linenumber">125,127</context>
         </context-group>
       </trans-unit>
       <trans-unit id="shellMenu" datatype="html">
@@ -15368,186 +15375,172 @@
           <context context-type="linenumber">30</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="storageFullSave" datatype="html">
-        <source>Your browser ran out of space before saving the change. Keep this form open and try saving again when there’s room.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">33</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="storageFullUnlock" datatype="html">
-        <source>Your browser ran out of space before saving the change. Free up space, unlock your vault, and make the change again.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">35</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="vaultRecovery" datatype="html">
         <source>Recover your vault with your words or link this device.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">40</context>
+          <context context-type="linenumber">32</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultUnlockToUpdate" datatype="html">
         <source>Open your vault with your passkey to update this device.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">42</context>
+          <context context-type="linenumber">34</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultNoPrf" datatype="html">
         <source>This passkey can’t unlock your vault here. Use a PIN if you have one.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">43</context>
+          <context context-type="linenumber">35</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPasskeyNotRegistered" datatype="html">
         <source>Use your Nive passkey. You can check it in Passkey settings.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">45</context>
+          <context context-type="linenumber">37</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultCancelled" datatype="html">
         <source>You canceled the request. Your vault is still locked.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">46</context>
+          <context context-type="linenumber">38</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultOrigin" datatype="html">
         <source>Use the passkey on the site where you set it up.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">47</context>
+          <context context-type="linenumber">39</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultConflict" datatype="html">
         <source>There’s a newer encrypted change. Sync and resolve the conflict before trying again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">49</context>
+          <context context-type="linenumber">41</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPrimaryPinRequired" datatype="html">
         <source>Lock the vault and unlock with your primary PIN to continue.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">53</context>
+          <context context-type="linenumber">45</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPrimaryPasskeyRequired" datatype="html">
         <source>Lock the vault and unlock with your primary passkey to continue.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">54</context>
+          <context context-type="linenumber">46</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultReloadTryAgain" datatype="html">
         <source>Reload the page and try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">57</context>
+          <context context-type="linenumber">49</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRecoveryLimit" datatype="html">
         <source>You already have two Household backups.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">61</context>
+          <context context-type="linenumber">53</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultDeviceQuota" datatype="html">
         <source>This vault has reached its limit of 64 devices and backups.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">62</context>
+          <context context-type="linenumber">54</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRetirementUnavailable" datatype="html">
         <source>Ask the member to set up a new backup first.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">65</context>
+          <context context-type="linenumber">57</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdHistoryLimit" datatype="html">
         <source>This household has rotated its keys too many times to add members or devices for now.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">70</context>
+          <context context-type="linenumber">62</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdHistoryUnshareable" datatype="html">
         <source>This household’s encrypted history contains other data. Invitations are unavailable.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">75</context>
+          <context context-type="linenumber">67</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdInviteUnavailable" datatype="html">
         <source>This invitation is unavailable. Check that you’re signed in with the invited email address, or ask for a new link.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">80</context>
+          <context context-type="linenumber">72</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdCoAdminExists" datatype="html">
         <source>Remove the current co-admin role before appointing someone else.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">84</context>
+          <context context-type="linenumber">76</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryReplaceInterrupted" datatype="html">
         <source>Keep both backups until you check Vault access.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">88</context>
+          <context context-type="linenumber">80</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPolicyMigrationRequired" datatype="html">
         <source>This vault needs an update. Go back to “Your vaults” and keep your existing recovery backups.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">96</context>
+          <context context-type="linenumber">88</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultDraftAuthorizationLost" datatype="html">
         <source>This device can no longer sync this vault. Your draft is still stored here and locked.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">115</context>
+          <context context-type="linenumber">107</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultWriterSyncRequired" datatype="html">
         <source>Sync your data to edit it. You can still view it.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">119</context>
+          <context context-type="linenumber">111</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultSyncUnsupportedVersion" datatype="html">
         <source>This version can’t sync your changes. Try again after an update.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">127</context>
+          <context context-type="linenumber">119</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPasskeyRequired" datatype="html">
         <source>Create a passkey or use a PIN.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">129</context>
+          <context context-type="linenumber">121</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultBackedSampleDenied" datatype="html">
         <source>This account doesn’t have access to the backup workspace.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">177</context>
+          <context context-type="linenumber">169</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPinHelpLink" datatype="html">

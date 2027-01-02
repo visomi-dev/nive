@@ -5299,6 +5299,10 @@
           <context context-type="linenumber">78,83</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="vaultVolatileWrite" datatype="html">
+        <source>This change isn't saved yet. Keep Nive open until you're back online.</source>
+        <target>Este cambio aún no se guarda. No cierres Nive hasta que vuelva internet.</target>
+      </trans-unit>
       <trans-unit id="vaultDiscardAfterQuota" datatype="html">
         <source> You’ve reached your storage limit. Discard your pending changes to keep editing. </source>
         <target>Llegaste al límite de almacenamiento. Descarta tus cambios pendientes para seguir editando.</target>
@@ -13857,22 +13861,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
           <context context-type="linenumber">199,201</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="storageFullSave" datatype="html">
-        <source>Your browser ran out of space before saving the change. Keep this form open and try saving again when there’s room.</source>
-        <target state="translated">Tu navegador se quedó sin espacio y no guardó el cambio. Deja abierto el formulario y vuelve a guardar cuando haya espacio.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">33</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="storageFullUnlock" datatype="html">
-        <source>Your browser ran out of space before saving the change. Free up space, unlock your vault, and make the change again.</source>
-        <target state="translated">Tu navegador se quedó sin espacio y no guardó el cambio. Libera espacio, desbloquea tu bóveda y vuelve a hacer el cambio.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
-          <context context-type="linenumber">35</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultSpaceNoticeFull" datatype="html">

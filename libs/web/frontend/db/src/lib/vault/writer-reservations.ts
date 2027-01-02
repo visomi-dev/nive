@@ -3,23 +3,34 @@ import {
   keyDomainId,
   localEncryptionLimit,
   type EncryptionReservation,
-  type VaultStorage,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
+
+import type { EncryptionUsage } from '../db/replica-memory';
+import type { IndexedDbVaultStorage } from '../db/vault-storage';
+
+type ReservationStorage = Pick<IndexedDbVaultStorage, 'reserveEncryption'> &
+  Partial<Pick<IndexedDbVaultStorage, 'reconcileEncryption'>>;
 
 type ReconciledReservation = EncryptionReservation & { current: () => void };
 
 /** The live session retains its reservation floor when IndexedDB is restored underneath it. */
 export class WriterReservations {
-  private state?: { id: string; highWater: number; reconciled: boolean };
+  private state?: { id: string; highWater: number; reconciled: boolean; usage?: EncryptionUsage };
 
-  constructor(private readonly storage: VaultStorage) {}
+  constructor(private readonly storage: ReservationStorage) {}
 
-  begin({ ownerId, key }: WrappingContext): void {
+  begin({ ownerId, key }: WrappingContext, usage?: EncryptionUsage): void {
     const id = keyDomainId(ownerId, key);
     const highWater = this.state?.id === id ? this.state.highWater : 0;
 
-    this.state = { id, highWater, reconciled: false };
+    this.state = { id, highWater, reconciled: false, usage };
+  }
+
+  attachUsage(usage?: EncryptionUsage): void {
+    if (this.state) {
+      this.state.usage = usage;
+    }
   }
 
   pause(): void {
@@ -35,7 +46,10 @@ export class WriterReservations {
       throw new VaultError('writer-sync-required');
     }
 
-    const used = await this.storage.reconcileEncryption(state.id, Math.max(accepted, state.highWater));
+    const floor = Math.max(accepted, state.highWater);
+    const used = await (state.usage
+      ? this.storage.reconcileEncryption(state.id, floor, state.usage)
+      : this.storage.reconcileEncryption(state.id, floor));
 
     current();
 
@@ -47,12 +61,15 @@ export class WriterReservations {
     state.reconciled = true;
   }
 
-  async reserve(id: string): Promise<(() => void) | undefined> {
+  async reserve(id: string, localUsage?: EncryptionUsage): Promise<(() => void) | undefined> {
     const state = this.state;
     const reservation = this.reservation(id);
+    const usage = localUsage ?? state?.usage;
 
     try {
-      await this.storage.reserveEncryption(id, localEncryptionLimit, reservation);
+      await (usage
+        ? this.storage.reserveEncryption(id, localEncryptionLimit, reservation, usage)
+        : this.storage.reserveEncryption(id, localEncryptionLimit, reservation));
     } catch (error) {
       if (state === this.state && error instanceof VaultError && error.code === 'writer-sync-required') {
         this.pause();

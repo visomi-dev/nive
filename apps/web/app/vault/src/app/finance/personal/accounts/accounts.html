@@ -695,8 +695,8 @@
 <app-ledger-confirmation #ledgerReview />
 
 <ng-template #accountStatus>
-  <p appUI role="status" [class.sr-only]="!saved()">
-    @switch (saved()) {
+  <p appUI role="status" [class.sr-only]="!saved() || changes.volatileWrite()">
+    @switch (changes.volatileWrite() ? null : saved()) {
       @case ('added') {
         <ng-container i18n="@@personalAccountAdded">Account added.</ng-container>
       }

@@ -345,6 +345,12 @@ async function fixture(
   const session = new AbortController();
   const operationVersion = signal(0);
   const forgetOfflineEligibility = vi.fn();
+  const database = {
+    replica: () => Promise.resolve(storage),
+    volatileSendFailed: vi.fn(),
+    volatileWrite: vi.fn(() => false),
+    discardReplica: vi.fn(),
+  };
 
   TestBed.configureTestingModule({
     providers: [
@@ -367,12 +373,7 @@ async function fixture(
       },
       { provide: ActivatedRoute, useValue: { snapshot: { data: { backedSample, ...routeData } } } },
       { provide: DatabaseHttp, useValue: api },
-      {
-        provide: ClientDatabase,
-        useValue: {
-          replica: () => Promise.resolve(storage),
-        },
-      },
+      { provide: ClientDatabase, useValue: database },
       { provide: AuthHttp, useValue: {} },
       { provide: VaultSession, useValue: vault },
     ],
@@ -394,6 +395,7 @@ async function fixture(
     session,
     operationVersion,
     forgetOfflineEligibility,
+    database,
   };
 }
 
@@ -917,11 +919,35 @@ it.each([
   }
 
   expect(f.api.vault.mock.calls.map(([path]) => path.split('/').at(-1))).toEqual(['push', 'pull']);
+  expect(f.database.volatileSendFailed).toHaveBeenCalledWith(expect.any(String), false);
   expect(f.storage.acknowledged).not.toHaveBeenCalled();
   expect(f.resource.conflict()).toBe(true);
   expect(f.resource.pending()).toBe(true);
   expect(f.resource.syncQuotaRejected()).toBe(status === 413);
   expect(f.resource.object()?.household).toEqual({ ...f.ledger, version: 3 });
+});
+
+it('discards a held Household edit as soon as its push loses scope access', async () => {
+  const f = await householdFixture('blocks', { blocksEnabled: true });
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+  const request = f.api.vault.getMockImplementation()!;
+  const denial = new HttpErrorResponse({ status: 403, error: { error: 'scope_access_denied' } });
+
+  f.database.volatileWrite.mockReturnValue(true);
+  f.api.vault
+    .mockClear()
+    .mockImplementation((path, body) => (path.endsWith('/push') ? Promise.reject(denial) : request(path, body)));
+
+  const save = f.resource.save(f.target, JSON.stringify({ ...f.ledger, name: 'Synthetic rejected Household' }), 1);
+
+  await expect(save).rejects.toBeDefined();
+
+  expect(f.api.vault.mock.calls.map(([path]) => path.split('/').at(-1))).toEqual(['push']);
+  expect(f.database.discardReplica).toHaveBeenCalledExactlyOnceWith(f.binding.ownerId, f.binding.key);
+  expect(f.vault.lockContext).toHaveBeenCalledWith(f.binding);
+  expect(f.resource.object()).toBeNull();
 });
 
 it('shows the reloaded Household after a signed publish loses a revision race', async () => {
@@ -1617,6 +1643,7 @@ describe.each(['roster', 'pull'] as const)('Personal access denied during %s', (
 
       expect(f.vault.lockContext).toHaveBeenCalledWith(f.binding);
       expect(f.forgetOfflineEligibility).toHaveBeenCalledTimes(revoked ? 1 : 0);
+      expect(f.database.discardReplica).toHaveBeenCalledTimes(revoked ? 1 : 0);
       expect(f.resource.membership()).toBeNull();
       expect(f.resource.object()).toBeNull();
       expect(Object.keys(localStorage).some((key) => key.endsWith(`:${f.target.scopeId}`))).toBe(revoked);

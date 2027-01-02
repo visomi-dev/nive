@@ -28,6 +28,8 @@ export type TransportOptions = {
   binding: WrappingContext;
   registry: () => VaultRoster | undefined;
   membership?: () => VerifiedMembership | undefined;
+  onPushFailure?: (error: unknown) => void;
+  memoryCancellation?: () => AbortSignal | undefined;
 };
 
 export function vaultTransport(options: TransportOptions): ReplicaTransport {
@@ -65,13 +67,22 @@ export function vaultTransport(options: TransportOptions): ReplicaTransport {
 
       return response;
     },
-    async push(value, signal) {
+    async push(value, operation) {
       if (value.authorization.deviceId !== options.binding.deviceId) {
         throw new VaultError('revision-conflict');
       }
 
+      const lifetime = options.memoryCancellation?.();
+      const signal = lifetime ? AbortSignal.any([operation, lifetime]) : operation;
       const request = { ...value, protocols: [syncProtocol] };
-      const push = () => sendSyncRequest(options, 'push', request, signal, syncBatchPushTimeoutMs);
+      const push = () =>
+        sendSyncRequest(options, 'push', request, signal, syncBatchPushTimeoutMs).catch((error: unknown) => {
+          if (!signal.aborted) {
+            options.onPushFailure?.(error);
+          }
+
+          throw error;
+        });
       const response = await retryVaultRequest(push, signal, options.api.waitForLimit).catch((error: unknown) => {
         throw vaultPushRejection(error, options.binding.key.product);
       });
