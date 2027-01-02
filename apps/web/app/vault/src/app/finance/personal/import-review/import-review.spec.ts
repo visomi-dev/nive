@@ -267,9 +267,11 @@ it('moves an already recorded invoice straight to the final review', async () =>
     .find((button) => button.nativeElement.textContent.trim() === 'Review')!
     .triggerEventHandler('click', { isTrusted: true, preventDefault: vi.fn() });
 
-  await fixture.whenStable();
+  await vi.waitFor(() => {
+    fixture.detectChanges();
+    expect(host.querySelector('h2')?.textContent?.trim()).toBe('Review before saving');
+  });
 
-  expect(host.querySelector('h2')?.textContent?.trim()).toBe('Review before saving');
   expect(host.textContent).toContain('Already saved');
   expect(host.textContent).toContain('New expense');
   expect(host.querySelectorAll('button[aria-disabled]')).toHaveLength(0);
