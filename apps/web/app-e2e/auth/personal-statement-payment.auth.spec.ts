@@ -29,7 +29,9 @@ test(
     tag: ['@personal-import', '@runtime'],
   },
   async ({ page, baseURL, runtime }) => {
-    test.slow();
+    // Up to three one-minute waits for free vault requests, plus a 3,001-row import.
+    test.setTimeout(360_000);
+
     const local = await runtime(baseURL!);
     let mcp: Awaited<ReturnType<RuntimeFixture['connectMcp']>> | undefined;
 
