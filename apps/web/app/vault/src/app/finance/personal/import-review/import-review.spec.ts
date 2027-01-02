@@ -65,17 +65,29 @@ it.each(['open', 'closed'])('validates batch approval when the editor is %s', as
   const submit = () =>
     fixture.debugElement
       .queryAll(By.css('button'))
-      .find((button) => button.nativeElement.textContent.trim() === 'Approve and save import')!
-      .triggerEventHandler('click', { isTrusted: true });
+      .find((button) => button.nativeElement.textContent.trim() === 'Save import')!
+      .triggerEventHandler('click', { isTrusted: true, preventDefault: vi.fn() });
   const rows = classified.rows.map((entry) => ({ ...entry, decision: { action: 'link' as const, targetId } }));
 
-  child.reviewed.emit({ accountId, group: batch.groups[0], rows });
+  vi.spyOn(child, 'review').mockImplementation(async () => {
+    child.reviewed.emit({ accountId, group: batch.groups[0], rows });
+
+    return true;
+  });
+
+  fixture.debugElement
+    .queryAll(By.css('button'))
+    .find((button) => button.nativeElement.textContent.trim() === 'Review all')!
+    .triggerEventHandler('click', { isTrusted: true, preventDefault: vi.fn() });
+
+  await fixture.whenStable();
+
   submit();
 
   await vi.waitFor(() => {
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('[role=alert]')?.textContent).toContain(
-      'Check the row choices across the batch',
+      'Match each transaction or side of a transfer only once.',
     );
   });
 
@@ -160,11 +172,16 @@ it('shows a planned transfer in the opposite statement group and validates both 
 
     expect(button?.checked).toBe(false);
     button!.click();
-    group.query(By.css('form')).triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+    fixture.detectChanges();
   };
 
   choose(first, 'Add movement');
-  choose(second, 'Link to transaction');
+  choose(second, 'Match to an existing transaction');
+
+  fixture.debugElement
+    .queryAll(By.css('button'))
+    .find((button) => button.nativeElement.textContent.trim() === 'Review all')!
+    .triggerEventHandler('click', { isTrusted: true, preventDefault: vi.fn() });
 
   await fixture.whenStable();
 
@@ -174,8 +191,8 @@ it('shows a planned transfer in the opposite statement group and validates both 
 
   fixture.debugElement
     .queryAll(By.css('button'))
-    .find((button) => button.nativeElement.textContent.trim() === 'Approve and save import')!
-    .triggerEventHandler('click', { isTrusted: true });
+    .find((button) => button.nativeElement.textContent.trim() === 'Save import')!
+    .triggerEventHandler('click', { isTrusted: true, preventDefault: vi.fn() });
 
   await vi.waitFor(() => expect(approved).toHaveBeenCalledOnce());
 
@@ -188,5 +205,75 @@ it('shows a planned transfer in the opposite statement group and validates both 
         ],
       }),
     }),
+  );
+});
+
+it('moves an already recorded invoice straight to the final review', async () => {
+  const accountId = crypto.randomUUID();
+  const reference = crypto.randomUUID();
+  const recorded: ImportRow = {
+    source: { format: 'cfdi', reference },
+    cfdi: { type: 'standalone' },
+    kind: 'expense',
+    date: '2026-12-10',
+    currency: 'MXN',
+    amountMinor: '12900',
+    note: 'Recorded invoice',
+    category: null,
+    needsReview: false,
+  };
+  const ledger = postMovement(
+    addAccount(emptyLedger(), accountId, { name: 'Checking', currency: 'MXN', openingMinor: '0' }),
+    crypto.randomUUID(),
+    { kind: 'expense', date: '2026-12-10', amountMinor: '12900', note: 'Recorded invoice', accountId },
+  );
+
+  ledger.movements[0] = { ...ledger.movements[0], sources: [recorded.source] };
+
+  const fresh = {
+    ...recorded,
+    note: 'New invoice',
+    amountMinor: '8400',
+    source: { ...recorded.source, reference: crypto.randomUUID() },
+  };
+  const fixture = TestBed.createComponent(ImportReview);
+
+  fixture.componentRef.setInput('batch', {
+    requestId: crypto.randomUUID(),
+    groups: [{ account: { id: accountId }, rows: [recorded, fresh], budgets: [] }],
+  });
+
+  fixture.componentRef.setInput('before', ledger);
+  fixture.componentRef.setInput('options', [{ position: { group: 1, row: 2 }, movementId: crypto.randomUUID() }]);
+
+  await fixture.whenStable();
+
+  const host = fixture.nativeElement as HTMLElement;
+
+  expect(host.querySelector('#import-invoice-progress')).toBeNull();
+  expect(host.querySelector('h2')?.hasAttribute('aria-describedby')).toBe(false);
+  expect(host.textContent).not.toContain('Recorded invoice');
+
+  const post = [...host.querySelectorAll<HTMLInputElement>('input[type=radio]')].find((radio) =>
+    radio.labels?.[0].textContent?.includes('Add as a new expense'),
+  );
+
+  expect(post?.checked).toBe(false);
+  post!.click();
+  fixture.detectChanges();
+
+  fixture.debugElement
+    .queryAll(By.css('button'))
+    .find((button) => button.nativeElement.textContent.trim() === 'Review')!
+    .triggerEventHandler('click', { isTrusted: true, preventDefault: vi.fn() });
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('h2')?.textContent?.trim()).toBe('Review before saving');
+  expect(host.textContent).toContain('Already saved');
+  expect(host.textContent).toContain('New expense');
+  expect(host.querySelectorAll('button[aria-disabled]')).toHaveLength(0);
+  expect([...host.querySelectorAll('button')].filter((button) => button.textContent?.trim() === 'Change')).toHaveLength(
+    1,
   );
 });

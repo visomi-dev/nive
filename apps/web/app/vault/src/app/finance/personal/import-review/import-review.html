@@ -1,0 +1,188 @@
+<section class="grid min-w-0 gap-4 wrap-anywhere">
+  @let showInvoiceProgress = activeInvoice() >= 0 && invoices().length > 1;
+  <div class="-mb-2 flex flex-wrap items-center justify-between gap-x-2">
+    <a
+      appUI
+      app-workspace-back-link
+      underline="none"
+      href="#personal-import-file"
+      [attr.aria-disabled]="validating() || preparing() ? true : null"
+      (click)="showFiles($event)"
+      i18n="@@importBack"
+    >
+      Import
+    </a>
+
+    @if (activeInvoice() > 0 || (page() === 'statements' && invoices().length)) {
+      <button
+        type="button"
+        class="min-h-11 text-sm font-semibold text-(--nive-brand) ui-focus-ring"
+        [disabled]="busy() || preparing()"
+        (click)="previousInvoice()"
+        i18n="@@importPreviousInvoice"
+      >
+        Previous invoice
+      </button>
+    }
+  </div>
+
+  @for (screen of [headingKey()]; track screen) {
+    <header class="grid gap-1">
+      @if (standalone()) {
+        <h1
+          id="personal-import-review-heading"
+          class="workspace-title font-semibold text-balance"
+          appNavigationHeading
+          [appHeadingFocus]="visible()"
+          [appHeadingFocusOnRoute]="false"
+          [attr.aria-describedby]="showInvoiceProgress ? 'import-invoice-progress' : null"
+        >
+          <ng-container *ngTemplateOutlet="title" />
+        </h1>
+      } @else {
+        <h2
+          class="workspace-title font-semibold text-balance"
+          appNavigationHeading
+          [appHeadingFocus]="visible()"
+          [attr.aria-describedby]="showInvoiceProgress ? 'import-invoice-progress' : null"
+        >
+          <ng-container *ngTemplateOutlet="title" />
+        </h2>
+      }
+
+      @if (showInvoiceProgress) {
+        <p id="import-invoice-progress" class="workspace-entry-context">
+          {{ stepLabel(activeInvoice() + 1, invoices().length) }}
+        </p>
+      } @else if (page() === 'statements' && statementRows()) {
+        <p class="workspace-entry-context">{{ statementCount(statementRows()) }}</p>
+      }
+    </header>
+  }
+
+  @for (group of batch().groups; track group; let i = $index) {
+    <app-import-account
+      [class.hidden]="!showGroup(i)"
+      [class.block]="showGroup(i)"
+      [group]="group"
+      [request]="batch().requestId"
+      [options]="optionsByGroup()[i]"
+      [before]="before()"
+      [batch]="batchContexts()[i]"
+      [busy]="busy() || validating()"
+      [invoice-row]="invoiceForGroup(i)"
+      [show-preview]="page() === 'final'"
+      [file-name]="fileName()"
+      (reviewed)="record(i, $event)"
+      (changeRow)="change(i, $event)"
+    />
+  }
+
+  @if (reviewError(); as message) {
+    <p role="alert">{{ message }}</p>
+  } @else if (invalid() === 'payment') {
+    <p role="alert" i18n="@@importPaymentSelectionInvalid">
+      Select the matching invoices and keep payments within each invoice balance.
+    </p>
+  } @else if (invalid()) {
+    <p role="alert" i18n="@@importBatchInvalid">
+      Use one group per statement account. Match each transaction or side of a transfer only once.
+    </p>
+  }
+
+  <div class="grid gap-2">
+    @if (page() === 'invoices') {
+      <p class="workspace-entry-context" i18n="@@importSaveAtEnd">
+        Your choices are saved when you confirm at the end.
+      </p>
+
+      <button
+        appUI
+        type="button"
+        class="workspace-primary"
+        [disabled]="!invoiceChosen() || busy() || preparing()"
+        (click)="advance($event)"
+      >
+        @if (!invoiceChosen()) {
+          <ng-container i18n="@@importChooseOption">Choose an option</ng-container>
+        } @else if (activeInvoice() < invoices().length - 1 && !returnToFinal()) {
+          <ng-container i18n="@@importNextInvoice">Next invoice</ng-container>
+        } @else if (hasListStep() && !returnToFinal()) {
+          @if (statementRows()) {
+            <ng-container i18n="@@importNextStatement">Review bank statement</ng-container>
+          } @else {
+            <ng-container i18n="@@importReviewAccount">Review the account</ng-container>
+          }
+        } @else if (invoices().length === 1) {
+          <ng-container i18n="@@importReviewSingleInvoice">Review</ng-container>
+        } @else {
+          <ng-container i18n="@@importReviewAll">Review all</ng-container>
+        }
+      </button>
+    } @else {
+      @if (page() === 'statements') {
+        <button
+          appUI
+          uiBusyDelay="300"
+          [uiBusy]="preparing()"
+          type="button"
+          class="workspace-primary"
+          [disabled]="!preparing() && (!ready() || busy())"
+          (click)="reviewAll($event)"
+          i18n="@@importReviewAll"
+        >
+          Review all
+        </button>
+      } @else {
+        @if (savingItems()) {
+          <p class="workspace-entry-context" i18n="@@expenseItemsAssistantUpdate">
+            Update your connected AI assistants before saving items.
+          </p>
+        }
+
+        <button
+          appUI
+          uiBusyDelay="300"
+          [uiBusy]="validating() || busy()"
+          type="button"
+          class="workspace-primary"
+          [disabled]="!(validating() || busy()) && !complete()"
+          (click)="approve($event)"
+          i18n="@@importSave"
+        >
+          Save import
+        </button>
+      }
+
+      <button
+        appUI
+        variant="secondary"
+        type="button"
+        class="workspace-primary"
+        [disabled]="busy() || validating() || preparing()"
+        (click)="reject($event)"
+        i18n="@@importDiscard"
+      >
+        Don't save anything
+      </button>
+    }
+  </div>
+</section>
+
+<ng-template #title>
+  @switch (page()) {
+    @case ('invoices') {
+      <ng-container i18n="@@importReviewInvoice">Review the invoice</ng-container>
+    }
+    @case ('statements') {
+      @if (statementRows()) {
+        <ng-container i18n="@@importReviewStatement">Review the bank statement</ng-container>
+      } @else {
+        <ng-container i18n="@@importReviewAccount">Review the account</ng-container>
+      }
+    }
+    @case ('final') {
+      <ng-container i18n="@@importReviewFinal">Review before saving</ng-container>
+    }
+  }
+</ng-template>

@@ -1,0 +1,33 @@
+.import-disclosure {
+  min-block-size: 2.75rem;
+  align-content: center;
+  cursor: pointer;
+}
+
+.invoice-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  align-content: center;
+  list-style: none;
+}
+
+.invoice-details::-webkit-details-marker {
+  display: none;
+}
+
+.import-more {
+  padding: 0 0.875rem;
+  border: 1px solid color-mix(in srgb, var(--nive-muted) 32%, transparent);
+}
+
+.import-more[open] {
+  padding-block-end: 0.875rem;
+}
+
+:host :where(fieldset, label, input, select) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
