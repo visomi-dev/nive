@@ -208,7 +208,6 @@ function configureApplication({
     ...(backupObjects ? { backupObjects } : {}),
     api,
     webPush: api.webPushConfig?.(process.env, origins.site),
-    paymentReminders: process.env.PAYMENT_REMINDERS === 'on',
     site,
     application: angular,
     auth,

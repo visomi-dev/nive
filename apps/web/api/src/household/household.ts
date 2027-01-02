@@ -1,6 +1,5 @@
 import {
   householdDirectorySchema,
-  householdLedgerObjectId,
   householdParticipantsBody,
   householdParticipantsSchema,
   householdSelfSchema,
@@ -46,7 +45,7 @@ import {
 import { removeHouseholdMember, reviewHouseholdRemoval, setHouseholdRole } from './members';
 import { activeMembers, deny, householdRole, scopeInvites, verifiedEmail } from './scope';
 
-const { householdInvites: invites, opaqueUnits } = vaultSchema;
+const { householdInvites: invites } = vaultSchema;
 const { memberships, grants, scopes } = persistenceSchema;
 const changed = { changed: true } as const;
 const now = sql`clock_timestamp()`;
@@ -54,33 +53,6 @@ const now = sql`clock_timestamp()`;
 type Invite = typeof invites.$inferSelect;
 type InviteTarget = AccessTarget & { id: string };
 type InviteScope = Pick<ScopeAccess, 'tx' | 'target'>;
-
-async function allowNewEnrollment(context: InviteScope, key: KeyDomain, householdBlocks: boolean) {
-  await requireHouseholdHistoryCapacity(context, key);
-
-  if (householdBlocks) {
-    return;
-  }
-
-  const { target, tx } = context;
-  const [otherUnit] = await tx
-    .select({ id: opaqueUnits.id })
-    .from(opaqueUnits)
-    .where(
-      and(
-        eq(opaqueUnits.tenantId, target.tenantId),
-        eq(opaqueUnits.scopeId, target.scopeId),
-        eq(opaqueUnits.domain, householdDomain),
-        ne(opaqueUnits.id, householdLedgerObjectId),
-      ),
-    )
-    .limit(1);
-
-  // Existing authenticated cursor chains must replay intact. Their scope key covers every object.
-  if (otherUnit) {
-    throw new HttpError(409, 'household_history_unshareable');
-  }
-}
 
 export class HouseholdVault {
   private readonly vault: VaultAccess;
@@ -231,7 +203,7 @@ export class HouseholdVault {
       const context = { tx, target, tenant, scope, ancestry: [scope] };
       const { key, registry } = await this.registry(context);
 
-      await allowNewEnrollment(context, key, this.access.householdBlocks);
+      await requireHouseholdHistoryCapacity(context, key);
 
       this.requireReady(registry.phase);
 
@@ -409,7 +381,7 @@ export class HouseholdVault {
   private async createPendingInvite(context: ScopeAccess, email: string) {
     const { key, registry } = await this.registry(context);
 
-    await allowNewEnrollment(context, key, this.access.householdBlocks);
+    await requireHouseholdHistoryCapacity(context, key);
 
     this.requireReady(registry.phase);
 
@@ -430,7 +402,7 @@ export class HouseholdVault {
     const { tx, target } = context;
     const { key, registry } = await this.registry(context);
 
-    await allowNewEnrollment(context, key, this.access.householdBlocks);
+    await requireHouseholdHistoryCapacity(context, key);
 
     this.requireReady(registry.phase);
     const [row] = await tx

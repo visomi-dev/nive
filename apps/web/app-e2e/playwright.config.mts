@@ -58,17 +58,12 @@ const publicPages = defineConfig({
 });
 
 const authMode = process.env['E2E_AUTH'] === 'true';
-const householdBlocks = process.env['E2E_HOUSEHOLD_BLOCKS'] ?? 'on';
 const composeProvider = process.env['TEST_COMPOSE_CLI'];
 const composeEnvironment: Record<string, string> = composeProvider ? { TEST_COMPOSE_CLI: composeProvider } : {};
 const windows = process.platform === 'win32';
 const chromiumOnlyAuthSpecs = ['**/passkeys.auth.spec.ts', '**/push-notifications.auth.spec.ts'];
 
 if (authMode) {
-  if (householdBlocks !== 'on') {
-    throw new Error('The auth browser suite requires E2E_HOUSEHOLD_BLOCKS=on.');
-  }
-
   const temporaryRoot = join(workspaceRoot, 'tmp/auth-ui-e2e');
 
   mkdirSync(temporaryRoot, { recursive: true });
@@ -108,8 +103,6 @@ export default defineConfig(
             env: {
               TSX_TSCONFIG_PATH: join(workspaceRoot, 'apps/web/app-e2e/tsconfig.json'),
               E2E_TELEMETRY_DIR: process.env['E2E_TELEMETRY_DIR']!,
-              HOUSEHOLD_BLOCKS: householdBlocks,
-              HOUSEHOLD_ACCOUNTS: process.env['E2E_HOUSEHOLD_ACCOUNTS'] ?? 'off',
               ...composeEnvironment,
             },
           },

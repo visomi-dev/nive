@@ -17,7 +17,7 @@ function actor(request: Request) {
   return requireFullBrowser(request.user);
 }
 
-export function createPushRouter(auth: AuthRuntime, push: PushNotifications, paymentsEnabled: boolean): Router {
+export function createPushRouter(auth: AuthRuntime, push: PushNotifications, paymentsConfigured: boolean): Router {
   const router = Router();
   const payments = new PaymentReminders(auth.database);
   const browser: RequestHandler = (request, response, next) => {
@@ -36,8 +36,8 @@ export function createPushRouter(auth: AuthRuntime, push: PushNotifications, pay
     push.requireConfigured();
     next();
   };
-  const paymentsConfigured: RequestHandler = (_request, _response, next) => {
-    if (!paymentsEnabled) {
+  const requirePaymentsConfigured: RequestHandler = (_request, _response, next) => {
+    if (!paymentsConfigured) {
       throw new HttpError(503, 'payment_reminders_unavailable');
     }
 
@@ -63,7 +63,7 @@ export function createPushRouter(auth: AuthRuntime, push: PushNotifications, pay
   const ownedMutation = [...guards, csrf(auth.config), origin];
   const mutation = [...ownedMutation, configured];
   const readJson = json({ limit: '4kb' });
-  const paymentMutation = [...ownedMutation, paymentsConfigured, readJson];
+  const paymentMutation = [...ownedMutation, requirePaymentsConfigured, readJson];
 
   routes.register(router, [
     {
@@ -72,7 +72,7 @@ export function createPushRouter(auth: AuthRuntime, push: PushNotifications, pay
       handler: async (request, response) => {
         const status = await push.status(request.sessionID, actor(request).id);
 
-        return response.json(paymentsEnabled ? { ...status, paymentReminders: true } : status);
+        return response.json(paymentsConfigured ? { ...status, paymentReminders: true } : status);
       },
     },
     {

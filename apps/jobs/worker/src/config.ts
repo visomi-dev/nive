@@ -4,10 +4,10 @@ import { webPushConfig } from '@nive/backend-notifications';
 
 export function workerConfig(environment: NodeJS.ProcessEnv) {
   const assistantEnabled = assistantJobsEnabled(environment);
-  const paymentsEnabled = environment['PAYMENT_REMINDERS'] === 'on';
+  const payments = webPushConfig(environment);
   const documents = documentStorageEnabled(environment);
 
-  if (!assistantEnabled && !paymentsEnabled && !documents) {
+  if (!assistantEnabled && !payments && !documents) {
     return undefined;
   }
 
@@ -22,12 +22,6 @@ export function workerConfig(environment: NodeJS.ProcessEnv) {
 
   if (!database?.hostname || !['postgres:', 'postgresql:'].includes(database.protocol)) {
     throw new Error('worker_database_configuration_invalid');
-  }
-
-  const payments = paymentsEnabled ? webPushConfig(environment) : undefined;
-
-  if (paymentsEnabled && !payments) {
-    throw new Error('payment_reminders_configuration_invalid');
   }
 
   return {
