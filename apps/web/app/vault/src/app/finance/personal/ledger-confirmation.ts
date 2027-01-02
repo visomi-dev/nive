@@ -15,6 +15,8 @@ type Confirmation = {
   lines: readonly string[];
   action: string;
   destructive?: boolean;
+  readOnly?: boolean;
+  touchTargets?: boolean;
 };
 
 @Component({
@@ -44,32 +46,47 @@ type Confirmation = {
           </ul>
 
           <div class="flex flex-wrap gap-2 max-sm:ui-stacked-actions">
-            <button
-              #confirm
-              appUI
-              #confirmButton="appButton"
-              uiBusyDelay="300"
-              type="button"
-              [variant]="request.destructive ? 'danger' : 'primary'"
-              (click)="confirmButton.track(accept(dialog))"
-              (keydown.shift.tab)="wrapFocus($event, cancel)"
-            >
-              {{ request.action }}
-            </button>
+            @if (!request.readOnly) {
+              <button
+                #confirm
+                appUI
+                #confirmButton="appButton"
+                uiBusyDelay="300"
+                type="button"
+                [variant]="request.destructive ? 'danger' : 'primary'"
+                [class.min-h-11]="request.touchTargets"
+                (click)="confirmButton.track(accept(dialog))"
+                (keydown.shift.tab)="wrapFocus($event, cancel)"
+              >
+                {{ request.action }}
+              </button>
 
-            <button
-              #cancel
-              appUI
-              type="button"
-              variant="secondary"
-              autofocus
-              [disabled]="confirmButton.pending()"
-              (click)="dialog.close()"
-              (keydown.tab)="wrapFocus($event, confirm)"
-              i18n="@@personalCancel"
-            >
-              Cancel
-            </button>
+              <button
+                #cancel
+                appUI
+                type="button"
+                variant="secondary"
+                autofocus
+                [disabled]="confirmButton.pending()"
+                [class.min-h-11]="request.touchTargets"
+                (click)="dialog.close()"
+                (keydown.tab)="wrapFocus($event, confirm)"
+                i18n="@@personalCancel"
+              >
+                Cancel
+              </button>
+            } @else {
+              <button
+                appUI
+                type="button"
+                autofocus
+                class="min-h-11"
+                (click)="dialog.close()"
+                i18n="@@keptChangeCloseReview"
+              >
+                Close review
+              </button>
+            }
           </div>
         </div>
       }

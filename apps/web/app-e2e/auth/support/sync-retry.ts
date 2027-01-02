@@ -2,6 +2,7 @@ import type { Page, Route } from '@playwright/test';
 import { syncPushReceiptSchema, syncPushRequestSchema, type SyncHead } from '@visomi-stack/shared-db';
 
 import { expect } from './fixtures';
+import { keptChangeNotice } from './kept-change';
 import { vaultSync } from './ledger';
 
 export async function encryptedLedger(page: Page) {
@@ -93,7 +94,7 @@ export async function verifyPushRetry(page: Page, save: () => Promise<void>) {
 
     expect(stored.flatMap(({ store, values }) => (store === 'outbox' ? values : []))).toEqual([]);
 
-    await expect(page.getByRole('button', { name: /Discard .* and load synced version/ })).toHaveCount(0);
+    await expect(keptChangeNotice(page)).toHaveCount(0);
   } finally {
     await page.unroute(path, intercept);
   }

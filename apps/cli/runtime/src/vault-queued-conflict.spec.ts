@@ -260,7 +260,7 @@ it.each([
       ]);
 
       await expect(ledger.changes.describeNotices(notices)).resolves.toMatchObject([
-        { message: 'Not saved: expense of $250.00 at Demo Pharmacy. Another device saved first.' },
+        { message: 'Not saved: expense of $250.00 at Demo Pharmacy. Another change was saved first.' },
       ]);
 
       await expect(new VaultChanges(reopened).describeNotices(notices)).resolves.toMatchObject([

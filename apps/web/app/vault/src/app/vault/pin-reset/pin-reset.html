@@ -156,6 +156,12 @@
           Create a new PIN
         </h1>
 
+        @if (reviewDetailsAtRisk()) {
+          <p i18n="@@keptChangePinReset">
+            Creating a new PIN may remove the details used to review a change on this device.
+          </p>
+        }
+
         <form class="grid gap-3" autocomplete="off" (submit)="submitPin($event)">
           <app-field
             control-id="pin-reset-new"

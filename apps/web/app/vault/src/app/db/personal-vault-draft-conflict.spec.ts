@@ -83,7 +83,12 @@ async function enrolledDevice({ key, ownerId, deviceId }: WrappingContext) {
 }
 
 it('keeps the Personal offline draft after a competing write until the user chooses the synced version', async () => {
-  const target = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID(), objectId: personalLedgerObjectId };
+  const target = {
+    product: 'nive' as const,
+    tenantId: crypto.randomUUID(),
+    scopeId: crypto.randomUUID(),
+    objectId: personalLedgerObjectId,
+  };
   const binding: WrappingContext = {
     key: { ...vaultLocalKey(target), generation: 1 },
     ownerId: crypto.randomUUID(),
@@ -118,7 +123,8 @@ it('keeps the Personal offline draft after a competing write until the user choo
   const initial = { cursor: 0, checkpoint: null, generation: 1, epoch: 1 };
   let pin: Awaited<ReturnType<IndexedDbReplicaStorage['pin']>> = initial;
   let committed: DataEnvelope | undefined;
-  let draft: Awaited<ReturnType<IndexedDbReplicaStorage['localDraft']>>;
+  const drafts = new Map<string, Awaited<ReturnType<IndexedDbReplicaStorage['localDraft']>>>();
+  const draft = () => [...drafts.entries()].find(([key]) => !key.includes('kept-change-v1'))?.[1];
   const storage = {
     pin: async () => pin,
     unit: async () => committed,
@@ -128,10 +134,16 @@ it('keeps the Personal offline draft after a competing write until the user choo
     membershipPin: async () => device.pin,
     advanceMembership: vi.fn(async () => undefined),
     advanceControl: vi.fn(async () => undefined),
-    localDraft: async () => draft,
-    saveLocalDraft: vi.fn<IndexedDbReplicaStorage['saveLocalDraft']>(async (_key, _expected, next, authorize) => {
+    removeLocalDrafts: vi.fn(async () => undefined),
+    localDraft: async (key: string) => drafts.get(key),
+    saveLocalDraft: vi.fn<IndexedDbReplicaStorage['saveLocalDraft']>(async (key, _expected, next, authorize) => {
       authorize();
-      draft = next;
+
+      if (next) {
+        drafts.set(key, next);
+      } else {
+        drafts.delete(key);
+      }
     }),
     enqueue: vi.fn<IndexedDbReplicaStorage['enqueue']>(),
     commit: vi.fn<IndexedDbReplicaStorage['commit']>(async (_id, _before, next, events) => {
@@ -223,7 +235,7 @@ it('keeps the Personal offline draft after a competing write until the user choo
 
   await resource.savePersonalLedger(target, local, 0, vi.fn(), { online: false });
 
-  const saved = draft;
+  const saved = draft();
   const shown = resource.object();
 
   expect(saved).toBeDefined();
@@ -233,20 +245,22 @@ it('keeps the Personal offline draft after a competing write until the user choo
   await expect(resource.synchronize(target)).rejects.toMatchObject({ code: 'revision-conflict' });
 
   expect(committed).toEqual(envelope);
-  expect(draft).toEqual(saved);
+  expect(draft()).toEqual(saved);
   expect(resource.object()).toEqual(shown);
   expect(resource.pending()).toBe(true);
   expect(resource.conflict()).toBe(true);
   expect(resource.batchOutcomeUnknown()).toBe(false);
+  expect(resource.keptLedgerCopy()).toMatchObject({ base: emptyLedger(), proposal: local });
   expect(storage.enqueue).not.toHaveBeenCalled();
 
   await resource.useSynchronized(target);
 
   const synced = resource.object();
 
-  expect(draft).toBeUndefined();
+  expect(draft()).toBeUndefined();
   expect(synced).toMatchObject({ revision: 1 });
   expect(JSON.parse(synced?.text ?? 'null')).toEqual(remote);
   expect(resource.pending()).toBe(false);
   expect(resource.conflict()).toBe(false);
+  expect(resource.keptLedgerCopy()).toBeUndefined();
 });

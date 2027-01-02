@@ -108,7 +108,6 @@ const movementStep = 50;
 export class Movements {
   private readonly store = inject(LedgerStore);
   private readonly changes = inject(LedgerChanges);
-  private readonly workspace = inject(VaultWorkspace);
   private readonly locale = inject(LOCALE_ID);
   private readonly today = inject(LedgerDay).today;
   private readonly router = inject(Router);
@@ -171,6 +170,7 @@ export class Movements {
 
     return entries.reverse().sort((a, b) => b.movement.date.localeCompare(a.movement.date));
   });
+
   private readonly displayRows = computed(() => {
     const rows = this.rowsInView();
     const requested = this.navigationRow();
@@ -211,6 +211,7 @@ export class Movements {
   private addedRow: string | undefined;
   private focusedNavigationRow: { id: string } | null = null;
 
+  protected readonly workspace = inject(VaultWorkspace);
   protected readonly activity = inject(PersonalActivityState, { optional: true });
 
   protected readonly imported = signal<{ accounts: boolean; budgets: boolean } | null>(null);

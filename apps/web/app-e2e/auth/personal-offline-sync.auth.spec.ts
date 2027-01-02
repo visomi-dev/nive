@@ -1,5 +1,6 @@
 import { dataEnvelopeSchema, syncBatchSchema, syncPushRequestSchema, wrappedKeySchema } from '@visomi-stack/shared-db';
 
+import { discardKeptChange, keptChangeNotice } from './support/kept-change';
 import { openMoreOptions } from './support/more-options';
 import { expect, signup, test } from './support/fixtures';
 import { beginMovement, createLedgerAccount, personalTopic, setupPersonalVault, vaultSync } from './support/ledger';
@@ -264,13 +265,13 @@ test(
       page.getByText('You’ve reached your storage limit. Discard your pending changes to keep editing.'),
     ).toBeVisible();
 
-    const discard = page.getByRole('button', { name: 'Discard local copy and load synced version', exact: true });
+    const discard = keptChangeNotice(page).getByRole('button', { name: 'Discard', exact: true });
 
     await expect(discard).toBeEnabled();
 
     await page.unroute('**/sync/push');
 
-    await discard.click();
+    await discardKeptChange(page);
 
     await expect(discard).toHaveCount(0);
 

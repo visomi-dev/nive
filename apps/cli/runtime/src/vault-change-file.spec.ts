@@ -124,7 +124,7 @@ it.each(['edit_transaction', 'void_transaction'] as const)(
 
     expect(changedEntryReview(guards, ledger('Original'))).toEqual([]);
     expect(changedEntryReview(guards, ledger('Other device'))).toEqual([
-      expect.stringContaining('changed on another device'),
+      expect.stringContaining('changed since you edited it'),
       expect.stringContaining('Other device'),
       expect.stringContaining('My proposed value'),
     ]);

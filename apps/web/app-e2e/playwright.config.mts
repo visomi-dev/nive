@@ -119,6 +119,7 @@ export default defineConfig(
             name: 'auth-chromium',
             use: {
               ...devices['Desktop Chrome'],
+              ...(process.env['VIS745_SCREENSHOTS_DIR'] && { deviceScaleFactor: 2 }),
               ...(process.env['VIS331_SCREENSHOTS_DIR'] && { deviceScaleFactor: 2, isMobile: true, hasTouch: true }),
             },
           },

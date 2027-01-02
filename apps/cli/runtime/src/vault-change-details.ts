@@ -101,7 +101,7 @@ export function changedEntryReview(guards: ChangeGuard[], ledger: unknown) {
     return canonicalFinanceInput(current ?? null) === canonicalFinanceInput(before)
       ? []
       : [
-          'This entry changed on another device. Your change is still waiting for review.',
+          'This entry changed since you edited it. Your change is still waiting for review.',
           `Current entry: ${current ? reviewLine(current) : 'Unavailable'}`,
           `Your proposed entry: ${proposed ? reviewLine(proposed) : 'Remove the entry'}`,
         ];

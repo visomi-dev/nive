@@ -212,7 +212,7 @@ export class VaultChanges {
         const description = await this.openPayload(entry.row)
           .then((payload) => payload.description)
           .catch(() => undefined);
-        const rejection = description ? `Not saved: ${description}. Another device saved first.` : generic;
+        const rejection = description ? `Not saved: ${description}. Another change was saved first.` : generic;
         const message =
           notice.code === 'sync_batch_discarded'
             ? rejection

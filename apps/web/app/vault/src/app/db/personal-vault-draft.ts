@@ -9,7 +9,10 @@ import {
 import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/storage';
 import { z } from 'zod';
 
+import { keptChangeDraftKey, personalVaultDraftKey } from './kept-change-storage';
 import { personalLedgerObjectId } from './vault-contracts';
+
+export { personalVaultDraftKey } from './kept-change-storage';
 
 const draftSchema = z.strictObject({
   id: z.uuid(),
@@ -23,15 +26,13 @@ const maxPartCharacters = 128 * 1024;
 
 type Draft = Omit<z.infer<typeof draftSchema>, 'scope'> & { envelope: DataEnvelope | DataEnvelope[] };
 
-export function personalVaultDraftKey(replicaId: string, deviceId: string): string {
-  return JSON.stringify([replicaId, deviceId, personalLedgerObjectId]);
-}
-
 export async function deviceDraftDigest(draft: Draft['envelope'] | undefined): Promise<string | undefined> {
   return draft && webCryptoDigest(crypto)(JSON.stringify(draft));
 }
 
 export class PersonalVaultDraft {
+  private readonly objectId: string;
+
   readonly key: string;
 
   constructor(
@@ -39,9 +40,14 @@ export class PersonalVaultDraft {
     private readonly device: Pick<DeviceCustody, 'encryptLocalDraft' | 'decryptLocalDraft'>,
     private readonly replicaId: string,
     binding: WrappingContext,
-    private readonly lifetime: { crypto: Crypto; current: () => void },
+    private readonly lifetime: { crypto: Crypto; current: () => void; reviewObjectId?: string },
   ) {
-    this.key = personalVaultDraftKey(replicaId, binding.deviceId);
+    const reviewId = lifetime.reviewObjectId;
+
+    this.objectId = reviewId ?? personalLedgerObjectId;
+    this.key = reviewId
+      ? keptChangeDraftKey(replicaId, binding.deviceId, reviewId)
+      : personalVaultDraftKey(replicaId, binding.deviceId);
   }
 
   async read(): Promise<Draft | undefined> {
@@ -84,7 +90,7 @@ export class PersonalVaultDraft {
     revision: number,
     previous?: Draft,
     authorize = this.lifetime.current,
-    beforeWrite?: () => void,
+    options?: (() => void) | { operationId: string },
   ): Promise<Draft> {
     const draft = { id: this.lifetime.crypto.randomUUID(), baseRevision: previous?.baseRevision ?? revision, text };
     const count = Math.ceil(text.length / maxPartCharacters);
@@ -120,9 +126,12 @@ export class PersonalVaultDraft {
       envelope,
       () => {
         authorize();
-        beforeWrite?.();
+
+        if (typeof options === 'function') {
+          options();
+        }
       },
-      this.replicaId,
+      typeof options === 'object' ? { replicaId: this.replicaId, operationId: options.operationId } : this.replicaId,
     );
 
     return { ...draft, envelope };
@@ -150,7 +159,7 @@ export class PersonalVaultDraft {
   }
 
   private async openPart<T>(envelope: DataEnvelope, schema: z.ZodType<T & { scope: string }>) {
-    const bytes = await this.device.decryptLocalDraft(personalLedgerObjectId, envelope);
+    const bytes = await this.device.decryptLocalDraft(this.objectId, envelope);
 
     try {
       this.lifetime.current();
@@ -176,7 +185,7 @@ export class PersonalVaultDraft {
     const bytes = new TextEncoder().encode(JSON.stringify(part));
 
     try {
-      const envelope = await this.device.encryptLocalDraft(personalLedgerObjectId, bytes);
+      const envelope = await this.device.encryptLocalDraft(this.objectId, bytes);
 
       return envelope;
     } finally {

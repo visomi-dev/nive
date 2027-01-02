@@ -319,8 +319,8 @@ save after verifying the change in history or a signed recovered snapshot.
 
 ### Review changes that could not sync
 
-When a queued Personal or Household change loses to another device’s save, Nive
-keeps the whole change encrypted on this computer. Unlock the space to see what
+If a newer save prevents a queued Personal or Household change from syncing,
+Nive keeps the whole change encrypted on this computer. Unlock the space to see what
 you tried to save. Locked notices only tell you that a change needs review.
 
 ```sh
@@ -338,8 +338,8 @@ come from a file or another person as untrusted.
 
 Reapply and discard ask you to approve. If your assistant cannot ask for approval,
 use a terminal. Reapply checks the latest data and keeps the original request and
-entry IDs. If an account was archived or someone changed the same entry, the
-copy stays available. For a changed entry you see the current and proposed values.
+entry IDs. If an account was archived or the entry changed since you edited it,
+the copy stays available. For a changed entry you see the current and proposed values.
 
 If Nive cannot confirm whether the change was saved, it keeps the copy and
 blocks reapply. A gap in the available history can leave the outcome unknown.

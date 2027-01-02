@@ -246,6 +246,7 @@ async function fixture(
     requiresRebase: vi.fn(async () => false),
     enqueue: vi.fn<IndexedDbReplicaStorage['enqueue']>(),
     resolve: vi.fn<IndexedDbReplicaStorage['resolve']>(),
+    removeLocalDrafts: vi.fn(async () => undefined),
     localDraft: vi.fn<IndexedDbReplicaStorage['localDraft']>(async () => undefined),
     saveLocalDraft: vi.fn<IndexedDbReplicaStorage['saveLocalDraft']>(),
     pendingEntry: vi.fn<IndexedDbReplicaStorage['pendingEntry']>(async () => undefined),
