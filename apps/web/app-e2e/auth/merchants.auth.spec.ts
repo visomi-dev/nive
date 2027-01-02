@@ -14,6 +14,7 @@ import {
 } from './support/ledger';
 import { seedMerchantCapture, stepCapturePeriod } from './support/merchant-captures';
 import { openMoreOptions, openOverviewShortcuts } from './support/more-options';
+import { unlockIfAsked } from './support/vault-unlock';
 
 const captureDir = process.env['VIS737_CAPTURES_DIR'];
 const locale = captureDir ? 'es' : 'en';
@@ -111,17 +112,9 @@ async function enterSpace(page: Page, space: 'personal' | 'household', reload = 
     await primary.getByRole('link', exact(label)).click();
   }
 
-  const key = page.getByLabel(word('Your PIN', 'Tu PIN'), { exact: true }).and(page.locator('input:enabled'));
+  const key = page.getByLabel(word('Your PIN', 'Tu PIN'), { exact: true });
 
-  await expect(ready.or(key).filter({ visible: true })).toBeVisible();
-
-  const needsPin = await key.isVisible();
-
-  if (needsPin) {
-    await key.fill(pin);
-  }
-
-  await expect(ready).toBeVisible();
+  await unlockIfAsked(key, ready, pin);
 }
 
 async function openDirectory(page: Page, space: 'personal' | 'household', menuCapture?: string) {
@@ -617,17 +610,9 @@ async function openCopy(page: Page) {
   await page.getByRole('button', exact(word('Share with household', 'Compartir con el hogar'))).click();
 
   const shareAs = page.getByRole('combobox', exact(word('Share as', 'Compartir como')));
-  const key = page.getByLabel(word('Your PIN', 'Tu PIN'), { exact: true }).and(page.locator('input:enabled'));
+  const key = page.getByLabel(word('Your PIN', 'Tu PIN'), { exact: true });
 
-  await expect(shareAs.or(key).filter({ visible: true })).toBeVisible();
-
-  const needsPin = await key.isVisible();
-
-  if (needsPin) {
-    await key.fill(pin);
-  }
-
-  await expect(shareAs).toBeVisible();
+  await unlockIfAsked(key, shareAs, pin);
 }
 
 test.describe('copying a Personal expense', () => {
