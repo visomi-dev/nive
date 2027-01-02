@@ -28,6 +28,10 @@ contains the clean-clone commands, results and pending device checks.
 
 - [Personal finance imports](docs/personal-import.md) covers importing files and reviewing a plan.
 
+Agents older than 0.8.0 cannot open a vault with merchants. Before adding the first merchant,
+finish syncing any pending changes on every computer and update the app and agents that open
+the vault. Use agent version 0.8.0 or later. See [Merchants](docs/runtime.md#merchants).
+
 ## Maintain Nive
 
 - [Architecture](docs/architecture.md) covers the gateway, compiled applications and shared infrastructure.

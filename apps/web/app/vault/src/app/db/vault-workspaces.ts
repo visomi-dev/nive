@@ -125,6 +125,7 @@ export class VaultWorkspaces {
 
   async deleteWorkspace(item: VaultWorkspaceTarget, abortSignal: AbortSignal) {
     const kinds = this.workspaceKinds();
+    const owner = localVaultOwner(this.session);
 
     await this.api.vault(
       `/workspaces/${item.tenantId}/${item.scopeId}`,
@@ -132,6 +133,8 @@ export class VaultWorkspaces {
       abortSignal,
       'DELETE',
     );
+
+    this.database.discardWorkspace?.(owner, item.tenantId, item.scopeId);
 
     kinds?.delete(workspaceKey(item));
     abortSignal.throwIfAborted();
@@ -262,11 +265,11 @@ export class VaultWorkspaces {
     if (!workspace) {
       const directory = await findDirectoryWorkspace(this.workspacePages(abortSignal), 'family', selected);
 
-      if (selected && !directory.workspace && !directory.productAware) {
-        const retained = await localWorkspaceProducts(this.productSources, abortSignal);
-
-        if (retained.get(workspaceKey(selected)) === niveVaultProduct) {
-          throw new VaultError('unsupported-version');
+      if (selected && !directory.workspace) {
+        if (directory.productAware) {
+          this.database.discardWorkspace?.(localVaultOwner(this.session), selected.tenantId, selected.scopeId);
+        } else {
+          await this.guardMissingHousehold(selected, abortSignal);
         }
       }
 
@@ -545,6 +548,14 @@ export class VaultWorkspaces {
     }
 
     return households;
+  }
+
+  private async guardMissingHousehold(target: Pick<VaultTarget, 'tenantId' | 'scopeId'>, abortSignal: AbortSignal) {
+    const retained = await localWorkspaceProducts(this.productSources, abortSignal);
+
+    if (retained.get(workspaceKey(target)) === niveVaultProduct) {
+      throw new VaultError('unsupported-version');
+    }
   }
 
   private async *workspacePages(abortSignal: AbortSignal, openVault = false) {

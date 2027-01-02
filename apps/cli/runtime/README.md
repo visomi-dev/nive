@@ -37,6 +37,11 @@ The default web origin is `https://vault.gonive.com`. Set `NIVE_WEB_ORIGIN` to u
 a different origin. The CLI and MCP share the same local runtime directory
 (`~/.nive-runtime` by default on macOS and Linux, configurable with `NIVE_RUNTIME_DIR`).
 
+Agents older than 0.8.0 cannot open a Personal or Household vault with merchants.
+Before adding the first merchant, let all pending changes finish syncing on every
+computer. Update the app and every agent that opens the vault. Use agent version
+0.8.0 or later.
+
 Compare Personal spending by month and category with `nive spending [--month YYYY-MM] [--currency CODE]`
 or `nive_spending`. List months with activity and their spending totals by currency with
 `nive months` or `nive_list_months`. Run `nive household spending` or `nive household months`

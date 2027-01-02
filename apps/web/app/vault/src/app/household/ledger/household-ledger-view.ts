@@ -18,7 +18,7 @@ import type { ElementRef } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { shiftSpendingMonth, formatMoney, localCalendarDate, merchantWritesEnabled } from '@nive/finance';
+import { shiftSpendingMonth, formatMoney, localCalendarDate } from '@nive/finance';
 import {
   householdCapacity,
   changeHouseholdMerchants,
@@ -46,7 +46,6 @@ import { injectFinanceSaveFeedback } from '../../finance/finance-save-notice';
 import { ExpenseMerchant } from '../../finance/merchants/expense-merchant/expense-merchant';
 import {
   expenseMerchantChoice,
-  merchantDirectoryVisible,
   type MerchantSelection,
   type NewExpenseMerchant,
 } from '../../finance/merchants/merchant-view';
@@ -253,7 +252,6 @@ export class HouseholdLedgerView {
   );
   protected readonly selected = computed(() => findHouseholdEntry(this.ledger(), this.fragment()));
   protected readonly monthName = computed(() => this.longMonth.format(new Date(`${this.month()}-01T00:00:00Z`)));
-  protected readonly showMerchants = computed(() => merchantDirectoryVisible(this.ledger().merchants ?? []));
   protected readonly warnItems = computed(() => this.ledger().expenses.every(({ items }) => !items?.length));
   protected readonly toPay = computed<ToPayGroup[]>(() => {
     const today = this.today();
@@ -281,7 +279,6 @@ export class HouseholdLedgerView {
       }));
   });
 
-  protected readonly merchantWritesEnabled = merchantWritesEnabled;
   protected readonly shortcuts = householdShortcuts;
   protected readonly icons = actionRowIcons;
   protected readonly expenseItems = householdExpenseItemsFor;
@@ -420,10 +417,12 @@ export class HouseholdLedgerView {
     this.focus.set('heading');
   }
 
+  protected readonly memoryWriteHeld = () => this.store.volatileWrite?.() ?? false;
+
   protected async submitEntry(event: Event, form: HTMLFormElement, edit: Edit): Promise<void> {
     event.preventDefault();
     const fields = new FormData(form);
-    const selection = merchantWritesEnabled && edit.kind === 'expense' ? this.merchantSelection() : undefined;
+    const selection = edit.kind === 'expense' ? this.merchantSelection() : undefined;
     const { merchantId, newMerchant } = expenseMerchantChoice(selection);
 
     await this.apply(
@@ -505,6 +504,10 @@ export class HouseholdLedgerView {
         save.beforeWrite,
       );
 
+      if (this.memoryWriteHeld()) {
+        return;
+      }
+
       if ('value' in operation && 'date' in operation.value) {
         this.setMonth(operation.value.date.slice(0, 7));
       }
@@ -529,6 +532,10 @@ export class HouseholdLedgerView {
     } catch (error) {
       save.reportFailure(() => {
         const feedback = householdEntrySaveFeedback(error, this.locale);
+
+        if (this.memoryWriteHeld() && feedback?.kind === 'message') {
+          return;
+        }
 
         if (feedback?.kind === 'message') {
           this.message.set(feedback.text);

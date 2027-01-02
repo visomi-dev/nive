@@ -280,6 +280,8 @@ async function retireRevokedCustody(
     throw new VaultError('revision-conflict');
   }
 
+  database.discardReplica?.(previous.ownerId, previous.key);
+
   const local = await database.vault(previous.ownerId, signal);
 
   try {

@@ -271,7 +271,7 @@ export async function commitMembership(
 ): Promise<CheckedMembership> {
   const { change, previous } = record.payload;
   const head = await verifyMembershipRecord(membershipCrypto(crypto), record, verified.head);
-  const prior = await storage.membershipPin(id);
+  const prior = await storage.membershipPin(id, true);
 
   if (prior?.checkpoint !== previous) {
     throw new VaultError('revision-conflict');
@@ -290,7 +290,7 @@ export async function commitMembership(
 
     signal.throwIfAborted();
 
-    await storage.advanceMembership(id, prior, head.pin);
+    await storage.advanceMembership(id, prior, head.pin, true);
 
     const records = [...verified.records, record];
 
@@ -403,14 +403,19 @@ export async function readVaultMembership(
     pauseUnlock?: boolean;
   },
 ) {
-  const { registry, verified } = await (committed ??
+  const access = await (committed ??
     fetchMembership(api, path, { binding, storage, expected, signal, retirement, pauseUnlock }));
+  const { registry, verified } = access;
   const matches = await matchesCurrentDevice(registry, binding, custody);
 
   signal.throwIfAborted();
 
   if (!matches) {
     return { registry, verified };
+  }
+
+  if ('id' in access) {
+    await storage.advanceMembership(access.id, access.prior, verified.head.pin);
   }
 
   if (registry.key.generation < binding.key.generation) {
@@ -464,7 +469,7 @@ async function fetchMembership(
     retirement: boolean;
     pauseUnlock: boolean;
   },
-): Promise<CheckedMembership> {
+) {
   const get = () =>
     pauseUnlock
       ? api.vault(`${path}/devices`, undefined, signal, 'GET', { pauseUnlock })
@@ -473,9 +478,9 @@ async function fetchMembership(
     ? api.vault(`${path}/devices`, undefined, signal, 'GET', { retirement })
     : retryVaultRequest(get, signal, api.waitForLimit));
   const registry = rosterSchema.parse(response);
-  const verified = await checkMembership(registry, binding.ownerId, storage, expected);
+  const verified = await verifyRosterMembership(registry, binding.ownerId, storage, expected);
 
-  return { registry, verified };
+  return { registry, ...verified };
 }
 
 export async function updateVaultMembership(

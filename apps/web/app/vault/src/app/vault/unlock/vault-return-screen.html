@@ -37,6 +37,12 @@
 
           @if (target) {
             @if (vault.recoveryWordsAvailable() !== false) {
+              @if (!vault.hasBinding()) {
+                <p appUI tone="muted" class="wrap-anywhere" i18n="@@vaultReturnMissingBrowserData">
+                  This browser doesn't have your data. Use your 12 words or link this device.
+                </p>
+              }
+
               <a
                 appUI="button"
                 class="min-h-11 w-full"

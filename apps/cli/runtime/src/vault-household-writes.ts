@@ -5,7 +5,6 @@ import {
   householdLedgerObjectId,
   householdLedgerText,
   requireWritableHousehold,
-  requireHouseholdMerchantWrite,
   requireLegacyHouseholdWriteText,
   reuseStagedHouseholdBlocks,
   parseHouseholdRoot,
@@ -41,7 +40,6 @@ export async function writeHousehold(options: WriteHousehold): Promise<void> {
   const { storage, id, saved, ledger, expectedRevision, enabled, publish } = options;
 
   requireWritableHousehold(saved?.value, enabled);
-  requireHouseholdMerchantWrite(saved?.value, ledger as HouseholdLedger);
 
   if (!enabled || (saved && !saved.layout)) {
     return publish(
@@ -146,7 +144,6 @@ export function legacyHouseholdWriteRevision(
   }
 
   requireLegacyHouseholdWriteText(text);
-  requireHouseholdMerchantWrite(ledger, parseHouseholdRoot(text) as HouseholdLedger);
 
   return revision ?? 0;
 }

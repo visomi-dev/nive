@@ -21,7 +21,7 @@ import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
 import { BrandMark } from '@nive/web-angular/shared/brand-mark/brand-mark';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { Button, Field, Heading, Link, LinkButton, Loader, PinInput } from '@nive/web-angular/ui';
+import { Button, Field, Heading, Link, LinkButton, Loader, PinInput, Text } from '@nive/web-angular/ui';
 
 import type { VaultWorkspace } from '../../db/vault-workspace';
 import { VaultSession } from '../../shared/vault/vault-session';
@@ -48,6 +48,7 @@ export function needsVaultReturn(workspace: VaultWorkspace): boolean {
     Loader,
     NavigationHeading,
     PinInput,
+    Text,
     RouterLink,
   ],
   templateUrl: './vault-return-screen.html',

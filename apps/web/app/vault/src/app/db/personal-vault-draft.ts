@@ -40,7 +40,12 @@ export class PersonalVaultDraft {
     private readonly device: Pick<DeviceCustody, 'encryptLocalDraft' | 'decryptLocalDraft'>,
     private readonly replicaId: string,
     binding: WrappingContext,
-    private readonly lifetime: { crypto: Crypto; current: () => void; reviewObjectId?: string },
+    private readonly lifetime: {
+      crypto: Crypto;
+      current: () => void;
+      usage?: ReturnType<IndexedDbReplicaStorage['encryptionUsage']>;
+      reviewObjectId?: string;
+    },
   ) {
     const reviewId = lifetime.reviewObjectId;
 
@@ -196,7 +201,7 @@ export class PersonalVaultDraft {
     const bytes = new TextEncoder().encode(JSON.stringify(part));
 
     try {
-      const envelope = await this.device.encryptLocalDraft(this.objectId, bytes);
+      const envelope = await this.device.encryptLocalDraft(this.objectId, bytes, this.lifetime.usage);
 
       return envelope;
     } finally {

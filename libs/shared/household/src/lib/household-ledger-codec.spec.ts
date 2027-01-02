@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { padLedgerBlock } from '@nive/finance';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
@@ -7,6 +9,7 @@ import { householdBlockEntryLimit, householdEntryLimit } from './household-capac
 import { diffHouseholdLedger } from './household-ledger-writes';
 import {
   householdIndexText,
+  householdLedgerText,
   joinHouseholdLedger,
   readHouseholdLedger,
   requireLegacyHouseholdText,
@@ -24,9 +27,39 @@ import {
 } from './household-ledger';
 
 const id = () => crypto.randomUUID();
+const fixtureId = (value: number) => `10000000-0000-4000-8000-${String(value).padStart(12, '0')}`;
 const owner = { id: id(), name: 'é'.repeat(80) };
 const maxAccount = '界'.repeat(48);
 const maxDescription = '\u0000'.repeat(140);
+
+it('writes the same flat and indexed Household bytes as 0.8.0 for an ordinary edit', () => {
+  const member = { id: fixtureId(0), name: 'Synthetic member' };
+  const expense = {
+    id: fixtureId(1),
+    payerId: member.id,
+    amountMinor: '100',
+    date: '2026-01-01',
+    description: 'Synthetic expense',
+  };
+  const before = changeHouseholdLedger(createHouseholdLedger('MXN', member), {
+    kind: 'add-expense',
+    value: expense,
+  });
+  const after = changeHouseholdLedger(before, {
+    kind: 'edit-expense',
+    value: { ...expense, amountMinor: '125', description: 'Synthetic correction' },
+  });
+  const previous = splitHouseholdLedger(before, () => fixtureId(10));
+  const plan = diffHouseholdLedger(previous, after, 1, () => fixtureId(11));
+
+  expect(createHash('sha256').update(householdLedgerText(after)).digest('hex')).toBe(
+    '80921871c9c747ba5e7f7774e4ef34cea3a0f6e0dd0ccab76cee7e90b3f44f38',
+  );
+  expect(createHash('sha256').update(JSON.stringify(plan)).digest('hex')).toBe(
+    'cf7e591b32fca8278f5222814aff739ed46e8353a07332751d48ee9d4061796c',
+  );
+});
+
 const recurring = {
   id: id(),
   description: maxDescription,

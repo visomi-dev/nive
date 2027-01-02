@@ -1,11 +1,15 @@
+import { createHash } from 'node:crypto';
+
 import { maxVaultPlaintextBytes, type DataEnvelope } from '@visomi-stack/shared-db';
 
 import {
   addAccount,
+  editMovement,
   emptyLedger,
   LedgerUpgradeRequired,
   parseLedger,
   personalLedgerObjectId,
+  postMovement,
   setAccountBalance,
   type Ledger,
 } from './ledger';
@@ -42,6 +46,23 @@ const movement = (n: number, month = '2026-01', note = 'Synthetic'): Ledger['mov
 const ledger = (movements: Ledger['movements']): Ledger => ({
   ...addAccount(emptyLedger(), cash, { name: 'Synthetic cash', currency: 'MXN', openingMinor: '0' }),
   movements,
+});
+
+it('writes the same Personal index and padded block bytes as 0.8.0 for an ordinary edit', () => {
+  const before = postMovement(ledger([]), id(1), {
+    kind: 'expense',
+    accountId: cash,
+    amountMinor: '100',
+    date: '2026-01-01',
+    note: 'Synthetic expense',
+  });
+  const previous = splitPersonalLedger(before, () => id(10));
+  const after = editMovement(before, id(1), { amountMinor: '125', note: 'Synthetic correction' });
+  const plan = diffPersonalLedger(previous, after, 1, () => id(11));
+
+  expect(createHash('sha256').update(JSON.stringify(plan)).digest('hex')).toBe(
+    '8e90de557a7380450ea87c5db6c2b058e8c9c769e8abb7332a49437ba407338d',
+  );
 });
 
 it('preserves movement order, Unicode, other ledger fields and totals through padded storage', async () => {

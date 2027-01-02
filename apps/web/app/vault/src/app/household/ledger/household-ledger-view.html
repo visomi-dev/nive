@@ -321,12 +321,29 @@
   }
   @case ('expenses/detail') {
     @if (selected(); as row) {
-      <dl class="workspace-form-card grid gap-3 wrap-anywhere">
-        <div class="workspace-summary">
-          <dt i18n="@@householdDetailAmount">Amount</dt>
+      @let expense = 'payerId' in row.entry ? row.entry : undefined;
+      @let hasPurchase = expense?.items?.length && !expense?.voided;
 
-          <dd class="text-3xl font-bold tabular-nums">{{ money(row.entry.amountMinor) }}</dd>
-        </div>
+      @if (hasPurchase && expense && expense.items; as items) {
+        @for (receipt of [expense]; track receipt.id) {
+          <app-expense-items-detail
+            [items]="items"
+            [purchase]="{ space: 'household', ledger: ledger(), entry: receipt }"
+            [currency]="ledger().currency"
+            [amount-minor]="receipt.amountMinor"
+            heading-id="household-expense-items"
+          />
+        }
+      }
+
+      <dl class="workspace-form-card grid gap-3 wrap-anywhere">
+        @if (!hasPurchase) {
+          <div class="workspace-summary">
+            <dt i18n="@@householdDetailAmount">Amount</dt>
+
+            <dd class="text-3xl font-bold tabular-nums">{{ money(row.entry.amountMinor) }}</dd>
+          </div>
+        }
 
         @if (row.text) {
           <div>
@@ -376,20 +393,22 @@
           </div>
         }
 
-        <div>
-          <dt class="font-semibold" i18n="@@householdDate">Date</dt>
+        @if (!hasPurchase) {
+          <div>
+            <dt class="font-semibold" i18n="@@householdDate">Date</dt>
 
-          <dd>
-            <time [attr.datetime]="row.entry.date">{{ row.entry.date | ledgerDate }}</time>
-          </dd>
-        </div>
+            <dd>
+              <time [attr.datetime]="row.entry.date">{{ row.entry.date | ledgerDate }}</time>
+            </dd>
+          </div>
+        }
       </dl>
 
-      @if ('items' in row.entry && row.entry.items?.length) {
+      @if (!hasPurchase && expense?.items?.length) {
         <app-expense-items-detail
-          [items]="row.entry.items"
+          [items]="expense.items!"
           [currency]="ledger().currency"
-          [amount-minor]="row.entry.amountMinor"
+          [amount-minor]="expense.amountMinor"
           heading-id="household-expense-items"
         />
       }
@@ -521,17 +540,15 @@
           </a>
         }
 
-        @if (showMerchants()) {
-          <a
-            app-action-row
-            icon="shop"
-            routerLink="/household/merchants"
-            queryParamsHandling="preserve"
-            i18n="@@merchantList"
-          >
-            Merchants
-          </a>
-        }
+        <a
+          app-action-row
+          icon="shop"
+          routerLink="/household/merchants"
+          queryParamsHandling="preserve"
+          i18n="@@merchantList"
+        >
+          Merchants
+        </a>
       </app-more-options>
     }
 
@@ -823,15 +840,13 @@
         />
       }
 
-      @if (merchantWritesEnabled) {
-        <app-expense-merchant
-          prefix="household-expense"
-          [merchants]="ledger().merchants ?? []"
-          [(selection)]="merchantSelection"
-          [description]="merchantDescription()"
-          [disabled]="!store.canSave()"
-        />
-      }
+      <app-expense-merchant
+        prefix="household-expense"
+        [merchants]="ledger().merchants ?? []"
+        [(selection)]="merchantSelection"
+        [description]="merchantDescription()"
+        [disabled]="!store.canSave()"
+      />
 
       <app-expense-items-editor
         prefix="household-expense"
@@ -863,7 +878,7 @@
         uiBusyDelay="300"
         type="submit"
         class="workspace-primary sm:w-fit!"
-        [disabled]="!saveEntry.pending() && !canSave"
+        [disabled]="memoryWriteHeld() || (!saveEntry.pending() && !canSave)"
         i18n="@@householdSaveEntry"
       >
         Save transaction

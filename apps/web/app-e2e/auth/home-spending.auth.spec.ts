@@ -9,6 +9,7 @@ import { householdSync, openHousehold } from './support/household';
 import { setLedgerDay, vaultSync } from './support/ledger';
 import { addChartHouseholdExpense } from './support/spending-charts';
 import { saveShortPlan, shortSignup, useDeferredRecoveryFixture } from './support/short-signup';
+import { unlockIfAsked } from './support/vault-unlock';
 import { pin } from './support/welcome';
 
 const phone = { width: 390, height: 844 };
@@ -331,18 +332,7 @@ async function enterHome(page: Page) {
 }
 
 async function openSpanishHousehold(page: Page) {
-  const input = page.getByLabel('Tu PIN', { exact: true });
-  const ready = page.locator('#household-view');
-
-  await expect(input.or(ready).first()).toBeVisible(householdSync);
-
-  const needsPin = await input.isVisible();
-
-  if (needsPin) {
-    await input.fill(pin);
-  }
-
-  await expect(ready).toBeVisible(householdSync);
+  await unlockIfAsked(page.getByLabel('Tu PIN', { exact: true }), page.locator('#household-view'), pin, householdSync);
 }
 
 async function broadcastLock(page: Page) {

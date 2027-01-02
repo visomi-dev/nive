@@ -1,0 +1,386 @@
+@if (showComparison()) {
+  @let comparison = result();
+
+  <section class="workspace-form-card grid gap-3 wrap-anywhere" [attr.aria-labelledby]="headingId()">
+    <ng-container *ngTemplateOutlet="receiptHeader" />
+
+    <div class="grid gap-1" aria-live="polite">
+      <h2 appUI uiSize="sm" [id]="headingId()" i18n="@@shoppingCompareHeading">What changed in this shop?</h2>
+
+      @if (comparison?.headline) {
+        <p appUI class="font-semibold">
+          @if (comparison.differenceMinor === '0') {
+            @if (comparison.outsideComparisonMinor === '0') {
+              <ng-container i18n="@@shoppingCompareSame">You spent the same as usual.</ng-container>
+            } @else {
+              <ng-container i18n="@@shoppingCompareSamePartial">
+                You spent the usual amount on the items we compared.
+              </ng-container>
+            }
+          } @else if (comparison.differenceMinor.startsWith('-')) {
+            @if (comparison.outsideComparisonMinor === '0') {
+              <ng-container i18n="@@shoppingCompareLess">
+                {{
+                  absoluteMoney(comparison.differenceMinor) // i18n(ph="AMOUNT")
+                }}
+                less than usual.
+              </ng-container>
+            } @else {
+              <ng-container i18n="@@shoppingCompareLessPartial">
+                {{
+                  absoluteMoney(comparison.differenceMinor) // i18n(ph="AMOUNT")
+                }}
+                less than usual on the items we compared.
+              </ng-container>
+            }
+          } @else {
+            @if (comparison.outsideComparisonMinor === '0') {
+              <ng-container i18n="@@shoppingCompareMore">
+                {{
+                  absoluteMoney(comparison.differenceMinor) // i18n(ph="AMOUNT")
+                }}
+                more than usual.
+              </ng-container>
+            } @else {
+              <ng-container i18n="@@shoppingCompareMorePartial">
+                {{
+                  absoluteMoney(comparison.differenceMinor) // i18n(ph="AMOUNT")
+                }}
+                more than usual on the items we compared.
+              </ng-container>
+            }
+          }
+        </p>
+      } @else if (!comparison) {
+        <p appUI tone="muted" i18n="@@shoppingCompareNothingDue">We couldn’t find a usual amount for this purchase.</p>
+      }
+
+      @if (overrides().size) {
+        <p appUI tone="muted" uiSize="sm" i18n="@@shoppingSettingApplied">
+          Your adjustments apply only while this purchase is open.
+        </p>
+      }
+    </div>
+
+    @if (comparison && comparison.mostChanged.length) {
+      <div class="grid gap-1">
+        <h3 appUI uiSize="label" i18n="@@shoppingCompareDrivers">What made the biggest difference</h3>
+
+        <ul class="divide-y divide-current/15">
+          @for (change of comparison.mostChanged; track change.key) {
+            <li class="py-2">
+              <ng-container *ngTemplateOutlet="highlight; context: { $implicit: change }" />
+            </li>
+          }
+        </ul>
+      </div>
+    }
+
+    @if (comparison?.missing; as change) {
+      <div class="grid gap-1">
+        <h3 appUI uiSize="label" i18n="@@shoppingCompareMissing">What was missing</h3>
+
+        <ng-container *ngTemplateOutlet="highlight; context: { $implicit: change }" />
+      </div>
+    }
+
+    <details appUI #categoryDetail [open]="expanded()" (toggle)="expanded.set(categoryDetail.open)">
+      <summary i18n="@@shoppingCompareByCategory">See by category</summary>
+
+      @if (expanded()) {
+        <div class="grid gap-4 pt-2">
+          @if (comparison) {
+            <dl class="grid gap-1 border-b border-current/15 pb-3 text-sm">
+              <div class="flex flex-wrap justify-between gap-x-3">
+                <dt i18n="@@shoppingCompareUsual">Usual amount</dt>
+
+                <dd class="tabular-nums">
+                  {{ comparison.usualMinor | ledgerMoney: currency() : currencyDisplay() : true }}
+                </dd>
+              </div>
+
+              <div class="flex flex-wrap justify-between gap-x-3">
+                <dt i18n="@@shoppingCompareChecked">Amount compared</dt>
+
+                <dd class="tabular-nums">
+                  {{ comparison.comparedMinor | ledgerMoney: currency() : currencyDisplay() : true }}
+                </dd>
+              </div>
+
+              <div class="flex flex-wrap justify-between gap-x-3">
+                <dt i18n="@@shoppingCompareOtherChanges">Other changes</dt>
+
+                <dd class="tabular-nums">{{ signedMoney(comparison.remainderMinor) }}</dd>
+              </div>
+
+              @if (comparison.outsideComparisonMinor !== '0') {
+                <div class="flex flex-wrap justify-between gap-x-3">
+                  <dt i18n="@@shoppingCompareOutside">Amount without a comparison</dt>
+
+                  <dd class="tabular-nums">
+                    {{ comparison.outsideComparisonMinor | ledgerMoney: currency() : currencyDisplay() : true }}
+                  </dd>
+                </div>
+              }
+            </dl>
+          }
+
+          @for (group of groups(); track group.category) {
+            <div class="grid gap-1">
+              <h3 appUI uiSize="sm">{{ categoryName[group.category] }}</h3>
+
+              <ul class="divide-y divide-current/15">
+                @for (row of group.items; track row.item ? $index : row.settingKey) {
+                  <li class="grid gap-1 py-2">
+                    @if (row.item; as item) {
+                      <ng-container *ngTemplateOutlet="itemLine; context: { $implicit: item }" />
+                    } @else {
+                      <span class="font-medium">{{ row.name }}</span>
+                    }
+
+                    @if (row.change; as change) {
+                      <div class="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3">
+                        <p appUI tone="muted" uiSize="sm">
+                          <ng-container *ngTemplateOutlet="reason; context: { $implicit: change }" />
+                        </p>
+
+                        <span class="font-semibold tabular-nums">{{ signedMoney(change.differenceMinor) }}</span>
+                      </div>
+
+                      @if (change.quantityEffectMinor !== '0' && change.reason !== 'missing') {
+                        <p appUI tone="muted" uiSize="sm" i18n="@@shoppingCompareQuantityEffect">
+                          From quantity
+                          {{
+                            signedMoney(change.quantityEffectMinor) // i18n(ph="AMOUNT")
+                          }}
+                        </p>
+                      }
+
+                      @if (change.priceEffectMinor !== '0') {
+                        <p appUI tone="muted" uiSize="sm" i18n="@@shoppingComparePriceEffect">
+                          From price
+                          {{
+                            signedMoney(change.priceEffectMinor) // i18n(ph="AMOUNT")
+                          }}
+                        </p>
+                      }
+                    }
+
+                    @if (row.settingKey !== undefined) {
+                      <button
+                        #adjustButton
+                        appUI
+                        variant="ghost"
+                        type="button"
+                        class="min-h-11 justify-self-start"
+                        aria-haspopup="dialog"
+                        [attr.aria-label]="adjustmentLabel(row.name)"
+                        (click)="adjust(row, row.settingKey, adjustButton)"
+                        i18n="@@shoppingSettingAction"
+                      >
+                        Adjust
+                      </button>
+                    }
+                  </li>
+                }
+              </ul>
+            </div>
+          }
+
+          @if (remaining(); as amount) {
+            <div class="flex flex-wrap justify-between gap-x-3">
+              <ng-container *ngTemplateOutlet="notItemized; context: { $implicit: amount }" />
+            </div>
+          }
+        </div>
+      }
+    </details>
+  </section>
+} @else {
+  <section class="grid gap-2 wrap-anywhere" [class.workspace-form-card]="!!date()" [attr.aria-labelledby]="headingId()">
+    <ng-container *ngTemplateOutlet="receiptHeader" />
+
+    <h2 appUI uiSize="sm" [id]="headingId()" i18n="@@householdPurchaseItems">Items</h2>
+
+    @switch (comparisonResult()?.status) {
+      @case ('insufficient-history') {
+        <p appUI tone="muted" i18n="@@shoppingCompareNotEnough">
+          There aren’t enough past purchases to compare this one yet.
+        </p>
+      }
+      @case ('limited-history') {
+        <p appUI tone="muted" i18n="@@shoppingCompareLimited">
+          There are too many past items to compare this purchase.
+        </p>
+      }
+    }
+
+    <ul class="divide-y divide-current/15">
+      @for (item of items(); track $index) {
+        <li class="py-2">
+          <ng-container *ngTemplateOutlet="itemLine; context: { $implicit: item, showCategory: true }" />
+        </li>
+      }
+
+      @if (remaining(); as amount) {
+        <li class="flex flex-wrap justify-between gap-x-3 py-2">
+          <ng-container *ngTemplateOutlet="notItemized; context: { $implicit: amount }" />
+        </li>
+      }
+    </ul>
+  </section>
+}
+
+@if (editing(); as row) {
+  <dialog
+    appUI
+    #adjustmentDialog="appUIDialog"
+    class="adjustment-sheet"
+    [attr.aria-labelledby]="headingId() + '-adjustment'"
+    (close)="editing.set(undefined)"
+    [attr.aria-describedby]="headingId() + '-preview'"
+  >
+    <form method="dialog" class="grid gap-4" (submit)="applyAdjustment()">
+      <div class="grid gap-1">
+        <h2 appUI uiSize="sm" [id]="headingId() + '-adjustment'" tabindex="-1" autofocus i18n="@@shoppingSettingTitle">
+          Adjust
+          {{
+            row.name // i18n(ph="ITEM")
+          }}
+        </h2>
+
+        <p appUI tone="muted" uiSize="sm" [id]="headingId() + '-preview'" i18n="@@shoppingSettingPreview">
+          This adjustment applies only while this purchase is open.
+        </p>
+      </div>
+
+      <fieldset class="grid min-w-0 divide-y divide-current/15">
+        <legend class="mb-1 font-semibold" i18n="@@shoppingSettingFrequency">How often do you buy it?</legend>
+
+        @for (option of cadences; track option.value) {
+          <label class="flex min-h-11 cursor-pointer items-center gap-3">
+            <input
+              appUI
+              type="radio"
+              name="cadence"
+              [checked]="cadence() === option.value"
+              (change)="cadence.set(option.value)"
+            />
+
+            {{ option.label }}
+          </label>
+        }
+      </fieldset>
+
+      @if (row.item) {
+        <label class="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-current/15 p-3">
+          <input appUI type="checkbox" class="mt-0.5" [checked]="oneOff()" (change)="oneOff.set(!oneOff())" />
+
+          <span class="grid gap-0.5">
+            <span class="font-medium" i18n="@@shoppingSettingOneOff">This time was a one-off</span>
+
+            <span appUI tone="muted" uiSize="sm" i18n="@@shoppingSettingOneOffHint">
+              For example, if you bought it as a gift.
+            </span>
+          </span>
+        </label>
+      }
+
+      <div class="flex flex-wrap justify-end gap-2">
+        <button appUI variant="ghost" type="button" (click)="adjustmentDialog.close()" i18n="@@shoppingSettingCancel">
+          Cancel
+        </button>
+
+        <button appUI type="submit" i18n="@@shoppingSettingApply">Apply adjustment</button>
+      </div>
+    </form>
+  </dialog>
+}
+
+<ng-template #receiptHeader>
+  @if (date(); as receiptDate) {
+    <div class="workspace-summary flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2">
+      <p appUI tone="muted" uiSize="sm">
+        <time [attr.datetime]="receiptDate">{{ receiptDate | ledgerDate }}</time>
+      </p>
+
+      <p class="workspace-summary-amount">
+        <span class="sr-only" i18n="@@shoppingCompareTotal">Purchase total</span>
+
+        <span>{{ amountMinor() | ledgerMoney: currency() : currencyDisplay() : true }}</span>
+      </p>
+    </div>
+  }
+</ng-template>
+
+<ng-template #highlight let-change>
+  <div class="flex flex-wrap justify-between gap-x-3 font-semibold">
+    <span>{{ change.name }}</span>
+
+    <span class="tabular-nums">{{ signedMoney(change.differenceMinor) }}</span>
+  </div>
+
+  <p appUI tone="muted" uiSize="sm">
+    <ng-container *ngTemplateOutlet="reason; context: { $implicit: change }" />
+  </p>
+</ng-template>
+
+<ng-template #reason let-change>
+  @switch (change.reason) {
+    @case ('quantity') {
+      <ng-container i18n="@@shoppingCompareQuantity">
+        You bought
+        {{
+          change.quantity | number  // i18n(ph="BOUGHT_QUANTITY")
+        }}. You usually buy
+        {{
+          change.usualQuantity | number  // i18n(ph="USUAL_QUANTITY")
+        }}.
+      </ng-container>
+    }
+    @case ('price-up') {
+      <ng-container i18n="@@shoppingComparePriceUp">The price went up.</ng-container>
+    }
+    @case ('price-down') {
+      <ng-container i18n="@@shoppingComparePriceDown">The price went down.</ng-container>
+    }
+    @case ('first') {
+      @if (currencyDisplay() === 'symbol') {
+        <ng-container i18n="@@shoppingCompareFirstCurrency">
+          It’s the first time you’ve bought it in
+          {{
+            currency()  // i18n(ph="CURRENCY")
+          }}.
+        </ng-container>
+      } @else {
+        <ng-container i18n="@@shoppingCompareFirst">It’s the first time you’ve bought it.</ng-container>
+      }
+    }
+    @case ('missing') {
+      <ng-container i18n="@@shoppingCompareDue">It was about time to buy it again.</ng-container>
+    }
+  }
+</ng-template>
+
+<ng-template #itemLine let-item let-showCategory="showCategory">
+  <div class="flex flex-wrap justify-between gap-x-3">
+    <span>
+      {{ item.name }} · {{ item.quantity }}
+      @if (item.unitPriceMinor !== undefined) {
+        × {{ item.unitPriceMinor | ledgerMoney: currency() : currencyDisplay() : true }}
+      }
+
+      @if (showCategory && item.category) {
+        · {{ item.category }}
+      }
+    </span>
+
+    <span class="tabular-nums">{{ item.amountMinor | ledgerMoney: currency() : currencyDisplay() : true }}</span>
+  </div>
+</ng-template>
+
+<ng-template #notItemized let-amount>
+  <span i18n="@@expenseItemsRemainder">Not itemized</span>
+
+  <span class="tabular-nums">{{ amount | ledgerMoney: currency() : currencyDisplay() : true }}</span>
+</ng-template>

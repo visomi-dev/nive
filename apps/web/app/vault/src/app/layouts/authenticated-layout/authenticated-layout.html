@@ -49,7 +49,7 @@
           <app-vault-sync-indicator
             [bottom-progress]="!setup()"
             [hide-pairing-notices]="hidePairingNotices()"
-            [show-sync-notice]="showVaultSync()"
+            [show-sync-notice]="showVaultSync() && !volatileNotice()"
             [household]="destination() === '/household'"
             [notice]="syncNotice()"
           />
@@ -101,7 +101,15 @@
     </div>
   </app-workspace-frame>
 
-  @if (!frameHidden() && financeSaveNotice.message(); as message) {
+  @if (volatileNotice()) {
+    <div appUI="alert" tone="warning" class="finance-save-notice shadow-lg" data-volatile-save-notice>
+      <p role="status" i18n="@@vaultVolatileWrite">
+        This change isn't saved yet. Keep Nive open until you're back online.
+      </p>
+    </div>
+  }
+
+  @if (!frameHidden() && !volatileNotice() && financeSaveNotice.message(); as message) {
     <div appUI="alert" tone="warning" class="finance-save-notice shadow-lg" data-finance-save-notice>
       <p role="alert">{{ message }}</p>
 

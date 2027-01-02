@@ -1,7 +1,7 @@
 import { emptyLedger, parseLedger } from '@nive/finance';
 import { householdLedgerObjectId, parseHouseholdLedger, type HouseholdLedger } from '@nive/household';
-import { syncWriteMembers, type DataEnvelope, type WrappingContext } from '@visomi-stack/shared-db';
-import type { DeviceCustody, PendingWrite } from '@visomi-stack/web-frontend-db';
+import { keyDomainId, syncWriteMembers, type DataEnvelope, type WrappingContext } from '@visomi-stack/shared-db';
+import { deviceCustodyContext, type DeviceCustody, type PendingWrite } from '@visomi-stack/web-frontend-db';
 import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/storage';
 
 import type { VaultSession } from '../shared/vault/vault-session';
@@ -83,6 +83,9 @@ export class LedgerCopyStorage {
       current,
       crypto: access.view.crypto,
       reviewObjectId: objectId,
+      usage: access.storage.encryptionUsage?.(
+        keyDomainId(access.binding.ownerId, deviceCustodyContext(access.binding).key),
+      ),
     });
   }
 

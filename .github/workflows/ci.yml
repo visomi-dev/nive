@@ -210,6 +210,16 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Install Chromium for the storage quota journey
+        # A real quota needs an on-disk profile, which the shared browser server cannot open.
+        if: matrix.browser == 'auth-chromium' && contains(toJSON(matrix.specs), 'storage-full')
+        run: |
+          for attempt in 1 2 3; do
+            pnpm exec playwright install --with-deps --no-shell chromium && exit 0
+            echo "::warning::Chromium install failed on attempt $attempt"
+            sleep $((attempt * 20))
+          done
+          exit 1
       - name: Start the app browser server
         id: app-browsers
         run: *start-app-browser-server

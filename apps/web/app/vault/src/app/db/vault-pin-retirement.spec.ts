@@ -422,6 +422,7 @@ it('removes only the consented ciphertext, and preserves a late different draft 
   expect(f.options.synchronize).toHaveBeenCalledOnce();
   expect(f.storage.saveLocalDraft).not.toHaveBeenCalled();
   expect(f.storage.removeLocalDrafts).toHaveBeenCalledWith(
+    expect.any(String),
     expect.arrayContaining([expect.stringContaining('kept-change-v1')]),
   );
 

@@ -10,7 +10,7 @@ import {
 import { batchProvenUnpublished, outboxVersion, requireSameWriteTargets } from '../sync/pending-write';
 import type { PendingWrite, ReplicaPin } from '../sync/replica';
 
-import type { ReplicaDatabase } from './database';
+import { associationKey, type ReplicaTables } from './replica-memory';
 
 export const outboxSchema = z.strictObject({
   version: z.literal(outboxVersion),
@@ -26,18 +26,18 @@ export type StoredOutbox = z.output<typeof outboxSchema>;
 const draftAssociationSchema = z.strictObject({ operationId: operationIdSchema, draftId: z.uuid() });
 
 // Draft associations use a separate key space from the pending writes.
-function draftAssociationTable(database: ReplicaDatabase) {
-  return database.table<z.infer<typeof draftAssociationSchema>, [string, string]>('outbox');
+function draftAssociationTable(database: ReplicaTables) {
+  return database.table<z.infer<typeof draftAssociationSchema>>('outbox');
 }
 
 export async function setOutboxDraft(
-  database: ReplicaDatabase,
+  database: ReplicaTables,
   id: string,
   operationId: string,
   draftId?: string,
 ): Promise<void> {
   const table = draftAssociationTable(database);
-  const key: [string, string] = ['local-draft', id];
+  const key = associationKey(id);
 
   if (draftId === undefined) {
     await table.delete(key);
@@ -46,8 +46,8 @@ export async function setOutboxDraft(
   }
 }
 
-async function outboxDraftId(database: ReplicaDatabase, id: string, operationId: string) {
-  const raw = await draftAssociationTable(database).get(['local-draft', id]);
+async function outboxDraftId(database: ReplicaTables, id: string, operationId: string) {
+  const raw = await draftAssociationTable(database).get(associationKey(id));
   const association = draftAssociationSchema.safeParse(raw).data;
 
   return association?.operationId === operationId ? association.draftId : undefined;
@@ -126,7 +126,7 @@ export function readLocalDraft(value: unknown): StoredDraft | undefined {
 }
 
 export async function consumeLocalDraft(
-  database: ReplicaDatabase,
+  database: ReplicaTables,
   draft: { key: string; envelope: StoredDraft },
   pending: unknown,
   current?: () => void,
@@ -145,7 +145,7 @@ export async function consumeLocalDraft(
 }
 
 export async function removeOutbox(
-  database: ReplicaDatabase,
+  database: ReplicaTables,
   id: string,
   operationId: string,
   draft?: DraftToDiscard,

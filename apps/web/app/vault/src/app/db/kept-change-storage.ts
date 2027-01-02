@@ -31,10 +31,11 @@ export async function hasKeptChangeDetails(
 }
 
 export async function removeOrphanedReviewCopies(storage: IndexedDbReplicaStorage, replica: string, deviceId: string) {
-  await storage.removeLocalDrafts(keptChangeDraftKeys(replica, deviceId), {
-    replicaId: replica,
-    primaryDraftKey: personalVaultDraftKey(replica, deviceId),
-  });
+  await storage.removeLocalDrafts(
+    replica,
+    keptChangeDraftKeys(replica, deviceId),
+    personalVaultDraftKey(replica, deviceId),
+  );
 }
 
 export async function removeRetiredReviewCopies(
@@ -42,7 +43,10 @@ export async function removeRetiredReviewCopies(
   replica: string,
   deviceIds: readonly string[],
 ) {
-  await database.removeLocalDrafts(deviceIds.flatMap((deviceId) => keptChangeDraftKeys(replica, deviceId)));
+  await database.removeLocalDrafts(
+    replica,
+    deviceIds.flatMap((deviceId) => keptChangeDraftKeys(replica, deviceId)),
+  );
 }
 
 export async function removeUnlinkedReviewCopies(

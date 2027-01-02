@@ -196,7 +196,6 @@ export class MerchantDirectory {
 
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
   readonly currencyDisplay = input<LedgerCurrencyDisplay>('own', { alias: 'currency-display' });
-  readonly visible = input.required<boolean>();
   readonly editable = input(false);
   readonly save = input.required<MerchantSave>();
 
@@ -385,9 +384,7 @@ export class MerchantDirectory {
 
   private readonly checkRoute = afterRenderEffect({
     write: () => {
-      if (!this.visible()) {
-        void this.router.navigate(['/', this.space()], { replaceUrl: true, queryParamsHandling: 'preserve' });
-      } else if (['edit', 'detail'].includes(this.screen() ?? '') && !this.selected()) {
+      if (['edit', 'detail'].includes(this.screen() ?? '') && !this.selected()) {
         void this.router.navigate([this.base()], { replaceUrl: true, queryParamsHandling: 'preserve' });
       }
     },

@@ -31,7 +31,6 @@ import {
   type HouseholdCopyDestination,
   type HouseholdCopyKind,
 } from '@nive/household';
-import { merchantWritesEnabled } from '@nive/finance';
 import { Button, Heading, Input, Select, Text } from '@nive/web-angular/ui';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 
@@ -166,13 +165,11 @@ export class HouseholdCopyForm {
   protected readonly error = signal(false);
   protected readonly capacityError = signal('');
 
-  protected readonly missingMerchantChoice = computed(
-    () =>
-      merchantWritesEnabled &&
-      this.rows().some(
-        ({ entry, hasMerchant }) =>
-          this.selected().get(entry.id) === 'expense' && this.choiceFor(entry.id, hasMerchant) === undefined,
-      ),
+  protected readonly missingMerchantChoice = computed(() =>
+    this.rows().some(
+      ({ entry, hasMerchant }) =>
+        this.selected().get(entry.id) === 'expense' && this.choiceFor(entry.id, hasMerchant) === undefined,
+    ),
   );
 
   protected readonly receivingAccounts = signal<ReadonlyMap<string, string>>(new Map());
@@ -197,7 +194,6 @@ export class HouseholdCopyForm {
     this.accountLabels().some(([, value]) => value && !householdAccountSchema.safeParse(value).success),
   );
 
-  protected readonly merchantWritesEnabled = merchantWritesEnabled;
   protected readonly merchantNames = signal<ReadonlyMap<string, string>>(new Map());
   protected readonly receivingLabel = $localize`:@@householdReceivingAccount:Receiving account`;
 
@@ -422,10 +418,6 @@ export class HouseholdCopyForm {
   }
 
   private chosenMerchants(selected: ReadonlyMap<string, HouseholdCopyKind>): Map<string, MerchantChoice> {
-    if (!merchantWritesEnabled) {
-      return new Map();
-    }
-
     return new Map(
       this.rows().flatMap(({ entry: { id }, hasMerchant }) => {
         const choice = selected.get(id) === 'expense' ? this.choiceFor(id, hasMerchant) : undefined;

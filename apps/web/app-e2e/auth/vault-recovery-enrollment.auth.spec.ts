@@ -181,7 +181,7 @@ test(
 
       await peer.getByRole('button', { name: 'Recover with fingerprint or face', exact: true }).click();
 
-      await peer.getByRole('link', { name: 'Unlock your vault', exact: true }).click();
+      await peer.getByRole('link', { name: 'View my Personal vault', exact: true }).click();
 
       await expectLedgerAccount(peer, updated);
 
@@ -320,7 +320,7 @@ test(
 
       await waitForRequestWindow(36);
 
-      await peer.getByRole('link', { name: 'Unlock your vault', exact: true }).click();
+      await peer.getByRole('link', { name: 'View my Personal vault', exact: true }).click();
 
       await expectLedgerAccount(peer, note);
 
