@@ -3,11 +3,23 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { formatMoney, type ImportRow } from '@nive/finance';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { expect } from './fixtures';
 import { completeVaultPull, personalTopic, vaultSync } from './ledger';
 import type { RuntimeFixture } from './runtime';
+
+export async function openStatementDetails(review: Locator, label = /^Change details$/): Promise<void> {
+  const disclosures = await review.locator('summary').filter({ hasText: label }).all();
+
+  for (const disclosure of disclosures) {
+    const open = await disclosure.locator('..').getAttribute('open');
+
+    if (open === null) {
+      await disclosure.click();
+    }
+  }
+}
 
 export async function openLocalImporter(page: Page): Promise<void> {
   const importer = page.locator('app-local-import');
@@ -86,7 +98,7 @@ export async function expectPairedImportReplay(
 
   await expect(review.getByRole('radio')).toHaveCount(0);
 
-  await review.getByRole('button', { name: 'Reject plan' }).click();
+  await review.getByRole('button', { name: "Don't save anything" }).click();
 
   const row: ImportRow = {
     source: { format: 'csv', row: 2 },
@@ -106,13 +118,15 @@ export async function expectPairedImportReplay(
 
   await review.getByRole('combobox', { name: 'Account', exact: true }).selectOption({ label: `${account.name} (MXN)` });
 
+  await openStatementDetails(review);
+
   await review.getByRole('textbox', { name: 'Budget category' }).fill('Books');
 
   await expect(review.getByRole('radio', { name: 'Add movement' })).toBeChecked();
 
-  await review.getByRole('button', { name: 'Review exact values' }).click();
+  await review.getByRole('button', { name: 'Review all' }).click();
 
-  await completeVaultPull(page, () => review.getByRole('button', { name: 'Approve and save import' }).click());
+  await completeVaultPull(page, () => review.getByRole('button', { name: 'Save import' }).click());
 
   await expect(vaultSync(page)).toHaveText('Your data is synced');
 

@@ -1,5 +1,5 @@
-<section appUI="card" padding="sm" layout="plain" class="space-y-4">
-  @if (preview(); as review) {
+@if (showPreview() && preview(); as review) {
+  <section class="grid gap-3">
     @if (previewAccount(); as destination) {
       <p>
         {{ destination.name }} · {{ destination.currency }}
@@ -30,104 +30,473 @@
       </p>
     }
 
-    <ul class="space-y-2">
-      @for (entry of review.plan.rows; track entry.position.row; let i = $index) {
+    <ul class="workspace-list-card">
+      @for (entry of rowView.previewRows(review.plan.rows, review.plan.group); track entry.position.row) {
+        @let i = entry.position.row - 1;
         @let row = review.plan.group.rows[i];
         @let kind = entry.paymentKind ?? row.kind;
-        <li>
-          {{ sourceLabel(row) }} · {{ reasons[entry.reason] }}
-          @if (entry.transfer; as transfer) {
-            ·
-            <span i18n="@@personalMovementTransfer">Transfer</span>
-            · {{ transfer.from }} → {{ transfer.to }}
-          }
+        @let invoice = row.source.format === 'cfdi';
+        @let canChange = invoice && !rowView.invoiceAlreadyRecorded(entry) && entry.allowedChoices.length > 0;
+        @let saves = entry.decision && entry.decision.action !== 'skip';
+        @let total = row.amountMinor && row.currency ? format(row.amountMinor, row.currency) : '';
+        <li class="border-b border-(--nive-muted)/25 py-2 last:border-b-0">
+          <div class="grid grid-cols-[minmax(0,1fr)_fit-content(45%)] items-start gap-x-3">
+            @if (invoice) {
+              <div class="min-w-0">
+                <p class="font-semibold">{{ rowView.invoiceTitle(row) }}</p>
 
-          @if (entry.decision; as decision) {
-            ·
-            @switch (decision.action) {
-              @case ('skip') {
-                <span i18n="@@importSkip">Skip row</span>
-              }
-              @case ('post') {
-                @if (row.cfdi?.type === 'pending') {
-                  <span i18n="@@importSavePendingInvoice">Save pending invoice</span>
-                } @else if (row.source.format === 'cfdi') {
-                  <span i18n="@@importConfirmSettlement">Confirm payment and add transaction</span>
-                } @else {
-                  <span i18n="@@importPost">Add movement</span>
-                }
-              }
-              @case ('settle') {
-                <span i18n="@@importSettleInvoicePayment">Save payment without a link</span>
-              }
-              @case ('link') {
-                <span i18n="@@importLink">Link to transaction</span>
+                <p class="workspace-entry-context">
+                  <span>{{ rowView.invoiceResult(entry, row, targets(), locale) }}</span>
 
-                @if (row.kind === 'transfer') {
-                  ·
-                  <span i18n="@@importLinkStatementDate">Statement date</span>
-                  {{ row.date | ledgerDate }}
-                }
-
-                @if (targets().get(decision.targetId); as target) {
-                  · {{ targetLabel(target, row.kind === 'transfer', !!entry.paymentKind) }}
-                }
-              }
+                  @if (entry.decision?.action === 'post' && row.date) {
+                    · {{ rowView.shortDate(row.date, locale) }}
+                  }
+                </p>
+              </div>
+            } @else {
+              <div class="min-w-0">
+                <ng-container *ngTemplateOutlet="exactValues; context: { $implicit: row, entry, kind }" />
+              </div>
             }
 
-            @if (decision.action !== 'skip') {
-              @if (kind !== 'transfer') {
-                · {{ row.date | ledgerDate }} ·
-                @if (kind === 'expense') {
-                  <span i18n="@@personalMovementExpense">Expense</span>
-                } @else if (kind === 'income') {
-                  <span i18n="@@personalMovementIncome">Income</span>
-                }
-              } @else if (decision.action === 'post') {
-                · {{ row.date | ledgerDate }}
-              }
-
-              @if (row.category) {
-                · {{ row.category }}
-              }
-              ·
-              {{
-                paymentAmount(displayMinor(row.amountMinor!, row.currency ?? undefined), entry.settlementAmountMinor)
-              }}
-              ·
-              {{ row.note }}
-
-              @if (invoiceMerchant(row, decision); as merchant) {
-                <p>{{ merchant }}</p>
-              }
-
-              @if (row.items?.length; as count) {
-                <p i18n="@@importInvoiceItemCount">Items on invoice · {{ count }}</p>
-
-                @if (itemRemainder(row); as remaining) {
-                  <p i18n="@@importInvoiceUnitemized">Not itemized · {{ remaining }}</p>
-                }
-              }
+            @if (total) {
+              <p class="workspace-entry-value">
+                {{ paymentAmount(total, saves ? entry.settlementAmountMinor : undefined) }}
+              </p>
             }
+          </div>
+
+          @if (invoice && (saves || canChange)) {
+            <div class="grid grid-cols-[minmax(0,1fr)_fit-content(45%)] items-start gap-x-3">
+              <div class="min-w-0">
+                @if (saves) {
+                  <details>
+                    <summary class="import-disclosure invoice-details ui-focus-ring">
+                      <span class="workspace-entry-context underline" i18n="@@importViewDetails">View details</span>
+                    </summary>
+
+                    <div class="space-y-2 pb-2 text-sm">
+                      <ng-container *ngTemplateOutlet="invoiceFacts; context: { $implicit: row }" />
+
+                      <ng-container *ngTemplateOutlet="exactValues; context: { $implicit: row, entry, kind }" />
+                    </div>
+                  </details>
+                }
+              </div>
+
+              @if (canChange) {
+                <button
+                  appUI
+                  variant="ghost"
+                  type="button"
+                  class="min-h-11 min-w-11 px-1! text-sm! whitespace-normal text-(--nive-brand)!"
+                  [disabled]="busy()"
+                  (click)="changeRow.emit(i)"
+                  i18n="@@importChange"
+                >
+                  Change
+                </button>
+              }
+            </div>
           }
         </li>
       }
     </ul>
 
-    <button appUI variant="secondary" type="button" (click)="edit()" [disabled]="busy()" i18n="@@importEdit">
-      Edit account plan
-    </button>
-  } @else {
-    @let data = draft();
-    <form (submit)="review($event)" ngNoForm class="grid gap-4">
-      @if (!replayOnly()) {
+    @if (hasStatementRows() || group().budgets.length) {
+      <button
+        appUI
+        variant="secondary"
+        type="button"
+        class="justify-self-start whitespace-normal"
+        (click)="changeRow.emit(-1)"
+        [disabled]="busy()"
+        i18n="@@importEdit"
+      >
+        Change account or details
+      </button>
+    }
+  </section>
+} @else if (showPreview() && replayOnly() && !hasStatementRows()) {
+  <ul class="workspace-list-card">
+    @for (row of group().rows; track $index) {
+      <li
+        class="grid grid-cols-[minmax(0,1fr)_fit-content(45%)] items-start gap-x-3 border-b border-(--nive-muted)/25 py-3 last:border-b-0"
+      >
+        <div class="min-w-0">
+          <p class="font-semibold">{{ rowView.invoiceTitle(row) }}</p>
+
+          <p class="workspace-entry-context" i18n="@@importAlreadySaved">Already saved</p>
+        </div>
+
+        @if (row.amountMinor && row.currency) {
+          <p class="workspace-entry-value">{{ format(row.amountMinor, row.currency) }}</p>
+        }
+      </li>
+    }
+  </ul>
+} @else {
+  <form #editor (submit)="$event.preventDefault()" ngNoForm class="grid min-w-0 gap-4">
+    @if (invoiceRow() === null && !replayOnly() && (hasStatementRows() || needsAccountSetup())) {
+      <div class="workspace-form-card grid gap-3">
+        <ng-container *ngTemplateOutlet="accountFields" />
+      </div>
+
+      <ng-container *ngTemplateOutlet="budgets" />
+    }
+
+    @for (item of shownRows(); track item.row.id) {
+      @let row = item.row;
+      @let entry = displayedRows()[item.index];
+      @let plan = matched();
+      @let total =
+        row.original.cfdi && row.original.amountMinor && row.code
+          ? format(row.original.amountMinor, row.code)
+          : row.amount
+            ? displayMinorForDraft(row)
+            : '';
+      @if (row.original.source.format === 'cfdi') {
+        <div class="workspace-list-card">
+          <div class="workspace-entry-row py-3">
+            <div class="min-w-0">
+              <p class="font-semibold">{{ rowView.invoiceTitle(row.original) }}</p>
+
+              <p class="workspace-entry-context">
+                @if (row.note && row.note !== rowView.invoiceTitle(row.original)) {
+                  {{ row.note }}
+                  @if (row.date) {
+                    ·
+                  }
+                }
+
+                @if (row.date) {
+                  <time [attr.datetime]="row.date">{{ rowView.shortDate(row.date, locale) }}</time>
+                }
+              </p>
+            </div>
+
+            @if (total) {
+              <p class="workspace-entry-value self-start">{{ paymentAmount(total, entry?.settlementAmountMinor) }}</p>
+            }
+          </div>
+
+          @if (!replayOnly()) {
+            <details class="border-b border-(--nive-muted)/25" [open]="invoiceAccountOpen()">
+              <summary
+                app-action-row
+                icon="account"
+                class="border-b-0! [&>span:nth-child(2)]:min-w-0 [&>span:nth-child(2)]:flex-1"
+              >
+                <span class="flex flex-wrap items-baseline justify-between gap-x-2">
+                  <span i18n="@@personalConfirmAccount">Account</span>
+
+                  @if (destinationLabel(); as label) {
+                    <span class="workspace-entry-context font-normal">{{ label }}</span>
+                  }
+                </span>
+              </summary>
+
+              <div class="grid gap-3 pb-3">
+                <p class="workspace-entry-context" i18n="@@importAccountScope">
+                  This account applies to all invoices in this file.
+                </p>
+
+                <ng-container *ngTemplateOutlet="accountFields" />
+              </div>
+            </details>
+          }
+
+          <details class="py-1">
+            <summary class="import-disclosure invoice-details ui-focus-ring">
+              @if (row.original.items?.length; as count) {
+                @if (count === 1) {
+                  <span class="font-semibold" i18n="@@importOneItem">1 item</span>
+                } @else {
+                  <span class="font-semibold">{{ rowView.itemCount(count) }}</span>
+                }
+              }
+
+              <span class="workspace-entry-context underline" i18n="@@importInvoiceDetails">
+                View details and folio
+              </span>
+            </summary>
+
+            <div class="grid gap-2 py-2 text-sm">
+              <ng-container *ngTemplateOutlet="invoiceFacts; context: { $implicit: row.original }" />
+
+              @if (row.original.itemizationIssue; as issue) {
+                <p>{{ rowView.itemizationMessages[issue] }}</p>
+              }
+
+              <ng-container *ngTemplateOutlet="items; context: { $implicit: row.original }" />
+
+              @if (itemRemainder(row.original); as remaining) {
+                <p i18n="@@importInvoiceUnitemized">Not itemized · {{ remaining }}</p>
+              }
+            </div>
+          </details>
+        </div>
+
+        <ng-container *ngTemplateOutlet="budgets" />
+
+        @if (!row.original.cfdi && !(entry?.recordedOutcome && !entry.allowedChoices.length)) {
+          <details class="workspace-list-card" [open]="rowNeedsAttention(row, entry)">
+            <summary app-action-row icon="edit" i18n="@@importChangeData">Change details</summary>
+
+            <ng-container *ngTemplateOutlet="rowFields; context: { $implicit: row }" />
+          </details>
+        }
+
+        @if (entry && plan) {
+          <ng-container *ngTemplateOutlet="reason; context: { $implicit: entry }" />
+
+          <ng-container *ngTemplateOutlet="options; context: { $implicit: row, entry, plan, invoice: true }" />
+        }
+      } @else {
+        <div
+          role="group"
+          [attr.aria-label]="rowView.sourceLabel(row.original)"
+          class="workspace-form-card grid min-w-0 gap-3"
+        >
+          <div class="workspace-entry-row min-h-0! pt-0!">
+            <div class="min-w-0">
+              <p class="font-semibold">{{ row.note || rowView.movementTitle }}</p>
+
+              @if (row.date) {
+                <p class="workspace-entry-context">{{ row.date | ledgerDate }}</p>
+              } @else {
+                <p class="workspace-entry-context" i18n="@@importNoDate">No date</p>
+              }
+            </div>
+
+            @if (total) {
+              <p class="workspace-entry-value">{{ total }}</p>
+            }
+          </div>
+
+          @if (entry) {
+            @if (entry.reason === 'incomplete') {
+              <p class="workspace-entry-context">{{ incompleteDetails(row) }}</p>
+            } @else {
+              <ng-container *ngTemplateOutlet="reason; context: { $implicit: entry }" />
+            }
+
+            @if (entry.transfer; as transfer) {
+              <p class="workspace-entry-context">{{ transfer.from }} → {{ transfer.to }}</p>
+            }
+          }
+
+          @if (row.original.items?.length) {
+            @if (itemRemainder(row.original); as remaining) {
+              <p i18n="@@importInvoiceUnitemized">Not itemized · {{ remaining }}</p>
+            }
+          }
+
+          @if (!(entry?.recordedOutcome && !entry.allowedChoices.length)) {
+            <details
+              #details
+              [open]="row.detailsOpen || rowNeedsAttention(row, entry)"
+              (toggle)="row.detailsOpen = details.open"
+            >
+              <summary app-action-row icon="edit" i18n="@@importChangeData">Change details</summary>
+
+              <ng-container *ngTemplateOutlet="rowFields; context: { $implicit: row }" />
+            </details>
+
+            @if (entry && plan) {
+              <ng-container *ngTemplateOutlet="options; context: { $implicit: row, entry, plan, invoice: false }" />
+            }
+          }
+        </div>
+      }
+    }
+
+    @if (reviewError() || accountRetryMessage(); as message) {
+      <p role="alert">{{ message }}</p>
+    } @else if (invalid() === 'payment') {
+      <p role="alert" i18n="@@importPaymentSelectionInvalid">
+        Select the matching invoices and keep payments within each invoice balance.
+      </p>
+    } @else if (invalid() || classificationError()) {
+      <p role="alert" i18n="@@importAccountInvalid">
+        Check the account details and choose what to do with each transaction.
+      </p>
+    }
+  </form>
+}
+
+<ng-template #accountFields>
+  @let data = draft();
+  <label>
+    <span i18n="@@personalConfirmAccount">Account</span>
+
+    <select appUI [(ngModel)]="account" required>
+      <option value="" i18n="@@personalSelectAccount">Select an account</option>
+
+      @for (item of accounts(); track item.id) {
+        <option [value]="item.id">
+          {{ accountLabel(item) }} ({{ item.currency }})
+          @if (item.archived) {
+            ·
+            <ng-container i18n="@@personalAccountArchived">Archived</ng-container>
+          }
+        </option>
+      }
+
+      <option value="new" i18n="@@importNewAccount">Create account</option>
+    </select>
+  </label>
+
+  @if (account() === 'new') {
+    <div class="grid gap-2 sm:grid-cols-3">
+      <label>
+        <span i18n="@@personalAccountName">Account name</span>
+
+        <input appUI [(ngModel)]="data.name" (ngModelChange)="reclassify()" required maxlength="80" />
+      </label>
+
+      <label>
+        <span i18n="@@personalAccountCurrency">Currency</span>
+
+        <select appUI [(ngModel)]="data.code" (ngModelChange)="reclassify()" required>
+          <option value=""></option>
+
+          @for (c of currencies; track c) {
+            <option>{{ c }}</option>
+          }
+        </select>
+      </label>
+
+      <label>
+        <span i18n="@@personalAccountOpening">Opening amount</span>
+
+        <input appUI [(ngModel)]="data.opening" (ngModelChange)="reclassify()" required inputmode="decimal" />
+      </label>
+    </div>
+  }
+</ng-template>
+
+<ng-template #budgets>
+  @let data = draft();
+  @for (line of data.budgets; track $index) {
+    <fieldset class="workspace-form-card grid min-w-0 gap-3 sm:grid-cols-2">
+      <legend i18n="@@importReviewBudget">Budget</legend>
+
+      <label class="flex min-h-11 items-start gap-2">
+        <input type="checkbox" class="mt-1 size-4 shrink-0 accent-(--nive-brand)" [(ngModel)]="line.include" />
+
+        <span i18n="@@importInclude">Include this budget</span>
+      </label>
+
+      @if (line.include) {
         <label>
-          <span i18n="@@personalConfirmAccount">Account</span>
+          <span i18n="@@importCategory">Budget category</span>
 
-          <select appUI [(ngModel)]="account" required>
-            <option value="" i18n="@@personalSelectAccount">Select an account</option>
+          <input appUI [(ngModel)]="line.category" required />
+        </label>
 
-            @for (item of accounts(); track item.id) {
+        @if (line.periodStart !== undefined) {
+          <label>
+            <span i18n="@@budgetPeriodStart">Period start</span>
+
+            <input appUI type="date" [(ngModel)]="line.periodStart" required />
+          </label>
+        } @else {
+          <label>
+            <span i18n="@@personalSummaryMonth">Summary month</span>
+
+            <input appUI type="month" [(ngModel)]="line.month" required />
+          </label>
+        }
+
+        <label>
+          <span i18n="@@importLimitMinor">Period limit in minor units (replaces the current limit)</span>
+
+          <input appUI [(ngModel)]="line.limitMinor" required inputmode="numeric" />
+
+          @if (line.limitMinor && positive.safeParse(line.limitMinor).success) {
+            <small>{{ displayMinor(line.limitMinor) }}</small>
+          }
+        </label>
+
+        <label>
+          <span i18n="@@importBasis">Historical months, separated by commas</span>
+
+          <input appUI [(ngModel)]="line.months" required />
+        </label>
+      }
+    </fieldset>
+  }
+</ng-template>
+
+<ng-template #rowFields let-row>
+  <div class="grid min-w-0 gap-3 pt-3 sm:grid-cols-2">
+    <label>
+      <span i18n="@@personalMovementDate">Date</span>
+
+      <input appUI type="date" [(ngModel)]="row.date" (ngModelChange)="reclassify()" />
+    </label>
+
+    <label>
+      <span i18n="@@personalMovementAmount">Amount</span>
+
+      <input appUI inputmode="decimal" [(ngModel)]="row.amount" (ngModelChange)="reclassify()" />
+    </label>
+
+    <label>
+      <span i18n="@@personalAccountCurrency">Currency</span>
+
+      <select appUI [(ngModel)]="row.code" (ngModelChange)="reclassify()">
+        <option value=""></option>
+
+        @for (c of currencies; track c) {
+          <option>{{ c }}</option>
+        }
+      </select>
+    </label>
+
+    <label>
+      <span i18n="@@personalMovementKind">Movement type</span>
+
+      <select appUI [(ngModel)]="row.kind" (ngModelChange)="reclassify(row)">
+        <option [ngValue]="null"></option>
+
+        <option value="expense" i18n="@@personalMovementExpense">Expense</option>
+
+        <option value="income" i18n="@@personalMovementIncome">Income</option>
+
+        @if (row.original.source.format !== 'cfdi') {
+          <option value="transfer" i18n="@@personalMovementTransfer">Transfer</option>
+        }
+      </select>
+    </label>
+
+    @if (row.kind === 'transfer') {
+      <app-field [control-id]="row.id + '-side'" label="Debit or credit" i18n-label="@@importTransferSide">
+        <select appUI [id]="row.id + '-side'" [(ngModel)]="row.side" (ngModelChange)="reclassify(row)">
+          <option value="" i18n="@@importSelectTransferSide">Choose debit or credit</option>
+
+          <option value="debit" i18n="@@importTransferDebit">Money left this account (debit)</option>
+
+          <option value="credit" i18n="@@importTransferCredit">Money entered this account (credit)</option>
+        </select>
+      </app-field>
+
+      <app-field
+        [control-id]="row.id + '-counterparty'"
+        label="Other account"
+        i18n-label="@@importTransferCounterparty"
+      >
+        <select
+          appUI
+          [id]="row.id + '-counterparty'"
+          [(ngModel)]="row.counterpartyAccountId"
+          (ngModelChange)="reclassify(row)"
+        >
+          <option value="" i18n="@@personalSelectAccount">Select an account</option>
+
+          @for (item of before().accounts; track item.id) {
+            @if (item.id !== account() && item.currency === row.code) {
               <option [value]="item.id">
                 {{ accountLabel(item) }} ({{ item.currency }})
                 @if (item.archived) {
@@ -136,343 +505,268 @@
                 }
               </option>
             }
-
-            <option value="new" i18n="@@importNewAccount">Create account</option>
-          </select>
-        </label>
-
-        @if (account() === 'new') {
-          <div class="grid gap-2 sm:grid-cols-3">
-            <label>
-              <span i18n="@@personalAccountName">Account name</span>
-
-              <input appUI [(ngModel)]="data.name" (ngModelChange)="reclassify()" required maxlength="80" />
-            </label>
-
-            <label>
-              <span i18n="@@personalAccountCurrency">Currency</span>
-
-              <select appUI [(ngModel)]="data.code" (ngModelChange)="reclassify()" required>
-                <option value=""></option>
-
-                @for (c of currencies; track c) {
-                  <option>{{ c }}</option>
-                }
-              </select>
-            </label>
-
-            <label>
-              <span i18n="@@personalAccountOpening">Opening amount</span>
-
-              <input appUI [(ngModel)]="data.opening" (ngModelChange)="reclassify()" required inputmode="decimal" />
-            </label>
-          </div>
-        }
-
-        @for (line of data.budgets; track $index) {
-          <fieldset class="grid gap-2 sm:grid-cols-3">
-            <legend i18n="@@importSavedBudget">Budget plan</legend>
-
-            <label>
-              <input type="checkbox" [(ngModel)]="line.include" />
-
-              <span i18n="@@importInclude">Include in plan</span>
-            </label>
-
-            @if (line.include) {
-              <label>
-                <span i18n="@@importCategory">Budget category</span>
-
-                <input appUI [(ngModel)]="line.category" required />
-              </label>
-
-              @if (line.periodStart !== undefined) {
-                <label>
-                  <span i18n="@@budgetPeriodStart">Period start</span>
-
-                  <input appUI type="date" [(ngModel)]="line.periodStart" required />
-                </label>
-              } @else {
-                <label>
-                  <span i18n="@@personalSummaryMonth">Summary month</span>
-
-                  <input appUI type="month" [(ngModel)]="line.month" required />
-                </label>
-              }
-
-              <label>
-                <span i18n="@@importLimitMinor">Period limit in minor units (replaces the current limit)</span>
-
-                <input appUI [(ngModel)]="line.limitMinor" required inputmode="numeric" />
-
-                @if (line.limitMinor && positive.safeParse(line.limitMinor).success) {
-                  <small>{{ displayMinor(line.limitMinor) }}</small>
-                }
-              </label>
-
-              <label>
-                <span i18n="@@importBasis">Historical months, separated by commas</span>
-
-                <input appUI [(ngModel)]="line.months" required />
-              </label>
-            }
-          </fieldset>
-        }
-      }
-
-      @for (row of data.rows; track row.id; let i = $index) {
-        @let plan = matched();
-        @let entry = displayedRows()[i];
-        <fieldset class="grid gap-2 sm:grid-cols-3">
-          <legend>{{ sourceLabel(row.original) }}</legend>
-
-          @if (entry) {
-            <p class="sm:col-span-3">
-              {{ reasons[entry.reason] }}
-              @if (entry.transfer; as transfer) {
-                · {{ transfer.from }} → {{ transfer.to }}
-              }
-            </p>
           }
+        </select>
+      </app-field>
+    }
 
-          @if (row.original.items?.length; as count) {
-            <p class="sm:col-span-3" i18n="@@importInvoiceItemCount">Items on invoice · {{ count }}</p>
+    <label>
+      <span i18n="@@personalMovementNote">Note</span>
 
-            @if (itemRemainder(row.original); as remaining) {
-              <p class="sm:col-span-3" i18n="@@importInvoiceUnitemized">Not itemized · {{ remaining }}</p>
-            }
+      <input appUI [(ngModel)]="row.note" (ngModelChange)="reclassify()" maxlength="140" />
+    </label>
 
-            @if (warnItems() && entry?.allowedChoices.length) {
-              <p class="sm:col-span-3" i18n="@@expenseItemsAssistantUpdate">
-                Update your connected AI assistants before saving items.
-              </p>
-            }
-          }
+    @if (row.kind !== 'transfer') {
+      <label>
+        <span i18n="@@importCategory">Budget category</span>
 
-          @if (row.original.itemizationIssue; as issue) {
-            <p class="sm:col-span-3">{{ itemizationMessages[issue] }}</p>
-          }
+        <input appUI [(ngModel)]="row.category" (ngModelChange)="reclassify()" maxlength="80" />
+      </label>
+    }
 
-          @if (entry?.recordedOutcome && !entry.allowedChoices.length) {
-            <p class="sm:col-span-3">{{ row.date | ledgerDate }} · {{ row.note }}</p>
-          } @else if (entry || classificationError()) {
-            @if (row.original.cfdi) {
-              <p class="sm:col-span-3">
-                @switch (entry?.paymentKind) {
-                  @case ('expense') {
-                    <span i18n="@@personalMovementExpense">Expense</span>
-                    ·
-                  }
-                  @case ('income') {
-                    <span i18n="@@personalMovementIncome">Income</span>
-                    ·
-                  }
-                }
-                @let total =
-                  row.original.amountMinor && row.code ? format(row.original.amountMinor, row.code) : row.amount;
-                {{ row.date | ledgerDate }} · {{ paymentAmount(total, entry?.settlementAmountMinor) }} ·
-                {{ row.note }}
-              </p>
-            } @else {
-              <label>
-                <span i18n="@@personalMovementDate">Date</span>
+    @if (row.original.needsReview) {
+      <label class="flex min-h-11 items-start gap-2 sm:col-span-3">
+        <input
+          type="checkbox"
+          class="mt-1 size-4 shrink-0 accent-(--nive-brand)"
+          [(ngModel)]="row.confirmed"
+          (ngModelChange)="reclassify()"
+        />
 
-                <input appUI type="date" [(ngModel)]="row.date" (ngModelChange)="reclassify()" />
-              </label>
+        <span i18n="@@importConfirmSource">I’ve reviewed these details.</span>
+      </label>
+    }
+  </div>
+</ng-template>
 
-              <label>
-                <span i18n="@@personalMovementAmount">Amount</span>
-
-                <input appUI inputmode="decimal" [(ngModel)]="row.amount" (ngModelChange)="reclassify()" />
-              </label>
-
-              <label>
-                <span i18n="@@personalAccountCurrency">Currency</span>
-
-                <select appUI [(ngModel)]="row.code" (ngModelChange)="reclassify()">
-                  <option value=""></option>
-
-                  @for (c of currencies; track c) {
-                    <option>{{ c }}</option>
-                  }
-                </select>
-              </label>
-
-              <label>
-                <span i18n="@@personalMovementKind">Movement type</span>
-
-                <select appUI [(ngModel)]="row.kind" (ngModelChange)="reclassify(row)">
-                  <option [ngValue]="null"></option>
-
-                  <option value="expense" i18n="@@personalMovementExpense">Expense</option>
-
-                  <option value="income" i18n="@@personalMovementIncome">Income</option>
-
-                  @if (row.original.source.format !== 'cfdi') {
-                    <option value="transfer" i18n="@@personalMovementTransfer">Transfer</option>
-                  }
-                </select>
-              </label>
-
-              @if (row.kind === 'transfer') {
-                <app-field [control-id]="row.id + '-side'" label="Debit or credit" i18n-label="@@importTransferSide">
-                  <select appUI [id]="row.id + '-side'" [(ngModel)]="row.side" (ngModelChange)="reclassify(row)">
-                    <option value="" i18n="@@importSelectTransferSide">Choose debit or credit</option>
-
-                    <option value="debit" i18n="@@importTransferDebit">Money left this account (debit)</option>
-
-                    <option value="credit" i18n="@@importTransferCredit">Money entered this account (credit)</option>
-                  </select>
-                </app-field>
-
-                <app-field
-                  [control-id]="row.id + '-counterparty'"
-                  label="Other account"
-                  i18n-label="@@importTransferCounterparty"
-                >
-                  <select
-                    appUI
-                    [id]="row.id + '-counterparty'"
-                    [(ngModel)]="row.counterpartyAccountId"
-                    (ngModelChange)="reclassify(row)"
-                  >
-                    <option value="" i18n="@@personalSelectAccount">Select an account</option>
-
-                    @for (item of before().accounts; track item.id) {
-                      @if (item.id !== account() && item.currency === row.code) {
-                        <option [value]="item.id">
-                          {{ accountLabel(item) }} ({{ item.currency }})
-                          @if (item.archived) {
-                            ·
-                            <ng-container i18n="@@personalAccountArchived">Archived</ng-container>
-                          }
-                        </option>
-                      }
-                    }
-                  </select>
-                </app-field>
-              }
-
-              <label>
-                <span i18n="@@personalMovementNote">Note</span>
-
-                <input appUI [(ngModel)]="row.note" (ngModelChange)="reclassify()" maxlength="140" />
-              </label>
-
-              @if (row.kind !== 'transfer') {
-                <label>
-                  <span i18n="@@importCategory">Budget category</span>
-
-                  <input appUI [(ngModel)]="row.category" (ngModelChange)="reclassify()" maxlength="80" />
-                </label>
-              }
-
-              @if (row.original.needsReview) {
-                <label class="sm:col-span-3">
-                  <input type="checkbox" [(ngModel)]="row.confirmed" (ngModelChange)="reclassify()" />
-
-                  <span i18n="@@importConfirmSource">I checked the source values for this row.</span>
-                </label>
-              }
-            }
-
-            @if (plan && entry && entry.reason !== 'account_unavailable') {
-              <fieldset class="grid gap-2 sm:col-span-3">
-                <legend i18n="@@importDecision">Action for this row</legend>
-
-                @if (entry.allowedChoices.includes('post')) {
-                  <label>
-                    <input
-                      type="radio"
-                      [name]="row.id"
-                      [checked]="choice(row, entry) === 'post'"
-                      (change)="row.choice = 'post'"
-                      required
-                    />
-
-                    @if (row.original.cfdi?.type === 'pending') {
-                      <span i18n="@@importSavePendingInvoice">Save pending invoice</span>
-                    } @else if (row.original.source.format === 'cfdi') {
-                      <span i18n="@@importConfirmSettlement">Confirm payment and add transaction</span>
-                    } @else {
-                      <span i18n="@@importPost">Add movement</span>
-                    }
-                  </label>
-                }
-
-                @if (entry.allowedChoices.includes('settle')) {
-                  <label>
-                    <input
-                      type="radio"
-                      [name]="row.id"
-                      [checked]="choice(row, entry) === 'settle'"
-                      (change)="row.choice = 'settle'"
-                      required
-                    />
-
-                    <span i18n="@@importSettleInvoicePayment">Save payment without a link</span>
-                  </label>
-                }
-
-                <label>
-                  <input
-                    type="radio"
-                    [name]="row.id"
-                    [checked]="choice(row, entry) === 'skip'"
-                    (change)="row.choice = 'skip'"
-                    required
-                  />
-
-                  <span i18n="@@importSkip">Skip row</span>
-                </label>
-
-                @for (target of candidates(entry, plan); track target.id; let number = $index) {
-                  <label>
-                    <input
-                      type="radio"
-                      [name]="row.id"
-                      [checked]="choice(row, entry) === target.id"
-                      (change)="row.choice = target.id"
-                      required
-                    />
-
-                    @if (entry.reason === 'cfdi_items_available') {
-                      <span i18n="@@importLinkItems">Add items to expense</span>
-                    } @else {
-                      <span i18n="@@importLink">Link to transaction</span>
-                    }
-                    {{ number + 1 }} · {{ targetLabel(target, false, !!entry.paymentKind) }}
-                  </label>
-                }
-              </fieldset>
-            }
-          }
-        </fieldset>
-      }
-
-      @if (reviewError() || accountRetryMessage(); as message) {
-        <p role="alert">{{ message }}</p>
-      } @else if (invalid() === 'payment') {
-        <p role="alert" i18n="@@importPaymentSelectionInvalid">
-          Select the matching invoices and keep payments within each invoice balance.
-        </p>
-      } @else if (invalid() || classificationError()) {
-        <p role="alert" i18n="@@importAccountInvalid">
-          Check the account details and choose an available action for each row.
-        </p>
-      }
-
-      <button
-        appUI
-        uiBusyDelay="300"
-        [uiBusy]="reviewing()"
-        type="submit"
-        class="w-full sm:w-fit"
-        [disabled]="!reviewing() && (!matched() || busy() || reviewing())"
-        i18n="@@personalReviewValues"
-      >
-        Review exact values
-      </button>
-    </form>
+<ng-template #reason let-entry>
+  @if (rowView.visibleReason(entry); as message) {
+    <p class="workspace-entry-context">{{ message }}</p>
   }
-</section>
+</ng-template>
+
+<ng-template #options let-row let-entry="entry" let-plan="plan" let-invoice="invoice">
+  @if (entry.reason !== 'account_unavailable' && entry.allowedChoices.length) {
+    @let matches = candidates(entry, plan);
+    <fieldset class="grid min-w-0 gap-2">
+      @if (invoice) {
+        <legend class="mb-3 text-lg font-semibold" i18n="@@importInvoiceDecision">What should we do with it?</legend>
+      } @else {
+        <legend class="sr-only" i18n="@@importDecision">Action for this transaction</legend>
+      }
+
+      @if (invoice && matches.length > 1) {
+        <p class="workspace-entry-context font-semibold">{{ rowView.optionsTitle(entry, row.original) }}</p>
+      }
+
+      @if (invoice) {
+        @for (target of matches.slice(0, 3); track target.id; let first = $first) {
+          <ng-container
+            *ngTemplateOutlet="
+              candidate;
+              context: { $implicit: target, row, entry, invoice, single: matches.length === 1, nearest: first }
+            "
+          />
+        }
+
+        @if (matches.length > 3) {
+          <details class="workspace-form-card import-more" [open]="extraCandidateChosen(matches, row, entry)">
+            <summary app-action-row icon="details" class="border-b-0!">
+              {{ rowView.moreCandidates(row.kind, matches.length - 3) }}
+            </summary>
+
+            <div class="grid gap-2 pt-2">
+              @for (target of matches.slice(3); track target.id) {
+                <ng-container
+                  *ngTemplateOutlet="
+                    candidate;
+                    context: { $implicit: target, row, entry, invoice, single: false, nearest: false }
+                  "
+                />
+              }
+            </div>
+          </details>
+        }
+      }
+
+      @if (entry.allowedChoices.includes('post')) {
+        <app-import-option
+          [group]="row.id"
+          [checked]="choice(row, entry) === 'post'"
+          (selected)="choose(row, 'post')"
+          [title]="rowView.postTitle(row.original, row.kind)"
+          [description]="rowView.postDescription(row.original, row.date, locale)"
+        />
+      }
+
+      @if (entry.allowedChoices.includes('settle')) {
+        <app-import-option
+          [group]="row.id"
+          [checked]="choice(row, entry) === 'settle'"
+          (selected)="choose(row, 'settle')"
+          title="Save the payment on its own"
+          i18n-title="@@importSettleInvoicePayment"
+        />
+      }
+
+      @if (invoice) {
+        <app-import-option
+          [group]="row.id"
+          [checked]="choice(row, entry) === 'skip'"
+          (selected)="choose(row, 'skip')"
+          title="Skip"
+          i18n-title="@@importSkipInvoice"
+          description="Nothing from this invoice is saved"
+          i18n-description="@@importSkipInvoiceHelp"
+        />
+      } @else {
+        <app-import-option
+          [group]="row.id"
+          [checked]="choice(row, entry) === 'skip'"
+          (selected)="choose(row, 'skip')"
+          title="Skip"
+          i18n-title="@@importSkip"
+        />
+
+        @for (target of matches; track target.id) {
+          <ng-container
+            *ngTemplateOutlet="
+              candidate;
+              context: { $implicit: target, row, entry, invoice, single: true, nearest: false }
+            "
+          />
+        }
+      }
+    </fieldset>
+  }
+</ng-template>
+
+<ng-template
+  #candidate
+  let-target
+  let-row="row"
+  let-entry="entry"
+  let-invoice="invoice"
+  let-single="single"
+  let-nearest="nearest"
+>
+  <app-import-option
+    [group]="row.id"
+    [checked]="choice(row, entry) === target.id"
+    (selected)="choose(row, target.id)"
+    [title]="single ? rowView.optionsTitle(entry, row.original) : rowView.targetName(target)"
+    [description]="
+      invoice
+        ? (single ? rowView.targetName(target) + ' · ' : '') + targetSummary(target, row)
+        : targetLabel(target, false, !!entry.paymentKind)
+    "
+    [nearest]="nearest"
+  />
+</ng-template>
+
+<ng-template #items let-row>
+  @if (row.items?.length) {
+    <ul class="grid gap-1">
+      @for (item of row.items; track $index) {
+        <li class="flex flex-wrap justify-between gap-x-2">
+          <span>{{ item.name }} · {{ item.quantity }}</span>
+
+          @if (row.currency && item.amountMinor) {
+            <span>{{ format(item.amountMinor, row.currency) }}</span>
+          }
+        </li>
+      }
+    </ul>
+  }
+</ng-template>
+
+<ng-template #invoiceFacts let-row>
+  <dl class="grid gap-2">
+    @for (fact of rowView.invoiceFacts(row, fileName()); track fact.label) {
+      <div>
+        <dt class="workspace-entry-context">{{ fact.label }}</dt>
+
+        <dd>{{ fact.value }}</dd>
+      </div>
+    }
+  </dl>
+</ng-template>
+
+<ng-template #exactValues let-row let-entry="entry" let-kind="kind">
+  @if (row.source.format !== 'cfdi') {
+    {{ rowView.sourceLabel(row) }} ·
+  }
+  {{ rowView.reasonLabel(entry) }}
+  @if (entry.transfer; as transfer) {
+    ·
+    <span i18n="@@personalMovementTransfer">Transfer</span>
+    · {{ transfer.from }} → {{ transfer.to }}
+  }
+
+  @if (entry.decision; as decision) {
+    ·
+    @switch (decision.action) {
+      @case ('skip') {
+        <span i18n="@@importSkip">Skip</span>
+      }
+      @case ('post') {
+        @if (row.cfdi?.type === 'pending') {
+          <span i18n="@@importSavePendingInvoice">Save pending invoice</span>
+        } @else if (row.source.format === 'cfdi') {
+          <span i18n="@@importConfirmSettlement">Confirm payment and add transaction</span>
+        } @else {
+          <span i18n="@@importPost">Add movement</span>
+        }
+      }
+      @case ('settle') {
+        <span i18n="@@importSettleInvoicePayment">Save the payment on its own</span>
+      }
+      @case ('link') {
+        <span i18n="@@importLink">Match to an existing transaction</span>
+
+        @if (row.kind === 'transfer') {
+          ·
+          <span i18n="@@importLinkStatementDate">Statement date</span>
+          {{ row.date | ledgerDate }}
+        }
+
+        @if (targets().get(decision.targetId); as target) {
+          · {{ targetLabel(target, row.kind === 'transfer', !!entry.paymentKind) }}
+        }
+      }
+    }
+
+    @if (decision.action !== 'skip') {
+      @if (kind !== 'transfer') {
+        · {{ row.date | ledgerDate }} ·
+        @if (kind === 'expense') {
+          <span i18n="@@personalMovementExpense">Expense</span>
+        } @else if (kind === 'income') {
+          <span i18n="@@personalMovementIncome">Income</span>
+        }
+      } @else if (decision.action === 'post') {
+        · {{ row.date | ledgerDate }}
+      }
+
+      @if (row.category) {
+        · {{ row.category }}
+      }
+      ·
+      {{ row.note }}
+
+      @if (rowView.invoiceMerchant(before(), matchMerchant(), row, decision); as merchant) {
+        <p>{{ merchant }}</p>
+      }
+
+      @if (row.items?.length; as count) {
+        <p i18n="@@importInvoiceItemCount">Items on invoice · {{ count }}</p>
+
+        <ng-container *ngTemplateOutlet="items; context: { $implicit: row }" />
+
+        @if (itemRemainder(row); as remaining) {
+          <p i18n="@@importInvoiceUnitemized">Not itemized · {{ remaining }}</p>
+        }
+      }
+    }
+  }
+</ng-template>

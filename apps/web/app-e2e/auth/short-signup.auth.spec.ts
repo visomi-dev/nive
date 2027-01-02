@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 
+import { openStatementDetails } from './support/import';
 import { expectCenteredActionRow } from './support/action-layout';
 import { ageDeferredBootstrap, authClientHeaders, expect, saveRecoveryWords, test } from './support/fixtures';
 import {
@@ -71,6 +72,8 @@ test(
 
     await review.getByRole('textbox', { name: 'Opening amount', exact: true }).fill('0');
 
+    await openStatementDetails(review);
+
     const categories = review.getByRole('textbox', { name: 'Budget category' });
 
     await expect(categories).toHaveCount(11);
@@ -81,9 +84,9 @@ test(
       await category.fill('Synthetic spending');
     }
 
-    await button(page, 'Review exact values').click();
+    await button(page, 'Review all').click();
 
-    await button(page, 'Approve and save import').click();
+    await button(page, 'Save import').click();
 
     await expect(heading(page, copy.home)).toBeVisible();
 
@@ -208,14 +211,18 @@ for (const locale of ['en', 'es'] as const) {
 
       const review = page.locator('app-import-review');
 
+      await expect(review).toBeVisible();
+
+      await review.getByRole('link', { name: english ? 'Import' : 'Importar', exact: true }).click();
+
       await expect(
         page.getByText(english ? 'Your RFC was saved.' : 'Guardamos tu RFC.', { exact: true }),
       ).toBeVisible();
 
-      await expect(review).toBeVisible();
+      await button(page, english ? 'Return to review' : 'Volver a la revisión').click();
 
       const approve = review.getByRole('button', {
-        name: english ? 'Approve and save import' : 'Aprobar y guardar importación',
+        name: english ? 'Choose an option' : 'Elige una opción',
         exact: true,
       });
 

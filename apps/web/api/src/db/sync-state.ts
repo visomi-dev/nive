@@ -40,6 +40,7 @@ export const syncStreamPosition = {
 };
 
 type StreamPosition = Pick<typeof streams.$inferSelect, keyof typeof syncStreamPosition>;
+type CheckpointScope = Pick<ScopeAccess, 'tx' | 'target' | 'tenant' | 'scope' | 'ancestry'>;
 const objectProofSchema = z.strictObject({ proof: syncStateProofSchema, referencesDigest: encodedBytes(32) });
 const objectUnitsSchema = syncStateUnitSchema
   .extend({ envelope: backupReferenceSchema.nullable(), bytes: z.number().int().min(0).max(1_410_000) })
@@ -67,7 +68,7 @@ export function opaqueRetentionCutoff(policy: PrivatePolicy, now: number): Date 
 
 function scoped(
   table: { tenantId: AnyPgColumn; scopeId: AnyPgColumn; domain: AnyPgColumn },
-  context: ScopeAccess,
+  context: Pick<ScopeAccess, 'target' | 'scope'>,
   domain: string,
 ) {
   return and(
@@ -289,20 +290,36 @@ export class SyncStateCheckpoints {
   }
 
   /** Maintenance can only advance under a checkpoint verified against the current generation. */
-  async compactionHead(context: ScopeAccess, policy: PrivatePolicy, stream: StreamPosition): Promise<number> {
+  async compactionHead(
+    context: CheckpointScope,
+    policy: PrivatePolicy,
+    stream: StreamPosition,
+    currentOnly: boolean,
+  ): Promise<number | undefined> {
     const proof = coveringProof(stream);
+    const floor = stream.floorCursor;
+    const ineligible = currentOnly ? undefined : floor;
 
-    if (!proof || proof.head.cursor === stream.floorCursor) {
-      return stream.floorCursor;
+    if (!proof) {
+      return ineligible;
     }
 
-    const { key } = await this.vault.registry(context, policy);
-    const target = this.vault.identity(context);
+    const atFloor = proof.head.cursor === floor;
 
-    const trusted = await this.trusted(context, key, target, proof);
+    if (atFloor && !currentOnly) {
+      return floor;
+    }
 
-    if (!trusted) {
-      return stream.floorCursor;
+    const signer = await this.compactionSigner(context, policy, proof, currentOnly);
+
+    if (!signer) {
+      return ineligible;
+    }
+
+    if (atFloor) {
+      const snapshot = await this.units(context, policy.domain, stream);
+
+      return snapshot?.objectUnits && proof.head.checkpoint === stream.floorCheckpoint ? floor : undefined;
     }
 
     const [anchor] = await context.tx
@@ -317,19 +334,44 @@ export class SyncStateCheckpoints {
       );
 
     if (!anchor) {
-      return stream.floorCursor;
+      return ineligible;
     }
 
     const snapshot = await this.units(context, policy.domain, stream);
     // Object snapshots are materialized and checked against the signed state before publication.
     // The stored digest binds that verified state to the exact immutable references without S3 I/O here.
-    const matches = await (snapshot?.objectUnits ? true : snapshot && matchesState(snapshot.units, proof, key, target));
+    const matches = await (snapshot?.objectUnits
+      ? true
+      : snapshot && matchesState(snapshot.units, proof, signer.key, signer.target));
 
-    return matches ? proof.head.cursor : stream.floorCursor;
+    return matches ? proof.head.cursor : ineligible;
+  }
+
+  private async compactionSigner(
+    context: CheckpointScope,
+    policy: PrivatePolicy,
+    proof: SyncStateProof,
+    currentOnly: boolean,
+  ) {
+    const { key, registry } = await this.vault.registry(context, policy);
+
+    if (currentOnly && registry.phase !== 'ready') {
+      return;
+    }
+
+    if (currentOnly && proof.authorization.epoch !== registry.epoch) {
+      return;
+    }
+
+    const target = this.vault.identity(context);
+    // A maintenance read has no recovery device. The verifier requires a current-generation proof.
+    const trusted = await this.trusted(context, key, target, proof);
+
+    return trusted ? { key, target } : undefined;
   }
 
   private async trusted(
-    context: ScopeAccess,
+    context: Pick<ScopeAccess, 'tx' | 'target'>,
     key: KeyDomain,
     target: CryptoScope,
     proof: SyncStateProof,
@@ -369,7 +411,11 @@ export class SyncStateCheckpoints {
     return Boolean(device);
   }
 
-  private async units(context: ScopeAccess, domain: string, stream: StreamPosition) {
+  private async units(
+    context: Pick<ScopeAccess, 'tx' | 'target' | 'scope' | 'tenant'>,
+    domain: string,
+    stream: StreamPosition,
+  ) {
     const [row] = await context.tx
       .select({ units: streams.snapshotUnits })
       .from(streams)

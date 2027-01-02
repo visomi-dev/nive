@@ -26,6 +26,7 @@ import { vaultContracts } from './vault-contracts';
 import { registerVaultRoutes } from './vault-router';
 import { PersistenceMaintenance } from './maintenance';
 import { productAware } from './vault-product';
+import { registerVaultSpaceUsage, vaultSpaceUsageContract } from './vault-space-usage';
 
 export const actor = (request: Request) => ({
   sessionId: request.sessionID,
@@ -103,6 +104,7 @@ export const vaultApiContracts = [
   vaultDeleteContract,
   ...Object.values(vaultContracts),
   runtimePaymentContract,
+  vaultSpaceUsageContract,
   ...Object.values(householdContracts),
   ...Object.values(vaultPasskeyContracts).map((contract) => ({
     ...contract,
@@ -112,12 +114,21 @@ export const vaultApiContracts = [
 
 export function createVaultRouter(
   auth: AuthRuntime,
+  {
+    household,
+    paymentsEnabled,
+    vaultSpaceWarning,
+    vaultHistoryCleanup,
+  }: {
+    household: { blocks: boolean; accounts: boolean };
+    paymentsEnabled: boolean;
+    vaultSpaceWarning: boolean;
+    vaultHistoryCleanup: boolean;
+  },
   objects?: BackupObjects,
-  householdFeatures = { blocks: false, accounts: false },
-  paymentRemindersEnabled = false,
 ) {
   const router = Router();
-  const access = Access.vault(auth.database, householdFeatures.blocks, householdFeatures.accounts);
+  const access = Access.vault(auth.database, household.blocks, household.accounts);
   const maintenance = new PersistenceMaintenance(access, objects);
 
   router.use(...persistenceGuards(auth));
@@ -201,7 +212,8 @@ export function createVaultRouter(
     },
   ]);
   registerVaultRoutes(router, access, auth, objects, auth.realtimePublisher);
-  registerRuntimePaymentReminders(router, access, auth.database, paymentRemindersEnabled);
+  registerRuntimePaymentReminders(router, access, auth.database, paymentsEnabled);
+  registerVaultSpaceUsage(router, access, vaultSpaceWarning, vaultHistoryCleanup);
   registerHouseholdRoutes(router, access, auth.realtimePublisher);
 
   router.use(errors);

@@ -13,6 +13,7 @@ import { vaultWorkspaceProviders } from '../../db/vault-workspace-providers';
 import { vaultErrorCode, vaultMessage } from '../../shared/vault/vault-messages';
 import { PinRetirement } from '../../vault/pin-reset/pin-retirement/pin-retirement';
 import { PinRecoveryReview } from '../../vault/pin-reset/pin-recovery-review/pin-recovery-review';
+import { VaultSpaceNotice } from '../../shared/vault/space-notice/space-notice';
 import { needsVaultReturn } from '../../vault/unlock/vault-return-screen';
 
 import { PersonalActivityState } from './activity/personal-activity-state';
@@ -29,6 +30,7 @@ import { PersonalState } from './personal-state';
     PinRetirement,
     PinRecoveryReview,
     RecoveryReminder,
+    VaultSpaceNotice,
     Accounts,
     Movements,
     LocalImport,

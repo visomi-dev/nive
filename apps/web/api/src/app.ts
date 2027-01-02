@@ -36,6 +36,8 @@ import {
   passkeyRecoveryApiContracts,
 } from './openapi';
 import { createVaultRouter, vaultApiContracts, vaultPath } from './db/router';
+import { vaultHistoryCleanupEnabled } from './db/vault-history-switch';
+import { vaultSpaceWarningEnabled } from './db/vault-space-switch';
 import { documentApiContracts, documentsPath } from './documents/contract';
 import { createDocumentRouter } from './documents/router';
 import { createObservabilityRouter, observabilityPath, privateObservability } from './observability/router';
@@ -55,6 +57,7 @@ export { authConfig } from './auth/shared/config';
 export { webPushConfig } from '@nive/backend-notifications';
 export { PushNotifications } from './notifications/service';
 export { createBackupObjects } from './db/s3-backup';
+export { startVaultHistoryCleanup } from './db/vault-history-cleanup';
 export const vaultApiVersion = 1;
 
 export type AppOptions = {
@@ -76,6 +79,8 @@ type ApiFeatures = {
   household: { blocks: boolean; accounts: boolean };
   documentStorage: boolean;
   assistantJobs: boolean;
+  vaultSpaceWarning: boolean;
+  vaultHistoryCleanup: boolean;
 };
 
 export function createApp(options: AppOptions = {}) {
@@ -84,6 +89,8 @@ export function createApp(options: AppOptions = {}) {
     household: { blocks: householdBlocksEnabled(), accounts: householdAccountsEnabled() },
     documentStorage: documentStorageEnabled(process.env),
     assistantJobs: assistantJobsEnabled(process.env),
+    vaultSpaceWarning: vaultSpaceWarningEnabled(),
+    vaultHistoryCleanup: vaultHistoryCleanupEnabled(),
   };
   const vaultContracts = apiContracts(options, features);
   const document = createOpenApiDocument(options.basePath, vaultContracts);
@@ -169,7 +176,7 @@ function passkeyRoutes() {
 function registerSurface(
   app: ReturnType<typeof express>,
   options: AppOptions,
-  { household, documentStorage, assistantJobs }: ApiFeatures,
+  { household, documentStorage, assistantJobs, vaultSpaceWarning, vaultHistoryCleanup }: ApiFeatures,
   observability?: Observability,
 ): void {
   app.use(createRuntimeIntake(observability));
@@ -202,7 +209,14 @@ function registerSurface(
       app.use(assistantJobsPath, createAssistantRepliesRouter(options.auth));
     }
 
-    app.use(vaultPath, createVaultRouter(options.auth, options.backupObjects, household, paymentsEnabled));
+    app.use(
+      vaultPath,
+      createVaultRouter(
+        options.auth,
+        { household, paymentsEnabled, vaultSpaceWarning, vaultHistoryCleanup },
+        options.backupObjects,
+      ),
+    );
   } else {
     app.use('/auth', (_request, _response, next) => next(new HttpError(503, 'authentication_unavailable')));
   }

@@ -33,6 +33,7 @@ import { loadSite } from './site-module';
 import { loadApplication } from './application-module';
 import { loadRealtime } from './realtime-module';
 import { webOrigins, type WebOrigins } from './web-origins';
+import { gatewayHistoryCleanup, inactiveHistoryCleanup } from './history-cleanup';
 
 import { stackVisitPages } from '@visomi-stack/web-shared-observability';
 
@@ -43,6 +44,7 @@ const observability = initializeObservability({
 });
 let database: DatabaseResource | undefined;
 let backupObjects: BackupObjects | undefined;
+let historyCleanup: { stop: () => Promise<void> } = inactiveHistoryCleanup;
 let mail: MailTransport | undefined;
 let auth: EmbeddedAuthentication | undefined;
 let realtime: RealtimeRuntime | undefined;
@@ -64,6 +66,7 @@ async function stop(exitCode: number): Promise<void> {
     process.exit(1);
   }, 5000);
   const drain = setTimeout(closeHttpConnections, 3000);
+  const cleanupStopped = historyCleanup.stop();
 
   let listenerClosed = true;
 
@@ -80,6 +83,9 @@ async function stop(exitCode: number): Promise<void> {
   }
 
   clearTimeout(drain);
+
+  await cleanupStopped;
+
   let databaseClosed = closeAdapters();
 
   try {
@@ -274,6 +280,8 @@ async function bootstrap() {
   if (stopping) {
     return;
   }
+
+  historyCleanup = gatewayHistoryCleanup(api, database, backupObjects, observability);
 
   server.listen(port, host, () => {
     observability.event('runtime.started');

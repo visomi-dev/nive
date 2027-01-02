@@ -25,7 +25,7 @@ function privateOrigin(url: URL, environment: string | undefined) {
 export type PrivateObjects = {
   put: (key: string, body: string | Uint8Array<ArrayBuffer>, issuedAt?: Date) => Promise<boolean>;
   get: (key: string, bytes: number, signal?: AbortSignal) => Promise<Buffer>;
-  delete: (key: string) => Promise<void>;
+  delete: (key: string, signal?: AbortSignal) => Promise<void>;
 };
 
 export class ObjectStorageError extends Error {
@@ -128,8 +128,8 @@ export function createPrivateObjects(environment: NodeJS.ProcessEnv): PrivateObj
   }
 
   return {
-    async delete(key) {
-      const response = await request('DELETE', key);
+    async delete(key, signal) {
+      const response = await request('DELETE', key, undefined, signal);
 
       await expectStatus(response, 204);
 

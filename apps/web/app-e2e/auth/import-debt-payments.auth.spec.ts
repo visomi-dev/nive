@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 
 import { expect, signup, test } from './support/fixtures';
+import { openStatementDetails } from './support/import';
 import { personalTopic, setupPersonalVault, vaultSync } from './support/ledger';
 
 const pin = '048261';
@@ -169,6 +170,8 @@ test(
 
     await expect(statementRows).toHaveCount(payments.length);
 
+    await openStatementDetails(review, /^Cambiar datos$/);
+
     for (let index = 0; index < payments.length; index++) {
       const row = statementRows.nth(index);
 
@@ -179,7 +182,18 @@ test(
       await row.getByRole('combobox', { name: 'Otra cuenta', exact: true }).selectOption({ label: `${debt} (MXN)` });
     }
 
-    await review.getByRole('button', { name: 'Revisar valores exactos' }).click();
+    await expect(checkbox).toHaveCount(0);
+
+    await review.getByRole('button', { name: 'Revisar todo', exact: true }).click();
+
+    await expect(review.getByRole('heading', { name: 'Revisa antes de guardar', level: 1 })).toBeVisible();
+
+    await expect(checkbox).toHaveCount(1);
+
+    await expect(review.getByRole('link', { name: 'Importar', exact: true })).toHaveCSS(
+      'position',
+      /^(static|relative)$/,
+    );
 
     await expect(checkbox).not.toBeChecked();
 
@@ -190,7 +204,7 @@ test(
 
     expect(labelBounds?.height).toBeGreaterThanOrEqual(44);
 
-    await capture(page, '01-option-unchecked', label, -84);
+    await capture(page, '01-option-unchecked', label, -76);
 
     await checkbox.focus();
 
@@ -242,7 +256,7 @@ test(
 
     await page.evaluate(() => document.documentElement.style.removeProperty('font-size'));
 
-    await review.getByRole('button', { name: 'Aprobar y guardar importación' }).click();
+    await review.getByRole('button', { name: 'Guardar importación', exact: true }).click();
 
     await expect(importer.getByRole('status').filter({ hasText: 'Guardado en tus datos.' })).toBeVisible();
 
