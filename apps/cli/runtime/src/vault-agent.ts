@@ -6,6 +6,7 @@ import { runMerchantLedger } from './merchant-ledger';
 import type { AccountCredentials } from './account-credential';
 import { financeInput } from './finance-errors';
 import { readHouseholdSession, runHouseholdLedger } from './household-ledger';
+import { runHouseholdProfile } from './household-profile';
 import { runHouseholdShare } from './household-share';
 import { RuntimeCustody } from './vault-custody';
 import {
@@ -340,6 +341,10 @@ export class VaultAgent {
 
     const api = await VaultHttp.open(this.credentials, this.origin, signal);
     const session = this.ledgerSession(api, signal);
+
+    if (value.kind === 'household-profile') {
+      return runHouseholdProfile(value.profile, session, approve);
+    }
 
     const includeIdentity = value.kind === 'household-read' && value.read.query === 'members';
 
