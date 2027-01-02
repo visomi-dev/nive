@@ -10,7 +10,7 @@ import {
 import { z } from 'zod';
 
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
-import { openLocalImporter, writeRuntimeCsv } from './support/import';
+import { openLocalImporter, openStatementDetails, writeRuntimeCsv } from './support/import';
 import {
   completeVaultPull,
   personalTopic,
@@ -159,6 +159,8 @@ test(
           .getByRole('combobox', { name: 'Account', exact: true })
           .selectOption({ label: `${statement} (MXN)` });
 
+        await openStatementDetails(review);
+
         await review.getByRole('combobox', { name: 'Movement type', exact: true }).selectOption('transfer');
 
         await review.getByRole('combobox', { name: 'Debit or credit', exact: true }).selectOption(side);
@@ -168,13 +170,13 @@ test(
           .selectOption({ label: `${other} (MXN)` });
       };
       const save = async () => {
-        await review.getByRole('button', { name: 'Review exact values' }).click();
+        await review.getByRole('button', { name: 'Review all' }).click();
 
         await expect(review.locator('li').filter({ hasText: `${checking} → ${card}` })).toHaveCount(1);
 
         await waitForRequestWindow();
 
-        await completeVaultPull(page, () => review.getByRole('button', { name: 'Approve and save import' }).click());
+        await completeVaultPull(page, () => review.getByRole('button', { name: 'Save import' }).click());
 
         await expect(vaultSync(page)).toHaveText('Your data is synced');
       };
@@ -188,7 +190,7 @@ test(
       await expect(disclosure).toHaveJSProperty('open', true);
 
       await expect(importer.getByLabel('Local file', { exact: true })).toHaveAccessibleDescription(
-        'Bank statement (CSV or XLSX) or invoice (XML)',
+        'Choose invoices (XML) together or one bank statement (CSV or XLSX).',
       );
 
       await upload(debitFile);
@@ -204,7 +206,7 @@ test(
       await selectTransfer(card, 'credit', checking);
 
       const link = review.getByRole('radio', {
-        name: /Link to transaction.*Synthetic payment debit.*Synthetic funding → Synthetic card/,
+        name: /Match to an existing transaction.*Synthetic payment debit.*Synthetic funding → Synthetic card/,
       });
 
       await expect(link).toBeVisible();
@@ -222,9 +224,11 @@ test(
 
         await expect(review.getByRole('radio')).toHaveCount(0);
 
-        await expect(review.getByRole('button', { name: 'Approve and save import' })).toBeDisabled();
+        await review.getByRole('button', { name: 'Review all' }).click();
 
-        await review.getByRole('button', { name: 'Reject plan' }).click();
+        await expect(review.getByRole('button', { name: 'Save import' })).toBeDisabled();
+
+        await review.getByRole('button', { name: "Don't save anything" }).click();
       }
 
       const replay = {

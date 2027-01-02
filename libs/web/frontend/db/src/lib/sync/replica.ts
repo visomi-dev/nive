@@ -24,8 +24,13 @@ import {
   type SyncStateUnit,
 } from '@visomi-stack/shared-db';
 
+import type { StoredDraft } from '../db/replica-outbox';
+
 export type ReplicaPin = SyncPin;
 export type PendingWrite = ReturnType<typeof syncPendingWriteSchema.parse>;
+type KeptDraft = { key: string; envelope: StoredDraft };
+type EnqueueOptions = { replaceDraft?: string; localDraftId?: string; editable?: true; keptDraft?: KeptDraft };
+
 export type ReplicaStorage = {
   pin: (id: string) => Promise<ReplicaPin>;
   commit: (
@@ -42,7 +47,7 @@ export type ReplicaStorage = {
     id: string,
     value: PendingWrite,
     expected?: ReplicaPin,
-    options?: { current?: () => void; replaceDraft?: string; localDraftId?: string; editable?: true },
+    options?: EnqueueOptions & { current?: () => void },
   ) => Promise<void>;
   pending: (id: string) => Promise<PendingWrite | undefined>;
   /** Storage with editable drafts must freeze a write before returning it for transport. */
@@ -196,20 +201,14 @@ export class SyncReplica {
     return pin;
   }
 
-  async enqueue(
-    input: PendingWrite,
-    current?: () => void,
-    replaceDraft?: string,
-    localDraftId?: string,
-    editable?: true,
-  ): Promise<void> {
+  async enqueue(input: PendingWrite, current?: () => void, options: EnqueueOptions = {}): Promise<void> {
     const epoch = this.epoch;
     const value = await this.validateWrite(input);
 
     this.current(epoch);
     const pin = await (this.reconcileWriter ? this.requireWriter() : undefined);
 
-    await this.store.enqueue(this.id, value, pin, { current, replaceDraft, localDraftId, editable });
+    await this.store.enqueue(this.id, value, pin, { ...options, current });
   }
 
   async flush(complete = false, operationId?: string): Promise<void> {

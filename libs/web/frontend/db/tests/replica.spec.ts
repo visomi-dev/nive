@@ -444,11 +444,11 @@ describe('actual Chromium ciphertext replicas', () => {
             authorization: { ...pending.authorization, operationId: draftId },
           };
 
-          await replica.enqueue(draft, undefined, undefined, undefined, true);
+          await replica.enqueue(draft, undefined, { editable: true });
 
-          await replica.enqueue(pending, undefined, draftId, undefined, true);
+          await replica.enqueue(pending, undefined, { replaceDraft: draftId, editable: true });
 
-          const superseded = await replica.enqueue(draft, undefined, draftId).then(
+          const superseded = await replica.enqueue(draft, undefined, { replaceDraft: draftId }).then(
             () => '',
             (error: { code: string }) => error.code,
           );
@@ -459,7 +459,7 @@ describe('actual Chromium ciphertext replicas', () => {
             /* Synthetic network outage. */
           }
           const offlinePending = await storage.pending('queue');
-          const frozen = await replica.enqueue(draft, undefined, pending.operationId).then(
+          const frozen = await replica.enqueue(draft, undefined, { replaceDraft: pending.operationId }).then(
             () => '',
             (error: { code: string }) => error.code,
           );

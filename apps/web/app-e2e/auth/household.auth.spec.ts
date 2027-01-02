@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 
 import type { Page } from '@playwright/test';
 
+import { openStatementDetails } from './support/import';
 import { expectUnlinkedCopyMerchant } from './support/merchant-options';
 import { authClientHeaders, expect, saveRecoveryWords, signup, test, waitForRequestWindow } from './support/fixtures';
 import { addExpense as addHouseholdExpense, createHousehold, householdHome, householdSync } from './support/household';
@@ -492,15 +493,17 @@ test(
 
     await review.getByRole('textbox', { name: 'Opening amount', exact: true }).fill('100');
 
+    await openStatementDetails(review);
+
     const categories = await review.getByRole('textbox', { name: 'Budget category' }).all();
 
     for (const category of categories) {
       await category.fill('My spending');
     }
 
-    await button(page, 'Review exact values').click();
+    await button(page, 'Review all').click();
 
-    await button(page, 'Approve and save import').click();
+    await button(page, 'Save import').click();
 
     await expect(heading(page, 'How much do you want to spend each month?')).toBeFocused();
 

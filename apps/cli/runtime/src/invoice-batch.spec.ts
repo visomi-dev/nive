@@ -271,7 +271,27 @@ it('uses real candidates across accounts, sorts nearest first, filters dates and
   expect(fixture.write).not.toHaveBeenCalled();
 });
 
-it.each([false, true])('drops an overfull candidate list (across accounts: %s)', async (acrossAccounts) => {
+it('proposes only nearby expenses when the full candidate list exceeds ten', async () => {
+  const fixture = invoiceVault();
+  let ledger = expense(fixture.ledger(), movementId);
+
+  ledger = expense(ledger, folio(101), { date: '2026-09-28' });
+
+  for (let i = 0; i < 9; i++) {
+    ledger = expense(ledger, folio(102 + i), { date: '2026-08-01' });
+  }
+
+  fixture.save(ledger);
+
+  await writeInvoices(root, { 'a.xml': invoiceXml(folio(1)) });
+
+  const { review } = await inspect(fixture);
+
+  expect(review.counts.tooManyMatches).toBe(0);
+  expect(review.proposals.map(({ candidates }) => candidates.map(({ id }) => id))).toEqual([[movementId, folio(101)]]);
+});
+
+it.each([false, true])('drops an overfull nearby candidate list (across accounts: %s)', async (acrossAccounts) => {
   const fixture = invoiceVault();
   const card = folio(101);
   let ledger = addAccount(fixture.ledger(), card, { name: 'Card', currency: 'MXN', openingMinor: '0' });
@@ -279,7 +299,6 @@ it.each([false, true])('drops an overfull candidate list (across accounts: %s)',
   for (let i = 0; i < 11; i++) {
     ledger = expense(ledger, folio(102 + i), {
       account: acrossAccounts && i < 5 ? card : accountId,
-      date: !acrossAccounts && i > 1 ? '2026-08-01' : '2026-10-12',
     });
   }
 

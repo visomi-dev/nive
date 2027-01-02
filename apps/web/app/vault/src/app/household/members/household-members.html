@@ -153,7 +153,7 @@
                     type="button"
                     variant="danger"
                     class="workspace-primary sm:w-fit!"
-                    [disabled]="!removeMember.pending() && (busy() || workspace.busy())"
+                    [disabled]="!removeMember.pending() && (busy() || workspace.interactiveBusy())"
                     (click)="removeMember.track(remove())"
                     i18n="@@householdConfirmRemoval"
                   >

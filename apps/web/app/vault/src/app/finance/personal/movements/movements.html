@@ -1,11 +1,15 @@
-<section class="min-w-0 space-y-4 wrap-anywhere" aria-labelledby="personal-movements-title">
-  @if (route.routed) {
+<section
+  class="min-w-0 space-y-4 wrap-anywhere"
+  [attr.aria-labelledby]="
+    localImport()?.reviewVisible() ? 'personal-import-review-heading' : 'personal-movements-title'
+  "
+>
+  @if (route.routed && !localImport()?.reviewVisible()) {
     @if (id()) {
       <a
         appUI
         app-workspace-back-link
         underline="none"
-        [class]="action() === 'import' ? 'sticky top-(--workspace-page-top) z-10 bg-(--nive-canvas)' : ''"
         routerLink="/personal/movements"
         queryParamsHandling="preserve"
         [fragment]="detail()?.id"
@@ -40,7 +44,7 @@
           [appHeadingFocus]="true"
         >
           @if (action() === 'import') {
-            <ng-container i18n="@@personalImportStatement">Import bank statement</ng-container>
+            <ng-container i18n="@@personalImportStatement">Import files</ng-container>
           } @else if (id() === 'add') {
             @switch (addKind()) {
               @case ('expense') {
@@ -78,7 +82,7 @@
         }
       </div>
     }
-  } @else {
+  } @else if (!route.routed) {
     <h2 appUI uiSize="md" id="personal-movements-title" i18n="@@personalMovements">Movements</h2>
   }
 
@@ -175,7 +179,7 @@
                 queryParamsHandling="preserve"
                 i18n="@@personalImportStatement"
               >
-                Import bank statement
+                Import files
               </a>
             </li>
           </ul>

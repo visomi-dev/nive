@@ -2,10 +2,14 @@ import { z } from 'zod';
 
 import { distinctLedgerLabel, positiveMinor, type Currency } from './accounts';
 import { canonicalFinanceInput, sha256 } from './digest';
-import { maxPersonalImportRows } from './import-limits';
+import { maxPersonalImportCandidates, maxPersonalImportRows } from './import-limits';
 import type { ImportReconciliationRow, ImportReconciliationRowOptions } from './import-reconciliation';
 import type { ImportBatch, ImportRow } from './imports';
 import type { Ledger, MovementInput } from './ledger';
+
+const invoiceMatchDaysBefore = 35;
+const invoiceMatchDaysAfter = 7;
+const millisecondsPerDay = 86_400_000;
 
 // Only structured locators and transaction references survive approval.
 export const importSource = z.strictObject({
@@ -170,15 +174,32 @@ export function classifyUnrecordedImportRow(
           ({ voided, movement }) =>
             !voided && matchingValues(row, movement, account) && (invoice || movement.date === row.date),
         );
-  const candidateIds = matches.flatMap(({ id, category }) =>
-    !claimedIds.has(id) && (!category || !row.category || category === row.category) ? [id] : [],
+  let candidates = matches.filter(
+    ({ id, category }) => !claimedIds.has(id) && (!category || !row.category || category === row.category),
   );
+
+  if (invoice && row.date && candidates.length > maxPersonalImportCandidates) {
+    // ISO calendar dates parse at UTC midnight.
+    const invoiceDate = Date.parse(row.date);
+    const earliest = invoiceDate - invoiceMatchDaysBefore * millisecondsPerDay;
+    const latest = invoiceDate + invoiceMatchDaysAfter * millisecondsPerDay;
+    const nearby = candidates.filter(({ movement }) => {
+      const date = Date.parse(movement.date);
+
+      return date >= earliest && date <= latest;
+    });
+
+    // Preserve the overflow for the existing limit if the window finds no matches.
+    if (nearby.length) {
+      candidates = nearby;
+    }
+  }
 
   if (invoice || matches.length) {
     return {
       reason: invoice ? 'cfdi_evidence' : 'possible_match',
-      allowedChoices: candidateIds.length ? ['post', 'skip', 'link'] : ['post', 'skip'],
-      candidateIds,
+      allowedChoices: candidates.length ? ['post', 'skip', 'link'] : ['post', 'skip'],
+      candidateIds: candidates.map(({ id }) => id),
     };
   }
 

@@ -9,7 +9,7 @@
 }
 
 <ng-template #importer>
-  <div class="grid gap-3" [class.workspace-form-card]="standalone()">
+  <div class="grid gap-3" [class.workspace-form-card]="standalone() && !reviewVisible()">
     @if (skipped()) {
       <p role="status" i18n="@@importSkippedTransferInvoice">This transfer invoice has no movement to add.</p>
     }
@@ -22,59 +22,82 @@
       <p role="status" i18n="@@personalSaved">Saved to your data.</p>
     }
 
-    @if (rfcStatus() === 'saved') {
+    @if (rfcStatus() === 'saved' && !reviewVisible()) {
       <p role="status" i18n="@@importRfcSaved">Your RFC was saved.</p>
     }
 
-    @if (request()) {
-      <p appUI tone="muted" i18n="@@importLocalHelp">
-        Review up to 2,000 rows before saving. The file is processed on this device.
-      </p>
-    } @else {
-      <details>
-        <summary app-action-row icon="settings" i18n="@@personalImportHelp">File help</summary>
+    @if (!reviewVisible()) {
+      @if (invoiceNotices().length) {
+        <app-import-file-notices [notices]="invoiceNotices()" />
+      }
 
+      @if (request()) {
         <p appUI tone="muted" i18n="@@importLocalHelp">
           Review up to 2,000 rows before saving. The file is processed on this device.
         </p>
-      </details>
+      } @else {
+        <details>
+          <summary app-action-row icon="settings" i18n="@@personalImportHelp">File help</summary>
+
+          <p appUI tone="muted" i18n="@@importLocalHelp">
+            Review up to 2,000 rows before saving. The file is processed on this device.
+          </p>
+        </details>
+      }
+
+      @if (ready() && invoiceSelected()) {
+        <form #profile (submit)="saveRfc($event, profile)" class="grid gap-2 sm:max-w-sm">
+          <app-field
+            control-id="personal-import-rfc"
+            label="Your RFC"
+            i18n-label="@@importOwnerRfc"
+            description="Save your RFC to identify invoices you issued or received."
+            i18n-description="@@importOwnerRfcHelp"
+            #rfcField="appField"
+          >
+            <input
+              appUI
+              id="personal-import-rfc"
+              name="rfc"
+              [value]="savedRfc()"
+              maxlength="13"
+              autocomplete="off"
+              spellcheck="false"
+              [attr.aria-describedby]="rfcField.describedBy()"
+              [disabled]="busy()"
+            />
+          </app-field>
+
+          <button appUI type="submit" class="w-full sm:w-fit" [disabled]="busy()" i18n="@@importSaveRfc">
+            Save RFC
+          </button>
+
+          @if (rfcStatus() === 'invalid') {
+            <p role="alert" i18n="@@importRfcInvalid">Check that your RFC has 12 or 13 characters.</p>
+          } @else if (rfcStatus() === 'error') {
+            <p role="alert" i18n="@@importRfcError">We couldn’t save your RFC. Try again.</p>
+          }
+        </form>
+      }
+
+      @if (proposal() && !savingRfc() && (!invoiceSelected() || savedRfc())) {
+        <button appUI type="button" class="workspace-primary" (click)="filePicker.set(false)" i18n="@@importResume">
+          Return to review
+        </button>
+      }
     }
 
-    @if (ready() && invoiceSelected()) {
-      <form #profile (submit)="saveRfc($event, profile)" class="grid gap-2 sm:max-w-sm">
-        <app-field
-          control-id="personal-import-rfc"
-          label="Your RFC"
-          i18n-label="@@importOwnerRfc"
-          description="Save your RFC to identify invoices you issued or received."
-          i18n-description="@@importOwnerRfcHelp"
-          #rfcField="appField"
-        >
-          <input
-            appUI
-            id="personal-import-rfc"
-            name="rfc"
-            [value]="savedRfc()"
-            maxlength="13"
-            autocomplete="off"
-            spellcheck="false"
-            [attr.aria-describedby]="rfcField.describedBy()"
-            [disabled]="busy()"
-          />
-        </app-field>
-
-        <button appUI type="submit" class="w-full sm:w-fit" [disabled]="busy()" i18n="@@importSaveRfc">Save RFC</button>
-
-        @if (rfcStatus() === 'invalid') {
-          <p role="alert" i18n="@@importRfcInvalid">Check that your RFC has 12 or 13 characters.</p>
-        } @else if (rfcStatus() === 'error') {
-          <p role="alert" i18n="@@importRfcError">We couldn’t save your RFC. Try again.</p>
-        }
-      </form>
-    }
-
-    @if (proposal(); as value) {
+    @let active = proposal();
+    @for (value of active ? [active] : []; track value) {
       <app-import-review
+        [class.hidden]="!reviewVisible()"
+        [class.block]="reviewVisible()"
+        [visible]="reviewVisible()"
+        [standalone]="standalone()"
+        [file-name]="fileName()"
+        [invoice-files]="value.invoiceFiles"
+        [file-notices]="invoiceNotices()"
+        (importFiles)="filePicker.set(true)"
         [batch]="value.batch"
         [options]="value.rowOptions"
         [before]="value.before"
@@ -84,12 +107,12 @@
       />
     }
 
-    @if (!proposal() || savingRfc()) {
+    @if (!reviewVisible() || savingRfc()) {
       <app-field
         control-id="personal-import-file"
         label="Local file"
         i18n-label="@@personalImportFileLabel"
-        description="Bank statement (CSV or XLSX) or invoice (XML)"
+        description="Choose invoices (XML) together or one bank statement (CSV or XLSX)."
         i18n-description="@@personalImportFileHelp"
         #fileField="appField"
       >
@@ -98,6 +121,7 @@
             id="personal-import-file"
             type="file"
             accept=".csv,.xlsx,.xml"
+            multiple
             class="max-w-full ui-focus-ring"
             [disabled]="busy() && !savingRfc()"
             [attr.aria-describedby]="fileField.describedBy()"
@@ -107,7 +131,7 @@
           <div
             class="relative flex min-h-11 flex-wrap items-center gap-2 rounded-lg border border-zinc-400 px-3 py-2 wrap-anywhere focus-within:outline-2 focus-within:outline-offset-2 dark:border-zinc-500"
           >
-            <span class="font-semibold" i18n="@@personalChooseFile">Choose file</span>
+            <span class="font-semibold" i18n="@@personalChooseFile">Choose files</span>
 
             @if (fileName(); as selected) {
               <span class="min-w-0 text-sm">{{ selected }}</span>
@@ -117,6 +141,7 @@
               id="personal-import-file"
               type="file"
               accept=".csv,.xlsx,.xml"
+              multiple
               class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
               [disabled]="busy() && !savingRfc()"
               [attr.aria-describedby]="fileField.describedBy()"
@@ -134,11 +159,11 @@
         }
       </div>
 
-      @if (csvText() !== null) {
+      @if (statement.csvText() !== null) {
         <label>
           <span i18n="@@importCsvDelimiter">CSV separator</span>
 
-          <select appUI #separator [disabled]="busy()" (change)="readCsv(separator.value)">
+          <select appUI #separator [disabled]="busy()" (change)="error.set(statement.readCsv(separator.value))">
             <option value="" i18n="@@importDelimiterAuto">Detect automatically</option>
 
             <option value="," i18n="@@importDelimiterComma">Comma</option>
@@ -149,17 +174,17 @@
           </select>
         </label>
 
-        @if (ambiguousDelimiter()) {
+        @if (statement.ambiguousDelimiter()) {
           <p role="alert" i18n="@@importDelimiterAmbiguous">Choose the separator your CSV uses.</p>
         }
       }
 
-      @if (tables(); as available) {
+      @if (statement.tables(); as available) {
         @if (available.length > 1) {
           <label>
             <span i18n="@@importSheet">Worksheet</span>
 
-            <select appUI #worksheet (change)="sheet.set(worksheet.selectedIndex)">
+            <select appUI #worksheet (change)="statement.sheet.set(worksheet.selectedIndex)">
               @for (table of available; track table.sheet) {
                 <option>{{ table.sheet }}</option>
               }
@@ -167,12 +192,12 @@
           </label>
         }
 
-        @let table = available[sheet()];
+        @let table = available[statement.sheet()];
         @if (table) {
           <form #form class="grid gap-2 sm:grid-cols-3" (submit)="reviewRows.track(map($event, form))">
-            @for (field of fields; track field) {
+            @for (field of statement.fields; track field) {
               <label>
-                {{ fieldLabels[field] }}
+                {{ statement.fieldLabels[field] }}
                 <select appUI [name]="field">
                   <option value="-1" i18n="@@importUnmapped">Unmapped</option>
 
@@ -189,7 +214,7 @@
               <span i18n="@@importDateFormat">Date format</span>
 
               <select appUI name="dateFormat">
-                @for (format of dateFormats; track format) {
+                @for (format of statement.dateFormats; track format) {
                   <option>{{ format }}</option>
                 }
               </select>
@@ -201,7 +226,7 @@
               <select appUI name="fixedCurrency">
                 <option value="" i18n="@@importCurrencyColumn">Use mapped column</option>
 
-                @for (code of currencies; track code) {
+                @for (code of statement.currencies; track code) {
                   <option>{{ code }}</option>
                 }
               </select>
@@ -247,7 +272,11 @@
     }
 
     @if (error(); as message) {
-      <p role="alert">{{ message }}</p>
+      @if (mixedSelection()) {
+        <div appUI="alert" tone="danger" role="alert">{{ message }}</div>
+      } @else {
+        <p role="alert">{{ message }}</p>
+      }
     }
   </div>
 </ng-template>

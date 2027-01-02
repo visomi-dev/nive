@@ -97,7 +97,7 @@ import {
   readHouseholdCopy,
   type LedgerCopy,
 } from './kept-ledger-copy';
-import { isPersonal, reviewKeptLedger } from './kept-ledger-changes';
+import { hasNewImportReceipt, isPersonal, reviewKeptLedger, type KeptChange } from './kept-ledger-changes';
 import { removeOrphanedReviewCopies } from './kept-change-storage';
 import { PersonalVaultDraft } from './personal-vault-draft';
 import { resumePinRetirement, type PinRetirementDeferral, type RetirementDraftConsent } from './vault-pin-retirement';
@@ -519,7 +519,13 @@ export class VaultResource {
     return this.saveSingleObject(target, value, revision, authorize, { editDraft, ...feedback });
   }
 
-  async saveObjects(target: VaultTarget, objects: readonly SyncObjectWrite[], authorize: () => void, cursor?: number) {
+  async saveObjects(
+    target: VaultTarget,
+    objects: readonly SyncObjectWrite[],
+    authorize: () => void,
+    cursor?: number,
+    review?: KeptChange,
+  ) {
     if (this.membershipState()?.registry.phase === 'rotating') {
       throw new VaultError('unavailable');
     }
@@ -535,16 +541,23 @@ export class VaultResource {
     }
 
     const prepared = await this.prepareObjectWrites(access, objects, cursor);
+    const copy = review && { ...review, id: prepared.operationId };
+    const current = () => this.current(abortSignal);
+    const keptDraft = await (copy && new LedgerCopyStorage(access, target.objectId, current).prepare(copy));
 
-    this.current(abortSignal);
+    current();
 
     if (!this.ready()) {
       throw new VaultError('stale-operation');
     }
 
-    await replica.enqueue(prepared, authorize);
+    await replica.enqueue(prepared, authorize, { keptDraft });
 
-    this.current(abortSignal);
+    current();
+
+    if (copy) {
+      this.ledgerCopy.set(copy);
+    }
 
     this.setPending(true);
     this.synchronizedState.set(false);
@@ -562,7 +575,7 @@ export class VaultResource {
 
     await this.requirePersonalWrite(target, online, authorize);
 
-    this.requirePersonalMerchantSave(after);
+    const baseLedger = this.requirePersonalMerchantSave(after);
 
     if (!online) {
       const local = this.personalDraft(target, access);
@@ -630,6 +643,7 @@ export class VaultResource {
         beforeWrite?.();
       },
       cursor,
+      hasNewImportReceipt(baseLedger, after) ? { base: baseLedger, proposal: after } : undefined,
     );
 
     await this.readObject(target);
@@ -1150,9 +1164,7 @@ export class VaultResource {
           authorize?.();
           beforeWrite?.();
         },
-        replaceDraft,
-        undefined,
-        true,
+        { replaceDraft, editable: true },
       );
 
       onQueued?.(prepared.operationId);
@@ -1177,8 +1189,11 @@ export class VaultResource {
 
   private requirePersonalMerchantSave(after: Ledger) {
     const text = this.objectState()?.text;
+    const base = text == null ? undefined : parseLedger(JSON.parse(text));
 
-    requirePersonalMerchantWrite(text == null ? undefined : parseLedger(JSON.parse(text)), after);
+    requirePersonalMerchantWrite(base, after);
+
+    return base ?? emptyLedger();
   }
 
   private async trySaveHouseholdBlocks(
@@ -1618,7 +1633,7 @@ export class VaultResource {
             stage: async (writes, cursor) => {
               const { value } = await preparePersonalBatch(access, this.vault, writes, current, cursor);
 
-              await access.replica.enqueue(value, current, undefined, draft.id);
+              await access.replica.enqueue(value, current, { localDraftId: draft.id });
 
               await this.flushBackedBatch(target, access);
             },
