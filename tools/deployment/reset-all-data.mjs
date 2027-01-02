@@ -21,7 +21,7 @@ export { readTargets, wipeTables };
 const prefixes = ['vault-backups/', schema.documentPrefix];
 
 export const traceReset =
-  'Jaeger requires a manual reset. Stop Jaeger, delete the jaeger-data volume and any retained snapshots, attach an empty volume at /badger, then restart Jaeger before restarting the gateway.';
+  'Jaeger requires a manual reset. Stop Jaeger, delete the jaeger-volume volume and any retained snapshots, attach an empty volume at /badger, then restart Jaeger before restarting the gateway.';
 
 export function classifyTables(tables, wipe = wipeTables) {
   const names = tables.map(({ namespace, name }) => `${namespace}.${name}`);
