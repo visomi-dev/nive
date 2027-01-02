@@ -2,6 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { expect, it, vi } from 'vitest';
 
+import { reviewMcpImport } from './bootstrap-mcp';
 import { accountId, importFixture, importRow, request, requestId } from './finance-import.fixture';
 import { reviewStatementParts, splitStatementRows } from './statement-import-parts';
 
@@ -37,7 +38,9 @@ it('waits after a rate limit, presents unresolved choices and resumes from saved
   client.elicitInput.mockResolvedValueOnce({ action: 'accept' }).mockResolvedValueOnce({ action: 'accept' });
 
   const run = (id = requestId) =>
-    reviewStatementParts({ ...input, requestId: id }, client, '/synthetic', request, invoke);
+    reviewStatementParts({ ...input, requestId: id }, request.signal, invoke, (part, statementPart, retry) =>
+      reviewMcpImport(part, client, '/synthetic', { ...request, statementPart }, retry),
+    );
 
   await expect(run()).resolves.toMatchObject({ error: 'import_decision_required', completedParts: 1, totalParts: 2 });
 

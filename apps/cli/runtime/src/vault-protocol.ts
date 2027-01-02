@@ -11,6 +11,7 @@ import {
   readFinanceCommand,
   writeFinanceCommand,
 } from './finance-protocol';
+import { householdProfileCommand } from './household-profile-protocol';
 import {
   householdCapacityFailure,
   householdImportFailure,
@@ -98,6 +99,7 @@ export const householdActions = [
   readHouseholdCommand,
   writeHouseholdCommand,
   importHouseholdCommand,
+  householdProfileCommand,
   readMerchantCommand,
   writeMerchantCommand,
 ] as const;
@@ -122,6 +124,7 @@ export const vaultCommand = z.discriminatedUnion('kind', [
   readHouseholdCommand,
   writeHouseholdCommand,
   importHouseholdCommand,
+  householdProfileCommand,
   shareHouseholdCommand,
   readMerchantCommand,
   writeMerchantCommand,
@@ -130,7 +133,7 @@ export const vaultCommand = z.discriminatedUnion('kind', [
 export type VaultCommand = z.input<typeof vaultCommand>;
 export type HouseholdLedgerCommand = Extract<
   VaultCommand,
-  { kind: 'household-read' | 'household-write' | 'household-import' }
+  { kind: 'household-read' | 'household-write' | 'household-import' | 'household-profile' }
 >;
 
 export function localVaultLockState(storage?: Pick<FileVaultStorage, 'enrollment' | 'revoked'>) {
@@ -158,7 +161,12 @@ export function revokedVaultReply(kind: string, cause?: unknown) {
 }
 
 export function isHouseholdLedgerCommand(value: VaultCommand): value is HouseholdLedgerCommand {
-  return value.kind === 'household-read' || value.kind === 'household-write' || value.kind === 'household-import';
+  return (
+    value.kind === 'household-read' ||
+    value.kind === 'household-write' ||
+    value.kind === 'household-import' ||
+    value.kind === 'household-profile'
+  );
 }
 
 export type Notice =

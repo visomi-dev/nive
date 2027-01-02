@@ -21,6 +21,7 @@ const exec = promisify(execFile);
 const marker = 'SYNTHETIC_PRIVATE_RUNTIME_VALUE';
 const processTimeoutMs = 5_000;
 const vaultTools = ['nive_vault_status', 'nive_lock_vault', 'nive_discard_pending_changes'];
+const profileTools = ['nive_household_create_profile', 'nive_household_rename_owner'];
 
 it.each([
   [['accounts'], 'accounts list'],
@@ -36,6 +37,8 @@ it.each([
   [['household', 'spending', '--scope', marker], undefined],
   [['household', 'months', '--scope', marker], undefined],
   [['household', 'members', '--scope', marker], undefined],
+  [['household', 'profile', 'create', '--name', marker], undefined],
+  [['household', 'profile', 'rename', '--name', marker], undefined],
   [['reminders', 'save', '--account', marker], 'reminders save'],
   [['accounts', marker], undefined],
   [['household', 'expense', marker], undefined],
@@ -128,7 +131,7 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
             ),
         )
         .sort(),
-    ).toEqual([...runtimeTools, 'nive_sat_import', ...vaultTools].sort());
+    ).toEqual([...runtimeTools, 'nive_sat_import', ...vaultTools, ...profileTools].sort());
 
     await Promise.all([
       expect(cli(['telemetry', 'status'])).resolves.toMatchObject({ stdout: 'Runtime telemetry is off.\n' }),
@@ -173,6 +176,10 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
     await active.callTool({ name: 'nive_household_transfer_add', arguments: { value: { note: marker } } });
 
     await cli(['household', 'transfer', 'add', '--from', marker]).catch(() => undefined);
+
+    for (const name of profileTools) {
+      await active.callTool({ name, arguments: { name: marker } });
+    }
 
     for (const name of vaultTools) {
       await active.callTool({ name });

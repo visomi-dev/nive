@@ -6,12 +6,14 @@ import {
   accountAmounts,
   addAccount,
   archiveAccount,
+  canonicalFinanceInput,
   changePlanDigest,
   emptyLedger,
   localCalendarDate,
   parseLedger,
   postMovement,
   setAccountProfile,
+  sha256,
   type AccountProfile,
   type ChangePlan,
   type Currency,
@@ -288,6 +290,30 @@ it('uses the ordered plan state when reviewing a balance change and requires the
   );
   expect(ledger().movements[0].voided).toBe(true);
   expect(write).toHaveBeenCalledOnce();
+});
+
+it('approves the displayed listing in a mixed balance review that clears the RFC', async () => {
+  const { client, review, today } = fixture();
+  const plan: ChangePlan = {
+    requestId,
+    operations: [...balancePlan('200').operations, { kind: 'set_owner_rfc', rfc: null }],
+  };
+
+  await expect(review('nive_apply_plan', { plan })).resolves.toMatchObject({ status: 'applied' });
+
+  const message = client.elicitInput.mock.lastCall?.[0].message;
+  const [heading, details] = message?.split('\n\n') ?? [];
+  const listing = details?.split('\n').slice(1);
+
+  expect(listing).toEqual([
+    `Set current balance for "Synthetic cash" (${accountId}) on ${today}: 550 → 200 MXN minor units`,
+    'Clear your saved RFC.',
+  ]);
+
+  const planDigest = await changePlanDigest(plan);
+  const digest = await sha256(canonicalFinanceInput({ digest: planDigest, revision: 1, today, listing }));
+
+  expect(heading?.split('\n')).toContain(`SHA-256 ${digest}`);
 });
 
 it('reports unknown, archived and debt accounts before opening the balance review', async () => {

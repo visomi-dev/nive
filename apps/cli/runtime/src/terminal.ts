@@ -64,7 +64,7 @@ export async function terminalQuestion(
 }
 
 type OtherReview = Exclude<ReviewPlan, { kind: 'import' }>;
-type ImportReview = { kind: 'import'; plan: RuntimeImportPlan };
+type ImportReview = { kind: 'import'; plan: RuntimeImportPlan; clippedInvoiceRows?: ReadonlySet<number> };
 type ApprovedImport = { digest: string; draft: RuntimeImportPlan; selections: ImportSelections };
 
 export function reviewInTerminal(review: OtherReview, terminal: ReviewTerminal): Promise<string | undefined>;
@@ -72,7 +72,7 @@ export function reviewInTerminal(review: ImportReview, terminal: ReviewTerminal)
 
 export async function reviewInTerminal(review: OtherReview | ImportReview, terminal: ReviewTerminal) {
   if (review.kind === 'import') {
-    return reviewImportInTerminal(review.plan, terminal);
+    return reviewImportInTerminal(review, terminal);
   }
 
   const { digest, listing, summary } = await reviewDetails(review);
@@ -80,12 +80,12 @@ export async function reviewInTerminal(review: OtherReview | ImportReview, termi
   return reviewLinesInTerminal(summary, digest, listing, terminal);
 }
 
-async function reviewImportInTerminal(draft: RuntimeImportPlan, terminal: ReviewTerminal) {
+async function reviewImportInTerminal({ plan: draft, clippedInvoiceRows }: ImportReview, terminal: ReviewTerminal) {
   if (!terminal.isTTY) {
     throw new Error('terminal_required');
   }
 
-  const { selections } = importReview(draft);
+  const { selections } = importReview(draft, clippedInvoiceRows);
   const draftDigest = await runtimeImportPlanDigest(draft);
   const content: ImportSelections = {};
 
@@ -120,7 +120,7 @@ async function reviewImportInTerminal(draft: RuntimeImportPlan, terminal: Review
   }
 
   const plan = selectImportDecisions(draft, content);
-  const { summary, listing, compact, totals } = importReview(plan);
+  const { summary, listing, compact, totals } = importReview(plan, clippedInvoiceRows);
   const copy = importReviewCopy();
   let details = listing;
 
