@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createDatabase, persistenceSchema, vaultSchema, type BackupObjects } from '@visomi-stack/backend-db';
 import { backupBucket, backupS3Client } from '@visomi-stack/dev-testing/s3';
 import { retentionDayMs, vaultSpaceUsageBody, vaultSpaceUsageVersion } from '@visomi-stack/shared-db';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { backupReferenceSchema } from '../../src/db/backup-payload';
@@ -48,6 +48,19 @@ function track(scopeId: string) {
 }
 
 async function pass(objects = backupObjects!) {
+  // PostgreSQL can still hold the previous pass's advisory lock after the client disconnects.
+  await vi.waitFor(async () => {
+    const { rows } = await resource.db.execute(sql`
+      SELECT 1
+      FROM pg_locks
+      WHERE locktype = 'advisory'
+        AND objid = ${1_746_381_001}
+        AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+    `);
+
+    expect(rows).toHaveLength(0);
+  }, 5_000);
+
   const report = deferred<HistoryCleanupReport>();
   const runner = startVaultHistoryCleanup(true, resource, objects, report.resolve)!;
 
