@@ -10,6 +10,7 @@ import { testBackupS3 } from '@visomi-stack/dev-testing/s3';
 import { eq } from 'drizzle-orm';
 import { Redis } from 'ioredis';
 import { it, vi } from 'vitest';
+import { generateVAPIDKeys } from 'web-push';
 
 import { inventedBudget, syntheticGrant, verifiedAssistantUser } from './support/assistant-budget';
 import {
@@ -289,12 +290,14 @@ it.for(sizes.filter((scenario) => scenario.size === size))(
 
       phase = 'building the scripted child fixture';
       const childEntry = await buildIsolationChild(fixture.directory);
+      const { publicKey, privateKey } = generateVAPIDKeys();
       const environment = {
         ...s3.environment,
         ISOLATION_CHILD_ENTRY: childEntry,
         DATABASE_URL: fixture.url,
         QUEUE_REDIS_URL: redisUrl,
-        WEB_PUSH_PRIVATE_KEY: 'synthetic-parent-only',
+        WEB_PUSH_PUBLIC_KEY: publicKey,
+        WEB_PUSH_PRIVATE_KEY: privateKey,
       };
       const launch = async (concurrency: string, extra: NodeJS.ProcessEnv = {}) => {
         const directory = join(fixture!.directory, `worker-${workers.length + 1}`);

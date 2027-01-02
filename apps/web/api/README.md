@@ -49,6 +49,13 @@ nonce and S256 verifier, consumes the attempt before exchanging the code, and
 discards the provider's tokens after verification. Pending account confirmation
 and email verification stay in the server session. [Google web server OAuth configuration](https://developers.google.com/identity/protocols/oauth2/web-server)
 
+### Web Push and payment reminders
+
+The standalone API and gateway advertise payment reminders when both Web Push
+keys are configured. Without keys, either server can start and owners can
+still list and remove saved reminders. The worker uses the same key pair to
+deliver reminders.
+
 ### Railway deployment
 
 `.railway/railway.ts` declares PostgreSQL and Redis with their volumes, the gateway's

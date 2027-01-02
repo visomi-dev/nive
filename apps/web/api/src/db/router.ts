@@ -117,20 +117,18 @@ export const vaultApiContracts = [
 export function createVaultRouter(
   auth: AuthRuntime,
   {
-    household,
-    paymentsEnabled,
+    paymentsConfigured,
     vaultSpaceWarning,
     vaultHistoryCleanup,
   }: {
-    household: { blocks: boolean; accounts: boolean };
-    paymentsEnabled: boolean;
+    paymentsConfigured: boolean;
     vaultSpaceWarning: boolean;
     vaultHistoryCleanup: boolean;
   },
   objects?: BackupObjects,
 ) {
   const router = Router();
-  const access = Access.vault(auth.database, household.blocks, household.accounts);
+  const access = Access.vault(auth.database);
   const maintenance = new PersistenceMaintenance(access, objects);
 
   router.use(...persistenceGuards(auth));
@@ -214,7 +212,7 @@ export function createVaultRouter(
     },
   ]);
   registerVaultRoutes(router, access, auth, objects, auth.realtimePublisher);
-  registerRuntimePaymentReminders(router, access, auth.database, paymentsEnabled);
+  registerRuntimePaymentReminders(router, access, auth.database, paymentsConfigured);
   registerVaultSpaceUsage(router, access, vaultSpaceWarning, vaultHistoryCleanup);
   registerRuntimeHouseholdInvites(router, access);
   registerHouseholdRoutes(router, access, auth.realtimePublisher);

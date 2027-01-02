@@ -14,6 +14,7 @@
 ## Architecture and runtime boundaries
 
 - Every action a person can take in the vault app must also be available in the MCP and CLI runtime for both Personal and Household. Ship the app, MCP, and CLI support together. The product owner has approved keeping passkeys, passwords, PINs, recovery words, devices, Household member approvals, and vault or Household deletion in the app.
+- Store temporary product feature switches in the database and remove them once the feature is active. Use environment variables for secrets and infrastructure settings.
 - Combine Screaming Architecture with Domain-Driven Design: organize features around business capabilities and bounded contexts, not global controller/service/repository folders.
 - Technical layers may exist within a domain when they help. Put genuinely cross-cutting infrastructure in shared; do not merge domains merely because code looks similar.
 - Keep reusable stack concerns separate from product-specific Nive or financial requirements. Reference projects are read-only unless the current request explicitly includes them.

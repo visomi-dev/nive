@@ -34,7 +34,7 @@ export function pushFixture(backupObjects?: BackupObjects) {
     spanExporter: spans,
   });
   const fixture = authenticationFixture({
-    appOptions: { webPush, pushSender: sender, observability, paymentReminders: true, backupObjects },
+    appOptions: { webPush, pushSender: sender, observability, backupObjects },
   });
 
   afterAll(async () => {

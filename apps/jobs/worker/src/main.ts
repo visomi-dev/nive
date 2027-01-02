@@ -1,12 +1,10 @@
 import {
   AssistantJobStore,
-  assistantJobsEnabled,
   createAssistantConsumer,
   createAssistantQueue,
   runAssistantJob,
   type JobHandler,
 } from '@nive/backend-assistant';
-import { documentStorageEnabled } from '@nive/backend-assistant/documents';
 import { startPaymentReminderSender } from '@nive/backend-notifications';
 import { createDatabase, type DatabaseResource } from '@visomi-stack/backend-db';
 import { initializeObservability } from '@visomi-stack/web-backend-shared';
@@ -39,13 +37,6 @@ async function within<T>(work: Promise<T>, ms: number): Promise<T> {
 }
 
 export async function startWorker(assistantHandler: JobHandler = assistantProcessJob) {
-  const assistantEnabled = assistantJobsEnabled(process.env);
-  const paymentsEnabled = process.env.PAYMENT_REMINDERS === 'on';
-
-  if (!assistantEnabled && !paymentsEnabled && !documentStorageEnabled(process.env)) {
-    return;
-  }
-
   const telemetry = initializeObservability({
     service: 'worker',
     version: packageJson.version,
@@ -181,9 +172,6 @@ export async function startWorker(assistantHandler: JobHandler = assistantProces
     };
   }
 
-  process.once('SIGTERM', () => void stop(0));
-  process.once('SIGINT', () => void stop(0));
-
   try {
     const config = workerConfig(process.env);
 
@@ -193,6 +181,8 @@ export async function startWorker(assistantHandler: JobHandler = assistantProces
       return;
     }
 
+    process.once('SIGTERM', () => void stop(0));
+    process.once('SIGINT', () => void stop(0));
     database = createDatabase(config.databaseUrl, reportFailure);
 
     if (config.payments) {
