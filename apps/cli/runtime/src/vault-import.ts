@@ -119,8 +119,17 @@ export async function reconcileVaultImport(ledger: Ledger, plan: RuntimeImportPl
 
   if (reviewed.batch.paymentsInCurrentBalance) {
     const current = debtPaymentReviewContext(ledger, approved, accounts, today);
+    const openings = new Set(
+      debtPaymentContext?.accounts.filter(({ openingMinor }) => openingMinor !== undefined).map(({ id }) => id),
+    );
+    const checked = {
+      ...current,
+      accounts: current.accounts.map(({ openingMinor, ...account }) =>
+        openings.has(account.id) ? { ...account, openingMinor } : account,
+      ),
+    };
 
-    if (canonicalFinanceInput(current) !== canonicalFinanceInput(debtPaymentContext ?? null)) {
+    if (canonicalFinanceInput(checked) !== canonicalFinanceInput(debtPaymentContext ?? null)) {
       throw new Error('plan_changed');
     }
   }
@@ -174,7 +183,7 @@ function importAccounts(
   });
 }
 
-function debtPaymentReviewContext(
+export function debtPaymentReviewContext(
   ledger: Ledger,
   plan: ImportReconciliationPlan,
   accounts: RuntimeImportPlan['accounts'],

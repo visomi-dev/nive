@@ -155,11 +155,15 @@ nive sat import ./sat-download
 
 Add `--json` to send the result to standard output as JSON. Nive reads the files
 locally and recognizes invoices by fiscal folio. Review possible matches and
-approve the batch to link invoices to existing expenses. Nive looks for expenses
-of the same amount dated from 35 days before through 7 days after the invoice date.
-If more than 10 expenses match within that window, Nive offers no match for that
-invoice. The import creates no expenses or pending invoices, and the original
-files are not saved in Nive.
+approve the batch to link invoices to existing expenses. When more than 10
+expenses match, Nive narrows the list to expenses dated from 35 days before
+through 7 days after the invoice date. If that leaves zero or more than 10
+matches, Nive offers no match for that invoice. The import creates no expenses
+or pending invoices, and the original files are not saved in Nive.
+
+If a save stops partway through, run `nive changes list` or `nive_list_unsaved_changes`
+to find the remaining links. Review and approve them again to resume. Groups
+already confirmed stay saved, and you can resume without the folder or ZIP.
 
 Include the SAT metadata text file to identify cancelled invoices. Without it,
 the XML cannot show whether an invoice was cancelled. Review up to 2,000 files

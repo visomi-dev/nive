@@ -135,7 +135,7 @@ test(
 
     await overview.getByRole('link', { name: 'Agregar movimiento', exact: true }).click();
 
-    await page.getByRole('link', { name: 'Importar estado de cuenta', exact: true }).click();
+    await page.getByRole('link', { name: 'Importar archivos', exact: true }).click();
 
     const importer = page.locator('app-local-import');
 

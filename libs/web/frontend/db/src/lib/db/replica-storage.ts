@@ -35,7 +35,7 @@ import {
   outboxSchema,
   readLocalDraft,
   removeOutbox,
-  requireEditableDraft,
+  requirePendingReplacement,
   sameDraft,
   setOutboxDraft,
   type DraftToDiscard,
@@ -306,15 +306,20 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
     expected: StoredDraft | undefined,
     next: StoredDraft | undefined,
     current: () => void,
-    replicaId: string,
+    owner: string | { replicaId: string; operationId: string },
   ): Promise<void> {
     await this.writeOutbox(async () => {
       const previous = await this.localDraft(key);
+      const replicaId = typeof owner === 'string' ? owner : owner.replicaId;
       const pending = await this.database.outbox.get(replicaId);
+      const expectedOwner =
+        typeof owner === 'string'
+          ? pending === undefined
+          : outboxSchema.safeParse(pending).data?.value.operationId === owner.operationId;
 
       current();
 
-      if (!sameDraft(previous, expected) || (next && pending !== undefined)) {
+      if (!sameDraft(previous, expected) || (next && !expectedOwner)) {
         throw new VaultError('revision-conflict');
       }
 
@@ -330,6 +335,26 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
     });
   }
 
+  /** Clear auxiliary records after their source is resolved or their local binding is retired. */
+  async removeLocalDrafts(
+    keys: readonly string[],
+    parent?: { replicaId: string; primaryDraftKey: string },
+  ): Promise<void> {
+    await this.writeOutbox(async () => {
+      const outbox = this.database.outbox;
+
+      if (parent) {
+        const rows = await outbox.bulkGet([parent.replicaId, draftKey(parent.primaryDraftKey)]);
+
+        if (rows.some((row) => row !== undefined)) {
+          return;
+        }
+      }
+
+      await outbox.bulkDelete(keys.map(draftKey));
+    });
+  }
+
   async enqueue(
     id: string,
     write: PendingWrite,
@@ -337,13 +362,17 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
     {
       current: authorize,
       replaceDraft,
+      replaceRejected,
       localDraft,
+      keptDraft,
       localDraftId,
       editable,
     }: {
       current?: () => void;
       replaceDraft?: string;
+      replaceRejected?: string;
       localDraft?: { key: string; envelope: StoredDraft };
+      keptDraft?: { key: string; envelope: StoredDraft };
       localDraftId?: string;
       editable?: true;
     } = {},
@@ -372,16 +401,9 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
       }
 
       const raw = await this.database.outbox.get(id);
-      const current = outboxSchema.safeParse(raw);
+      const current = outboxSchema.safeParse(raw).data;
 
-      if (replaceDraft !== undefined) {
-        requireEditableDraft(current.data, value, replaceDraft);
-      } else if (
-        raw !== undefined &&
-        (!current.success || JSON.stringify(current.data.value) !== JSON.stringify(value))
-      ) {
-        throw new VaultError('revision-conflict');
-      }
+      requirePendingReplacement(raw, current, value, { replaceDraft, replaceRejected, expected });
 
       const pin = await this.pin(id);
 
@@ -394,12 +416,19 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
         await consumeLocalDraft(this.database, localDraft, raw, authorize);
       }
 
-      if (current.success && replaceDraft === undefined) {
-        await this.database.outbox.put(current.data, id);
+      if (current && replaceDraft === undefined && replaceRejected === undefined) {
+        await this.database.outbox.put(current, id);
       } else {
         await this.database.outbox.put({ version: outboxVersion, value, seen: false, draft: editable === true }, id);
 
         await setOutboxDraft(this.database, id, value.operationId, localDraftId);
+      }
+
+      if (keptDraft) {
+        // The review copy must follow its write even if the tab closes immediately after enqueueing.
+        const kept = localDraftSchema.parse(keptDraft.envelope);
+
+        await this.database.table<StoredDraft, string>('outbox').put(kept, draftKey(keptDraft.key));
       }
 
       authorize?.();

@@ -25,10 +25,12 @@ import {
   type HouseholdReview,
 } from './household-protocol';
 import { merchantReply, readMerchantCommand, writeMerchantCommand } from './merchant-protocol';
+import { linkInvoicesCommand } from './invoice-link-protocol';
 import type { PairingNotice } from './vault-membership';
 import { paymentReminderCommand, paymentReminderReply } from './payment-reminder-protocol';
-import { batchNotices, maxBatchNotices } from './vault-outbox';
+import { reportedBatchNotices, maxBatchNotices } from './vault-outbox';
 import { pinWrappingSchema } from './vault-snapshot';
+import { changeCommands, changeReply } from './vault-change-protocol';
 import { vaultSpaceStatusFields } from './vault-space-status';
 import type { FileVaultStorage } from './vault-storage';
 
@@ -53,8 +55,9 @@ export const vaultStatusReply = z.strictObject({
 export const pendingBatchReply = z.strictObject({ status: z.literal('pending_batch'), operationId: z.uuid() });
 export const vaultReply = z.union([
   z.strictObject({ notice: noticeSchema }),
-  z.strictObject({ batchNotices }),
+  z.strictObject({ batchNotices: reportedBatchNotices }),
   z.strictObject({ error: z.string(), field: z.string().optional() }),
+  changeReply,
   financeReply,
   merchantReply,
   paymentReminderReply,
@@ -89,6 +92,8 @@ const acknowledgeBatchCommand = z.strictObject({
   ids: z.array(z.uuid()).min(1).max(maxBatchNotices),
 });
 
+const batchNoticeDetails = acknowledgeBatchCommand.extend({ kind: z.literal('batch-notice-details') });
+
 export const householdActions = [
   joinCommand,
   unlockCommand,
@@ -96,6 +101,8 @@ export const householdActions = [
   statusCommand,
   discardBatchCommand,
   acknowledgeBatchCommand,
+  batchNoticeDetails,
+  ...changeCommands,
   readHouseholdCommand,
   writeHouseholdCommand,
   importHouseholdCommand,
@@ -105,6 +112,7 @@ export const householdActions = [
 ] as const;
 
 export const vaultCommand = z.discriminatedUnion('kind', [
+  linkInvoicesCommand,
   z.strictObject({ kind: z.literal('check-init') }),
   z.strictObject({ kind: z.literal('init'), pin: pinSchema }),
   joinCommand,
@@ -115,6 +123,8 @@ export const vaultCommand = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('pending-batch-status') }),
   discardBatchCommand,
   acknowledgeBatchCommand,
+  batchNoticeDetails,
+  ...changeCommands,
   z.strictObject({ kind: z.literal('bootstrap'), plan: bootstrapPlanSchema }),
   readFinanceCommand,
   writeFinanceCommand,
@@ -160,7 +170,9 @@ export function revokedVaultReply(kind: string, cause?: unknown) {
   throw new Error('revoked', { cause });
 }
 
-export function isHouseholdLedgerCommand(value: VaultCommand): value is HouseholdLedgerCommand {
+export function isHouseholdLedgerCommand<T extends VaultCommand>(
+  value: T,
+): value is Extract<T, HouseholdLedgerCommand> {
   return (
     value.kind === 'household-read' ||
     value.kind === 'household-write' ||

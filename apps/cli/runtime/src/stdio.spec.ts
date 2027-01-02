@@ -10,6 +10,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { expect, it, vi } from 'vitest';
 
+import { runtimeToolCatalog } from './runtime-tool-catalog.fixture';
 import { VaultAgent } from './vault-agent';
 import { vaultCommand } from './vault-protocol';
 import { startVaultSocket } from './vault-socket';
@@ -60,106 +61,7 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       expect(copy.normalize('NFKD').replaceAll(/\p{M}/gu, ''), surface).not.toMatch(/synthetic|sintetic/i);
     }
 
-    expect(available.tools.map((tool) => tool.name).sort()).toEqual([
-      'nive_add_account',
-      'nive_add_goal',
-      'nive_add_transaction',
-      'nive_apply_plan',
-      'nive_archive_account',
-      'nive_bootstrap',
-      'nive_categorize_transaction',
-      'nive_create_shopping_list',
-      'nive_daily_summary',
-      'nive_discard_pending_changes',
-      'nive_edit_transaction',
-      'nive_get_merchant',
-      'nive_household_account_add',
-      'nive_household_account_archive',
-      'nive_household_account_edit',
-      'nive_household_accounts',
-      'nive_household_apply',
-      'nive_household_contribution_add',
-      'nive_household_contribution_edit',
-      'nive_household_contribution_void',
-      'nive_household_create_profile',
-      'nive_household_expense_add',
-      'nive_household_expense_edit',
-      'nive_household_expense_void',
-      'nive_household_item_history',
-      'nive_household_members',
-      'nive_household_month',
-      'nive_household_months',
-      'nive_household_purchase_archive',
-      'nive_household_purchase_create',
-      'nive_household_purchase_delete',
-      'nive_household_purchase_edit',
-      'nive_household_purchase_item_add',
-      'nive_household_purchase_item_edit',
-      'nive_household_purchase_item_remove',
-      'nive_household_purchase_item_tick',
-      'nive_household_purchase_item_untick',
-      'nive_household_purchase_plan',
-      'nive_household_purchase_record',
-      'nive_household_purchase_repeat',
-      'nive_household_purchase_restore',
-      'nive_household_recurring_add',
-      'nive_household_recurring_due',
-      'nive_household_recurring_edit',
-      'nive_household_recurring_list',
-      'nive_household_recurring_pause',
-      'nive_household_recurring_record',
-      'nive_household_recurring_resume',
-      'nive_household_rename_owner',
-      'nive_household_shopping_comparison',
-      'nive_household_spending',
-      'nive_household_status',
-      'nive_household_to_pay',
-      'nive_household_transfer_add',
-      'nive_household_transfer_edit',
-      'nive_household_transfer_void',
-      'nive_import_file',
-      'nive_item_history',
-      'nive_list_accounts',
-      'nive_list_budgets',
-      'nive_list_debts',
-      'nive_list_goals',
-      'nive_list_merchants',
-      'nive_list_months',
-      'nive_list_payment_reminders',
-      'nive_list_shopping',
-      'nive_list_transactions',
-      'nive_lock_vault',
-      'nive_mark_household_withdrawal',
-      'nive_mark_payment_reminder_paid',
-      'nive_postpone_payment_reminder',
-      'nive_prepare_import',
-      'nive_preview_file',
-      'nive_propose_carryovers',
-      'nive_propose_debt_plan',
-      'nive_propose_debt_plan_cancellation',
-      'nive_propose_goal_contributions',
-      'nive_record_purchase',
-      'nive_record_valuation',
-      'nive_remove_payment_reminder',
-      'nive_rename_account',
-      'nive_review_merchant_matches',
-      'nive_sat_import',
-      'nive_save_payment_reminder',
-      'nive_set_account_balance',
-      'nive_set_account_profile',
-      'nive_set_budget',
-      'nive_set_owner_rfc',
-      'nive_share_household_expenses',
-      'nive_shopping_comparison',
-      'nive_spending',
-      'nive_summary',
-      'nive_to_pay',
-      'nive_transaction_history',
-      'nive_transaction_source',
-      'nive_update_shopping_list',
-      'nive_vault_status',
-      'nive_void_transaction',
-    ]);
+    expect(available.tools.map((tool) => tool.name).sort()).toEqual(runtimeToolCatalog);
 
     for (const name of [
       'nive_household_members',
@@ -233,6 +135,17 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       isError: true,
       structuredContent: { error: 'not_enrolled' },
     });
+
+    await expect(client.callTool({ name: 'nive_list_unsaved_changes' })).resolves.toMatchObject({
+      structuredContent: { status: 'changes', changes: [] },
+    });
+
+    for (const name of ['nive_reapply_change', 'nive_discard_change']) {
+      await expect(client.callTool({ name, arguments: { id: crypto.randomUUID() } })).resolves.toMatchObject({
+        isError: true,
+        structuredContent: { error: 'change_approval_required' },
+      });
+    }
 
     const toPay = available.tools.find(({ name }) => name === 'nive_household_to_pay');
 

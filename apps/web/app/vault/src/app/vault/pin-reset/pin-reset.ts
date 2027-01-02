@@ -110,6 +110,7 @@ export class VaultPinReset {
   protected readonly pin = signal('');
   protected readonly confirmation = signal('');
   protected readonly pinError = signal('');
+  protected readonly reviewDetailsAtRisk = signal(false);
 
   protected readonly mayCancel = computed(() => !['changed', 'changing', 'opening'].includes(this.step()));
   protected readonly showPasskey = computed(() => canTryPrf(this.capabilities.prf()) && this.hasPasskey());
@@ -205,6 +206,7 @@ export class VaultPinReset {
       }
 
       this.ready = result;
+      this.reviewDetailsAtRisk.set(result.reviewDetailsAtRisk === true);
       this.step.set('pin');
     } catch (error) {
       this.failure(error, abortSignal);
@@ -432,6 +434,7 @@ export class VaultPinReset {
   private releasePreflight(): void {
     this.ready?.cancel();
     this.ready = undefined;
+    this.reviewDetailsAtRisk.set(false);
   }
 
   private interrupt(): void {

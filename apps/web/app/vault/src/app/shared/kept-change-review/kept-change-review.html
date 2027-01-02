@@ -1,0 +1,90 @@
+@if (conflict()) {
+  <section
+    #notice
+    appUI="card"
+    layout="plain"
+    class="grid gap-3 border-amber-500/45"
+    tabindex="-1"
+    aria-labelledby="kept-change-title"
+    aria-describedby="kept-change-description"
+  >
+    <h2 appUI uiSize="sm" id="kept-change-title">
+      @if (unknown()) {
+        <ng-container i18n="@@householdBatchOutcomeUnknown">Sync outcome unknown</ng-container>
+      } @else {
+        <ng-container i18n="@@householdConflict">Your changes couldn’t sync</ng-container>
+      }
+    </h2>
+
+    <div id="kept-change-description" aria-live="polite" aria-atomic="true">
+      @if (quota()) {
+        <p appUI i18n="@@vaultDiscardAfterQuota">
+          You’ve reached your storage limit. Discard your pending changes to keep editing.
+        </p>
+      } @else if (unknown()) {
+        <p appUI i18n="@@keptChangeUnknown">
+          We couldn’t confirm whether your changes synced. Your copy is still on this device.
+        </p>
+      } @else if (competingSave()) {
+        <p appUI i18n="@@keptChangeCompetingSave">Another change was saved first.</p>
+      }
+
+      @if (summary(); as preview) {
+        @if (preview.rows.length > 1) {
+          <p appUI i18n="@@keptChangeCount">Changes to review ({{ preview.rows.length }})</p>
+        }
+
+        @if (preview.rows.length) {
+          <ul class="grid list-none gap-1 wrap-anywhere">
+            @for (row of preview.rows.slice(0, 3); track $index) {
+              <li class="py-1">{{ short(row) }}</li>
+            }
+          </ul>
+        }
+
+        @if (!preview.supported && !keptBalanceImport()) {
+          <p appUI i18n="@@keptChangeUnsupported">You can’t apply this type of change again here.</p>
+        }
+      } @else if (!quota() && !unknown()) {
+        <p appUI i18n="@@keptChangeBaseMissing">We couldn’t verify what changed. You can discard the local copy.</p>
+      }
+    </div>
+
+    <div class="flex flex-wrap gap-2 max-sm:ui-stacked-actions">
+      @if (canReview()) {
+        <button
+          appUI
+          type="button"
+          class="min-h-11"
+          [disabled]="busy()"
+          [attr.aria-busy]="opening() ? true : null"
+          (click)="review()"
+        >
+          @if ((summary()?.rows?.length ?? 0) > 1) {
+            <ng-container i18n="@@keptChangeReviewSeveral">Review changes</ng-container>
+          } @else {
+            <ng-container i18n="@@keptChangeReviewOne">Review change</ng-container>
+          }
+        </button>
+      }
+
+      <button appUI class="min-h-11" type="button" variant="secondary" [disabled]="busy()" (click)="discard()">
+        <ng-container i18n="@@keptChangeDiscard">Discard</ng-container>
+      </button>
+    </div>
+  </section>
+}
+
+<p
+  #result
+  appUI
+  aria-live="polite"
+  aria-atomic="true"
+  [attr.role]="status() ? 'status' : null"
+  tabindex="-1"
+  [class.sr-only]="!status()"
+>
+  {{ status() }}
+</p>
+
+<app-ledger-confirmation class="contents" />

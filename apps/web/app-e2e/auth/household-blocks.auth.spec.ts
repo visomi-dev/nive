@@ -1,8 +1,8 @@
 import { householdLedgerObjectId } from '@nive/household/access';
-import type { Route } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 import { rosterSchema, syncPushRequestSchema } from '@visomi-stack/shared-db';
 
-import { authClientHeaders, expect, signup, test } from './support/fixtures';
+import { authClientHeaders, expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import {
   addExpense,
   createHousehold,
@@ -12,8 +12,17 @@ import {
   joinHousehold,
   openHousehold,
 } from './support/household';
+import {
+  captureKeptChange,
+  expectSeparateVaultNotices,
+  keptChangeDialog,
+  keptChangeNotice,
+  mockVaultSpaceWarning,
+  useMineReview,
+} from './support/kept-change';
 import { setupPersonalVault, vaultSync } from './support/ledger';
 import { openMoreOptions } from './support/more-options';
+import { encryptedLedger } from './support/sync-retry';
 
 test(
   'publishes a Household block move for the second member',
@@ -160,3 +169,190 @@ test('reopens and updates a legacy Household with blocks enabled', { tag: '@hous
 
   await expect(page.getByRole('link', { name: new RegExp(description) })).toContainText('9.50');
 });
+
+test(
+  'reviews a Household change after another member saves first',
+  { tag: ['@household', '@sync'] },
+  async ({ page: owner, browser, baseURL }) => {
+    test.setTimeout(240_000);
+
+    const peer = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
+    const description = 'Demo Pharmacy';
+    const differentExpense = 'Demo Groceries';
+
+    try {
+      const member = await peer.newPage();
+
+      await mockVaultSpaceWarning(owner);
+
+      await signup(owner);
+
+      const email = await signup(member);
+
+      await owner.goto('/app/en/personal');
+
+      await setupPersonalVault(owner, 'pin');
+
+      await householdHome(owner);
+
+      await createHousehold(owner);
+
+      await joinHousehold(owner, member, email, 'Demo member');
+
+      await queueHouseholdEdit(
+        owner,
+        async () => {
+          await owner.getByRole('link', { name: 'Add expense', exact: true }).click();
+
+          await owner.getByLabel('Amount', { exact: true }).fill('250');
+
+          await owner.getByLabel('Description', { exact: true }).fill(description);
+        },
+        () => addExpense(member, differentExpense),
+      );
+
+      const notice = keptChangeNotice(owner);
+      const dialog = keptChangeDialog(owner);
+      const review = notice.getByRole('button', { name: 'Review change' });
+
+      await expect(notice).toContainText(description);
+
+      await expect(notice).toContainText('Another change was saved first.');
+
+      await expect(review).toBeVisible();
+
+      await householdHome(owner);
+
+      await expectSeparateVaultNotices(owner);
+
+      const kept = await encryptedLedger(owner);
+
+      expect(JSON.stringify(kept).includes(description)).toBe(false);
+
+      await captureKeptChange(owner, 'household-message-en');
+
+      await waitForRequestWindow(28);
+
+      await review.click();
+
+      await expect(dialog).toContainText(description);
+
+      await captureKeptChange(owner, 'household-review-en');
+
+      await owner.keyboard.press('Escape');
+
+      await expect(review).toBeFocused();
+
+      await expect(notice).toContainText(description);
+
+      await review.click();
+
+      await dialog.getByRole('button', { name: 'Save change', exact: true }).click();
+
+      await expect(notice).toHaveCount(0, householdSync);
+
+      await expect(vaultSync(owner)).toHaveText('Your data is synced', householdSync);
+
+      const synced = await encryptedLedger(owner);
+
+      expect(synced.every(({ store, values }) => store !== 'outbox' || !values.length)).toBe(true);
+
+      await householdHome(owner);
+
+      await expect(owner.getByRole('link', { name: new RegExp(description) })).toHaveCount(1);
+
+      await expect(owner.getByRole('link', { name: new RegExp(differentExpense) })).toBeVisible();
+
+      await expect(member.getByRole('link', { name: new RegExp(description) })).toBeVisible(householdSync);
+
+      await waitForRequestWindow(30);
+
+      await queueHouseholdEdit(
+        owner,
+        () => editHouseholdAmount(owner, description, '260'),
+        async () => {
+          await editHouseholdAmount(member, description, '280');
+
+          await member.getByRole('button', { name: 'Save transaction' }).click();
+
+          await expect(vaultSync(member)).toHaveText('Your data is synced', householdSync);
+        },
+      );
+
+      await expect(owner.getByLabel('Amount', { exact: true })).toHaveValue(/^260(?:\.00)?$/);
+
+      await expect(owner.getByRole('button', { name: 'Save transaction' })).toBeDisabled();
+
+      await review.click();
+
+      await expect(dialog.getByText('Changed since you edited it')).toBeVisible();
+
+      await expect(dialog).toContainText('280');
+
+      await expect(dialog).toContainText('260');
+
+      await expect(dialog.getByRole('button', { name: 'Save change', exact: true })).toHaveCount(0);
+
+      await captureKeptChange(owner, 'household-changed-en');
+
+      await dialog.getByRole('button', { name: 'Close review', exact: true }).click();
+
+      await expect(owner.getByLabel('Amount', { exact: true })).toHaveValue(/^260(?:\.00)?$/);
+
+      await waitForRequestWindow(30);
+
+      await useMineReview(owner, 'household', householdPin, async () => {
+        await editHouseholdAmount(member, description, '300');
+
+        await member.getByRole('button', { name: 'Save transaction' }).click();
+
+        await expect(vaultSync(member)).toHaveText('Your data is synced', householdSync);
+      });
+
+      await expect(notice).toHaveCount(0);
+    } finally {
+      await peer.close();
+    }
+  },
+);
+
+async function queueHouseholdEdit(owner: Page, fill: () => Promise<void>, otherSave: () => Promise<void>) {
+  const push = '**/api/vault/**/sync/push';
+
+  await owner.route(push, (route) => route.abort('failed'));
+
+  try {
+    await fill();
+
+    await owner.getByRole('button', { name: 'Save transaction' }).click();
+
+    await expect(owner.getByText('A Household upload is waiting to sync.', { exact: true })).toBeVisible(householdSync);
+
+    await otherSave();
+  } finally {
+    await owner.unroute(push);
+  }
+
+  const retry = owner.getByRole('button', { name: 'Sync data again', exact: true });
+  const notice = keptChangeNotice(owner);
+
+  await expect(retry.or(notice).first()).toBeVisible(householdSync);
+
+  const retryVisible = await retry.isVisible();
+
+  if (retryVisible) {
+    await retry.click();
+  }
+
+  await expect(notice).toBeVisible(householdSync);
+}
+
+async function editHouseholdAmount(page: Page, description: string, amount: string) {
+  await page.getByRole('link', { name: new RegExp(description) }).click();
+
+  const menu = await openMoreOptions(page);
+
+  await menu.getByRole('link', { name: 'Edit', exact: true }).click();
+
+  await page.getByLabel('Amount', { exact: true }).fill(amount);
+}

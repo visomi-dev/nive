@@ -3,33 +3,24 @@ import { Component, DestroyRef, computed, inject, input, model, output, signal }
 import {
   applyImportReconciliation,
   canonicalFinanceInput,
-  csvDelimiter,
-  currency,
-  fileColumnMapping,
-  importDateFormat,
+  importInput,
+  importReconciliationPlanDigest,
+  sha256,
+  type ImportRow,
   importFileFormat,
-  importThousands,
-  mapImportTable,
   maxImportFileBytes,
   ownerRfc,
   readImportCfdi,
-  readImportCsv,
-  readImportWorkbook,
-  type ImportTable,
   importDigest,
-  importInput,
-  importReconciliationPlanDigest,
   LedgerMovementLimit,
   LedgerStorageLimit,
   localCalendarDate,
-  sha256,
   type ImportBatch,
   type ImportReconciliationRowOptions,
-  type ImportRow,
   type Ledger,
 } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
-import { Button, Loader, Disclosure, Field, Input, Select, Text } from '@nive/web-angular/ui';
+import { Alert, Button, Loader, Disclosure, Field, Input, Select, Text } from '@nive/web-angular/ui';
 import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
 
 import { injectFinanceSaveFeedback } from '../../finance-save-notice';
@@ -37,16 +28,25 @@ import { ImportReview, type ApprovedImport } from '../import-review/import-revie
 import { importCapacityMessage, ledgerChangeError } from '../ledger-changes';
 import { LedgerStore } from '../ledger-store';
 
+import { ImportFileNotices } from './import-file-notices/import-file-notices';
 import { mapImportError, readImportError, saveImportError } from './local-import-errors';
+import {
+  checkInvoiceSelection,
+  maxInvoiceGroups,
+  parseCfdiXml,
+  readInvoiceSelection,
+  type InvoiceNotice,
+} from './local-invoices';
+import { LocalStatement } from './local-statement';
 
-const columns = ['date', 'kind', 'amount', 'debit', 'credit', 'currency', 'note', 'reference'] as const;
 const reviewChanged = $localize`:@@importReviewChanged:Your data changed. Review the rows again before saving.`;
 const readCfdiAgain = $localize`:@@importRereadCfdi:Your data changed. Select the XML file again to review it with your current RFC.`;
-const parseCfdiXml = (text: string) => new DOMParser().parseFromString(text, 'application/xml');
+const readInvoicesAgain = $localize`:@@importRereadInvoices:Your data changed. Select the invoices again to review them with your current RFC.`;
 
 type Proposal = {
   batch: ImportBatch;
   rowOptions: ImportReconciliationRowOptions[];
+  invoiceFiles: readonly string[];
   before: Ledger;
   revision: number;
   current: () => boolean;
@@ -54,51 +54,50 @@ type Proposal = {
 
 @Component({
   selector: 'app-local-import',
-  imports: [ActionRow, Loader, Button, Disclosure, Field, Input, Select, Text, ImportReview, NgTemplateOutlet],
+  imports: [
+    Alert,
+    ActionRow,
+    Loader,
+    Button,
+    Disclosure,
+    Field,
+    Input,
+    Select,
+    Text,
+    ImportReview,
+    ImportFileNotices,
+    NgTemplateOutlet,
+  ],
   templateUrl: './local-import.html',
 })
 export class LocalImport {
   private readonly store = inject(LedgerStore);
   private readonly destroyRef = inject(DestroyRef);
 
-  private readonly invoice = signal<File | null>(null);
+  private readonly invoices = signal<readonly File[] | null>(null);
 
   protected readonly ready = this.store.ready;
 
   private readonly saveFeedback = injectFinanceSaveFeedback('personal', () => this.ready());
 
-  private fileDigest: string | null = null;
-  private queuedFile?: File;
+  private selection?: readonly File[];
+  private queuedFiles?: readonly File[];
 
-  protected readonly csvText = signal<string | null>(null);
-  protected readonly ambiguousDelimiter = signal(false);
-  protected readonly tables = signal<ImportTable[] | null>(null);
-  protected readonly sheet = signal(0);
   protected readonly skipped = signal(false);
   protected readonly rfcStatus = signal<'saved' | 'invalid' | 'error' | null>(null);
   protected readonly proposal = signal<Proposal | null>(null);
   protected readonly filePicker = signal(false);
   protected readonly error = signal<string | null>(null);
+  protected readonly mixedSelection = signal(false);
   protected readonly duplicate = signal(false);
   protected readonly saved = signal(false);
   protected readonly fileReading = signal(false);
   protected readonly fileName = signal('');
+  protected readonly invoiceNotices = signal<InvoiceNotice[]>([]);
 
-  protected readonly invoiceSelected = computed(() => this.invoice() !== null);
+  protected readonly invoiceSelected = computed(() => this.invoices() !== null);
 
-  protected readonly dateFormats = importDateFormat.options;
-  protected readonly currencies = currency.options;
-  protected readonly fields = columns;
-  protected readonly fieldLabels = {
-    date: $localize`:@@personalMovementDate:Date`,
-    kind: $localize`:@@personalMovementKind:Movement type`,
-    debit: $localize`:@@importDebitColumn:Debit column`,
-    credit: $localize`:@@importCreditColumn:Credit column`,
-    amount: $localize`:@@personalMovementAmount:Amount`,
-    currency: $localize`:@@personalAccountCurrency:Currency`,
-    note: $localize`:@@personalMovementNote:Note`,
-    reference: $localize`:@@onboardingReference:Reference`,
-  };
+  protected readonly statement = new LocalStatement();
 
   readonly standalone = input(false);
   readonly expanded = model(false);
@@ -111,13 +110,14 @@ export class LocalImport {
   protected readonly savedRfc = () => this.store.ledger()?.ownerRfc ?? '';
 
   readonly reviewVisible = computed(() =>
-    Boolean(this.proposal() && !this.filePicker() && (!this.invoiceSelected() || this.savedRfc())),
+    Boolean(this.proposal() && !this.filePicker() && !this.savingRfc() && (!this.invoiceSelected() || this.savedRfc())),
   );
 
   constructor() {
     this.destroyRef.onDestroy(() => {
-      this.invoice.set(null);
-      this.queuedFile = undefined;
+      this.selection = undefined;
+      this.invoices.set(null);
+      this.queuedFiles = undefined;
     });
   }
 
@@ -127,77 +127,42 @@ export class LocalImport {
 
   protected async select(event: Event): Promise<void> {
     const picker = event.target as HTMLInputElement;
-    const file = picker.files?.[0];
 
-    if (!event.isTrusted || !file || (this.busy() && !this.savingRfc())) {
+    if (!event.isTrusted || !picker.files?.length || (this.busy() && !this.savingRfc())) {
       return;
     }
+
+    const files = [...picker.files];
 
     picker.value = '';
     this.clear();
-    this.fileName.set(file.name);
+    this.selection = files;
+    this.fileName.set(files.length === 1 ? files[0].name : '');
 
     if (this.savingRfc()) {
-      this.queuedFile = file;
+      this.queuedFiles = files;
 
       return;
     }
 
-    await this.readSelection(file);
-  }
-
-  protected readCsv(value: string): void {
-    const text = this.csvText();
-
-    if (text === null) {
-      return;
-    }
-
-    this.tables.set(null);
-    this.ambiguousDelimiter.set(false);
-    this.error.set(null);
-
-    try {
-      this.tables.set([readImportCsv(text, csvDelimiter.safeParse(value).data)]);
-    } catch (error) {
-      if (error instanceof Error && error.message === 'file_delimiter_ambiguous') {
-        this.ambiguousDelimiter.set(true);
-      } else {
-        this.error.set(readImportError(error).message);
-      }
-    }
+    await this.readSelection(files);
   }
 
   protected async map(event: Event, form: HTMLFormElement): Promise<void> {
     event.preventDefault();
-    const table = this.tables()?.[this.sheet()];
-    const digest = this.fileDigest;
 
-    if (!table || !digest || !event.isTrusted || this.busy()) {
+    if (!event.isTrusted || this.busy()) {
       return;
     }
-
-    const data = new FormData(form);
-    const indices = Object.fromEntries(
-      columns.flatMap((field) => {
-        const selected = Number(data.get(field));
-
-        return selected >= 0 ? [[field, selected]] : [];
-      }),
-    );
-    const fixed = currency.safeParse(data.get('fixedCurrency')).data;
-    const mapping = {
-      ...indices,
-      ...(fixed && { currency: undefined, fixedCurrency: fixed }),
-      dateFormat: data.get('dateFormat'),
-      decimal: data.get('decimal'),
-      thousands: importThousands.safeParse(data.get('thousands')).data,
-    };
 
     this.busy.set(true);
 
     try {
-      await this.prepare(mapImportTable(table, fileColumnMapping.parse(mapping)), digest);
+      const statement = this.statement.map(form);
+
+      if (statement) {
+        await this.prepare([statement]);
+      }
     } catch (error) {
       this.error.set(mapImportError(error));
     } finally {
@@ -208,16 +173,15 @@ export class LocalImport {
   protected clear(): void {
     this.filePicker.set(false);
     this.proposal.set(null);
-    this.invoice.set(null);
-    this.queuedFile = undefined;
+    this.invoices.set(null);
+    this.selection = undefined;
+    this.queuedFiles = undefined;
+    this.invoiceNotices.set([]);
     this.rfcStatus.set(null);
-    this.csvText.set(null);
-    this.ambiguousDelimiter.set(false);
-    this.sheet.set(0);
+    this.statement.clear();
     this.skipped.set(false);
-    this.tables.set(null);
-    this.fileDigest = null;
     this.error.set(null);
+    this.mixedSelection.set(false);
     this.saved.set(false);
     this.duplicate.set(false);
   }
@@ -225,9 +189,9 @@ export class LocalImport {
   protected async saveRfc(event: Event, form: HTMLFormElement): Promise<void> {
     event.preventDefault();
 
-    const invoice = this.invoice();
+    const invoices = this.invoices();
 
-    if (!event.isTrusted || !invoice || this.busy() || !this.ready()) {
+    if (!event.isTrusted || !invoices || this.busy() || !this.ready()) {
       return;
     }
 
@@ -243,7 +207,7 @@ export class LocalImport {
     this.busy.set(true);
     this.savingRfc.set(true);
     this.rfcStatus.set(null);
-    const feedback = this.saveFeedback(() => this.invoice() === invoice);
+    const feedback = this.saveFeedback(() => this.invoices() === invoices);
 
     try {
       await this.store.update(
@@ -253,8 +217,8 @@ export class LocalImport {
         feedback.beforeWrite,
       );
 
-      if (this.invoice() === invoice) {
-        await this.refreshInvoice(invoice);
+      if (this.invoices() === invoices) {
+        await this.refreshInvoices(invoices);
       }
     } catch {
       feedback.reportFailure(() => this.rfcStatus.set('error'));
@@ -262,9 +226,9 @@ export class LocalImport {
       this.savingRfc.set(false);
       this.busy.set(false);
 
-      const queued = this.queuedFile;
+      const queued = this.queuedFiles;
 
-      this.queuedFile = undefined;
+      this.queuedFiles = undefined;
 
       if (queued && !this.destroyRef.destroyed) {
         await this.readSelection(queued);
@@ -310,6 +274,7 @@ export class LocalImport {
         () => !this.destroyRef.destroyed && this.proposal() === active && active.current(),
         revision,
         feedback.beforeWrite,
+        balanceDate ? { plan, accountIds, balanceDate } : undefined,
       );
 
       this.clear();
@@ -318,15 +283,7 @@ export class LocalImport {
     } catch (error) {
       feedback.reportFailure(() => {
         if (error instanceof VaultError && error.code === 'revision-conflict' && active.current()) {
-          const { batch, rowOptions } = active;
-
-          if (batch.groups[0].rows.some(({ source }) => source.format === 'cfdi')) {
-            this.clear();
-            this.error.set(readCfdiAgain);
-          } else {
-            this.setProposal({ ...batch, groups: batch.groups.map((group) => ({ ...group })) }, rowOptions);
-            this.error.set(reviewChanged);
-          }
+          this.handleRevisionConflict(active);
         } else if (error instanceof LedgerMovementLimit) {
           this.error.set(importCapacityMessage(active.before));
         } else if (error instanceof LedgerStorageLimit) {
@@ -340,116 +297,166 @@ export class LocalImport {
     }
   }
 
-  private async refreshInvoice(invoice: File): Promise<void> {
+  private handleRevisionConflict(active: Proposal): void {
+    const { batch, rowOptions, invoiceFiles } = active;
+    const invoices = this.invoices();
+
+    if (invoices && (active.before.ownerRfc ?? '') !== this.savedRfc()) {
+      this.askToReselectInvoices(invoices);
+
+      return;
+    }
+
+    this.setProposal(batch, rowOptions, invoiceFiles);
+    this.error.set(reviewChanged);
+  }
+
+  private async refreshInvoices(files: readonly File[]): Promise<void> {
     this.proposal.set(null);
     this.error.set(null);
     this.duplicate.set(false);
     this.rfcStatus.set('saved');
 
     try {
-      await this.readFile(invoice, 'cfdi');
+      await this.readInvoices(files);
     } catch (error) {
-      if (this.invoice() === invoice) {
+      if (this.isCurrent(files)) {
         this.error.set(readImportError(error).message);
       }
     }
   }
 
-  private async readSelection(file: File): Promise<void> {
+  private isCurrent(files: readonly File[]): boolean {
+    return this.selection === files && !this.destroyRef.destroyed && this.ready();
+  }
+
+  private askToReselectInvoices(files: readonly File[]): void {
+    this.clear();
+    this.error.set(files.length === 1 ? readCfdiAgain : readInvoicesAgain);
+  }
+
+  private async readSelection(files: readonly File[]): Promise<void> {
     this.busy.set(true);
     this.fileReading.set(true);
 
     try {
-      if (file.size > maxImportFileBytes) {
-        throw new Error('size_limit');
-      }
+      if (files.length > 1) {
+        checkInvoiceSelection(files);
 
-      await this.readFile(file, importFileFormat(file.name));
+        await this.readInvoices(files);
+      } else {
+        const [file] = files;
+
+        if (file.size > maxImportFileBytes) {
+          throw new Error('size_limit');
+        }
+
+        const format = importFileFormat(file.name);
+
+        if (format === 'cfdi') {
+          this.invoices.set(files);
+
+          await this.readInvoices(files);
+
+          return;
+        }
+
+        const error = await this.statement.read(file, format, () => this.isCurrent(files));
+
+        if (error && this.isCurrent(files)) {
+          this.error.set(error);
+        }
+      }
     } catch (error) {
       const { code, message } = readImportError(error);
 
-      this.error.set(message);
+      if (this.isCurrent(files)) {
+        this.mixedSelection.set(code === 'file_mixed_selection');
+        this.error.set(message);
 
-      console.error('app.local_import_failed', code);
+        if (files.length === 1) {
+          console.error('app.local_import_failed', code);
+        }
+      }
     } finally {
       this.fileReading.set(false);
       this.busy.set(false);
     }
   }
 
-  private async readFile(file: File, format: ReturnType<typeof importFileFormat>): Promise<void> {
-    if (format === 'cfdi') {
-      this.invoice.set(file);
-    }
+  private async readInvoices(files: readonly File[]): Promise<void> {
+    const rfc = this.savedRfc();
 
-    const buffer = await file.arrayBuffer();
-    const digest = await sha256(buffer);
+    if (files.length === 1) {
+      const buffer = await files[0].arrayBuffer();
+      const digest = await sha256(buffer);
 
-    if (this.destroyRef.destroyed || !this.store.ready()) {
-      return;
-    }
-
-    const decode = () => new TextDecoder('utf-8', { fatal: true }).decode(buffer);
-
-    if (format === 'csv') {
-      this.fileDigest = digest;
-      this.csvText.set(decode());
-      this.readCsv('');
-
-      return;
-    }
-
-    if (format === 'xlsx') {
-      const tables = await readImportWorkbook(buffer);
-
-      if (!tables.length) {
-        throw new Error('file_table_invalid');
+      if (!this.isCurrent(files)) {
+        return;
       }
 
-      this.fileDigest = digest;
-      this.tables.set(tables);
+      const { rows, skipped } = readImportCfdi(
+        new TextDecoder('utf-8', { fatal: true }).decode(buffer),
+        parseCfdiXml,
+        rfc,
+      );
+
+      this.skipped.set(Boolean(skipped));
+
+      if (rows.length) {
+        await this.prepare([{ rows, digest }], { files, rfc });
+      }
 
       return;
     }
 
-    if (this.invoice() !== file) {
+    const result = await readInvoiceSelection(files, rfc, () => this.isCurrent(files));
+
+    if (!result || !this.isCurrent(files)) {
       return;
     }
 
-    const rfc = this.savedRfc();
-    const { rows, skipped } = readImportCfdi(decode(), parseCfdiXml, rfc);
+    if (rfc !== this.savedRfc()) {
+      this.askToReselectInvoices(files);
 
-    this.skipped.set(Boolean(skipped));
-
-    if (rows.length) {
-      await this.prepare(rows, digest, { file, rfc });
+      return;
     }
+
+    this.invoiceNotices.set(result.notices);
+    this.invoices.set(result.groups.length ? files : null);
+
+    if (result.groups.length > maxInvoiceGroups) {
+      throw new Error('file_invoice_groups');
+    }
+
+    if (!result.groups.length) {
+      return;
+    }
+
+    await this.prepare(result.groups, { files, rfc });
   }
 
-  private async prepare(rows: ImportRow[], fileDigest: string, invoice?: { file: File; rfc: string }): Promise<void> {
+  private async prepare(
+    groups: readonly { rows: ImportRow[]; digest: string; fileName?: string }[],
+    invoice?: { files: readonly File[]; rfc: string },
+  ): Promise<void> {
     const batch = importInput.parse({
       requestId: this.request() ?? crypto.randomUUID(),
-      groups: [{ account: null, rows, budgets: [] }],
+      groups: groups.map(({ rows }) => ({ account: null, rows, budgets: [] })),
     });
     const digest = await importDigest(batch);
 
-    if (this.destroyRef.destroyed || !this.store.ready()) {
-      return;
-    }
-
-    if (invoice && this.invoice() !== invoice.file) {
+    if (this.destroyRef.destroyed || !this.ready() || (invoice && !this.isCurrent(invoice.files))) {
       return;
     }
 
     if (invoice && invoice.rfc !== this.savedRfc()) {
-      this.error.set(readCfdiAgain);
+      this.askToReselectInvoices(invoice.files);
 
       return;
     }
 
-    this.tables.set(null);
-    this.csvText.set(null);
-    this.fileDigest = null;
+    this.statement.clear();
 
     if (this.store.ledger()?.imports.some((entry) => entry.digest === digest && !entry.rowOutcomes)) {
       this.duplicate.set(true);
@@ -457,18 +464,23 @@ export class LocalImport {
       return;
     }
 
-    const rowOptions = batch.groups[0].rows.map(
-      ({ source: { row, sheet, page } }, index): ImportReconciliationRowOptions => ({
-        position: { group: 1, row: index + 1 },
-        file: { kind: 'file', digest: fileDigest, position: { row: row ?? index + 1, sheet, page } },
+    const rowOptions = batch.groups.flatMap(({ rows }, group) =>
+      rows.map(({ source: { row, sheet, page } }, index): ImportReconciliationRowOptions => ({
+        position: { group: group + 1, row: index + 1 },
+        file: { kind: 'file', digest: groups[group].digest, position: { row: row ?? index + 1, sheet, page } },
         movementId: crypto.randomUUID(),
-      }),
+      })),
     );
+    const invoiceFiles = groups.flatMap(({ fileName }) => (fileName === undefined ? [] : [fileName]));
 
-    this.setProposal(batch, rowOptions);
+    this.setProposal(batch, rowOptions, invoiceFiles);
   }
 
-  private setProposal(batch: ImportBatch, rowOptions: ImportReconciliationRowOptions[]): void {
+  private setProposal(
+    batch: ImportBatch,
+    rowOptions: ImportReconciliationRowOptions[],
+    invoiceFiles: readonly string[],
+  ): void {
     const before = this.store.ledger();
     const revision = this.store.revision();
 
@@ -476,6 +488,6 @@ export class LocalImport {
       return;
     }
 
-    this.proposal.set({ batch, rowOptions, before, revision, current: this.store.guardReady() });
+    this.proposal.set({ batch, rowOptions, invoiceFiles, before, revision, current: this.store.guardReady() });
   }
 }

@@ -107,7 +107,7 @@ async function render(ledger: ReturnType<typeof signal<Ledger>>, route: Route, u
       { provide: LedgerStore, useValue: { ledger } },
       {
         provide: VaultWorkspace,
-        useValue: { canWriteObject: () => false, privateResource: { pending: () => false } },
+        useValue: { canWriteObject: () => false, privateResource: { pending: () => false, conflict: () => false } },
       },
       { provide: PersonalActivityState, useValue: { visible: () => false, discover: () => stopWatching } },
     ],

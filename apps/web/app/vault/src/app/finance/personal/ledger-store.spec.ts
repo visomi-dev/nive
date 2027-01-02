@@ -99,6 +99,7 @@ it('keeps the legacy revision on read and passes the full ledger to personal sto
     4,
     expect.any(Function),
     undefined,
+    undefined,
   );
 
   expect(store.revision()).toBe(5);
@@ -159,7 +160,7 @@ it('detects and opens the shared vault, creates the ledger on the first update, 
 
   await store.update(add);
 
-  expect(savePersonalLedger).toHaveBeenCalledWith(add(emptyLedger()), 0, expect.any(Function), undefined);
+  expect(savePersonalLedger).toHaveBeenCalledWith(add(emptyLedger()), 0, expect.any(Function), undefined, undefined);
   expect(store.ledger()).toEqual(add(emptyLedger()));
 
   store.lock();

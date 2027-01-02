@@ -1,11 +1,6 @@
 import {
   applyBootstrap,
-  hasImportEffects,
-  importDigest,
-  importReplayDigest,
-  recordImportReplay,
   emptyLedger,
-  ledgerSchema,
   LedgerStorageLimit,
   personalLedgerWriteCapacity,
   reuseStagedPersonalLedgerBlocks,
@@ -19,16 +14,12 @@ import {
 } from '@nive/finance';
 import { householdLedgerObjectId } from '@nive/household';
 import { type MembershipHead, type SyncStateMembership, type WrappingContext } from '@visomi-stack/shared-db';
-import { type SyncObjectWrite, replicaId, type SyncReplica } from '@visomi-stack/web-frontend-db';
+import { type SyncObjectWrite, replicaId, type PendingWrite, type SyncReplica } from '@visomi-stack/web-frontend-db';
 
-import { financePlanDigest, financeReply, type FinanceQuery } from './finance-protocol';
-import {
-  runtimeImportPlanDigest,
-  selectImportDecisions,
-  type ImportSelections,
-  type RuntimeImportBatch,
-  type RuntimeImportPlan,
-} from './import-plan';
+import { financeReply, type FinanceQuery } from './finance-protocol';
+import { type ImportSelections, type RuntimeImportBatch, type RuntimeImportPlan } from './import-plan';
+import { changeIds, retainBatches } from './vault-change-details';
+import { VaultChanges, type ChangeIntent } from './vault-changes';
 import type { RuntimeCustody } from './vault-custody';
 import { writeFinanceChange } from './vault-finance-write';
 import {
@@ -39,12 +30,14 @@ import {
   readPersonalLedgerLayout,
 } from './vault-ledger-objects';
 import { writeHousehold, legacyHouseholdWriteRevision, pendingAddsFirstAccount } from './vault-household-writes';
-import { findInvoiceFolios, queryPersonal } from './vault-ledger-queries';
+import { queryPersonal } from './vault-ledger-queries';
 import { VaultHttpError, type VaultHttp } from './vault-http';
 import { runtimeVaultReplica } from './vault-replica-transport';
-import { importAccountReview, prepareVaultImport, reconcileVaultImport, type ImportSnapshot } from './vault-import';
+import type { ImportSnapshot } from './vault-import';
+import { applyLedgerImport, prepareLedgerImport } from './vault-ledger-import';
 import {
   acknowledgePending,
+  finishLedgerCleanup,
   publishLedgerWrite,
   PendingWriteQuotaError,
   reconcilePendingWrite,
@@ -60,18 +53,28 @@ export class VaultLedger {
   private readonly binding: WrappingContext;
   private readonly householdBlocksEnabled: boolean;
   private readonly householdAccountsEnabled: boolean;
+  private readonly signal: AbortSignal;
+  private readonly intent?: ChangeIntent;
+
+  readonly changes: VaultChanges;
 
   constructor(
     private readonly storage: FileVaultStorage,
     private readonly custody: RuntimeCustody,
     membership: SyncStateMembership & { roster?: { householdBlocks?: boolean; householdAccounts?: true } },
     api: VaultHttp,
-    private readonly signal: AbortSignal,
+    options: AbortSignal | { signal: AbortSignal; intent?: ChangeIntent },
   ) {
+    const { signal, intent } = options instanceof AbortSignal ? { signal: options, intent: undefined } : options;
+
+    this.signal = signal;
+    this.intent = intent;
     const { head } = membership;
     const { key } = head;
     const binding = { ...custody.binding, key };
 
+    this.changes = new VaultChanges(storage, custody);
+    storage.onBatchSettled = (operationId, outcome) => this.changes.settle(operationId, outcome);
     this.binding = binding;
     this.householdBlocksEnabled = storage.household && membership.roster?.householdBlocks === true;
     this.householdAccountsEnabled = membership.roster?.householdAccounts === true;
@@ -81,12 +84,14 @@ export class VaultLedger {
     this.replica = runtimeVaultReplica({ id: this.id, storage, custody, binding, membership, api, signal });
   }
 
-  async sync(allowQuotaRejection = false): Promise<void> {
+  async sync(allowQuotaRejection = false, reviewOnly = false): Promise<void> {
     this.signal.throwIfAborted();
 
     const { storage, replica, id, signal } = this;
 
     await replica.pull(true);
+
+    await this.changes.recover(id);
 
     const pending = await storage.pending(id);
 
@@ -94,27 +99,14 @@ export class VaultLedger {
       return;
     }
 
-    const saved = await (storage.household ? this.readCachedHousehold() : undefined);
+    const canResume = await this.canResumeBatch(pending);
 
-    if (storage.household && (pending.householdBlocks ? !this.householdBlocksEnabled : saved?.value.version === 3)) {
-      await acknowledgePending(storage, id, pending.operationId);
-
+    if (!canResume) {
       return;
     }
 
-    // A retry of an approved write must still respect the current roster before publishing the first account.
-    if (storage.household && !this.householdAccountsEnabled) {
-      const blocked = await pendingAddsFirstAccount(pending, saved, (envelope) =>
-        openLedgerEnvelope(this.custody, signal, envelope),
-      );
-
-      if (blocked) {
-        return;
-      }
-    }
-
     try {
-      await reconcilePendingWrite({ storage, replica, id, signal }, pending);
+      await reconcilePendingWrite({ storage, replica, id, signal }, pending, !reviewOnly);
     } catch (error) {
       if (!allowQuotaRejection || !(error instanceof PendingWriteQuotaError)) {
         throw error;
@@ -162,6 +154,12 @@ export class VaultLedger {
 
     if (saved) {
       return { status: 'pending_batch_saved' };
+    }
+
+    const retained = await this.changes.tracks(pending.operationId);
+
+    if (retained) {
+      throw new Error('kept_change_pending');
     }
 
     // Storage matches this operation ID again in the same mutation that removes the entry.
@@ -217,13 +215,18 @@ export class VaultLedger {
 
   async bootstrap(head: MembershipHead, plan: BootstrapPlan, digest: string) {
     const { ledger, revision } = await this.readPersonalSnapshot();
-    const updated = await applyBootstrap(ledger, plan, digest, () => crypto.randomUUID());
+    const ids = changeIds(this.intent?.generatedIds);
+    const updated = await applyBootstrap(ledger, plan, digest, ids.next);
 
     if (updated === ledger) {
       return 'already_applied';
     }
 
-    await this.writeObject(head, updated, revision);
+    if (this.intent) {
+      await this.writeObject(head, updated, revision, ids.used);
+    } else {
+      await this.writeObject(head, updated, revision);
+    }
 
     return 'applied';
   }
@@ -239,111 +242,53 @@ export class VaultLedger {
   async change(head: MembershipHead, plan: ChangePlan, approval?: string | Approve, requireApproval = false) {
     const snapshot = await this.readPersonalSnapshot();
 
+    const ids = changeIds(this.intent?.generatedIds);
+
     return writeFinanceChange(snapshot, plan, {
       approval,
+      newId: ids.next,
       requireApproval,
       signal: this.signal,
-      write: (ledger, revision) => this.writeObject(head, ledger, revision),
+      write: (ledger, revision) =>
+        this.intent ? this.writeObject(head, ledger, revision, ids.used) : this.writeObject(head, ledger, revision),
     });
   }
 
-  async prepareImport(
+  prepareImport(
     head: MembershipHead,
     batch: RuntimeImportBatch,
     readOnly = false,
     expectedOwnerRfc?: string | null,
     rejectRecordedCfdi = false,
   ) {
-    const snapshot = await this.readPersonalSnapshot();
-
-    if (expectedOwnerRfc !== undefined && expectedOwnerRfc !== (snapshot.ledger.ownerRfc ?? null)) {
-      throw new Error('plan_changed');
-    }
-
-    if (rejectRecordedCfdi) {
-      const folios = batch.groups.flatMap(({ rows }) =>
-        rows.flatMap(({ source }) => (source.format === 'cfdi' && source.reference ? [source.reference] : [])),
-      );
-
-      // The draft binds this snapshot's revision through to publication.
-      if (findInvoiceFolios(snapshot.ledger, folios).length) {
-        throw new Error('plan_changed');
-      }
-    }
-
-    const prepared = await prepareVaultImport(snapshot, batch).catch(importAccountReview);
-
-    if (prepared.status !== 'already_applied') {
-      return prepared;
-    }
-
-    if (!readOnly && prepared.updated !== snapshot.ledger) {
-      await this.writeObject(head, prepared.updated, snapshot.revision);
-    }
-
-    return { status: 'already_applied' } as const;
+    return prepareLedgerImport(this, head, batch, { readOnly, expectedOwnerRfc, rejectRecordedCfdi });
   }
 
-  async applyImport(head: MembershipHead, draft: RuntimeImportPlan, digest: string, selections?: ImportSelections) {
-    const approvalDigest = await financePlanDigest(draft, selections);
+  applyImport(head: MembershipHead, plan: RuntimeImportPlan, digest: string, selections?: ImportSelections) {
+    const original = this.intent?.command;
 
-    if (digest !== approvalDigest) {
-      throw new Error('plan_changed');
-    }
-
-    // Derive the final plan inside the vault from the approved draft and selections.
-    const plan = selectImportDecisions(draft, selections);
-    const finalPlanDigest = await (selections && Object.keys(selections).length
-      ? runtimeImportPlanDigest(plan)
-      : digest);
-    const { ledger, revision } = await this.readPersonalSnapshot();
-    const receipt = ledger.imports.find(({ id }) => id === plan.batch.requestId);
-
-    if (receipt) {
-      if (receipt.finalPlanDigest !== finalPlanDigest) {
-        throw new Error('import_conflict');
-      }
-
-      const updated = await recordImportReplay(ledger, plan.batch, plan.rowOptions);
-
-      if (updated !== ledger) {
-        await this.writeObject(head, updated, revision);
-      }
-
-      return { status: 'already_applied' };
-    }
-
-    if (revision !== plan.baseRevision) {
-      throw new Error('plan_changed');
-    }
-
-    const updated = await reconcileVaultImport(ledger, plan, finalPlanDigest).catch(importAccountReview);
-
-    if ('status' in updated) {
-      return updated;
-    }
-
-    const effects = plan.batch.groups.some((_, index) => hasImportEffects(plan, index + 1));
-
-    if (updated === ledger) {
-      const batchDigest = await importDigest(plan.batch);
-      const replayDigest = await importReplayDigest(batchDigest, plan.rowOptions, plan.batch.paymentsInCurrentBalance);
-      const receiptOnly = ledgerSchema.parse({
-        ...ledger,
-        imports: [...ledger.imports, { id: plan.batch.requestId, digest: replayDigest, finalPlanDigest }],
-      });
-
-      await this.writeObject(head, receiptOnly, revision);
-    } else {
-      await this.writeObject(head, updated, revision);
-    }
-
-    return { status: effects ? 'applied' : 'already_applied' };
+    return applyLedgerImport(this, head, plan, digest, {
+      selections,
+      original: original?.kind === 'apply-plan' && 'batch' in original.plan ? original.plan : undefined,
+    });
   }
 
-  async writeObject(head: MembershipHead, ledger: unknown, expectedRevision?: number): Promise<void> {
+  async writeObject(
+    head: MembershipHead,
+    ledger: unknown,
+    expectedRevision?: number,
+    generatedIds: string[] = [],
+  ): Promise<void> {
     if (this.storage.household) {
       const saved = await this.readCachedHousehold();
+
+      const link = retainBatches(this.changes, this.intent, {
+        ledger,
+        before: saved?.value,
+        generatedIds,
+        root: this.objectId,
+        currency: saved?.value.currency,
+      });
 
       return writeHousehold({
         storage: this.storage,
@@ -353,20 +298,20 @@ export class VaultLedger {
         ledger,
         expectedRevision,
         enabled: this.householdBlocksEnabled,
+        publishedIntent: Boolean(this.intent),
         open: (envelope) => openLedgerEnvelope(this.custody, this.signal, envelope),
-        publish: (writes, cursor, blocks) => this.writeBatch(head, writes, cursor, blocks),
+        publish: (writes, cursor, blocks, phase) =>
+          this.writeBatch(
+            head,
+            writes,
+            cursor,
+            blocks,
+            phase === 'retire' ? undefined : (pending) => link(pending, phase === 'publish'),
+          ),
       });
     }
 
-    const before = await readLedgerUnit(this.storage, this.custody, this.signal, this.id, this.objectId);
-    const revision = await this.storage.revision(this.id, this.objectId);
-
-    if (expectedRevision !== undefined && revision !== expectedRevision) {
-      throw new Error('sync_conflict');
-    }
-
-    const previous = await (before &&
-      readPersonalLedgerLayout(before.text, this.storage, this.custody, this.signal, this.id));
+    const { previous, revision } = await this.personalWriteBase(expectedRevision);
     const after = parseLedger(ledger);
 
     requirePersonalMerchantWrite(previous?.ledger, after);
@@ -398,19 +343,29 @@ export class VaultLedger {
       cursor = checked;
     }
 
+    const link = retainBatches(this.changes, this.intent, {
+      ledger,
+      before: previous?.ledger,
+      generatedIds,
+      root: this.objectId,
+      accounts: after.accounts,
+    });
+
     for (const batch of plan.stage) {
-      await this.writeObjects(head, batch, cursor);
+      await this.writeBatch(head, batch, cursor, false, (pending) => link(pending, false));
 
       if (cursor !== undefined) {
         cursor += batch.length;
       }
     }
 
-    await this.writeObjects(head, plan.publish, cursor);
+    await this.writeBatch(head, plan.publish, cursor, false, (pending) => link(pending, true));
 
-    for (const batch of plan.retire) {
-      await this.writeObjects(head, batch);
-    }
+    await finishLedgerCleanup(async () => {
+      for (const batch of plan.retire) {
+        await this.writeObjects(head, batch);
+      }
+    }, Boolean(this.intent));
   }
 
   async writeObjects(
@@ -437,11 +392,50 @@ export class VaultLedger {
     return { ledger: emptyLedger(), revision: 0 };
   }
 
+  private async personalWriteBase(expectedRevision?: number) {
+    const before = await readLedgerUnit(this.storage, this.custody, this.signal, this.id, this.objectId);
+    const revision = await this.storage.revision(this.id, this.objectId);
+
+    if (expectedRevision !== undefined && revision !== expectedRevision) {
+      throw new Error('sync_conflict');
+    }
+
+    const previous = await (before &&
+      readPersonalLedgerLayout(before.text, this.storage, this.custody, this.signal, this.id));
+
+    return { previous, revision };
+  }
+
+  private async canResumeBatch(pending: PendingWrite) {
+    const { storage, id, signal } = this;
+    const saved = await (storage.household ? this.readCachedHousehold() : undefined);
+
+    if (storage.household && (pending.householdBlocks ? !this.householdBlocksEnabled : saved?.value.version === 3)) {
+      await acknowledgePending(storage, id, pending.operationId);
+
+      return false;
+    }
+
+    // A retry of an approved write must still respect the current roster before publishing the first account.
+    if (storage.household && !this.householdAccountsEnabled) {
+      const blocked = await pendingAddsFirstAccount(pending, saved, (envelope) =>
+        openLedgerEnvelope(this.custody, signal, envelope),
+      );
+
+      if (blocked) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
   private async writeBatch(
     head: MembershipHead,
     objects: readonly (Omit<SyncObjectWrite, 'expectedRevision'> & { expectedRevision?: number })[],
     cursor?: number,
     householdBatch = false,
+    beforeEnqueue?: (value: Parameters<typeof publishLedgerWrite>[1]) => Promise<void>,
   ): Promise<void> {
     const { storage, custody, signal, id, replica } = this;
 
@@ -470,6 +464,8 @@ export class VaultLedger {
     const outbox = { storage, replica, id, signal };
     const writer = { binding: { ...custody.binding, key: head.key }, device: custody.device, vault: custody.vault };
     const value = await prepareLedgerWrite(writer, pin, current, writes, householdBatch);
+
+    await beforeEnqueue?.(value);
 
     await publishLedgerWrite(outbox, value, current);
   }

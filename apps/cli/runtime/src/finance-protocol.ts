@@ -45,6 +45,7 @@ import {
   runtimeImportPlanSchema,
   type ImportSelections,
 } from './import-plan';
+import { invoiceLinksReply } from './invoice-link-protocol';
 import { reportMinor, spendingMonthSelection, spendingReportSchema } from './spending-report';
 import { personalShoppingComparisonSelection, shoppingComparisonData } from './shopping-comparison-report';
 
@@ -221,6 +222,7 @@ export const financeData = z.union([
 ]);
 
 export const financeReply = z.union([
+  invoiceLinksReply,
   z.strictObject({ status: z.literal('import_profile'), ownerRfc: ownerRfc.nullable() }),
   z.strictObject({
     status: z.literal('invoice_folios'),
@@ -244,6 +246,7 @@ export function isFinanceCommand(kind: string): boolean {
     'finance-write',
     'apply-plan',
     'prepare-import',
+    'link-invoices',
     'share-household',
     'merchant-read',
     'merchant-write',

@@ -1,4 +1,5 @@
 import {
+  accountInput,
   formatMoney,
   parseMoney,
   positiveMinor,
@@ -47,6 +48,22 @@ export function draftMinor(amount: string, code: Currency | ''): string | null {
   } catch {
     return null;
   }
+}
+
+export function draftAccount({
+  id,
+  name,
+  code,
+  opening,
+}: {
+  id: string;
+  name: string;
+  code: Currency | '';
+  opening: string;
+}) {
+  const account = accountInput.safeParse({ name, currency: code, openingMinor: draftMinor(opening, code) }).data;
+
+  return account ? { id, account } : undefined;
 }
 
 export function importRowFromDraft(item: DraftRow): ImportRow {

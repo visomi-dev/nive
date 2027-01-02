@@ -9,8 +9,18 @@ const cfdiAllocationsError = $localize`:@@importLocalCfdiAllocations:This paymen
 const fileMappingError = $localize`:@@importLocalMapping:We couldn’t review these rows. Check which columns you assigned and try again.`;
 const fileSaveError = () => $localize`:@@importLocalSave:We couldn’t save this import. Try saving again.`;
 const fileSaveLocked = $localize`:@@importLocalSaveLocked:Unlock your vault to save this import.`;
+const mixedSelection = $localize`:@@importMixedSelection:You selected invoices and a bank statement at the same time. Import them separately.`;
+const statementSelection = $localize`:@@importStatementSelection:Choose your invoices together or one bank statement on its own.`;
+const invoiceCount = $localize`:@@importInvoiceCountLimit:Choose up to 8 invoices at a time.`;
+const invoiceBytes = $localize`:@@importInvoiceBytesLimit:Choose invoices that add up to 5 MB or less.`;
+const invoiceGroups = $localize`:@@importInvoiceGroupsLimit:This selection needs more than 8 account groups. Choose fewer invoices at a time.`;
 const fileReadErrors = new Map([
   ['size_limit', fileSizeError],
+  ['file_mixed_selection', mixedSelection],
+  ['file_statement_selection', statementSelection],
+  ['file_invoice_count', invoiceCount],
+  ['file_invoice_bytes', invoiceBytes],
+  ['file_invoice_groups', invoiceGroups],
   ['file_format_invalid', fileImportError],
   ['file_table_invalid', fileImportError],
   ['file_delimiter_ambiguous', fileImportError],

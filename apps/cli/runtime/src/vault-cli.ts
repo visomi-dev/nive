@@ -5,13 +5,14 @@ import { bootstrapPlanSchema, type ReviewPlan } from '@nive/finance';
 import { z } from 'zod';
 
 import { financeErrors } from './finance-errors';
+import { VaultChanges } from './vault-changes';
 import { FileVaultStorage, localHouseholdScope, type PinWrapping } from './vault-storage';
 import { readPlanForApply } from './exported-plan';
 import { startAgent } from './start-agent';
 import { defaultUnlockIdle, maxUnlockDuration, type Notice } from './vault-protocol';
 import { spaceReadBudgetMs } from './vault-space-status';
 import { excludeRuntimeBackup } from './vault-keychain';
-import type { BatchNotice } from './vault-outbox';
+import type { ReportedNotice } from './vault-outbox';
 import { requireTerminal, reviewInTerminal, reviewTerminal, terminalQuestion } from './terminal';
 import {
   agentAvailable,
@@ -30,14 +31,12 @@ export function reportCliBatchNotice(json = false): ReportBatch {
   };
 }
 
-async function writeCliBatchNotices(notices: readonly BatchNotice[], json = false) {
+async function writeCliBatchNotices(notices: readonly ReportedNotice[], json = false) {
   if (!notices.length) {
     return;
   }
 
-  const lines = notices.map(({ code }) => {
-    const message = financeErrors.get(code);
-
+  const lines = notices.map(({ code, message = financeErrors.get(code) }) => {
     return json ? JSON.stringify({ notice: { code, message } }) : message;
   });
 
@@ -221,7 +220,7 @@ export async function runHouseholdCommand(
     const running = await agentAvailable(directory);
     const result = await (running
       ? invoke(kind === 'vault-status' ? { kind, space: 'include' } : { kind })
-      : localHouseholdStatus(kind, directory, scopeId));
+      : localHouseholdStatus(kind, directory, scopeId, options.json));
     const { status } = result;
 
     if (options.json) {
@@ -289,7 +288,12 @@ function showDiscardResult(status: string, output: VaultTerminal['output']) {
   return 0;
 }
 
-async function localHouseholdStatus(kind: 'lock' | 'vault-status', directory: string, requested?: string) {
+async function localHouseholdStatus(
+  kind: 'lock' | 'vault-status',
+  directory: string,
+  requested?: string,
+  json = false,
+) {
   const scope = await localHouseholdScope(directory, requested);
 
   if (kind === 'lock') {
@@ -299,7 +303,9 @@ async function localHouseholdStatus(kind: 'lock' | 'vault-status', directory: st
   const saved = await (scope && FileVaultStorage.open(directory, scope));
 
   if (saved) {
-    await writeCliBatchNotices(saved.batchNotices);
+    const notices = await new VaultChanges(saved).describeNotices(saved.batchNotices);
+
+    await writeCliBatchNotices(notices, json);
   }
 
   if (!saved || !saved.enrollment) {
@@ -331,7 +337,9 @@ async function localStatus(
         showPinProtection({ pinWrapping: storage.pinWrapping }, output);
       }
 
-      await writeCliBatchNotices(storage.batchNotices, json);
+      const notices = await new VaultChanges(storage).describeNotices(storage.batchNotices);
+
+      await writeCliBatchNotices(notices, json);
     }
 
     return revoked ? 1 : 0;

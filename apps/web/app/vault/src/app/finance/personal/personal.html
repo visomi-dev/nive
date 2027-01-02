@@ -96,46 +96,19 @@
     }
   }
 
-  <div class="personal-notices empty:hidden">
+  <div
+    class="personal-notices"
+    [class.hidden]="!keptChange.hasFeedback() && !store.upgradeRequired() && !displayedVaultNotice()"
+  >
     @let unknownBatch = conflict && workspace.privateResource.batchOutcomeUnknown();
     @let quotaRejected = conflict && workspace.privateResource.syncQuotaRejected();
-    @if (conflict) {
-      @if (quotaRejected) {
-        <p appUI role="alert" i18n="@@vaultDiscardAfterQuota">
-          You’ve reached your storage limit. Discard your pending changes to keep editing.
-        </p>
-      } @else if (unknownBatch) {
-        <p appUI role="alert" i18n="@@vaultBatchOutcomeUnknown">
-          We couldn’t confirm whether your changes synced. Check your synced data before trying again.
-        </p>
-      } @else {
-        <p appUI role="alert" i18n="@@personalVaultSyncConflict">
-          Your change couldn’t sync. Load the synced version before editing again.
-        </p>
+    @if (conflict && workspace.privateResource.pinRecoveryConflict(); as operation) {
+      @for (id of [operation]; track id) {
+        <app-pin-recovery-review />
       }
-
-      @if (workspace.privateResource.pinRecoveryConflict(); as operation) {
-        @for (id of [operation]; track id) {
-          <app-pin-recovery-review />
-        }
-      }
-
-      <button
-        appUI
-        #discard="appButton"
-        uiBusyDelay="300"
-        type="button"
-        variant="secondary"
-        [disabled]="!discard.pending() && workspace.busy()"
-        (click)="discard.track(workspace.discardConflict())"
-      >
-        @if (unknownBatch) {
-          <ng-container i18n="@@vaultDiscardLocalBatch">Discard local copy and load synced version</ng-container>
-        } @else {
-          <ng-container i18n="@@personalDiscardPending">Discard change and load synced version</ng-container>
-        }
-      </button>
     }
+
+    <app-kept-change-review #keptChange />
 
     @if (store.upgradeRequired()) {
       <p appUI role="alert">{{ ledgerUpgradeMessage() }}</p>

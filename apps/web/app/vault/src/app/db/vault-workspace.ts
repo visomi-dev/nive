@@ -38,6 +38,7 @@ import { VaultNavigation } from '../vault/vault-navigation';
 import { BrowserRealtimeSession } from '../shared/realtime/browser-realtime-session';
 import { HomeOpening } from '../home/opening/home-opening';
 
+import type { KeptBalanceImport } from './kept-balance-import';
 import type { RetirementDraftConsent } from './vault-pin-retirement';
 import { PendingUploadError, VaultResource, householdVaultScope } from './vault-resource';
 import type { AccessDecision } from './example-membership';
@@ -318,6 +319,12 @@ export class VaultWorkspace {
 
     const notice = this.noticeState();
 
+    const ledgerWorkspace = this.personal || this.household;
+
+    if (ledgerWorkspace && notice?.message === vaultMessage('revision-conflict') && this.privateResource.conflict()) {
+      return recovery;
+    }
+
     if (!notice?.message) {
       return recovery;
     }
@@ -483,8 +490,9 @@ export class VaultWorkspace {
     expectedRevision: number,
     authorize: () => void,
     beforeWrite?: () => void,
+    balanceImport?: KeptBalanceImport,
   ): Promise<void> {
-    return this.saveWrites({ ledger, expectedRevision }, authorize, undefined, beforeWrite);
+    return this.saveWrites({ ledger, expectedRevision, balanceImport }, authorize, undefined, beforeWrite);
   }
 
   openWorkspace(workspace: VaultWorkspacePage['items'][number]) {
@@ -823,6 +831,40 @@ export class VaultWorkspace {
     );
   }
 
+  async reviewConflict(memberIds?: readonly string[]) {
+    if (!this.syncAvailable()) {
+      return undefined;
+    }
+
+    return this.privateResource.reviewLedgerCopy(this.requiredTarget(), memberIds);
+  }
+
+  reapplyConflict(
+    review: NonNullable<Awaited<ReturnType<VaultResource['reviewLedgerCopy']>>>,
+    memberIds?: readonly string[],
+  ): Promise<void> {
+    return this.run(
+      (abortSignal) => {
+        const target = this.requiredTarget();
+        const authorize = () => {
+          this.current(abortSignal);
+
+          if (!this.syncAvailable()) {
+            throw new VaultError('unavailable');
+          }
+        };
+
+        authorize();
+
+        return this.trackSync(
+          () => this.privateResource.reapplyLedgerCopy(target, review, memberIds, authorize),
+          abortSignal,
+        );
+      },
+      { propagate: true },
+    );
+  }
+
   discardConflict(): Promise<void> {
     return this.runSync((target) => this.privateResource.useSynchronized(target));
   }
@@ -900,7 +942,7 @@ export class VaultWorkspace {
   private saveWrites(
     objects:
       | readonly (Omit<SyncObjectWrite, 'objectId'> & { objectId?: string })[]
-      | { ledger: Ledger; expectedRevision: number },
+      | { ledger: Ledger; expectedRevision: number; balanceImport?: KeptBalanceImport },
     authorize: () => void,
     checklistQueued?: (id: string) => void,
     beforeWrite?: () => void,
@@ -997,7 +1039,7 @@ export class VaultWorkspace {
     target: VaultTarget,
     objects:
       | readonly (Omit<SyncObjectWrite, 'objectId'> & { objectId?: string })[]
-      | { ledger: Ledger; expectedRevision: number },
+      | { ledger: Ledger; expectedRevision: number; balanceImport?: KeptBalanceImport },
     authorize: () => void,
     checklistQueued?: (id: string) => void,
     beforeWrite?: () => void,
@@ -1006,6 +1048,7 @@ export class VaultWorkspace {
       return this.privateResource.savePersonalLedger(target, objects.ledger, objects.expectedRevision, authorize, {
         online: this.syncAvailable(),
         beforeWrite,
+        ...(objects.balanceImport && { balanceImport: objects.balanceImport }),
       });
     }
 
@@ -1680,7 +1723,7 @@ export class VaultWorkspace {
     const ready = this.vaultReady();
 
     if (ready) {
-      this.syncStatus.setPending(this.privateResource.pending());
+      this.syncStatus.setPending(this.privateResource.pending() && !this.privateResource.conflict());
     } else {
       if (!this.awaitingHouseholdVerification()) {
         this.syncStatus.reset();

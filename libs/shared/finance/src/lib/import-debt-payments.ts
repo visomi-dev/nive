@@ -23,6 +23,7 @@ export const importDebtPaymentContextSchema = z.strictObject({
         currency: currencySchema,
         debt: z.boolean(),
         beforeMinor: signedTotalMinor,
+        openingMinor: signedTotalMinor.optional(),
       }),
     )
     .max(108),
@@ -95,6 +96,7 @@ export function importDebtPaymentContext(
         currency: account.currency,
         debt: account.profile?.kind === 'debt',
         beforeMinor: balances.get(id)?.toString() ?? account.openingMinor,
+        openingMinor: account.openingMinor,
       };
     }),
   };
@@ -158,7 +160,7 @@ export function reviewImportDebtPayments(
     future,
     currentMonth,
     other,
-    accounts: accounts.flatMap(({ id, name, currency, beforeMinor }) => {
+    accounts: accounts.flatMap(({ id, name, currency, beforeMinor, openingMinor }) => {
       const total = totals.get(id);
 
       return total
@@ -172,6 +174,10 @@ export function reviewImportDebtPayments(
               count: total.count,
               totalMinor: total.total.toString(),
               openingChanges: total.openingChange !== 0n,
+              ...(openingMinor !== undefined && {
+                openingBeforeMinor: openingMinor,
+                openingAfterMinor: (BigInt(openingMinor) + total.openingChange).toString(),
+              }),
             },
           ]
         : [];
