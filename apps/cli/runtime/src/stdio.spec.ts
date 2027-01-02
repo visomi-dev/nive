@@ -66,8 +66,10 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
     for (const name of [
       'nive_household_members',
       'nive_household_months',
+      'nive_household_shopping_comparison',
       'nive_household_spending',
       'nive_list_months',
+      'nive_shopping_comparison',
       'nive_spending',
       'nive_transaction_history',
       'nive_transaction_source',

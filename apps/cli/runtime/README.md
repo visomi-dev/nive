@@ -43,6 +43,12 @@ or `nive_spending`. List months with activity and their spending totals by curre
 for the equivalent Household views (`nive_household_spending` and `nive_household_months`).
 Choose a Household with `--scope <id>` or `scopeId` in MCP.
 
+See what changed in a recorded purchase with `nive tx compare --id <movement-id>` or
+`nive_shopping_comparison`. For a Household expense, use `nive household expense compare --id <expense-id>`
+or `nive_household_shopping_comparison`. Add `--json` for exact amounts and optional
+`--rules '[{"name":"Coffee","oneOff":true}]'` to mark a gift or one-off for that answer.
+The comparison runs without approval. Nive saves no rules.
+
 If a newer save prevents your change from syncing, Nive keeps your change
 encrypted on this computer. Use `nive changes list` or `nive_list_unsaved_changes` to review it.
 Use `changes reapply --id <change-id>` or `changes discard --id <change-id>` and

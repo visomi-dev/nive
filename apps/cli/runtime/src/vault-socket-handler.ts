@@ -11,14 +11,8 @@ import { frames, send, sendMessage } from './ipc-transport';
 import type { VaultAgent } from './vault-agent';
 import { VaultHttpError } from './vault-http';
 import type { ReportedNotice } from './vault-outbox';
-import { householdCapacityFailureReply, legacyVaultReply } from './vault-protocol';
+import { decodeVaultRequest, householdCapacityFailureReply, legacyVaultReply } from './vault-protocol';
 import { waitForApproval } from './vault-review';
-
-const batchNoticeRequest = z.strictObject({
-  acceptBatchNotices: z.literal(true),
-  acceptHouseholdCapacity: z.literal(true).optional(),
-  command: z.unknown(),
-});
 
 const confirmation = z.strictObject({ saved: z.literal(true) });
 const publicCodes = new Set([
@@ -107,12 +101,12 @@ export async function handleVaultSocket(socket: Socket, invoke: VaultAgent['invo
       return;
     }
 
-    const request = batchNoticeRequest.safeParse(first.value);
+    const { command, batchNotices, householdCapacity } = decodeVaultRequest(first.value);
 
-    acceptHouseholdCapacity = request.data?.acceptHouseholdCapacity === true;
+    acceptHouseholdCapacity = householdCapacity;
 
     const result = await invoke(
-      request.success ? request.data.command : first.value,
+      command,
       (value) => send(socket, { notice: value }),
       async (signal, passphrase?: string) => {
         send(socket, { notice: { recoverySaved: true, passphrase } });
@@ -133,7 +127,7 @@ export async function handleVaultSocket(socket: Socket, invoke: VaultAgent['invo
       },
       controller.signal,
       {
-        onBatchNotices: request.success
+        onBatchNotices: batchNotices
           ? (value) => {
               notices = value;
             }

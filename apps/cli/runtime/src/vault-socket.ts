@@ -12,12 +12,15 @@ import type { PaymentReminderCommand, PaymentReminderReply } from './payment-rem
 import { AccountCredentials } from './account-credential';
 import { VaultAgent } from './vault-agent';
 import {
+  clearActionPin,
   decodeVaultReply,
   householdActions,
   isHouseholdLedgerCommand,
   localVaultLockState,
   reportsPersonalRevocation,
+  requireShoppingComparisonReply,
   revokedVaultReply,
+  shoppingComparisonFrame,
   type Notice,
   type VaultCommand,
   type vaultStatusReply,
@@ -133,6 +136,16 @@ export async function callVault(
   reportBatch?: ReportBatch,
 ) {
   try {
+    const comparisonFrame = shoppingComparisonFrame(command);
+
+    if (comparisonFrame) {
+      const reply = await requireShoppingComparisonReply(
+        requestVault(directory, command, signal, undefined, { frame: comparisonFrame, reportBatch }),
+      );
+
+      return reply;
+    }
+
     const capacity =
       (command.kind === 'household' && isHouseholdLedgerCommand(command.command)) || command.kind === 'share-household';
 
@@ -155,15 +168,7 @@ export async function callVault(
 
     return result;
   } finally {
-    clearCommandPin(command);
-  }
-}
-
-function clearCommandPin(command: SocketCommand) {
-  const action = command.kind === 'household' ? command.command : command;
-
-  if ('pin' in action) {
-    action.pin = '';
+    clearActionPin(command.kind === 'household' ? command.command : command);
   }
 }
 
@@ -194,7 +199,7 @@ async function requestVault(
   try {
     await sendMessage(socket, request);
 
-    clearCommandPin(command);
+    clearActionPin(command.kind === 'household' ? command.command : command);
 
     let frame = await iterator.next();
 

@@ -1,9 +1,11 @@
 import {
+  compareShoppingExpense,
   describeShoppingCategory,
   expenseItemHistory,
   itemHistoryStart,
   localCalendarDate,
   safeTerminalText,
+  type ShoppingExpense,
 } from '@nive/finance';
 import {
   dueRecurring,
@@ -20,6 +22,7 @@ import {
 
 import type { HouseholdSnapshot } from './household-ledger';
 import { householdReply, type HouseholdQuery } from './household-protocol';
+import { shoppingComparisonReport } from './shopping-comparison-report';
 import { spendingReport } from './spending-report';
 
 export function queryHousehold(snapshot: HouseholdSnapshot, query: HouseholdQuery) {
@@ -35,6 +38,10 @@ export function queryHousehold(snapshot: HouseholdSnapshot, query: HouseholdQuer
     const itemHistory = expenseItemHistory(ledger.expenses, query.name, itemHistoryStart(today, query.months), today);
 
     return householdReply.parse({ status: 'ok', data: { currency, itemHistory } });
+  }
+
+  if (query.query === 'shopping-comparison') {
+    return queryShoppingComparison(ledger, query);
   }
 
   if (query.query === 'purchase-plan') {
@@ -70,6 +77,36 @@ export function queryHousehold(snapshot: HouseholdSnapshot, query: HouseholdQuer
   }
 
   return queryHouseholdMonth(snapshot, query);
+}
+
+function queryShoppingComparison(
+  ledger: HouseholdSnapshot['ledger'],
+  { expenseId, rules }: Extract<HouseholdQuery, { query: 'shopping-comparison' }>,
+) {
+  const { currency } = ledger;
+  const expense = ledger.expenses.find(({ id }) => id === expenseId);
+  const entry =
+    expense ??
+    ledger.contributions.find(({ id }) => id === expenseId) ??
+    ledger.transfers?.find(({ id }) => id === expenseId);
+
+  if (!entry) {
+    throw new Error('household_entry_unavailable');
+  }
+
+  function* history(): Iterable<ShoppingExpense> {
+    for (const prior of ledger.expenses) {
+      yield { ...prior, currency };
+    }
+  }
+
+  const shoppingComparison = shoppingComparisonReport(
+    { ...entry, currency },
+    rules,
+    expense && ((overrides) => compareShoppingExpense({ ...expense, currency }, history(), overrides)),
+  );
+
+  return householdReply.parse({ status: 'ok', data: { shoppingComparison } });
 }
 
 function queryHouseholdMonth(
