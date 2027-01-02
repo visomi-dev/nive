@@ -8,6 +8,33 @@ export const pin = '048261';
 export const localPin = (page: Page) => page.getByLabel('Your PIN', { exact: true });
 export const confirmPin = (page: Page) => page.getByLabel('Repeat your PIN', { exact: true });
 
+export async function holdRotationKeyWrite(page: Page) {
+  await page.evaluate(() => {
+    const add = IDBObjectStore.prototype.add;
+
+    IDBObjectStore.prototype.add = function (this: IDBObjectStore, ...args: Parameters<typeof add>) {
+      const request = add.apply(this, args);
+
+      if (this.name === 'keys') {
+        IDBObjectStore.prototype.add = add;
+
+        const transaction = this.transaction;
+        const complete = transaction.oncomplete;
+
+        transaction.oncomplete = (event) => {
+          // The real transaction committed. Hold its notification to the tab's vault.
+          window.addEventListener('test-complete-rotation-key-write', () => complete?.call(transaction, event), {
+            once: true,
+          });
+          document.documentElement.dataset['rotationKeyStored'] = 'true';
+        };
+      }
+
+      return request;
+    };
+  });
+}
+
 export async function selectRecover(peer: Page, phrase: string, peerPin: string) {
   await peer.getByLabel('Your 12 words', { exact: true }).fill(phrase);
 

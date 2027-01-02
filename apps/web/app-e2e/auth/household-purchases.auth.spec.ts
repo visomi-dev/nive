@@ -202,6 +202,8 @@ test(
 
       await approveRuntimeAccount(owner, local, email);
 
+      await waitForRequestWindow(30);
+
       const link = local.command(['household', 'link']);
 
       await link.respond('New household vault PIN: ', '208146');

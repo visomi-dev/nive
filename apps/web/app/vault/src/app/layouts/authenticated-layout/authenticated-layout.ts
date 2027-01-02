@@ -16,6 +16,7 @@ import { pinRecoveryCompletion, type PinRecoveryCompletion } from '../../vault/v
 import { HomeOpening } from '../../home/opening/home-opening';
 import { ExampleVaultPairingNotices } from '../../db/example-vault-pairing-notices';
 import { FinanceSaveNotice } from '../../finance/finance-save-notice';
+import { ClientDatabase } from '../../shared/db/database';
 import { DatabaseHttp } from '../../shared/db/http';
 import { VaultSession } from '../../shared/vault/vault-session';
 import { VaultSignOut } from '../../shared/vault/vault-sign-out';
@@ -67,6 +68,7 @@ export class AuthenticatedLayout {
   );
 
   protected readonly opening = inject(HomeOpening);
+  protected readonly volatileNotice = inject(ClientDatabase).volatileNotice;
   protected readonly financeSaveNotice = inject(FinanceSaveNotice);
 
   protected readonly entryLockVersion = signal(0);

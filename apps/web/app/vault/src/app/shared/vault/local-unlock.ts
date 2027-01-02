@@ -127,6 +127,7 @@ export async function openVaultDevice(
 type LocalOpen = {
   vault: VaultSession;
   database: ClientDatabase;
+  memory?: boolean;
   key: Omit<KeyDomain, 'generation'>;
   rpId: string;
   pin?: Uint8Array;
@@ -246,7 +247,7 @@ function takeWaitingPin(vault: VaultSession, binding: WrappingContext): BrowserV
 
 /** Transfer connection ownership only after local custody and persisted generation checks succeed. */
 export async function openLocalVault(options: LocalOpen) {
-  const { vault, database, rpId, pin, allowPasskey, ownerId, signal, current, waitingPin } = options;
+  const { vault, rpId, pin, allowPasskey, signal, current, waitingPin } = options;
   const wrappers = await readLocalWrappers(options);
   const { binding, alternate } = wrappers;
   let storage: Awaited<ReturnType<ClientDatabase['replica']>> | undefined;
@@ -271,7 +272,7 @@ export async function openLocalVault(options: LocalOpen) {
 
     current();
 
-    const connection = await database.replica(ownerId, signal);
+    const connection = await openLocalReplica(options, binding);
 
     storage = connection;
 
@@ -295,6 +296,10 @@ export async function openLocalVault(options: LocalOpen) {
       signal.removeEventListener('abort', prepared.unlock.cancel);
     }
   }
+}
+
+function openLocalReplica({ database, ownerId, signal, memory }: LocalOpen, binding: WrappingContext) {
+  return memory ? database.replica(ownerId, signal, binding) : database.replica(ownerId, signal);
 }
 
 async function checkLocalGeneration(

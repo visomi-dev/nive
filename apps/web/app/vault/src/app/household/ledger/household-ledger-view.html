@@ -863,7 +863,7 @@
         uiBusyDelay="300"
         type="submit"
         class="workspace-primary sm:w-fit!"
-        [disabled]="!saveEntry.pending() && !canSave"
+        [disabled]="memoryWriteHeld() || (!saveEntry.pending() && !canSave)"
         i18n="@@householdSaveEntry"
       >
         Save transaction

@@ -27,7 +27,7 @@ import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session
 
 import { vaultFragmentTarget } from '../vault/vault-selection';
 import { vaultRateLimit } from '../shared/db/http';
-import { VaultUnlockPaused } from '../shared/db/vault-retry';
+import { VaultUnlockPaused, isTransientVaultFailure } from '../shared/db/vault-retry';
 import { combinedPrfUnavailable, pendingCombinedCredential, useSinglePrf } from '../shared/passkey/combined-prf';
 import { WaitingPinFailed } from '../shared/vault/waiting-pin';
 import { listVaultPasskeyIds } from '../shared/vault/unlock-passkeys';
@@ -795,7 +795,7 @@ export class VaultWorkspace {
           throw error;
         }
 
-        this.reportOperationFailure(error, cancel, true);
+        this.reportOperationFailure(error, cancel, 'return');
       }
     });
 
@@ -980,7 +980,7 @@ export class VaultWorkspace {
     const unwrittenPersonal =
       expectedRevision !== undefined && this.privateResource.object()?.revision === expectedRevision;
 
-    if (error instanceof HttpErrorResponse && error.status === 0 && !unwrittenPersonal) {
+    if (this.keepPendingWrite(error, unwrittenPersonal)) {
       return;
     }
 
@@ -991,6 +991,14 @@ export class VaultWorkspace {
     }
 
     throw failure;
+  }
+
+  private keepPendingWrite(error: unknown, unwrittenPersonal: boolean): boolean {
+    if (!isTransientVaultFailure(error)) {
+      return false;
+    }
+
+    return Boolean(this.privateResource.volatileWrite?.()) || (error.status === 0 && !unwrittenPersonal);
   }
 
   private async enqueueWrites(
@@ -1443,11 +1451,11 @@ export class VaultWorkspace {
     this.privateResource.recovery.status?.notice.set('');
   }
 
-  private reportOperationFailure(failure: unknown, abortSignal: AbortSignal, returning = false): void {
+  private reportOperationFailure(failure: unknown, abortSignal: AbortSignal, operation?: 'return'): void {
     const syncFailure = failure instanceof VaultSyncFailure ? failure : undefined;
     const error = syncFailure ? syncFailure.cause : failure;
 
-    if (this.personal && !returning && error instanceof VaultError && error.code === 'pin-retry') {
+    if (this.personal && operation !== 'return' && error instanceof VaultError && error.code === 'pin-retry') {
       return;
     }
 
@@ -1770,13 +1778,30 @@ export class VaultWorkspace {
     untracked(this.checkBackup);
   });
 
+  private readonly retryVolatileWrite = effect((onCleanup) => {
+    if (
+      !this.syncAvailable() ||
+      !this.canSync() ||
+      this.busy() ||
+      this.privateResource.conflict() ||
+      this.privateResource.volatileRetryBlocked?.() ||
+      !this.privateResource.volatileWrite?.()
+    ) {
+      return;
+    }
+
+    const timer = setTimeout(this.checkBackup, 3_000);
+
+    onCleanup(() => clearTimeout(timer));
+  });
+
   private readonly syncOnVaultHint = effect(() => {
     // A sync queued during local unlock follows the workspace to the vault view.
     this.navigation.context();
     const hint = this.watchCursor();
     const cursor = this.privateResource.verifiedCursor();
     const onUnlockPage = !this.personal && this.route.firstChild?.snapshot.data['vaultUnlock'] === true;
-    const syncBlocked = this.busy() || this.privateResource.conflict();
+    const syncBlocked = this.busy() || this.privateResource.conflict() || this.privateResource.volatileRetryBlocked?.();
     const backupCheck = hint === 0;
 
     if (
