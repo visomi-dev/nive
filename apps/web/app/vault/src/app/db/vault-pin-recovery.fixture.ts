@@ -162,6 +162,7 @@ export async function environment(
   const state = {
     pin: head.pin,
     draft: false,
+    reviewCopy: false,
     draftRevision: 1,
     draftAfterApproval: false,
     history: [1],
@@ -245,12 +246,20 @@ export async function environment(
   } as unknown as IndexedDbVaultStorage;
   const advanceMembership = vi.fn();
   const pending = vi.fn(async () => fixture.pending);
+  const removeLocalDrafts = vi.fn(async () => {
+    state.reviewCopy = false;
+  });
   const replica = {
     pending,
     pin: async () => ({ cursor: 0, checkpoint: null, generation: 2, epoch: 3 }),
     membershipPin: async () => state.pin,
-    localDraft: async () => {
+    removeLocalDrafts,
+    localDraft: async (key: string) => {
       const envelope = fixture.pending.writes[0].envelope;
+
+      if (key.includes('kept-change-v1')) {
+        return state.reviewCopy ? envelope : undefined;
+      }
 
       return state.draft ? { ...envelope, context: { ...envelope.context, revision: state.draftRevision } } : undefined;
     },
@@ -373,6 +382,8 @@ export async function environment(
     fillRoster,
     stagePinReplacement,
     commitPinReplacement,
+    removeLocalDrafts,
+    replica,
     advanceMembership,
     pending,
     getKey,

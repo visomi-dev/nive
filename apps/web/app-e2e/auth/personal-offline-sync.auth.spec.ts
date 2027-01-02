@@ -1,15 +1,17 @@
-import { dataEnvelopeSchema, syncBatchSchema, syncPushRequestSchema, wrappedKeySchema } from '@visomi-stack/shared-db';
+import { personalLedgerObjectId } from '@nive/finance';
+import { syncBatchSchema, syncPushRequestSchema, wrappedKeySchema } from '@visomi-stack/shared-db';
 
+import { discardKeptChange, keptChangeNotice } from './support/kept-change';
 import { openMoreOptions } from './support/more-options';
 import { expect, signup, test } from './support/fixtures';
 import { beginMovement, createLedgerAccount, personalTopic, setupPersonalVault, vaultSync } from './support/ledger';
+import { expectEmptyPersonalOutbox, expectPersonalDraft } from './support/personal-draft';
 import { encryptedLedger, verifyPushRetry } from './support/sync-retry';
 
 const account = 'Synthetic offline cash';
 const category = 'Synthetic offline books';
 const note = 'Synthetic expense recorded offline';
 const pin = '048261';
-const personalLedgerObjectId = '8d1d93a7-0c32-4cea-9e21-729ba9e87cc1';
 
 test(
   'retries an unanswered Personal expense push and saves it once',
@@ -83,29 +85,23 @@ test(
     };
     const pending = async () => {
       const rows = await encryptedLedger(page);
-      const entries = rows.flatMap(({ store, values }) => (store === 'outbox' ? values : []));
-
-      expect(entries).toHaveLength(1);
-
-      const draft = dataEnvelopeSchema.parse(entries[0]);
-
-      expect(draft.context.objectId).toBe(personalLedgerObjectId);
-      expect(draft.algorithm).toBe('A256GCM');
-
+      const outbox = rows.find(({ store }) => store === 'outbox');
+      const plaintext = [note, category, '"157863"', '"87342"', '1578.63', '873.42'];
+      const entries = expectPersonalDraft(outbox, plaintext);
       const persisted = JSON.stringify(rows);
       const storedKeys = rows.flatMap(({ store, values }) => (store === 'keys' ? values : []));
 
-      for (const plaintext of [note, category, '"157863"', '"87342"', '1578.63', '873.42']) {
-        expect(persisted.includes(plaintext)).toBe(false);
+      for (const secret of plaintext) {
+        expect(persisted.includes(secret)).toBe(false);
       }
 
-      expect(persisted).not.toMatch(/(?:[:[,]\s*)(?:157863|87342)(?=\s*[,}\]])/);
+      expect(/(?:[:[,]\s*)(?:157863|87342)(?=\s*[,}\]])/.test(persisted)).toBe(false);
       expect(storedKeys.length).toBeGreaterThan(0);
       expect(
         storedKeys.every((key) => wrappedKeySchema.safeParse((key as { envelope: unknown }).envelope).success),
       ).toBe(true);
 
-      return draft;
+      return entries;
     };
 
     // This suite blocks service workers so it can inspect direct sync requests.
@@ -170,9 +166,11 @@ test(
 
       const combined = await pending();
 
-      expect(combined.context.revision).toBe(budgetOnly.context.revision);
-      expect(combined.ciphertext).not.toBe(budgetOnly.ciphertext);
-      expect(combined.nonce).not.toBe(budgetOnly.nonce);
+      expect(combined.draft.context.revision).toBe(budgetOnly.draft.context.revision);
+      expect(combined.draft.ciphertext === budgetOnly.draft.ciphertext).toBe(false);
+      expect(combined.draft.nonce === budgetOnly.draft.nonce).toBe(false);
+      expect(combined.copy.ciphertext === budgetOnly.copy.ciphertext).toBe(false);
+      expect(combined.copy.nonce === budgetOnly.copy.nonce).toBe(false);
 
       const [uploaded] = await Promise.all([
         page.waitForRequest((request) => request.url().endsWith('/sync/push')),
@@ -187,11 +185,15 @@ test(
       expect(writes).toHaveLength(2);
       const [block, index] = writes.map(({ envelope }) => envelope);
 
+      expect(uploaded.postData()?.includes(combined.copy.ciphertext)).toBe(false);
       expect(block.context.objectId).not.toBe(personalLedgerObjectId);
       expect(index.context.objectId).toBe(personalLedgerObjectId);
       expect(index.context.revision).toBe(2);
+      expect(writes.map(({ envelope }) => envelope.context.schemaVersion)).toEqual([1, 1]);
 
       await expect(vaultSync(page)).toHaveText('Your data is synced');
+
+      await expectEmptyPersonalOutbox(page);
 
       const stored = await encryptedLedger(page);
 
@@ -264,13 +266,13 @@ test(
       page.getByText('You’ve reached your storage limit. Discard your pending changes to keep editing.'),
     ).toBeVisible();
 
-    const discard = page.getByRole('button', { name: 'Discard local copy and load synced version', exact: true });
+    const discard = keptChangeNotice(page).getByRole('button', { name: 'Discard', exact: true });
 
     await expect(discard).toBeEnabled();
 
     await page.unroute('**/sync/push');
 
-    await discard.click();
+    await discardKeptChange(page);
 
     await expect(discard).toHaveCount(0);
 

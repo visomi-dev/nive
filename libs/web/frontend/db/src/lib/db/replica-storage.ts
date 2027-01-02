@@ -44,7 +44,7 @@ import {
   outboxSchema,
   readLocalDraft,
   removeOutbox,
-  requireEditableDraft,
+  requirePendingReplacement,
   sameDraft,
   setOutboxDraft,
   type DraftToDiscard,
@@ -311,16 +311,22 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
     expected: StoredDraft | undefined,
     next: StoredDraft | undefined,
     current: () => void,
-    replicaId: string,
+    owner: string | { replicaId: string; operationId: string },
   ): Promise<void> {
+    const replicaId = typeof owner === 'string' ? owner : owner.replicaId;
+
     await this.writeOutbox(replicaId, async (tables) => {
       const previousRaw = await tables.outbox.get(draftKey(key));
       const previous = readLocalDraft(previousRaw);
       const pending = await tables.outbox.get(replicaId);
+      const expectedOwner =
+        typeof owner === 'string'
+          ? pending === undefined
+          : outboxSchema.safeParse(pending).data?.value.operationId === owner.operationId;
 
       current();
 
-      if (!sameDraft(previous, expected) || (next && pending !== undefined)) {
+      if (!sameDraft(previous, expected) || (next && !expectedOwner)) {
         throw new VaultError('revision-conflict');
       }
 
@@ -336,6 +342,24 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
     });
   }
 
+  /** Clear auxiliary records after their source is resolved or their local binding is retired. */
+  async removeLocalDrafts(replicaId: string, keys: readonly string[], primaryDraftKey?: string): Promise<void> {
+    await this.writeOutbox(replicaId, async ({ outbox }) => {
+      if (primaryDraftKey !== undefined) {
+        const pending = await outbox.get(replicaId);
+        const primary = await outbox.get(draftKey(primaryDraftKey));
+
+        if (pending !== undefined || primary !== undefined) {
+          return;
+        }
+      }
+
+      for (const key of keys) {
+        await outbox.delete(draftKey(key));
+      }
+    });
+  }
+
   async enqueue(
     id: string,
     write: PendingWrite,
@@ -343,13 +367,17 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
     {
       current: authorize,
       replaceDraft,
+      replaceRejected,
       localDraft,
+      keptDraft,
       localDraftId,
       editable,
     }: {
       current?: () => void;
       replaceDraft?: string;
+      replaceRejected?: string;
       localDraft?: { key: string; envelope: StoredDraft };
+      keptDraft?: { key: string; envelope: StoredDraft };
       localDraftId?: string;
       editable?: true;
     } = {},
@@ -378,16 +406,9 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
       }
 
       const raw = await tables.outbox.get(id);
-      const current = outboxSchema.safeParse(raw);
+      const current = outboxSchema.safeParse(raw).data;
 
-      if (replaceDraft !== undefined) {
-        requireEditableDraft(current.data, value, replaceDraft);
-      } else if (
-        raw !== undefined &&
-        (!current.success || JSON.stringify(current.data.value) !== JSON.stringify(value))
-      ) {
-        throw new VaultError('revision-conflict');
-      }
+      requirePendingReplacement(raw, current, value, { replaceDraft, replaceRejected, expected });
 
       const pin = await readPin(tables, id);
 
@@ -402,12 +423,19 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
         await consumeLocalDraft(tables, localDraft, raw, authorize);
       }
 
-      if (current.success && replaceDraft === undefined) {
-        await tables.outbox.put(current.data, id);
+      if (current && replaceDraft === undefined && replaceRejected === undefined) {
+        await tables.outbox.put(current, id);
       } else {
         await tables.outbox.put({ version: outboxVersion, value, seen: false, draft: editable === true }, id);
 
         await setOutboxDraft(tables, id, value.operationId, localDraftId);
+      }
+
+      if (keptDraft) {
+        // The review copy must follow its write even if the tab closes immediately after enqueueing.
+        const kept = localDraftSchema.parse(keptDraft.envelope);
+
+        await tables.table<StoredDraft>('outbox').put(kept, draftKey(keptDraft.key));
       }
 
       authorize?.();

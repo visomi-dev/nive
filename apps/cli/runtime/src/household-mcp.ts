@@ -66,7 +66,7 @@ const tools = new Map(
       () => ({ kind: 'vault-status', space: 'include' }),
     ),
     nive_household_create_profile: tool(
-      'Create the profile for an already linked and unlocked Household with no ledger. Only the owner can create it. Choose the owner name, currency, and optional Household name with the person. Household members will see these details. Requires human approval.',
+      'Create the profile for an already linked and unlocked Household with no ledger. Only the owner can create it. Choose the owner name, currency, and optional Household name with the person. Household members will see these details. Requires human approval. If a newer save prevents this change from syncing, review the current profile and enter the change again.',
       householdScopeSelection.extend(createHouseholdProfileInput.shape),
       false,
       ({ name, currency, householdName }) => ({
@@ -76,7 +76,7 @@ const tools = new Map(
       { idempotentHint: false },
     ),
     nive_household_rename_owner: tool(
-      'Change your visible name as the Household owner. Choose the new name with the person. Household members will see it. Requires human approval.',
+      'Change your visible name as the Household owner. Choose the new name with the person. Household members will see it. Requires human approval. If a newer save prevents this change from syncing, review the current profile and enter the change again.',
       householdScopeSelection.extend(renameHouseholdOwnerInput.shape),
       false,
       ({ name }) => ({ kind: 'household-profile', profile: { kind: 'rename', name } }),

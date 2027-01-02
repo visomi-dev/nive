@@ -437,16 +437,18 @@ it('returns usage in CLI status and Household MCP status', async () => {
   const client = new Client({ name: 'test', version: '1.0.0' });
 
   try {
-    const personal = await run('status', '--json');
-    const vault = await run('vault-status', '--json');
-    const household = await run('household', 'status', '--scope', scopeId, '--json');
+    const [personal, vault, household, personalText, vaultText, householdText] = await Promise.all([
+      run('status', '--json'),
+      run('vault-status', '--json'),
+      run('household', 'status', '--scope', scopeId, '--json'),
+      run('status'),
+      run('vault-status'),
+      run('household', 'status', '--scope', scopeId),
+    ]);
 
     expect(JSON.parse(personal.stdout)).toMatchObject({ status: 'signed_in', space });
     expect(JSON.parse(vault.stdout)).toMatchObject({ status: 'unlocked', space });
     expect(JSON.parse(household.stdout)).toMatchObject({ status: 'unlocked', space });
-    const personalText = await run('status');
-    const vaultText = await run('vault-status');
-    const householdText = await run('household', 'status', '--scope', scopeId);
 
     expect(personalText.stdout).toContain(warning);
     expect(vaultText.stdout).toContain(warning);

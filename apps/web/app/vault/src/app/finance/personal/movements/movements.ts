@@ -107,7 +107,6 @@ const movementStep = 50;
 })
 export class Movements {
   private readonly store = inject(LedgerStore);
-  private readonly workspace = inject(VaultWorkspace);
   private readonly locale = inject(LOCALE_ID);
   private readonly today = inject(LedgerDay).today;
   private readonly router = inject(Router);
@@ -211,6 +210,7 @@ export class Movements {
   private addedRow: string | undefined;
   private focusedNavigationRow: { id: string } | null = null;
 
+  protected readonly workspace = inject(VaultWorkspace);
   protected readonly changes = inject(LedgerChanges);
   protected readonly activity = inject(PersonalActivityState, { optional: true });
 

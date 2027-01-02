@@ -42,16 +42,17 @@ function textPaths(value: unknown, path = '', fromFile = false): string[] {
   }
 
   const importReview = 'status' in value && value.status === 'needs_review';
+  const conflictReview = 'status' in value && value.status === 'change_conflict';
+  const markedNotice = 'untrusted' in value && value.untrusted === true;
+  const reviewMessage = importReview || (markedNotice && path.startsWith('/notices/'));
 
   return Object.entries(value).flatMap(([key, entry]: [string, unknown]) => {
     const segment = key.replaceAll('~', '~0').replaceAll('/', '~1');
     const accountLabel = key === 'account' && typeof entry === 'string';
 
-    return textPaths(
-      entry,
-      `${path}/${segment}`,
-      fromFile || accountLabel || fileTextFields.has(key) || (importReview && key === 'message'),
-    );
+    const reviewText = (conflictReview && key === 'review') || (key === 'message' && reviewMessage);
+
+    return textPaths(entry, `${path}/${segment}`, fromFile || accountLabel || fileTextFields.has(key) || reviewText);
   });
 }
 

@@ -3,6 +3,7 @@ import { Service, inject } from '@angular/core';
 import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session';
 import { VaultError } from '@visomi-stack/shared-db';
 
+import { hasKeptChangeDetails } from '../../db/kept-change-storage';
 import { vaultLocalKey, type VaultTarget } from '../../db/vault-contracts';
 import { preflightVaultPin, type DeviceDraftConsent } from '../../db/vault-pin-recovery';
 import { VaultProfile } from '../../db/vault-profile';
@@ -65,8 +66,12 @@ export class VaultPinResetAccess {
         return result;
       }
 
+      const previous = await vault.getLatestKey(ownerId, vaultLocalKey(target)).catch(() => undefined);
+      const reviewDetailsAtRisk = await (!previous || hasKeptChangeDetails(opened, previous.context));
+
       return {
         ...result,
+        ...(reviewDetailsAtRisk && { reviewDetailsAtRisk: true }),
         commit: async (pin: Uint8Array) => {
           const committed = await result.commit(pin);
 

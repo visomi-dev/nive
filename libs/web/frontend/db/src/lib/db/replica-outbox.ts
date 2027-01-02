@@ -7,8 +7,8 @@ import {
   VaultError,
 } from '@visomi-stack/shared-db';
 
-import { outboxVersion, requireSameWriteTargets } from '../sync/pending-write';
-import type { PendingWrite } from '../sync/replica';
+import { batchProvenUnpublished, outboxVersion, requireSameWriteTargets } from '../sync/pending-write';
+import type { PendingWrite, ReplicaPin } from '../sync/replica';
 
 import { associationKey, type ReplicaTables } from './replica-memory';
 
@@ -68,6 +68,44 @@ export function requireEditableDraft(pending: StoredOutbox | undefined, write: P
   }
 
   requireSameWriteTargets(pending.value, write);
+}
+
+export function requirePendingReplacement(
+  raw: unknown,
+  pending: StoredOutbox | undefined,
+  write: PendingWrite,
+  {
+    replaceDraft,
+    replaceRejected,
+    expected,
+  }: {
+    replaceDraft?: string;
+    replaceRejected?: string;
+    expected?: ReplicaPin;
+  },
+) {
+  if (replaceRejected !== undefined) {
+    if (
+      !expected ||
+      replaceDraft !== undefined ||
+      pending?.value.operationId !== replaceRejected ||
+      !batchProvenUnpublished(pending.value, pending, expected.cursor)
+    ) {
+      throw new VaultError('revision-conflict');
+    }
+
+    return;
+  }
+
+  if (replaceDraft !== undefined) {
+    requireEditableDraft(pending, write, replaceDraft);
+
+    return;
+  }
+
+  if (raw !== undefined && (!pending || JSON.stringify(pending.value) !== JSON.stringify(write))) {
+    throw new VaultError('revision-conflict');
+  }
 }
 
 export const localDraftSchema = z.union([dataEnvelopeSchema, z.array(dataEnvelopeSchema).min(1)]);

@@ -6,6 +6,7 @@ import type { IndexedDbReplicaStorage, IndexedDbVaultStorage } from '@visomi-sta
 import { isTransientVaultFailure } from '../shared/db/vault-retry';
 
 import type { AccessDecision, CheckedMembership } from './example-membership';
+import { removeRetiredReviewCopies } from './kept-change-storage';
 import { deviceDraftDigest, personalVaultDraftKey } from './personal-vault-draft';
 import type { DeviceDraftConsent } from './vault-pin-recovery';
 import type { VaultWriteConflict } from './vault-transport';
@@ -162,6 +163,16 @@ async function retireDevices(
   }
 
   const plan = retirementsAt(receipt, membership);
+
+  if (receipt.retirements.length) {
+    // Also finish local cleanup when the previous PIN replacement closed immediately after swapping keys.
+    await removeRetiredReviewCopies(
+      options.storage,
+      options.id,
+      receipt.retirements.map(({ deviceId }) => deviceId),
+    ).catch(() => undefined);
+  }
+
   const pending = await options.storage.pending(options.id);
 
   // Ordinary writes were given their usual opportunity to flush. Preserve any still pending.

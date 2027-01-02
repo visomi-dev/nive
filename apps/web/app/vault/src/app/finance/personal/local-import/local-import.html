@@ -87,7 +87,8 @@
       }
     }
 
-    @if (proposal(); as value) {
+    @let active = proposal();
+    @for (value of active ? [active] : []; track value) {
       <app-import-review
         [class.hidden]="!reviewVisible()"
         [class.block]="reviewVisible()"
@@ -158,11 +159,11 @@
         }
       </div>
 
-      @if (csvText() !== null) {
+      @if (statement.csvText() !== null) {
         <label>
           <span i18n="@@importCsvDelimiter">CSV separator</span>
 
-          <select appUI #separator [disabled]="busy()" (change)="readCsv(separator.value)">
+          <select appUI #separator [disabled]="busy()" (change)="error.set(statement.readCsv(separator.value))">
             <option value="" i18n="@@importDelimiterAuto">Detect automatically</option>
 
             <option value="," i18n="@@importDelimiterComma">Comma</option>
@@ -173,17 +174,17 @@
           </select>
         </label>
 
-        @if (ambiguousDelimiter()) {
+        @if (statement.ambiguousDelimiter()) {
           <p role="alert" i18n="@@importDelimiterAmbiguous">Choose the separator your CSV uses.</p>
         }
       }
 
-      @if (tables(); as available) {
+      @if (statement.tables(); as available) {
         @if (available.length > 1) {
           <label>
             <span i18n="@@importSheet">Worksheet</span>
 
-            <select appUI #worksheet (change)="sheet.set(worksheet.selectedIndex)">
+            <select appUI #worksheet (change)="statement.sheet.set(worksheet.selectedIndex)">
               @for (table of available; track table.sheet) {
                 <option>{{ table.sheet }}</option>
               }
@@ -191,12 +192,12 @@
           </label>
         }
 
-        @let table = available[sheet()];
+        @let table = available[statement.sheet()];
         @if (table) {
           <form #form class="grid gap-2 sm:grid-cols-3" (submit)="reviewRows.track(map($event, form))">
-            @for (field of fields; track field) {
+            @for (field of statement.fields; track field) {
               <label>
-                {{ fieldLabels[field] }}
+                {{ statement.fieldLabels[field] }}
                 <select appUI [name]="field">
                   <option value="-1" i18n="@@importUnmapped">Unmapped</option>
 
@@ -213,7 +214,7 @@
               <span i18n="@@importDateFormat">Date format</span>
 
               <select appUI name="dateFormat">
-                @for (format of dateFormats; track format) {
+                @for (format of statement.dateFormats; track format) {
                   <option>{{ format }}</option>
                 }
               </select>
@@ -225,7 +226,7 @@
               <select appUI name="fixedCurrency">
                 <option value="" i18n="@@importCurrencyColumn">Use mapped column</option>
 
-                @for (code of currencies; track code) {
+                @for (code of statement.currencies; track code) {
                   <option>{{ code }}</option>
                 }
               </select>

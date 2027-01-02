@@ -318,6 +318,12 @@ export class VaultWorkspace {
 
     const notice = this.noticeState();
 
+    const ledgerWorkspace = this.personal || this.household;
+
+    if (ledgerWorkspace && notice?.message === vaultMessage('revision-conflict') && this.privateResource.conflict()) {
+      return recovery;
+    }
+
     if (!notice?.message) {
       return recovery;
     }
@@ -820,6 +826,40 @@ export class VaultWorkspace {
         await this.trackSync(() => this.synchronize(target, false), abortSignal);
       },
       { propagate: true, afterBackground: true },
+    );
+  }
+
+  async reviewConflict(memberIds?: readonly string[]) {
+    if (!this.syncAvailable()) {
+      return undefined;
+    }
+
+    return this.privateResource.reviewLedgerCopy(this.requiredTarget(), memberIds);
+  }
+
+  reapplyConflict(
+    review: NonNullable<Awaited<ReturnType<VaultResource['reviewLedgerCopy']>>>,
+    memberIds?: readonly string[],
+  ): Promise<void> {
+    return this.run(
+      (abortSignal) => {
+        const target = this.requiredTarget();
+        const authorize = () => {
+          this.current(abortSignal);
+
+          if (!this.syncAvailable()) {
+            throw new VaultError('unavailable');
+          }
+        };
+
+        authorize();
+
+        return this.trackSync(
+          () => this.privateResource.reapplyLedgerCopy(target, review, memberIds, authorize),
+          abortSignal,
+        );
+      },
+      { propagate: true },
     );
   }
 
@@ -1688,7 +1728,7 @@ export class VaultWorkspace {
     const ready = this.vaultReady();
 
     if (ready) {
-      this.syncStatus.setPending(this.privateResource.pending());
+      this.syncStatus.setPending(this.privateResource.pending() && !this.privateResource.conflict());
     } else {
       if (!this.awaitingHouseholdVerification()) {
         this.syncStatus.reset();

@@ -6,6 +6,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { waitForAppShellPrefetch, waitForCachedAppShell } from '../support/app-worker';
 
+import { discardKeptChange, keptChangeNotice } from './support/kept-change';
 import { openMoreOptions } from './support/more-options';
 import {
   authClientHeaders,
@@ -593,9 +594,7 @@ test(
 
       await Promise.all([revalidated, reconciled]);
 
-      const conflict = page.getByRole('alert').filter({
-        hasText: 'Your change couldn’t sync. Load the synced version before editing again.',
-      });
+      const conflict = keptChangeNotice(page);
 
       await expect(conflict).toBeVisible();
 
@@ -609,7 +608,7 @@ test(
 
       expect(pushes).toBe(0);
 
-      await page.getByRole('button', { name: 'Discard change and load synced version', exact: true }).click();
+      await discardKeptChange(page);
 
       await expect(conflict).toHaveCount(0);
 

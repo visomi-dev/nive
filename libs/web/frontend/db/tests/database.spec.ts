@@ -319,3 +319,58 @@ it('keeps one staged bootstrap across connections and keeps its anchor when a le
     await page.close();
   }
 });
+
+it('removes only the selected review ciphertext when the source draft is gone', async () => {
+  const page = await browser.newPage();
+
+  try {
+    await prepare(page);
+
+    const retained = await page.evaluate(async ({ context }) => {
+      const { api } = (globalThis as FixtureWindow).fixtureModules;
+      const replica = await api.IndexedDbReplicaStorage.open(indexedDB, crypto.randomUUID());
+      const cipher = new api.WebCryptoCipher(crypto);
+      const key = await cipher.importDataKey(new Uint8Array(32).fill(3));
+      const envelope = await cipher.seal(key, context, new TextEncoder().encode('Synthetic review'));
+      const primary = 'personal-draft';
+      const review = 'linked-review';
+      const other = 'other-device-review';
+      const owner = 'synthetic-replica';
+
+      try {
+        await replica.saveLocalDraft(primary, undefined, envelope, () => undefined, owner);
+
+        await replica.saveLocalDraft(review, undefined, envelope, () => undefined, owner);
+
+        await replica.saveLocalDraft(other, undefined, envelope, () => undefined, owner);
+
+        const pending = await replica.pending(owner);
+        const claimed = await replica.claimPending(owner);
+
+        await replica.removeLocalDrafts(owner, [review], primary);
+
+        const before = await replica.localDraft(review);
+
+        await replica.saveLocalDraft(primary, envelope, undefined, () => undefined, owner);
+
+        await replica.removeLocalDrafts(owner, [review], primary);
+
+        const after = await replica.localDraft(review);
+        const foreign = await replica.localDraft(other);
+
+        return {
+          before: Boolean(before),
+          after: Boolean(after),
+          foreign: Boolean(foreign),
+          queued: Boolean(pending ?? claimed),
+        };
+      } finally {
+        replica.close();
+      }
+    }, loadVector.data);
+
+    expect(retained).toEqual({ before: true, after: false, foreign: true, queued: false });
+  } finally {
+    await page.close();
+  }
+});

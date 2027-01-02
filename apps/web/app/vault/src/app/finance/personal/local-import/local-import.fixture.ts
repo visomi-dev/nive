@@ -71,5 +71,5 @@ export async function invoiceFixture(initial = emptyLedger()) {
   const review = () =>
     fixture.debugElement.query(By.directive(ImportReview))?.componentInstance as ImportReview | undefined;
 
-  return { fixture, applied, ledger, update, select, saveRfc, review };
+  return { fixture, applied, ledger, revision, update, select, saveRfc, review };
 }

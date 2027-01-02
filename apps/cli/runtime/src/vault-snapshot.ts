@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { open } from 'node:fs/promises';
+import { open, readdir } from 'node:fs/promises';
 
 import {
   dataEnvelopeSchema,
@@ -109,4 +109,28 @@ export async function readPrivateJson<T>(
   } finally {
     await file.close();
   }
+}
+
+export async function localHouseholdScope(directory: string, requested?: string) {
+  if (requested) {
+    return z.uuid().parse(requested).toLowerCase();
+  }
+
+  const scopes = new Set<string>();
+
+  const files = await readdir(directory);
+
+  for (const name of files) {
+    const id = /^household-(.*)\.json$/.exec(name)?.[1];
+
+    if (z.uuid().safeParse(id).success) {
+      scopes.add(id!);
+    }
+  }
+
+  if (scopes.size > 1) {
+    throw new Error('household_scope_required');
+  }
+
+  return scopes.values().next().value;
 }

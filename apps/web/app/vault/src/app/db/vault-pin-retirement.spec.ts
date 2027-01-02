@@ -154,6 +154,7 @@ function environment(count: 1 | 2 = 1) {
     pendingSeen: vi.fn(async () => false),
     requiresRebase: vi.fn(async () => false),
     revision: vi.fn(async () => 0),
+    removeLocalDrafts: vi.fn(async () => undefined),
     localDraft: vi.fn(async () => draft),
     saveLocalDraft: vi.fn(async () => {
       draft = undefined;
@@ -420,6 +421,11 @@ it('removes only the consented ciphertext, and preserves a late different draft 
   f.expectOrdinaryWriteSynced();
   expect(f.options.synchronize).toHaveBeenCalledOnce();
   expect(f.storage.saveLocalDraft).not.toHaveBeenCalled();
+  expect(f.storage.removeLocalDrafts).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.arrayContaining([expect.stringContaining('kept-change-v1')]),
+  );
+
   expect(f.changeAccess).not.toHaveBeenCalled();
   expect(f.draft()).toBe(newer);
 

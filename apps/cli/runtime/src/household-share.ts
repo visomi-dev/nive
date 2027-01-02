@@ -51,6 +51,8 @@ export async function runHouseholdShare(
 
           await replica.requireNoPendingWrite();
 
+          await replica.changes.requireRoom();
+
           return {
             ...workspaceTarget(head.key),
             generation: head.key.generation,
@@ -71,6 +73,8 @@ export async function runHouseholdShare(
           const snapshot = await loadHouseholdLedger(replica, membership, api, household.custody, household.signal);
 
           await replica.requireNoPendingWrite();
+
+          await replica.changes.requireRoom();
 
           const { role, self } = await readHouseholdIdentity(api, membership.head, household.signal);
           const memberId = role === 'owner' ? snapshot.ledger.members[0].id : self;
