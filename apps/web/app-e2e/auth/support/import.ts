@@ -47,7 +47,7 @@ export async function openLocalImporter(page: Page): Promise<void> {
 
     await page.getByRole('link', { name: 'Add movement', exact: true }).click();
 
-    await page.getByRole('link', { name: 'Import bank statement', exact: true }).click();
+    await page.getByRole('link', { name: 'Import files', exact: true }).click();
   }
 
   await expect(importer.getByLabel('Local file', { exact: true })).toBeVisible();

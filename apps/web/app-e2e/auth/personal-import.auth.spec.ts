@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { workspaceRoot } from '@nx/devkit';
-import type { Page } from '@playwright/test';
+import type { Locator, Page, Request } from '@playwright/test';
 
 import { openMoreOptions } from './support/more-options';
 import {
@@ -142,7 +142,9 @@ test(
     const importer = page.locator('app-local-import');
     const input = importer.getByLabel('Local file', { exact: true });
 
-    await expect(input).toHaveAccessibleDescription('Bank statement (CSV or XLSX) or invoice (XML)');
+    await expect(input).toHaveAccessibleDescription(
+      'Choose invoices (XML) together or one bank statement (CSV or XLSX).',
+    );
 
     await input.setInputFiles(oversized);
 
@@ -498,5 +500,191 @@ test(
     await page.reload();
 
     await expect(page).toHaveURL(/\/passkey\/sign-in\?returnTo=%2Fpersonal$/);
+  },
+);
+
+async function chooseNewInvoiceAccount(step: Locator, currency: string) {
+  await step.getByRole('combobox', { name: 'Account', exact: true }).selectOption('new');
+
+  await step.getByRole('textbox', { name: 'Account name', exact: true }).fill(`Fern ${currency}`);
+
+  await expect(step.getByRole('combobox', { name: 'Currency', exact: true })).toHaveValue(currency);
+
+  await step.getByRole('textbox', { name: 'Opening amount', exact: true }).fill('0');
+}
+
+async function choosePendingMxnAccount(step: Locator) {
+  await step.getByRole('combobox', { name: 'Account', exact: true }).selectOption({ label: 'Fern MXN (MXN, new)' });
+}
+
+function recordImportPushes(page: Page, writes: Request[]) {
+  const onRequest = (request: Request) => {
+    if (request.url().endsWith('/sync/push')) {
+      writes.push(request);
+    }
+  };
+
+  page.on('request', onRequest);
+
+  return () => page.off('request', onRequest);
+}
+
+test(
+  'reviews three XML invoices in picker order and saves them in one import',
+  { tag: '@personal-import' },
+  async ({ page }, info) => {
+    await signup(page);
+
+    await page.goto('/app/en/personal');
+
+    await setupPersonalVault(page, 'pin', pin);
+
+    await openLocalImporter(page);
+
+    await expect(page.getByRole('heading', { name: 'Import files', exact: true })).toBeVisible();
+
+    const invoices = [
+      {
+        name: 'z-notebook.xml',
+        description: 'Paper Fern notebook',
+        currency: 'MXN',
+        chooseAccount: chooseNewInvoiceAccount,
+        nextButton: 'Next invoice',
+      },
+      {
+        name: 'a-pen.xml',
+        description: 'Paper Fern pen',
+        currency: 'USD',
+        chooseAccount: chooseNewInvoiceAccount,
+        nextButton: 'Next invoice',
+      },
+      {
+        name: 'm-pencils.xml',
+        description: 'Paper Fern pencils',
+        currency: 'MXN',
+        chooseAccount: choosePendingMxnAccount,
+        nextButton: 'Review all',
+      },
+    ].map(({ name, description, currency, chooseAccount, nextButton }, index) => ({
+      path: info.outputPath(name),
+      name,
+      description,
+      currency,
+      chooseAccount,
+      nextButton,
+      xml: `<c:Comprobante xmlns:c="http://www.sat.gob.mx/cfd/4" Version="4.0"
+      TipoDeComprobante="I" MetodoPago="PUE" Moneda="${currency}" Total="25.00" Fecha="2026-12-14T12:00:00">
+      <c:Emisor Rfc="ZZZ010101Z90"/><c:Receptor Rfc="QQQ010101Q90"/>
+      <c:Conceptos><c:Concepto Descripcion="${description}" Cantidad="1" Importe="25.00"/></c:Conceptos>
+      <c:Complemento><t:TimbreFiscalDigital xmlns:t="http://www.sat.gob.mx/TimbreFiscalDigital"
+        UUID="10000000-0000-4000-8000-00000000000${index + 1}"/></c:Complemento>
+    </c:Comprobante>`,
+    }));
+
+    await mkdir(info.outputDir, { recursive: true });
+
+    await Promise.all(invoices.map(({ path, xml }) => writeFile(path, xml)));
+
+    const importer = page.locator('app-local-import');
+    const review = importer.locator('app-import-review');
+
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      importer.getByLabel('Local file', { exact: true }).click(),
+    ]);
+
+    expect(chooser.isMultiple()).toBe(true);
+
+    await chooser.setFiles(invoices.map(({ path }) => path));
+
+    await expect(importer.getByLabel('Your RFC', { exact: true })).toBeVisible();
+
+    await importer.getByLabel('Your RFC', { exact: true }).fill('QQQ010101Q90');
+
+    await completeVaultPull(page, () => importer.getByRole('button', { name: 'Save RFC', exact: true }).click());
+
+    await expect(review.getByText('Invoice 1 of 3', { exact: true })).toBeVisible();
+
+    const writes: Request[] = [];
+    const stopRecording = recordImportPushes(page, writes);
+
+    try {
+      for (const [index, invoice] of invoices.entries()) {
+        const step = review.locator('app-import-account:visible');
+
+        await expect(review.getByText(`Invoice ${index + 1} of 3`, { exact: true })).toBeVisible();
+
+        await expect(step.getByText(invoice.description, { exact: true })).toBeVisible();
+
+        const details = step.getByText('View details and folio', { exact: true });
+
+        await details.click();
+
+        await expect(step.getByText(invoice.name, { exact: true })).toBeVisible();
+
+        await details.click();
+
+        await invoice.chooseAccount(step, invoice.currency);
+
+        await step.getByRole('radio', { name: /^Add as a new expense/ }).check();
+
+        await review.getByRole('button', { name: invoice.nextButton, exact: true }).click();
+      }
+
+      await expect(review.getByRole('heading', { name: 'Review before saving' })).toBeVisible();
+
+      await expect(review.getByText(/^New expense/)).toHaveCount(3);
+
+      const accountHeadings = review.getByRole('heading', { name: /^Fern / });
+
+      await expect(accountHeadings).toHaveText([/^\s*Fern MXN · MXN\b/, /^\s*Fern USD · USD\b/]);
+
+      const mxnRows = accountHeadings.first().locator('..').locator(':scope > ul > li');
+      const usdRows = accountHeadings.last().locator('..').locator(':scope > ul > li');
+
+      await expect(mxnRows).toHaveText([/Paper Fern notebook/, /Paper Fern pencils/]);
+
+      await expect(usdRows).toHaveText([/Paper Fern pen/]);
+
+      await expect(review.getByRole('button', { name: 'Change', exact: true })).toHaveCount(3);
+
+      await expect(review.getByText('View details', { exact: true })).toHaveCount(3);
+
+      const pencils = mxnRows.last();
+
+      await pencils.getByText('View details', { exact: true }).click();
+
+      await expect(pencils.getByText('m-pencils.xml', { exact: true })).toBeVisible();
+
+      await pencils.getByRole('button', { name: 'Change', exact: true }).click();
+
+      await expect(review.getByText('Invoice 3 of 3', { exact: true })).toBeVisible();
+
+      await review.getByRole('button', { name: 'Review all', exact: true }).click();
+
+      expect(writes).toHaveLength(0);
+
+      await completeVaultPull(page, () => review.getByRole('button', { name: 'Save import', exact: true }).click());
+
+      await expect(page.getByRole('link', { name: 'View movements', exact: true })).toBeVisible();
+
+      expect(writes).toHaveLength(1);
+    } finally {
+      stopRecording();
+    }
+
+    await page.getByRole('link', { name: 'View movements', exact: true }).click();
+
+    const movements = page.getByRole('list', { name: 'Movement list' }).locator('[data-movement-row]');
+
+    await expect(movements).toHaveCount(3);
+
+    for (const invoice of invoices) {
+      const movement = movements.filter({ has: page.getByText(invoice.description, { exact: true }) });
+
+      await expect(movement).toHaveCount(1);
+
+      await expect(movement).toContainText(`Fern ${invoice.currency}`);
+    }
   },
 );
