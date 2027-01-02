@@ -51,7 +51,6 @@ it('ranks by the selected currency and keeps archived purchases and voided expen
 
   fixture.componentRef.setInput('space', 'personal');
   fixture.componentRef.setInput('save', save);
-  fixture.componentRef.setInput('visible', true);
   fixture.componentRef.setInput('currency-display', 'symbol');
   fixture.componentRef.setInput('directory', {
     merchants: [active, archived, other],
@@ -97,7 +96,6 @@ it.each([false, true])('shows saved names and identification once when editable 
 
   fixture.componentRef.setInput('space', 'personal');
   fixture.componentRef.setInput('save', vi.fn<MerchantSave>());
-  fixture.componentRef.setInput('visible', true);
   fixture.componentRef.setInput('screen', 'detail');
   fixture.componentRef.setInput('fragment', active.id);
   fixture.componentRef.setInput('editable', editable);
@@ -121,7 +119,6 @@ it('shows zero months through the current month and all months of a past quarter
 
   fixture.componentRef.setInput('space', 'household');
   fixture.componentRef.setInput('save', vi.fn<MerchantSave>());
-  fixture.componentRef.setInput('visible', true);
   fixture.componentRef.setInput('screen', 'unlinked');
   fixture.componentRef.setInput('directory', {
     merchants: [],
@@ -155,7 +152,6 @@ it('uses the currency context supplied by the ledger while showing USD', async (
 
   fixture.componentRef.setInput('space', 'personal');
   fixture.componentRef.setInput('save', vi.fn<MerchantSave>());
-  fixture.componentRef.setInput('visible', true);
   fixture.componentRef.setInput('screen', 'detail');
   fixture.componentRef.setInput('fragment', active.id);
   fixture.componentRef.setInput('directory', { ...directory, currencies: ['USD'] });
@@ -183,7 +179,6 @@ it('commits a merge only after confirmation and returns to the surviving merchan
 
   fixture.componentRef.setInput('space', 'household');
   fixture.componentRef.setInput('save', save);
-  fixture.componentRef.setInput('visible', true);
   fixture.componentRef.setInput('screen', 'detail');
   fixture.componentRef.setInput('fragment', archived.id);
   fixture.componentRef.setInput('editable', true);

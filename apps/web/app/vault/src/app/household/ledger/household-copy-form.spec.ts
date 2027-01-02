@@ -119,7 +119,7 @@ it.each([
 
     await fixture.whenStable();
 
-    const contribution = host.querySelectorAll<HTMLSelectElement>('select')[1];
+    const contribution = host.querySelector<HTMLSelectElement>('select:has(option[value="contribution"])')!;
 
     contribution.value = 'contribution';
     contribution.dispatchEvent(new Event('change'));

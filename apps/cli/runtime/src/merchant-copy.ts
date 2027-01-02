@@ -1,3 +1,5 @@
+import { maxMerchantLinks } from '@nive/finance';
+
 export const merchantCopy = {
   approval: 'Approve these merchant changes?',
   tools: {
@@ -12,14 +14,14 @@ export const merchantCopy = {
     merge: 'Review merging a merchant into another in the same space. Approval is required.',
     link: 'Link one expense to an active merchant in the same space.',
     unlink: 'Clear the merchant link on one expense.',
-    apply: 'Apply selected links or clear entries with null. Multiple expense changes require approval.',
+    apply: `Apply up to ${maxMerchantLinks} links or clear entries with null. Multiple expense changes require approval.`,
   },
   errors: {
-    merchant_write_unavailable: 'Merchant changes are unavailable in this release.',
     merchant_not_found: 'Choose a merchant from this space.',
     merchant_archived: 'Choose an active merchant or restore it first.',
     merchant_expense_required: 'Choose an expense to link to a merchant.',
     merchant_limit: 'This change would exceed the merchant limit.',
+    merchant_link_limit: `Choose up to ${maxMerchantLinks} expenses at a time.`,
     merchant_conflict: 'This request ID or merchant is already in use.',
   },
 } as const;

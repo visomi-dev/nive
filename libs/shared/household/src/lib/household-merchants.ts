@@ -1,11 +1,4 @@
-import {
-  changeMerchants,
-  merchantWritesEnabled,
-  requireMerchant,
-  requireMerchantWrites,
-  type MerchantChange,
-  type MerchantExpense,
-} from '@nive/finance';
+import { changeMerchants, requireMerchant, type MerchantChange, type MerchantExpense } from '@nive/finance';
 
 import { parseHouseholdLedger, type HouseholdLedger } from './household-ledger';
 
@@ -57,20 +50,4 @@ export function householdMerchantExpenses(ledger: HouseholdLedger): MerchantExpe
     label: description,
     currency: ledger.currency,
   }));
-}
-
-export function requireHouseholdMerchantWrite(before: HouseholdLedger | undefined, after: HouseholdLedger) {
-  if (merchantWritesEnabled) {
-    return;
-  }
-
-  const fields = (ledger: HouseholdLedger | undefined) => [
-    ledger?.merchants ?? [],
-    ledger?.merchantRequests ?? [],
-    ledger?.expenses.flatMap(({ id, merchantId }) => (merchantId ? [[id, merchantId]] : [])) ?? [],
-  ];
-
-  if (JSON.stringify(fields(before)) !== JSON.stringify(fields(after))) {
-    requireMerchantWrites();
-  }
 }

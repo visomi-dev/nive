@@ -1,5 +1,4 @@
 import {
-  merchantWritesEnabled,
   type ImportGroup,
   type ImportReconciliationDecision,
   type ImportReconciliationRow,
@@ -262,7 +261,7 @@ export function invoiceMerchant(
   row: ImportRow,
   decision: ImportReconciliationDecision,
 ): string {
-  if (!merchantWritesEnabled || !row.merchantIssuer) {
+  if (!row.merchantIssuer) {
     return '';
   }
 

@@ -17,7 +17,7 @@ import {
 import type { ElementRef } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { currency, localCalendarDate, merchantWritesEnabled } from '@nive/finance';
+import { currency, localCalendarDate } from '@nive/finance';
 import { createHouseholdLedger, householdMonthSchema, householdSpending } from '@nive/household';
 import { WelcomeArt } from '@nive/web-angular/shared/welcome-art/welcome-art';
 import {
@@ -409,9 +409,7 @@ export class Household {
         this.copyTarget.set({
           target,
           destination: householdCopyDestination(ledger, this.store.blocksEnabled()),
-          merchants: merchantWritesEnabled
-            ? ledger.merchants?.filter(({ archived }) => !archived).map(({ id, name }) => ({ id, name }))
-            : undefined,
+          merchants: ledger.merchants?.filter(({ archived }) => !archived).map(({ id, name }) => ({ id, name })),
         });
       }
     },

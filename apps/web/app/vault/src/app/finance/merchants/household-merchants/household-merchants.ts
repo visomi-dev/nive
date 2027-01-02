@@ -4,7 +4,7 @@ import { changeHouseholdMerchants, type HouseholdLedger } from '@nive/household'
 import { HouseholdStore } from '../../../household/household-store';
 import { householdMerchantDirectory } from '../merchant-adapters';
 import { MerchantDirectory } from '../merchant-directory/merchant-directory';
-import { merchantDirectoryVisible, merchantDirectoryWritable, type MerchantSave } from '../merchant-view';
+import type { MerchantSave } from '../merchant-view';
 
 @Component({
   selector: 'app-household-merchants',
@@ -16,7 +16,6 @@ import { merchantDirectoryVisible, merchantDirectoryWritable, type MerchantSave 
       [directory]="directory()"
       [screen]="view()"
       [fragment]="fragment()"
-      [visible]="visible()"
       [editable]="editable()"
       [save]="save"
     >
@@ -32,10 +31,9 @@ export class HouseholdMerchants {
 
   readonly ledger = input.required<HouseholdLedger>();
   protected readonly directory = computed(() => householdMerchantDirectory(this.ledger()));
-  protected readonly visible = computed(() => merchantDirectoryVisible(this.directory()?.merchants ?? []));
 
   readonly online = input(true);
-  protected readonly editable = computed(() => merchantDirectoryWritable(this.online() && this.store.canSave()));
+  protected readonly editable = computed(() => this.online() && this.store.canSave());
 
   readonly fragment = input<string | null>(null);
 

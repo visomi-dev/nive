@@ -9,7 +9,6 @@ import {
   merchantReports,
   personalMerchantExpenses,
   requireMerchant,
-  requireMerchantWrites,
   reviewLine,
   sha256,
   type Ledger,
@@ -181,7 +180,6 @@ export async function runMerchantLedger(
     return merchantReply.parse(queryMerchants(ledger, command.read));
   }
 
-  requireMerchantWrites();
   const { change, requestId } = command;
   const digest = await sha256(canonicalFinanceInput(change));
   const history = ledger.merchantRequests ?? [];

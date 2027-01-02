@@ -3,6 +3,7 @@ import {
   changePersonalMerchants,
   emptyLedger,
   LedgerUpgradeRequired,
+  maxMerchants,
   merchantReports,
   postMovement,
 } from '@nive/finance';
@@ -17,15 +18,24 @@ import {
   readHouseholdLedger,
   splitHouseholdLedger,
 } from './household-ledger-codec';
-import {
-  changeHouseholdMerchants,
-  householdMerchantExpenses,
-  requireHouseholdMerchantWrite,
-} from './household-merchants';
+import { changeHouseholdMerchants, householdMerchantExpenses } from './household-merchants';
 
 const id = () => crypto.randomUUID();
 const owner = { id: id(), name: 'Synthetic member' };
 const name = 'Synthetic shop';
+
+it('keeps a full archived directory in both v4 storage layouts and still enforces capacity', () => {
+  const merchants = Array.from({ length: maxMerchants }, () => ({ id: id(), name, archived: true as const }));
+  const ledger = { ...createHouseholdLedger('MXN', owner), merchants };
+  const text = householdLedgerText(ledger);
+  const { index, units } = splitHouseholdLedger(ledger, id);
+
+  expect(JSON.parse(text).version).toBe(4);
+  expect(parseHouseholdRoot(text)).toEqual(ledger);
+  expect(index.version).toBe(4);
+  expect(joinHouseholdLedger(index, units).merchants).toEqual(merchants);
+  expect(() => changeHouseholdMerchants(ledger, { kind: 'add', value: { name } }, id())).toThrow('merchant_limit');
+});
 
 it('keeps legacy bytes, reads flat and indexed merchant roots and rejects future versions', async () => {
   const base = createHouseholdLedger('MXN', owner);
@@ -55,7 +65,6 @@ it('keeps legacy bytes, reads flat and indexed merchant roots and rejects future
 
   expect('blocks' in root && joinHouseholdLedger(root, layout.units)).toEqual({ ...ledger, version: 3 });
   expect(() => parseHouseholdRoot(JSON.stringify({ ...layout.index, version: 5 }))).toThrow(LedgerUpgradeRequired);
-  expect(() => requireHouseholdMerchantWrite(base, ledger)).toThrow('merchant_write_unavailable');
   expect(merchantReports(householdMerchantExpenses(ledger))[0]).toMatchObject({ amountMinor: '200', purchases: 1 });
 });
 

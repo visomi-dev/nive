@@ -55,5 +55,6 @@ it('orders Household actions and keeps expenses reachable', async () => {
     '/household/expenses/charts',
     '/household/expenses/recurring',
     '/household/settings',
+    '/household/merchants',
   ]);
 });

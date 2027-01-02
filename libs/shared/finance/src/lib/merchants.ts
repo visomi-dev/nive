@@ -4,8 +4,6 @@ import { currency, signedTotalMinor, type Currency } from './accounts';
 import { type merchantIssuer, ownerRfc } from './cfdi-evidence';
 import { normalizedItemName, quantityThousandths } from './expense-items';
 
-// Enable only after the compatible readers are released and installed.
-export const merchantWritesEnabled = false;
 export const maxMerchants = 500;
 export const maxMerchantLinks = 100;
 /** Only the latest requests are kept, so retry protection never blocks later changes. */
@@ -20,12 +18,6 @@ export const merchantRequestsField = z
   .min(1)
   .max(maxMerchantRequests)
   .optional();
-
-export function requireMerchantWrites() {
-  if (!merchantWritesEnabled) {
-    throw new Error('merchant_write_unavailable');
-  }
-}
 
 const countryCodes = new Set(
   (

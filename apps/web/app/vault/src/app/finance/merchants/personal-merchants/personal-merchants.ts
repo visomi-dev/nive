@@ -8,7 +8,7 @@ import { ledgerCurrencyDisplay } from '../../personal/ledger-view';
 import { topicRoute } from '../../personal/personal-route';
 import { personalMerchantDirectory } from '../merchant-adapters';
 import { MerchantDirectory } from '../merchant-directory/merchant-directory';
-import { merchantDirectoryVisible, merchantDirectoryWritable, type MerchantSave } from '../merchant-view';
+import type { MerchantSave } from '../merchant-view';
 
 @Component({
   selector: 'app-personal-merchants',
@@ -22,7 +22,6 @@ import { merchantDirectoryVisible, merchantDirectoryWritable, type MerchantSave 
         [currency-display]="currencyDisplay()"
         [screen]="route.view()"
         [fragment]="route.id()"
-        [visible]="visible()"
         [editable]="editable()"
         [save]="save"
       />
@@ -40,10 +39,7 @@ export class PersonalMerchants {
     return ledger && personalMerchantDirectory(ledger);
   });
   protected readonly currencyDisplay = computed(() => ledgerCurrencyDisplay(this.store.ledger()));
-  protected readonly visible = computed(() => merchantDirectoryVisible(this.directory()?.merchants ?? []));
-  protected readonly editable = computed(() =>
-    merchantDirectoryWritable(Boolean(this.workspace.canWriteObject()) && !this.changes.busy()),
-  );
+  protected readonly editable = computed(() => Boolean(this.workspace.canWriteObject()) && !this.changes.busy());
 
   protected readonly route = topicRoute();
 

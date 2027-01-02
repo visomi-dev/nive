@@ -27,6 +27,10 @@ developer database URL. Tests use rootless Podman Compose locally and run at
 Chromium uses a virtual authenticator. Physical passkeys and actual Google
 accounts require separate manual validation.
 
+Agents older than 0.8.0 cannot open a vault with merchants. Before the first
+merchant is added, finish syncing pending changes on each computer and update
+the app and every agent that opens the vault. See [Merchants](../../../docs/runtime.md#merchants).
+
 ## Platform observability
 
 The application entrypoint merges its route configuration with providers
