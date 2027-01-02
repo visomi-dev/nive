@@ -859,6 +859,23 @@ For a later review, export with `--plan-out <file.json>` and run
 time. If either changes before the write can be applied, review again. Reuse the
 same request ID and input on retry. Pass `--request-id <UUID>` to set the ID in the CLI.
 
+### Import debt payments already in today’s balance
+
+Use the option when both the funding and debt accounts already reflect the payments.
+Provide structured transfers with the real dates, exact minor-unit amounts and account
+endpoints. Run `nive import --batch payments.json --payments-in-current-balance` to review and
+apply. You can add `--plan-out payments-plan.json` and later run
+`nive apply --plan payments-plan.json`. Over MCP, ask the person whether today’s balances
+already include the payments and set `paymentsInCurrentBalance: true` on `nive_prepare_import`
+only if they confirm. Group payments into batches of up to 2,000 rows.
+
+The approval covers the choice and the starting balance adjustments. Only new debt transfers
+dated today or earlier qualify. This month’s payments still count toward payment progress.
+Future payments and other rows follow the usual import rules. Reuse the same request ID and
+choice on retry. Link the second statement leg to the existing transfer. Editing or voiding
+a payment later changes its effect on balances and leaves the starting balance adjustment
+in place.
+
 ### Account profiles and debt registration
 
 In **Accounts and balances**, choose an account type when creating an account, or select

@@ -81,6 +81,7 @@ export function isCfdiPaymentGroup({ rows, budgets }: Pick<ImportGroup, 'rows' |
 export const importInput = z
   .strictObject({
     requestId: z.uuid(),
+    paymentsInCurrentBalance: z.boolean().optional(),
     groups: z.array(importGroup).min(1).max(8),
   })
   .refine((batch) => batch.groups.reduce((sum, group) => sum + group.rows.length, 0) <= maxPersonalImportRows);

@@ -4,6 +4,8 @@ import { formatMoney, type Currency, type ImportSource, type Ledger, type Moveme
 
 import type { ActivityDevice } from '../../db/personal-activity';
 
+import { LedgerDay } from './ledger-day';
+
 export { localCalendarDate as localDate } from '@nive/finance';
 
 export function activityDeviceLabel(device: ActivityDevice): string {
@@ -37,8 +39,19 @@ function financeLocale(locale: string): string {
   return locale === 'es' ? 'es-MX' : locale;
 }
 
+/** Create a formatter in the consuming view's injection context. */
 export function ledgerDayFormatter(locale: string, month: 'short' | 'long') {
-  return new Intl.DateTimeFormat(financeLocale(locale), { day: 'numeric', month, timeZone: 'UTC' });
+  const today = inject(LedgerDay).today;
+  const options = { day: 'numeric', month, timeZone: 'UTC' } as const;
+  const dateLocale = financeLocale(locale);
+  const withoutYear = new Intl.DateTimeFormat(dateLocale, options);
+  const withYear = new Intl.DateTimeFormat(dateLocale, { ...options, year: 'numeric' });
+
+  return {
+    format(date: Date): string {
+      return (date.getUTCFullYear() === Number(today().slice(0, 4)) ? withoutYear : withYear).format(date);
+    },
+  };
 }
 
 export function formatLedgerDate(value: string, locale: string, month = false): string {

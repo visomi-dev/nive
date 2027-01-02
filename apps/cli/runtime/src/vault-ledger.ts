@@ -327,7 +327,7 @@ export class VaultLedger {
 
     if (updated === ledger) {
       const batchDigest = await importDigest(plan.batch);
-      const replayDigest = await importReplayDigest(batchDigest, plan.rowOptions);
+      const replayDigest = await importReplayDigest(batchDigest, plan.rowOptions, plan.batch.paymentsInCurrentBalance);
       const receiptOnly = ledgerSchema.parse({
         ...ledger,
         imports: [...ledger.imports, { id: plan.batch.requestId, digest: replayDigest, finalPlanDigest }],

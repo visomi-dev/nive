@@ -14,6 +14,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ElicitRequestFormParams } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
+import { debtPaymentReviewLines } from './import-debt-payment-review';
 import { importReviewCopy } from './import-review-copy';
 import { financeFailure, financeInput } from './finance-errors';
 import { hasBalanceChange } from './finance-protocol';
@@ -210,11 +211,16 @@ async function elicitPlan(review: McpReview, description: string, context: Revie
       return exportMcpPlan(review, description, context);
     }
 
-    const approvalText = selectionCount
+    const part = request.statementPart;
+    let title = part ? importReviewCopy().part(part.number, part.total) : `Apply this ${description} plan?`;
+    let approvalText = selectionCount
       ? `Draft SHA-256 ${digest}\nAccepting approves this draft digest together with your exact selections.`
       : `SHA-256 ${digest}`;
-    const part = request.statementPart;
-    const title = part ? importReviewCopy().part(part.number, part.total) : `Apply this ${description} plan?`;
+
+    if (review.kind === 'import' && review.plan.batch.paymentsInCurrentBalance && selectionCount) {
+      title = 'Choose import row actions';
+      approvalText = 'Choose row actions to review which payments will keep today’s balances.';
+    }
 
     const answer = await askPlanApproval(
       client,
@@ -328,7 +334,7 @@ async function applyElicitedImport(
   content: Record<string, unknown> | undefined,
   context: ReviewContext,
 ) {
-  const { directory, request, apply } = context;
+  const { directory, request, apply, client } = context;
   const { exportDetails, ...choices } = content ?? {};
 
   if (details.compact && exportDetails !== undefined && typeof exportDetails !== 'boolean') {
@@ -347,8 +353,25 @@ async function applyElicitedImport(
 
   const importSelections = selections.data;
 
-  selectImportDecisions(review.plan, importSelections);
+  const selected = selectImportDecisions(review.plan, importSelections);
   const approvalDigest = await importApprovalDigest(details.digest, importSelections);
+
+  if (review.plan.batch.paymentsInCurrentBalance && Object.keys(importSelections).length) {
+    const { summary } = importReview(selected);
+    const answer = await askPlanApproval(client, request.requestId, request.signal, [
+      'Apply this import plan?',
+      summary,
+      `SHA-256 ${approvalDigest}`,
+      ...debtPaymentReviewLines(selected),
+    ]);
+
+    request.signal.throwIfAborted();
+
+    if (answer.action !== 'accept') {
+      return { status: answer.action };
+    }
+  }
+
   const result = await apply(
     directory,
     { kind: 'apply-plan', plan: review.plan, importSelections },

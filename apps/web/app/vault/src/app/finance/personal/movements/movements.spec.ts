@@ -9,6 +9,7 @@ import { VaultError } from '@visomi-stack/shared-db';
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { PersonalActivityState } from '../activity/personal-activity-state';
 import { LedgerChanges } from '../ledger-changes';
+import { LedgerDay } from '../ledger-day';
 import { LedgerStore } from '../ledger-store';
 import { localDate } from '../ledger-view';
 import { accountId, setup as setupManualLedger } from '../manual-ledger.fixture';
@@ -61,6 +62,7 @@ async function setup(url = listPath) {
         },
       ]),
       { provide: LedgerStore, useValue: { ledger } },
+      { provide: LedgerDay, useValue: { today: signal('2026-06-02') } },
       { provide: LedgerChanges, useValue: { busy: signal(false), save } },
       { provide: VaultWorkspace, useValue: { canWriteObject: () => true } },
       {
@@ -90,6 +92,30 @@ async function setup(url = listPath) {
 
   return { ledger, rows, button, select, harness };
 }
+
+it('names each date group with a year only for dates outside the current year', async () => {
+  const { harness, ledger } = await setup();
+  const entry = syntheticMovement(120);
+
+  ledger.update((current) => ({
+    ...current,
+    movements: [syntheticMovement(119), { ...entry, movement: { ...entry.movement, date: '2020-03-18' } }],
+  }));
+
+  await harness.fixture.whenStable();
+
+  const host = harness.routeNativeElement!;
+  const dates = [...host.querySelectorAll('h2 time')];
+
+  expect(dates.map((date) => date.textContent?.trim())).toEqual(['June 1', 'March 18, 2020']);
+
+  for (const date of dates) {
+    const group = host.querySelector(`ul[aria-labelledby="${date.parentElement!.id}"]`);
+
+    expect(group?.querySelector('[data-movement-row]')).not.toBeNull();
+    expect(group?.getAttribute('aria-labelledby')).toBe(date.parentElement!.id);
+  }
+});
 
 it('adds fixed steps after the existing rows and focuses the first added link', async () => {
   const { rows, button, harness } = await setup(`${listPath}?schedule=monthly`);

@@ -1,13 +1,15 @@
 import {
   accountInput,
   canonicalFinanceInput,
+  checkImportRequest,
   applyImportReconciliation,
   classifyImportReconciliation,
   ImportAccountAlreadyCreated,
   importAccountLabel,
   importDigest,
+  importDebtPaymentContext,
   importReconciliationTargets,
-  importReplayDigest,
+  localCalendarDate,
   isCfdiPaymentGroup,
   needsImportDestination,
   recordImportReplay,
@@ -42,6 +44,7 @@ export async function prepareVaultImport({ ledger, revision }: ImportSnapshot, i
   const rowOptions: ImportReconciliationRowOptions[] = [];
   const batch: ImportBatch = {
     requestId: input.requestId,
+    ...(input.paymentsInCurrentBalance && { paymentsInCurrentBalance: true }),
     groups: input.groups.map(({ rows, ...group }, index) => ({
       ...group,
       rows: rows.map(({ file, ...row }, rowIndex) => {
@@ -56,27 +59,9 @@ export async function prepareVaultImport({ ledger, revision }: ImportSnapshot, i
     })),
   };
   const digest = await importDigest(batch);
-  const previous = ledger.imports.find(({ id }) => id === batch.requestId);
+  const replay = await checkImportRequest(ledger, batch, digest, rowOptions);
 
-  if (previous) {
-    if (previous.digest === digest) {
-      const matchesFiles = rowOptions.every(({ file }, index) => {
-        const saved = previous.rowOutcomes?.[index]?.sourceIdentity;
-
-        return !file || saved?.kind !== 'file' || canonicalFinanceInput(file) === canonicalFinanceInput(saved);
-      });
-
-      if (!matchesFiles) {
-        throw new Error('import_conflict');
-      }
-    } else {
-      const replayDigest = await importReplayDigest(digest, rowOptions);
-
-      if (previous.digest !== replayDigest) {
-        throw new Error('import_conflict');
-      }
-    }
-
+  if (replay) {
     if (batch.groups.some(({ account }) => account && 'name' in account)) {
       await classifyImportReconciliation(ledger, batch, rowOptions);
     }
@@ -111,13 +96,17 @@ export async function prepareVaultImport({ ledger, revision }: ImportSnapshot, i
       baseRevision: revision,
       accounts,
       targets: importReconciliationTargets(ledger, reconciliation),
+      ...(batch.paymentsInCurrentBalance && {
+        debtPaymentContext: debtPaymentReviewContext(ledger, reconciliation, accounts, localCalendarDate()),
+      }),
     },
   } as const;
 }
 
 export async function reconcileVaultImport(ledger: Ledger, plan: RuntimeImportPlan, finalPlanDigest: string) {
-  const { baseRevision: _baseRevision, accounts, targets, ...reviewed } = plan;
+  const { baseRevision: _baseRevision, accounts, targets, debtPaymentContext, ...reviewed } = plan;
   const approved = await validateImportReconciliation(ledger, reviewed);
+  const today = localCalendarDate();
   const currentAccounts = importAccounts(ledger, approved, (index) => accounts[index]?.id);
 
   if (
@@ -128,6 +117,14 @@ export async function reconcileVaultImport(ledger: Ledger, plan: RuntimeImportPl
     throw new Error('plan_changed');
   }
 
+  if (reviewed.batch.paymentsInCurrentBalance) {
+    const current = debtPaymentReviewContext(ledger, approved, accounts, today);
+
+    if (canonicalFinanceInput(current) !== canonicalFinanceInput(debtPaymentContext ?? null)) {
+      throw new Error('plan_changed');
+    }
+  }
+
   checkDestinations(approved, accounts);
 
   return applyImportReconciliation(
@@ -135,6 +132,7 @@ export async function reconcileVaultImport(ledger: Ledger, plan: RuntimeImportPl
     approved,
     accounts.map((account) => account?.id ?? null),
     finalPlanDigest,
+    today,
   );
 }
 
@@ -174,4 +172,20 @@ function importAccounts(
 
     return proposed.success && id ? { id, name: proposed.data.name } : null;
   });
+}
+
+function debtPaymentReviewContext(
+  ledger: Ledger,
+  plan: ImportReconciliationPlan,
+  accounts: RuntimeImportPlan['accounts'],
+  today: string,
+) {
+  return (
+    importDebtPaymentContext(
+      ledger,
+      plan,
+      accounts.map((account) => account?.id ?? null),
+      today,
+    ) ?? { today, accounts: [] }
+  );
 }

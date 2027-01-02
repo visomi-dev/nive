@@ -67,18 +67,26 @@ it('groups expenses and contributions by date and places a plus before contribut
     ],
     contributions: [{ id: crypto.randomUUID(), date, memberId: owner.id, amountMinor: '3500' }],
   };
-  const { fixture, host, open } = setup(ledger);
+  const { fixture, host, open } = setup(ledger, 'en', '2027-01-01');
 
   fixture.componentRef.setInput('month', '2026-12');
+
+  await open('');
+
+  expect(host.querySelector('[aria-labelledby="household-recent-heading"] a time')?.textContent?.trim()).toBe(
+    'Dec 8, 2026',
+  );
 
   await open('expenses');
 
   const groups = host.querySelectorAll('[aria-labelledby^="household-day-"]');
 
-  expect([...groups].map((group) => group.querySelector('time')?.getAttribute('datetime'))).toEqual([
-    date,
-    '2026-12-07',
+  expect([...groups].map((group) => group.querySelector('time')?.textContent?.trim())).toEqual([
+    'December 8, 2026',
+    'December 7, 2026',
   ]);
+
+  expect(groups[0].querySelector('time')?.getAttribute('datetime')).toBe(date);
 
   expect(groups[0].querySelectorAll('li')).toHaveLength(2);
   expect(groups[0].textContent).toContain('Food');
@@ -276,6 +284,8 @@ it('groups pending payments, links each kind, and expands four preview rows with
   expect(rows()).toHaveLength(4);
   expect(rows()[0].getAttribute('href')).toBe('/household/expenses/recurring#2026-12');
   expect(rows()[1].getAttribute('href')).toBe(`/household/purchases/detail#${purchases[0].id}`);
+  expect(rows()[1].querySelector('time')?.textContent?.trim()).toBe('Dec 24');
+  expect(rows()[3].querySelector('time')?.textContent?.trim()).toBe('Jan 3, 2027');
   expect(rows()[3].textContent).toContain('No amount');
 
   const toggle = section.querySelector('button')!;

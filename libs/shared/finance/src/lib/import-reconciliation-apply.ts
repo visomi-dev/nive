@@ -2,22 +2,19 @@ import { retainPersonalMerchantIssuer } from './personal-merchants';
 import { merchantExpenseMatch, merchantMatcher, merchantWritesEnabled } from './merchants';
 import { applyCfdiPayment, recordPendingInvoice } from './import-cfdi-settlement';
 import { requireLedgerMovementCapacity } from './ledger-capacity';
-import { canonicalFinanceInput, sha256 } from './digest';
+import { localCalendarDate } from './budget-period';
+import { preserveImportedDebtPayments } from './import-debt-payments';
+import { checkImportRequest, importReplayDigest, missingImportAliases, recordImportReplay } from './import-request';
 import {
-  ImportAccountAlreadyCreated,
   importAccountSourceDigest,
   importAccountSourceKey,
   invoiceHasCfdiPayment,
-  occurrenceKey,
-  readRecordedOutcomes,
   type MovementImportSource,
 } from './import-evidence';
 import {
-  classifyImportReconciliation,
   importReconciliationPlanDigest,
   type FinalizedImportReconciliationPlan,
   type ImportReconciliationPlan,
-  type ImportReconciliationRowOptions,
 } from './import-reconciliation';
 import {
   applyImportBudgets,
@@ -39,19 +36,8 @@ import {
   movementRecord,
   validateMovement,
   type ImportRowOutcome,
-  type ImportSourceIdentity,
   type Ledger,
 } from './ledger';
-
-export function importReplayDigest(batchDigest: string, rowOptions: readonly ImportReconciliationRowOptions[]) {
-  const files = rowOptions
-    .filter(({ file }) => file)
-    .map(({ position, file }) => ({ position, file }))
-    .sort((left, right) => left.position.group - right.position.group || left.position.row - right.position.row);
-
-  // Reserve the request without turning a file replay into a legacy whole-batch match.
-  return sha256(canonicalFinanceInput({ batchDigest, files }));
-}
 
 export function hasImportEffects(plan: ImportReconciliationPlan, group: number) {
   const { account, budgets } = plan.batch.groups[group - 1];
@@ -83,6 +69,7 @@ export function applyImportDecisions(
   ledger: Ledger,
   approved: FinalizedImportReconciliationPlan,
   accountIds: readonly (string | null)[],
+  today = localCalendarDate(),
 ) {
   const { batch } = approved;
   const activeGroups = batch.groups.flatMap((group, index) => {
@@ -118,7 +105,7 @@ export function applyImportDecisions(
     }
   }
 
-  const posted = postImportRows(next, approved, accountIds);
+  const posted = postImportRows(next, approved, accountIds, today);
 
   next = attachReviewedSources(posted.ledger, approved, accountIds, posted.rowOutcomes);
   next = settleImportRows(next, approved, accountIds);
@@ -170,6 +157,7 @@ function postImportRows(
   ledger: Ledger,
   { batch, rows, rowOptions }: FinalizedImportReconciliationPlan,
   accountIds: readonly (string | null)[],
+  today: string,
 ) {
   let next = ledger;
 
@@ -201,7 +189,7 @@ function postImportRows(
 
     const outcome = reconciliationOutcome(entry, movementIds, input);
 
-    if (!action || action === 'skip' || !('movementId' in outcome)) {
+    if (entry.recordedOutcome || !action || action === 'skip' || !('movementId' in outcome)) {
       return outcome;
     }
 
@@ -224,6 +212,10 @@ function postImportRows(
   });
 
   requireLedgerMovementCapacity(next, posted.length);
+
+  if (batch.paymentsInCurrentBalance) {
+    next = preserveImportedDebtPayments(next, posted, today);
+  }
 
   return {
     ledger: posted.length ? { ...next, movements: [...next.movements, ...posted] } : next,
@@ -320,8 +312,16 @@ export async function applyImportReconciliation(
   approved: FinalizedImportReconciliationPlan,
   accountIds: readonly (string | null)[],
   finalPlanDigest?: string,
+  today = localCalendarDate(),
 ): Promise<Ledger> {
-  const digest = await importDigest(approved.batch);
+  const { batch, rowOptions } = approved;
+  const digest = await importDigest(batch);
+
+  const replay = await checkImportRequest(ledger, batch, digest, rowOptions);
+
+  if (replay) {
+    return recordImportReplay(ledger, batch, rowOptions);
+  }
 
   if (
     ledger.imports.some(
@@ -338,7 +338,9 @@ export async function applyImportReconciliation(
     ledger: next,
     rowOutcomes,
     createdAccounts,
-  } = effects ? applyImportDecisions(ledger, approved, accountIds) : { ledger, rowOutcomes: [], createdAccounts: [] };
+  } = effects
+    ? applyImportDecisions(ledger, approved, accountIds, today)
+    : { ledger, rowOutcomes: [], createdAccounts: [] };
   // Full receipts already represent batch identities through their ordered rows.
   const outcomes = fullBatch
     ? rowOutcomes
@@ -352,7 +354,12 @@ export async function applyImportReconciliation(
   }
 
   const planDigest = await (finalPlanDigest ?? importReconciliationPlanDigest(approved));
-  const receiptDigest = await (fullBatch ? digest : importReplayDigest(digest, approved.rowOptions));
+  const receiptDigest = await (fullBatch ? digest : importReplayDigest(digest, rowOptions));
+  const preserved = batch.paymentsInCurrentBalance === true;
+  const requestDigest = await (preserved ? importReplayDigest(digest, rowOptions, true) : undefined);
+  const requestReceipts = requestDigest
+    ? [{ id: batch.requestId, digest: requestDigest, finalPlanDigest: planDigest }]
+    : [];
 
   const accountSources = await Promise.all(
     createdAccounts.flatMap(({ accountId, group }) => {
@@ -392,59 +399,15 @@ export async function applyImportReconciliation(
     ...(accountSources.length && { history: [...(next.history ?? []), ...accountSources] }),
     imports: [
       ...next.imports,
-      { id: approved.batch.requestId, digest: receiptDigest, finalPlanDigest: planDigest, rowOutcomes: outcomes },
+      // Keep the original batch identity for readers that predate the import option.
+      {
+        id: preserved ? crypto.randomUUID() : batch.requestId,
+        digest: receiptDigest,
+        finalPlanDigest: planDigest,
+        rowOutcomes: outcomes,
+      },
+      ...requestReceipts,
     ],
-  });
-}
-
-export async function recordImportReplay(
-  ledger: Ledger,
-  batch: ImportBatch,
-  rowOptions: readonly ImportReconciliationRowOptions[],
-): Promise<Ledger> {
-  const digest = await importDigest(batch);
-  const replay = await classifyImportReconciliation(
-    ledger,
-    batch,
-    rowOptions.map(({ position, file }) => ({ position, file })),
-  ).catch((error: unknown) => {
-    // The caller already verified the approval for this saved request.
-    if (error instanceof ImportAccountAlreadyCreated) {
-      return null;
-    }
-
-    throw error;
-  });
-  const aliases = replay ? missingImportAliases(ledger, replay, digest) : [];
-
-  if (!aliases.length) {
-    return ledger;
-  }
-
-  const receiptDigest = await importReplayDigest(digest, rowOptions);
-
-  // Keep the original request receipt and its approval binding intact.
-  return ledgerSchema.parse({
-    ...ledger,
-    imports: [...ledger.imports, { id: crypto.randomUUID(), digest: receiptDigest, rowOutcomes: aliases }],
-  });
-}
-
-function missingImportAliases(ledger: Ledger, { batch, rows, rowOptions }: ImportReconciliationPlan, digest: string) {
-  const { outcomes } = readRecordedOutcomes(ledger, batch, digest, rowOptions);
-
-  return rows.flatMap(({ position, sourceIdentity, recordedOutcome }): ImportRowOutcome[] => {
-    if (!recordedOutcome) {
-      return [];
-    }
-
-    const batchIdentity = { kind: 'batch' as const, digest, position };
-    const identities: ImportSourceIdentity[] =
-      sourceIdentity.kind === 'file' ? [sourceIdentity, batchIdentity] : [batchIdentity];
-
-    return identities.flatMap((identity) =>
-      outcomes.has(occurrenceKey(identity)) ? [] : [{ ...recordedOutcome, sourceIdentity: identity }],
-    );
   });
 }
 
@@ -491,3 +454,5 @@ function reconciliationOutcome(
 
   return { sourceIdentity, outcome: decision.action, movementId, ...(transferSide && { transferSide }) };
 }
+
+export { importReplayDigest, recordImportReplay } from './import-request';

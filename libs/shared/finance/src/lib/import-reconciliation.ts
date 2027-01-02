@@ -1,15 +1,13 @@
 import { z } from 'zod';
 
-import { limitImportCandidates, maxPersonalImportCandidates, maxPersonalImportRows } from './import-limits';
+import { limitImportCandidates, maxPersonalImportRows } from './import-limits';
 import { canonicalFinanceInput, sha256 } from './digest';
 import {
-  cfdiSettlementReasons,
   classifyCfdiSettlement,
   competingCfdiPayment,
   includePlannedCfdiPayment,
   pendingInvoiceRecorded,
   plannedInvoiceCandidates,
-  validateCfdiSelections,
   type PaymentLink,
 } from './import-cfdi-settlement';
 import {
@@ -22,11 +20,7 @@ import {
   readRecordedOutcomes,
   referenceKey,
 } from './import-evidence';
-import {
-  classifyRecordedInvoiceItems,
-  importAccountLabel,
-  importTransferReview,
-} from './import-reconciliation-targets';
+import { classifyRecordedInvoiceItems, importAccountLabel } from './import-reconciliation-targets';
 import {
   classifyTransferRow,
   includePlannedTransfers,
@@ -40,84 +34,23 @@ import {
   type StatementTransferContext,
 } from './import-transfer-reconciliation';
 import { importDigest, importInput, isCfdiPaymentGroup, type ImportBatch, type ImportRow } from './imports';
+import { accountInput, type importPlanPosition, type Ledger } from './ledger';
 import {
-  accountInput,
-  fileImportIdentity,
-  importPlanPosition,
-  importRowOutcome,
-  importSourceIdentity,
-  positiveMinor,
-  type ImportRowOutcome,
-  type Ledger,
-} from './ledger';
+  importReconciliationPlanSchema,
+  rowOptionsSchema,
+  type ImportReconciliationPlan,
+  type ImportReconciliationRow,
+  type ImportReconciliationRowOptions,
+} from './import-reconciliation-plan';
 
-const importDecision = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.enum(['post', 'settle', 'skip']) }),
-  z.strictObject({ action: z.literal('link'), targetId: z.uuid() }),
-]);
-
-export type ImportReconciliationDecision = z.infer<typeof importDecision>;
-
-const rowOptionsSchema = z.strictObject({
-  position: importPlanPosition,
-  file: fileImportIdentity.optional(),
-  // Evidence may link to a proposed ID if that bank row is approved for posting.
-  movementId: z.uuid().optional(),
-});
-
-export type ImportReconciliationRowOptions = z.infer<typeof rowOptionsSchema>;
-
-const planRow = z.strictObject({
-  position: importPlanPosition,
-  sourceIdentity: importSourceIdentity,
-  reason: z.enum([
-    'new',
-    'recorded_bank_reference',
-    'voided_bank_reference',
-    'recorded_cfdi_reference',
-    'cfdi_items_available',
-    'voided_cfdi_reference',
-    'repeated_reference',
-    'possible_match',
-    'too_many_matches',
-    'historical_match',
-    'competing_match',
-    'cfdi_evidence',
-    'cfdi_owner_rfc_required',
-    ...cfdiSettlementReasons,
-    'legacy_transfer_match',
-    'transfer_account_invalid',
-    'account_unavailable',
-    'currency_mismatch',
-    'incomplete',
-    'replay',
-  ]),
-  allowedChoices: z.array(z.enum(['post', 'settle', 'skip', 'link'])).max(3),
-  candidateIds: z.array(z.uuid()).max(maxPersonalImportCandidates),
-  competingPositions: z.array(importPlanPosition).max(1),
-  decision: importDecision.optional(),
-  transferReferenceTargetId: z.uuid().optional(),
-  recordedOutcome: importRowOutcome.optional(),
-  transfer: importTransferReview.optional(),
-  paymentKind: z.enum(['income', 'expense']).optional(),
-  settlementAmountMinor: positiveMinor.optional(),
-});
-
-export type ImportReconciliationRow = z.infer<typeof planRow>;
-
-export const importReconciliationPlanSchema = z.strictObject({
-  version: z.literal(1),
-  batch: importInput,
-  batchEffectsRecorded: z.literal(true).optional(),
-  rowOptions: z.array(rowOptionsSchema).max(maxPersonalImportRows),
-  rows: z.array(planRow).min(1).max(maxPersonalImportRows),
-});
-export type ImportReconciliationPlan = z.infer<typeof importReconciliationPlanSchema>;
-
-export type FinalizedImportReconciliationPlan = Omit<ImportReconciliationPlan, 'rows'> & {
-  rows: (ImportReconciliationRow &
-    ({ decision: ImportReconciliationDecision } | { recordedOutcome: ImportRowOutcome }))[];
-};
+export {
+  importReconciliationPlanSchema,
+  type FinalizedImportReconciliationPlan,
+  type ImportReconciliationDecision,
+  type ImportReconciliationPlan,
+  type ImportReconciliationRow,
+  type ImportReconciliationRowOptions,
+} from './import-reconciliation-plan';
 
 type RowContext = StatementTransferContext &
   Pick<ImportReconciliationRow, 'position' | 'sourceIdentity'> & {
@@ -128,18 +61,9 @@ type Classification = Pick<ImportReconciliationRow, 'reason' | 'allowedChoices' 
   candidateIds?: string[];
 };
 
-const positionKey = ({ group, row }: z.infer<typeof importPlanPosition>) => `${group}:${row}`;
+export const positionKey = ({ group, row }: z.infer<typeof importPlanPosition>) => `${group}:${row}`;
 
-export class DuplicateImportReferenceError extends Error {
-  constructor(
-    readonly first: ImportReconciliationRow['position'],
-    readonly second: ImportReconciliationRow['position'],
-  ) {
-    super('duplicate_reference');
-  }
-}
-
-function claimKey(id: string, row: ImportRow): string {
+export function claimKey(id: string, row: ImportRow): string {
   if (row.cfdi?.type === 'payment') {
     return `payment:${id}`;
   }
@@ -486,119 +410,8 @@ export async function classifyImportReconciliation(
   };
 }
 
-function validateChoice(
-  entry: ImportReconciliationRow,
-  reviewed: ImportReconciliationRow,
-): FinalizedImportReconciliationPlan['rows'][number] {
-  const selected = reviewed.decision;
-
-  if (
-    positionKey(reviewed.position) !== positionKey(entry.position) ||
-    occurrenceKey(reviewed.sourceIdentity) !== occurrenceKey(entry.sourceIdentity)
-  ) {
-    throw new Error('import_plan_invalid');
-  }
-
-  if (!selected) {
-    if (entry.recordedOutcome && !entry.allowedChoices.length) {
-      return { ...entry, recordedOutcome: entry.recordedOutcome };
-    }
-
-    throw new Error('import_decision_required');
-  }
-
-  if (!(entry.allowedChoices.includes(selected.action) && reviewed.allowedChoices.includes(selected.action))) {
-    throw new Error('import_decision_invalid');
-  }
-
-  if (
-    selected.action === 'link' &&
-    !(entry.candidateIds.includes(selected.targetId) && reviewed.candidateIds.includes(selected.targetId))
-  ) {
-    throw new Error('match_invalid');
-  }
-
-  return { ...entry, decision: selected };
-}
-
-export async function validateImportReconciliation(
-  ledger: Ledger,
-  plan: unknown,
-): Promise<FinalizedImportReconciliationPlan> {
-  const submitted = importReconciliationPlanSchema.safeParse(plan);
-
-  if (!submitted.success) {
-    throw new Error('import_plan_invalid');
-  }
-
-  const { batch, rowOptions, rows } = submitted.data;
-  const current = await classifyImportReconciliation(ledger, batch, rowOptions);
-
-  if (rows.length !== current.rows.length) {
-    throw new Error('import_plan_invalid');
-  }
-
-  const postedIds = new Set<string>();
-  const claimedIds = recordedTransferClaims(current.rows);
-  const linkedIds = new Set<string>();
-  const recordedReferences = new Map<string, ImportReconciliationRow['position']>();
-  const optionsByPosition = new Map(rowOptions.map((item) => [positionKey(item.position), item]));
-  const finalized = current.rows.map((entry, index) => {
-    const finalizedRow = validateChoice(entry, rows[index]);
-    const selected = finalizedRow.decision;
-    const { group, row } = entry.position;
-
-    if (!selected) {
-      return finalizedRow;
-    }
-
-    const source = batch.groups[group - 1];
-    const account = source.account && 'id' in source.account ? source.account.id : group;
-    const input = source.rows[row - 1];
-    const reference = referenceKey({ row: input, account });
-
-    if (selected.action !== 'skip' && reference) {
-      const first = recordedReferences.get(reference);
-
-      if (first) {
-        throw new DuplicateImportReferenceError(first, entry.position);
-      }
-
-      recordedReferences.set(reference, entry.position);
-    }
-
-    if (selected.action === 'link') {
-      const key = claimKey(selected.targetId, input);
-
-      if (claimedIds.has(key)) {
-        throw new Error('import_target_claimed');
-      }
-
-      claimedIds.add(key);
-      linkedIds.add(selected.targetId);
-    }
-
-    const movementId = optionsByPosition.get(positionKey(entry.position))?.movementId;
-
-    if (selected.action === 'post' && movementId) {
-      postedIds.add(movementId);
-    }
-
-    return finalizedRow;
-  });
-  const existingIds = new Set(ledger.movements.map(({ id }) => id));
-
-  if ([...linkedIds].some((id) => !existingIds.has(id) && !postedIds.has(id))) {
-    throw new Error('match_invalid');
-  }
-
-  const approved = { ...current, rows: finalized };
-
-  validateCfdiSelections(ledger, approved);
-
-  return approved;
-}
-
 export function importReconciliationPlanDigest(plan: ImportReconciliationPlan): Promise<string> {
   return sha256(canonicalFinanceInput(importReconciliationPlanSchema.parse(plan)));
 }
+
+export { DuplicateImportReferenceError, validateImportReconciliation } from './import-reconciliation-validation';

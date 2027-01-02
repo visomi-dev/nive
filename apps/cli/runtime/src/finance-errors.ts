@@ -56,6 +56,10 @@ export const financeErrors = new Map([
   ['merchant_limit', merchantCopy.errors.merchant_limit],
   ['merchant_conflict', merchantCopy.errors.merchant_conflict],
   ['ledger_not_empty', 'Bootstrap requires an empty ledger.'],
+  [
+    'import_opening_limit',
+    'The adjusted starting balance is too large. Review these payments with the balance option turned off.',
+  ],
   ['plan_changed', 'The plan changed after review. Review and approve the updated plan.'],
   ['busy', 'The vault runtime is handling another request. Retry shortly.'],
   ['rate_limited', 'The server request limit was reached. Retry in a minute.'],
