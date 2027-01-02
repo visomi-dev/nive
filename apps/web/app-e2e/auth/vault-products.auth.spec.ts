@@ -290,7 +290,8 @@ async function resetNivePin(page: Page, account: string) {
 
   await enterResetPin(page, '371054');
 
-  await expect(page.getByText('Your new PIN is ready.', { exact: true })).toBeVisible();
+  // Saving the new PIN derives two keys, which takes close to five seconds on a busy runner.
+  await expect(page.getByText('Your new PIN is ready.', { exact: true })).toBeVisible({ timeout: 20_000 });
 
   return unlock;
 }
