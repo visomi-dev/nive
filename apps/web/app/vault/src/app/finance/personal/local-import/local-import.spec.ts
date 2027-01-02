@@ -2,7 +2,6 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { classifyImportReconciliation, emptyLedger, validateImportReconciliation } from '@nive/finance';
-import { Session } from '@nive/web-angular/auth/session/session';
 import { VaultError } from '@visomi-stack/shared-db';
 
 import { FinanceSaveNotice } from '../../finance-save-notice';
@@ -10,6 +9,7 @@ import { ImportReview } from '../import-review/import-review';
 import { LedgerStore } from '../ledger-store';
 
 import { LocalImport } from './local-import';
+import { invoiceFile, invoiceFixture, invoiceIssuer, invoiceRecipient } from './local-import.fixture';
 
 const ready = () => true;
 
@@ -288,61 +288,6 @@ it('requires selecting the CFDI again after an RFC change during review', async 
     expect(review()?.before().ownerRfc).toBe(recipient);
   });
 });
-
-const invoiceIssuer = 'ZZZ010101Z90';
-const invoiceRecipient = 'QQQ010101Q90';
-
-function invoiceFile(total = '250.00') {
-  const xml = `<c:Comprobante xmlns:c="http://www.sat.gob.mx/cfd/4" Version="4.0" TipoDeComprobante="I"
-    MetodoPago="PUE" Total="${total}" Moneda="MXN" Fecha="2026-12-14T12:00:00">
-    <c:Emisor Rfc="${invoiceIssuer}"/><c:Receptor Rfc="${invoiceRecipient}"/>
-    <c:Complemento><t:TimbreFiscalDigital xmlns:t="http://www.sat.gob.mx/TimbreFiscalDigital"
-      UUID="10000000-0000-4000-8000-000000000005"/></c:Complemento>
-    </c:Comprobante>`;
-
-  return new File([xml], 'invoice.xml');
-}
-
-async function invoiceFixture() {
-  const ledger = signal(emptyLedger());
-  const revision = signal(4);
-  const update = vi.fn(async (change: (current: ReturnType<typeof emptyLedger>) => ReturnType<typeof emptyLedger>) => {
-    ledger.update(change);
-    revision.update((value) => value + 1);
-  });
-
-  TestBed.configureTestingModule({
-    providers: [
-      FinanceSaveNotice,
-      { provide: Session, useValue: { operationVersion: signal(0) } },
-      { provide: LedgerStore, useValue: { ready, ledger, revision, update, guardReady: () => ready } },
-    ],
-  });
-
-  const fixture = TestBed.createComponent(LocalImport);
-  const applied = vi.fn();
-
-  fixture.componentInstance.applied.subscribe(applied);
-
-  await fixture.whenStable();
-
-  const select = (file: File) =>
-    fixture.debugElement.query(By.css('input[type=file]')).triggerEventHandler('change', {
-      isTrusted: true,
-      target: { files: [file], value: file.name },
-    });
-  const saveRfc = (value: string) => {
-    const field = fixture.debugElement.query(By.css('input[name=rfc]'));
-    const form = fixture.debugElement.query(By.css('form:has(input[name=rfc])'));
-
-    field.nativeElement.value = value;
-    form.triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
-  };
-  const review = () =>
-    fixture.debugElement.query(By.directive(ImportReview))?.componentInstance as ImportReview | undefined;
-
-  return { fixture, applied, ledger, update, select, saveRfc, review };
-}
 
 it('rebuilds review for the retained invoice after each RFC save and preserves it after a failed save', async () => {
   const f = await invoiceFixture();
