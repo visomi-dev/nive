@@ -13,6 +13,7 @@ import { parseHouseholdArgs, runHouseholdLedgerCommand } from './household-cli';
 import { runHouseholdInvites } from './household-invites';
 import { runHouseholdTool } from './household-mcp';
 import { runtimeCommandName, runtimeResultOutcome } from './runtime-telemetry';
+import { retentionIntent, runVaultRuntimeCommand } from './vault-command';
 import { VaultHttpError } from './vault-http';
 import type { VaultLedgerSession } from './vault-ledger-session';
 import type { Approve } from './vault-protocol';
@@ -311,10 +312,17 @@ it('reports the created invitation and preserves pending writes when label sync 
 
 it('reports an uncertain create response without retrying or saving an invitation name', async () => {
   const { approve, server, session, writeObject } = fixture();
+  const value = { kind: 'household-invites', command: create } as const;
 
   server.mockRejectedValueOnce(new VaultHttpError(503));
 
-  await expect(runHouseholdInvites(create, session, approve)).rejects.toThrow('household_invite_change_unknown');
+  expect(retentionIntent(value)).toBeUndefined();
+
+  await expect(runVaultRuntimeCommand(value, session, false)).rejects.toThrow('invalid');
+
+  await expect(runVaultRuntimeCommand(value, session, true, undefined, approve)).rejects.toThrow(
+    'household_invite_change_unknown',
+  );
 
   expect(server).toHaveBeenCalledOnce();
   expect(writeObject).not.toHaveBeenCalled();

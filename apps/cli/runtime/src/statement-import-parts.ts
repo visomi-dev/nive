@@ -2,11 +2,18 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { canonicalFinanceInput, maxPersonalImportRows, sha256 } from '@nive/finance';
 
-import { reviewMcpImport, type McpRequest } from './bootstrap-mcp';
-import type { RuntimeImportBatch } from './import-plan';
+import type { RuntimeImportBatch, RuntimeImportPlan } from './import-plan';
 import type { CallPersonalVault } from './vault-socket';
 
 type StatementRow = RuntimeImportBatch['groups'][number]['rows'][number];
+type StatementBatch = RuntimeImportBatch & { exportPlan?: boolean };
+export type StatementPart = { number: number; total: number };
+
+export function hasOnlyRecordedFileRows(plan: RuntimeImportPlan) {
+  return plan.rows.every(
+    ({ recordedOutcome, allowedChoices }) => !allowedChoices.length && recordedOutcome?.sourceIdentity.kind === 'file',
+  );
+}
 
 // Keep all occurrences of a bank reference together so a repeated reference
 // still needs the same review when its source rows straddle a part boundary.
@@ -74,12 +81,11 @@ const retryRateLimit =
     }
   };
 
-export async function reviewStatementParts(
-  batch: RuntimeImportBatch & { exportPlan?: boolean },
-  client: Parameters<typeof reviewMcpImport>[1],
-  directory: string,
-  request: McpRequest,
+export async function reviewStatementParts<Result extends { status: string } | { error: string }>(
+  batch: StatementBatch,
+  signal: AbortSignal,
   apply: CallPersonalVault,
+  review: (part: StatementBatch, position: StatementPart, invoke: CallPersonalVault) => Promise<Result>,
 ) {
   const [{ account, rows }] = batch.groups;
 
@@ -100,20 +106,18 @@ export async function reviewStatementParts(
       alreadyImportedRows: alreadyImported,
     };
 
-    if (request.signal.aborted) {
-      return { status: 'cancelled', ...progress };
+    if (signal.aborted) {
+      return { status: 'cancelled', ...progress } as const;
     }
 
     const requestId = await partRequestId(batch.requestId, index + 1);
-    const result = await reviewMcpImport(
+    const result = await review(
       {
         requestId,
         exportPlan: batch.exportPlan,
         groups: [{ account, rows: part, budgets: [] }],
       },
-      client,
-      directory,
-      { ...request, statementPart: { number: index + 1, total: parts.length } },
+      { number: index + 1, total: parts.length },
       retry,
     );
 
@@ -136,5 +140,5 @@ export async function reviewStatementParts(
     completedParts: parts.length,
     reviewedRows: saved,
     alreadyImportedRows: alreadyImported,
-  };
+  } as const;
 }

@@ -2,15 +2,16 @@ import type { Page, Route } from '@playwright/test';
 import { syncPushReceiptSchema, syncPushRequestSchema, type SyncHead } from '@visomi-stack/shared-db';
 
 import { expect } from './fixtures';
+import { keptChangeNotice } from './kept-change';
 import { vaultSync } from './ledger';
 
-export async function encryptedLedger(page: Page) {
-  return page.evaluate(async () => {
+export async function encryptedLedger(page: Page, databasePrefix = 'visomi-') {
+  return page.evaluate(async (prefix) => {
     const rows = [];
     const databases = await indexedDB.databases();
 
     for (const { name } of databases) {
-      if (!name?.startsWith('visomi-')) {
+      if (!name?.startsWith(prefix)) {
         continue;
       }
 
@@ -23,14 +24,17 @@ export async function encryptedLedger(page: Page) {
 
       try {
         for (const store of [...database.objectStoreNames]) {
-          const values = await new Promise<unknown[]>((resolve, reject) => {
-            const request = database.transaction(store).objectStore(store).getAll();
+          const transaction = database.transaction(store);
+          const table = transaction.objectStore(store);
+          const keys = table.getAllKeys();
+          const values = table.getAll();
 
-            request.onsuccess = () => resolve(request.result);
-            request.onerror = () => reject(request.error);
+          const contents = await new Promise<{ keys: IDBValidKey[]; values: unknown[] }>((resolve, reject) => {
+            transaction.oncomplete = () => resolve({ keys: keys.result, values: values.result });
+            transaction.onabort = () => reject(transaction.error);
           });
 
-          rows.push({ store, values });
+          rows.push({ store, ...contents });
         }
       } finally {
         database.close();
@@ -38,7 +42,7 @@ export async function encryptedLedger(page: Page) {
     }
 
     return rows;
-  });
+  }, databasePrefix);
 }
 
 export async function verifyPushRetry(page: Page, save: () => Promise<void>) {
@@ -93,7 +97,7 @@ export async function verifyPushRetry(page: Page, save: () => Promise<void>) {
 
     expect(stored.flatMap(({ store, values }) => (store === 'outbox' ? values : []))).toEqual([]);
 
-    await expect(page.getByRole('button', { name: /Discard .* and load synced version/ })).toHaveCount(0);
+    await expect(keptChangeNotice(page)).toHaveCount(0);
   } finally {
     await page.unroute(path, intercept);
   }

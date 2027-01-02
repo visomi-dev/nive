@@ -7,7 +7,6 @@
 @let isSettingsPage = screen.startsWith('settings') && screen !== 'settings/profile';
 @let recovery = workspace.privateResource.recovery.passphrase();
 @let conflict = workspace.vaultReady() && workspace.privateResource.conflict();
-@let unknownBatch = conflict && workspace.privateResource.batchOutcomeUnknown();
 @let pending = workspace.privateResource.pending();
 @let awaiting = workspace.awaitingHouseholdVerification();
 @let online = sync.networkOnline();
@@ -17,6 +16,7 @@
 @let showPurchases = !step && screen === 'purchases';
 @let showExpenses = !step && (screen === 'expenses' || screen === 'expenses/months');
 @let showCharts = screen === 'expenses/charts' && !hiddenWorkspace;
+@let unknownBatch = conflict && workspace.privateResource.batchOutcomeUnknown();
 @let notice = !unknownBatch && showNotice && workspace.notice();
 
 <div
@@ -139,6 +139,10 @@
         </a>
       }
     }
+  }
+
+  @if (showOverview && !hiddenWorkspace) {
+    <app-vault-space-notice />
   }
 
   @if (!shoppingLedger && hiddenWorkspace) {
@@ -477,51 +481,13 @@
         />
       }
 
-      @if (conflict) {
-        <section class="grid gap-2 rounded-xl border border-amber-500/45 p-3" aria-labelledby="household-conflict">
-          <h2 appUI uiSize="sm" id="household-conflict">
-            @if (unknownBatch) {
-              <ng-container i18n="@@householdBatchOutcomeUnknown">Sync outcome unknown</ng-container>
-            } @else {
-              <ng-container i18n="@@householdConflict">Your changes couldn’t sync</ng-container>
-            }
-          </h2>
-
-          @if (workspace.privateResource.syncQuotaRejected()) {
-            <p appUI i18n="@@vaultDiscardAfterQuota">
-              You’ve reached your storage limit. Discard your pending changes to keep editing.
-            </p>
-          } @else if (unknownBatch) {
-            <p appUI i18n="@@vaultBatchOutcomeUnknown">
-              We couldn’t confirm whether your changes synced. Check your synced data before trying again.
-            </p>
-          } @else {
-            <p appUI i18n="@@householdConflictHelp">Load the synced version before editing again.</p>
-          }
-
-          @if (workspace.privateResource.pinRecoveryConflict(); as operation) {
-            @for (id of [operation]; track id) {
-              <app-pin-recovery-review />
-            }
-          }
-
-          <button
-            appUI
-            #discard="appButton"
-            uiBusyDelay="300"
-            type="button"
-            class="workspace-primary sm:w-fit!"
-            [disabled]="!discard.pending() && workspace.busy()"
-            (click)="discard.track(workspace.discardConflict())"
-          >
-            @if (unknownBatch) {
-              <ng-container i18n="@@vaultDiscardLocalBatch">Discard local copy and load synced version</ng-container>
-            } @else {
-              <ng-container i18n="@@householdUseSynced">Discard changes and load synced version</ng-container>
-            }
-          </button>
-        </section>
+      @if (conflict && workspace.privateResource.pinRecoveryConflict(); as operation) {
+        @for (id of [operation]; track id) {
+          <app-pin-recovery-review />
+        }
       }
+
+      <app-kept-change-review [memberIds]="reviewMemberIds()" [refreshMembers]="refreshReviewMembers" />
     </div>
   }
 </ng-template>

@@ -266,7 +266,9 @@ have mode `0700` and the file mode `0600`, both owned by your user.
 On Windows, the [private ACL checks](#windows-and-claude-desktop) apply. `status` checks the session
 with Nive and shows a masked email. `logout` revokes the session before removing the file.
 You can also end it from **Security → Sessions**, and the next `status` will remove the
-stale credential.
+stale credential. When your Personal vault is unlocked and the server offers space
+usage, `nive status` warns at 80%. `nive status --json` includes
+`space: { usedBytes, limitBytes }` whenever usage is available.
 
 ## Initialize or join a vault
 
@@ -303,19 +305,117 @@ unchanged. The runtime locks one hour after unlock even while you use it, limiti
 an agent can read or change data after a single PIN entry.
 `nive lock`, `nive logout`, and an agent restart discard unlocked custody.
 
+Your assistant can use `nive_vault_status` to check whether the Personal vault is unlocked, locked, revoked, or
+not enrolled. It shows the PIN protection mode for a linked vault and account, transaction, and budget counts
+while unlocked. When the server enables space warnings, it also shows usage and any warning.
+Checking an unlocked vault uses the same sync and idle timer behavior as `nive vault-status`.
+`nive_lock_vault` locks Personal on this computer without approval. Run `nive unlock` in your terminal to unlock it.
+Both tools work with the vault agent stopped and leave it stopped.
+
+`nive_discard_pending_changes` asks for approval in a form before discarding pending Personal changes on this
+computer. It checks what is pending before opening the form. If that change is replaced or cleared while the
+form is open, Nive discards nothing and asks you to review again. Changes already saved stay. If the vault is
+locked or there is nothing pending, the tool tells you without opening the form. If your assistant cannot show
+the form, run `nive discard-pending-batch` in your terminal. This command needs an unlocked Personal vault.
+
+If a pending write has a kept copy, the pending-discard tool and command direct you to the kept change review.
+Use `nive_list_unsaved_changes` and `nive_discard_change`, or `nive changes list` and `nive changes discard`.
+That approval discards the copy and its matching pending write together. If the runtime stops during discard,
+it finishes the discard before it can retry the write.
+
 `nive vault-status` shows pending sync notices for your personal vault. For a
 household, use `nive household status --scope <id>`. Both commands can show
 pending notices even when the vault agent is stopped. In MCP, a notice stays
 pending until stdout finishes writing the tool reply and the client makes
 another tool call in the same session. An MCP client that discards a reply
 after its own timeout can miss a notice. Check the vault status in the terminal
-for notices that are still pending.
+for notices that are still pending. `nive status`, `nive vault-status`, and
+`nive household status` accept `--json` and include space information when the
+server provides it. The optional read has a short deadline. Your assistant can
+also check Household space with `nive_household_status`.
 
 If a save loses its connection, the runtime keeps the encrypted change. On the
 next sync it checks authenticated history and retries with the original operation
 ID and signed bytes if the write still matches the vault head. The server returns
 the original receipt if it already accepted the change. The runtime confirms the
 save after verifying the change in history or a signed recovered snapshot.
+
+### Review changes that could not sync
+
+If a newer save prevents a queued Personal or Household change from syncing,
+Nive keeps the whole change encrypted on this computer. Unlock the space to see what
+you tried to save. Locked notices only tell you that a change needs review.
+
+Statement files can be reviewed and saved in parts. Nive keeps the approved part if it cannot sync.
+Earlier parts can already be saved, and later parts still need review. Invoice linking keeps the approved
+links that have yet to be saved, including when the links are saved in several groups.
+Household profile creation and owner-name changes use the normal pending sync retry.
+If a newer save prevents a profile change from syncing, review the current profile and enter the change again.
+Profile changes do not appear in the kept change list.
+
+```sh
+nive changes list
+nive changes reapply --id <change-id>
+nive changes reapply --id <change-id> --use-mine
+nive changes discard --id <change-id>
+nive changes list --scope <household-id> --json
+```
+
+Use `--household` to select the only linked Household. In MCP, use
+`nive_list_unsaved_changes`, `nive_reapply_change`, or
+`nive_discard_change`. Supply `id` to reapply or discard,
+and `scopeId` to select a Household. MCP marks review text that may
+come from a file or another person as untrusted.
+
+Reapply and discard ask you to approve. If your assistant cannot ask for approval,
+use a terminal. Reapply checks the latest data and keeps the original request and
+entry IDs. If an account was archived or the entry changed since you edited it,
+the copy stays available. For a changed entry you see the current and proposed values.
+
+To replace a supported changed entry with your version, use `--use-mine` or
+pass `useMine: true` to `nive_reapply_change`. Review **Now** and **Your change**
+before approving. If the entry changes again, review its new values and approve
+again. Entries with details this review cannot replace, missing accounts or
+members, and entries already removed stay available in your copy.
+
+If Nive cannot confirm whether the change was saved, it keeps the copy and
+blocks reapply. A gap in the available history can leave the outcome unknown.
+If you discard the copy, the change may already be in your synced data.
+A published ledger index confirms the change even if block cleanup is still
+pending. Blocks staged before the index publish do not make the change visible.
+If syncing recovers an interrupted staging batch, review the whole change
+before applying it again.
+
+Nive keeps approved SAT invoice links as one encrypted change, even if it saves
+several groups in order. If a save stops partway through, review the remaining
+links before saving them again. Groups confirmed in the ledger are skipped.
+The copy keeps the reviewed matches and their request IDs. You can review it
+without the original folder or ZIP.
+
+Each space can hold 16 copies. Review or discard one before starting another when
+the space is full. The private `.changes` file sits beside the vault snapshot.
+It uses the linked device’s existing local draft key. Large imports use multiple
+encrypted parts within the same copy and keep the existing runtime import limits.
+Older runtimes open the same vault snapshot and ignore the review file.
+
+Locking and signing out keep the encrypted copies. Rewrapping the same device’s
+local keys keeps access to its copies. Unlinking or replacing an enrollment, a
+PIN reset that removes the device key, and losing Household access can erase
+local keys. The encrypted file stays in place, as notices do. Copies whose key
+is gone are shown as unavailable. Your vault can still open if the changes file
+is unreadable or incomplete. To save new changes, move the unreadable file to a
+backup name in the same private runtime directory. For Personal, rename
+`vault.json.changes` to `vault.json.changes.quarantine`. For Household, rename
+`household-<scope-id>.json.changes` to `household-<scope-id>.json.changes.quarantine`.
+Choose an unused backup name and keep the file. Leave the vault snapshot and
+notices in place, then retry. The runtime treats an absent changes file as empty
+and creates a fresh one when it needs to keep a change.
+
+Personal-to-Household sharing keeps its reservation and link recovery. Run the
+same share with both spaces unlocked to finish an interrupted share. Its original
+entry IDs prevent duplicate Household entries. Payment reminders and membership
+actions use their own server requests and do not enter the ledger queue. The
+runtime has no separate command that queues an invitation label.
 
 If the runtime cannot read a notice file or reports it as corrupt, close your
 MCP client and stop the detached vault agent for that runtime directory. In the
@@ -396,6 +496,26 @@ in the Nive app. Manage roles and remove members in the app.
 An MCP client receives the link in the tool result and may keep it in chat history, logs, or model
 context. Use the terminal if you want to keep the link out of your assistant. If Nive can’t confirm
 an invitation change or save the name, check pending invitations in the app before trying again.
+
+### Set up your Household profile
+
+Once your Household vault is linked and unlocked, the owner can create the first profile or change
+their own visible name.
+
+```sh
+nive household profile create --name "Marina" --currency MXN --household-name "Casa"
+nive household profile rename --name "Mari"
+```
+
+In MCP, use `nive_household_create_profile` with `name`, `currency`, and optional `householdName`,
+or `nive_household_rename_owner` with `name`. Choose the names and currency with the person. Add
+`--scope <scope-id>` in the terminal or `scopeId` in MCP to select a Household.
+
+Both commands ask for approval. The creation review shows your name, currency, and optional
+Household name. The rename review shows your current and new name. Household members can see the
+saved details. Once a profile exists, creation is refused. Approving the same name leaves the
+profile as it was. If the Household changes during review, run the command again to review the
+current details.
 
 ### Work with the Household ledger
 
@@ -1137,6 +1257,24 @@ the previous month, capped at that month’s end. Other selected months use full
 Use `nive months` (`nive_list_months`) to find months with activity and their Personal spending
 totals by currency.
 
+`nive tx compare --id <movement-id>` (`nive_shopping_comparison`) and
+`nive household expense compare --id <expense-id>` (`nive_household_shopping_comparison`)
+compare a recorded purchase with earlier itemized purchases on at least three separate days.
+History stays in the same space and currency. Purchases with a saved merchant use that merchant’s
+history. Purchases without a merchant use other purchases without a merchant.
+Add `--scope <id>` or supply `scopeId` to choose a Household.
+
+Use `--json` for exact minor-unit amounts and the currency code. The result gives the full receipt total,
+the amount counted in the comparison, the usual amount for items due, and the difference between the
+last two. It includes category totals, up to three changes and ten missing items, and any items excluded
+by your rules. A status explains when there are no items, the entry is void or isn't a purchase, history
+is too short or too large, or nothing is due.
+
+Use optional `rules` in MCP or `--rules <JSON>` in the CLI to adjust this answer. Each rule needs a
+`name` and a `cadence` (`fortnightly`, `monthly`, or `occasional`) or `oneOff: true` for this purchase.
+For example, `--rules '[{"name":"Coffee","cadence":"monthly"},{"name":"Chocolate","oneOff":true}]'`.
+Use at most 20 rules. These reads require an unlocked vault and run without approval. Nive saves no rules.
+
 `nive tx source --id <movement-id>` (`nive_transaction_source`) returns the format and
 available document, sheet, row, page and reference shown in the app’s source disclosure.
 The response marks the locators as `untrusted`. `nive tx revisions --id <movement-id>` (`nive_transaction_history`)
@@ -1161,9 +1299,12 @@ no amount to either half-month. A list includes an estimate only when all its pe
 
 ### CLI reference
 
-Use `--json` on any finance command. A successful read returns `{"status":"ok","data":{…}}`,
-and a successful write returns `{"status":"applied","data":{"results":[…]}}` with one account,
-movement or shopping list reference per operation. A declined terminal review returns `{"status":"declined"}`.
+Use `--json` on any finance command. Standard ledger reads return `{"status":"ok","data":{…}}`.
+Plan changes return `{"status":"applied","data":{"results":[…]}}` with one reference per
+operation. File previews return the format and either sample tables or XML row counts.
+`nive sat rfc --json` returns `{"status":"import_profile","ownerRfc":…}` when showing the
+saved RFC. A declined terminal review returns `{"status":"declined"}`. Long statement
+imports also report how many parts are complete.
 Errors return `{"status":"error","error":"…","message":"…"}` and a nonzero exit code.
 Schema errors also return `field`. Prompts and review text go to stderr when using JSON mode.
 
@@ -1191,7 +1332,10 @@ Schema errors also return `field`. Prompts and review text go to stderr when usi
 | `nive summary --today`      | Active account balances through today and current budget amounts by currency, pending carryover count, and up to five recent movements through today.                                                                                                                             |
 | `nive to-pay`               | `[--date YYYY-MM-DD]`. Pending Personal debt payments and shopping lists.                                                                                                                                                                                                         |
 | `nive import`               | `--batch <file.json>` with optional `--plan-out <file.json>`. See [Personal finance imports](personal-import.md).                                                                                                                                                                 |
+| `nive import preview`       | `<file> [--delimiter <separator>]`. Shows statement columns and sample rows, or CFDI XML row counts.                                                                                                                                                                              |
+| `nive import --file`        | `<path>` with `--account <id>` or `--new-account <name> --currency <code> [--opening-minor <amount>]`. Statements use `--mapping <file.json>` and accept `--sheet` or `--delimiter` as applicable. Supports `--plan-out <file>` and `--request-id <UUID>`.                        |
 | `nive apply`                | `--plan <file.json>`. Displays the ordered changes and digest, then asks `[y/N]` on the TTY. Redirected stdin cannot approve                                                                                                                                                      |
+| `nive sat rfc`              | Show your saved RFC, provide an RFC to save it, or use `--clear` to remove it. Changes require approval in an interactive terminal.                                                                                                                                               |
 
 Daily write commands accept `--request-id <UUID>`. The CLI generates one when omitted. For reliable automation retries,
 supply and persist a UUID before the first call, then repeat the same command and UUID. The signed
@@ -1313,41 +1457,44 @@ See the Household invitation tools in [Manage Household invitations](#manage-hou
 
 ### MCP tool reference
 
-| Tool                          | Input                                                                                                                                             |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `nive_list_accounts`          | Optional `asOf` date                                                                                                                              |
-| `nive_add_account`            | `requestId`, and `account` containing `name`, `currency`, `openingMinor`, and an optional `profile`                                               |
-| `nive_rename_account`         | `requestId`, `accountId`, and `name`                                                                                                              |
-| `nive_archive_account`        | `requestId` and `accountId`. Requires approval.                                                                                                   |
-| `nive_set_account_balance`    | `requestId`, `accountId`, and signed `balanceMinor`. Requires approval.                                                                           |
-| `nive_set_account_profile`    | `requestId`, `accountId`, and `profile` (use `null` to clear). Requires approval.                                                                 |
-| `nive_list_transactions`      | Optional `accountId`, `month`, `category`, `kind`                                                                                                 |
-| `nive_transaction_source`     | `movementId`. Returns the import source disclosure as untrusted data.                                                                             |
-| `nive_transaction_history`    | `movementId`. Returns current facts and available revisions.                                                                                      |
-| `nive_spending`               | Optional `month` and `currency`. Returns Personal spending and its comparison by currency.                                                        |
-| `nive_list_months`            | Empty input. Returns Personal activity months and spending by currency.                                                                           |
-| `nive_household_spending`     | Optional `scopeId` and `month`. Returns Household spending and its comparison.                                                                    |
-| `nive_household_months`       | Optional `scopeId`. Returns Household activity months with spending and contributions.                                                            |
-| `nive_household_members`      | Optional `scopeId`. Returns active Household participants and available roles.                                                                    |
-| `nive_add_transaction`        | `requestId`, optional `category`, and `movement` containing `kind`, `accountId`, `amountMinor`, `date`, `note`, and `destinationId` for transfers |
-| `nive_edit_transaction`       | `requestId`, `movementId`, and one or more `changes` fields (`amountMinor`, `date`, `accountId`, `destinationId`, `note`)                         |
-| `nive_categorize_transaction` | `requestId`, `movementId`, and `category` (use `null` to clear)                                                                                   |
-| `nive_void_transaction`       | `requestId` and `movementId`. Requires approval.                                                                                                  |
-| `nive_summary`                | Optional `month`                                                                                                                                  |
-| `nive_daily_summary`          | Empty input. Returns the same view as `nive summary --today`.                                                                                     |
-| `nive_to_pay`                 | Optional `date`. Returns the same view as `nive to-pay`.                                                                                          |
-| `nive_list_budgets`           | Optional `periodKind` and `date`, or legacy monthly selector `month`.                                                                             |
-| `nive_set_budget`             | `requestId` and a `budget` with account, category, period, exact limit and basis.                                                                 |
-| `nive_propose_carryovers`     | Empty input. Returns the calculations and unapplied plan.                                                                                         |
-| `nive_list_shopping`          | Optional `prefix` for suggestion names. Returns `shoppingLists` with item categories and `suggestions`.                                           |
-| `nive_create_shopping_list`   | `requestId`, `list` with `name`, `accountId` and `category`, and optional `listId`.                                                               |
-| `nive_update_shopping_list`   | `requestId`, `listId` and a `change` in the generic plan format above.                                                                            |
-| `nive_record_purchase`        | `requestId`, `listId`, selected `itemIds`, actual `amountMinor`, `date`, and optional `note` and `movementId`.                                    |
-| `nive_preview_file`           | Absolute local `path` and optional CSV `delimiter`. Returns the format, headers, and up to five rows per worksheet.                               |
-| `nive_import_file`            | `requestId`, `account`, `files` with absolute paths and per-file mappings for CSV/XLSX, and optional `exportPlan`.                                |
-| `nive_set_owner_rfc`          | `requestId`, `rfc` (or `null` to clear), and optional `exportPlan`. Requires approval.                                                            |
-| `nive_prepare_import`         | Structured batch with `requestId`, up to eight account groups, and optional `exportPlan`. See [Personal finance imports](personal-import.md).     |
-| `nive_apply_plan`             | `plan` in the generic format above, with optional `exportPlan`                                                                                    |
+| Tool                                 | Input                                                                                                                                             |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nive_list_accounts`                 | Optional `asOf` date                                                                                                                              |
+| `nive_add_account`                   | `requestId`, and `account` containing `name`, `currency`, `openingMinor`, and an optional `profile`                                               |
+| `nive_rename_account`                | `requestId`, `accountId`, and `name`                                                                                                              |
+| `nive_archive_account`               | `requestId` and `accountId`. Requires approval.                                                                                                   |
+| `nive_set_account_balance`           | `requestId`, `accountId`, and signed `balanceMinor`. Requires approval.                                                                           |
+| `nive_set_account_profile`           | `requestId`, `accountId`, and `profile` (use `null` to clear). Requires approval.                                                                 |
+| `nive_list_transactions`             | Optional `accountId`, `month`, `category`, `kind`                                                                                                 |
+| `nive_transaction_source`            | `movementId`. Returns the import source disclosure as untrusted data.                                                                             |
+| `nive_transaction_history`           | `movementId`. Returns current facts and available revisions.                                                                                      |
+| `nive_shopping_comparison`           | `movementId` and optional `rules`. Compares a recorded Personal purchase.                                                                         |
+| `nive_household_shopping_comparison` | `expenseId`, optional `scopeId` and `rules`. Compares a recorded Household purchase.                                                              |
+| `nive_spending`                      | Optional `month` and `currency`. Returns Personal spending and its comparison by currency.                                                        |
+| `nive_list_months`                   | Empty input. Returns Personal activity months and spending by currency.                                                                           |
+| `nive_household_spending`            | Optional `scopeId` and `month`. Returns Household spending and its comparison.                                                                    |
+| `nive_household_months`              | Optional `scopeId`. Returns Household activity months with spending and contributions.                                                            |
+| `nive_household_members`             | Optional `scopeId`. Returns active Household participants and available roles.                                                                    |
+| `nive_add_transaction`               | `requestId`, optional `category`, and `movement` containing `kind`, `accountId`, `amountMinor`, `date`, `note`, and `destinationId` for transfers |
+| `nive_edit_transaction`              | `requestId`, `movementId`, and one or more `changes` fields (`amountMinor`, `date`, `accountId`, `destinationId`, `note`)                         |
+| `nive_categorize_transaction`        | `requestId`, `movementId`, and `category` (use `null` to clear)                                                                                   |
+| `nive_void_transaction`              | `requestId` and `movementId`. Requires approval.                                                                                                  |
+| `nive_summary`                       | Optional `month`                                                                                                                                  |
+| `nive_daily_summary`                 | Empty input. Returns the same view as `nive summary --today`.                                                                                     |
+| `nive_to_pay`                        | Optional `date`. Returns the same view as `nive to-pay`.                                                                                          |
+| `nive_list_budgets`                  | Optional `periodKind` and `date`, or legacy monthly selector `month`.                                                                             |
+| `nive_set_budget`                    | `requestId` and a `budget` with account, category, period, exact limit and basis.                                                                 |
+| `nive_propose_carryovers`            | Empty input. Returns the calculations and unapplied plan.                                                                                         |
+| `nive_list_shopping`                 | Optional `prefix` for suggestion names. Returns `shoppingLists` with item categories and `suggestions`.                                           |
+| `nive_create_shopping_list`          | `requestId`, `list` with `name`, `accountId` and `category`, and optional `listId`.                                                               |
+| `nive_update_shopping_list`          | `requestId`, `listId` and a `change` in the generic plan format above.                                                                            |
+| `nive_record_purchase`               | `requestId`, `listId`, selected `itemIds`, actual `amountMinor`, `date`, and optional `note` and `movementId`.                                    |
+| `nive_preview_file`                  | Absolute local `path` and optional CSV `delimiter`. Returns the format, headers, and up to five rows per worksheet.                               |
+| `nive_import_file`                   | `requestId`, `account`, `files` with absolute paths and per-file mappings for CSV/XLSX, and optional `exportPlan`.                                |
+| `nive_sat_import`                    | Absolute `path` to a local SAT folder or ZIP. Review and approve links to existing expenses in one form, or use `nive sat import`.                |
+| `nive_set_owner_rfc`                 | `requestId`, `rfc` (or `null` to clear), and optional `exportPlan`. Requires approval.                                                            |
+| `nive_prepare_import`                | Structured batch with `requestId`, up to eight account groups, and optional `exportPlan`. See [Personal finance imports](personal-import.md).     |
+| `nive_apply_plan`                    | `plan` in the generic format above, with optional `exportPlan`                                                                                    |
 
 Use `nive_preview_file` to choose zero-based CSV or XLSX column indices. Approving the
 preview shares headers and sample cells with your AI assistant as untrusted data. An

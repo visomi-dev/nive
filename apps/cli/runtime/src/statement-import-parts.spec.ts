@@ -1,9 +1,15 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { addAccount } from '@nive/finance';
 import { expect, it, vi } from 'vitest';
 
+import { reviewMcpImport } from './bootstrap-mcp';
 import { accountId, importFixture, importRow, request, requestId } from './finance-import.fixture';
 import { reviewStatementParts, splitStatementRows } from './statement-import-parts';
+import { runRetainedChange } from './vault-change-review';
+import { runVaultRuntimeCommand } from './vault-command';
+import { prepareLedgerImport } from './vault-ledger-import';
+import { openQueuedChange } from './vault-queued-change.fixture';
 
 vi.mock('node:timers/promises', { spy: true });
 
@@ -12,6 +18,61 @@ const rows = Array.from({ length: 2_001 }, (_, index) => ({
   source: { ...importRow.source, reference: `synthetic-${index}` },
   file: { digest: 'a'.repeat(64), position: { row: index + 2 } },
 }));
+const approve = async (digest: string) => digest;
+
+it('keeps the approved file part after a newer save and reapplies it with the same receipt', async () => {
+  const { a, b, head, failNext, outage, finish } = await openQueuedChange('Personal');
+
+  try {
+    const { ledger } = await a.ledger.readPersonalSnapshot();
+    const plan = await prepareLedgerImport(
+      a.ledger,
+      head,
+      { requestId, groups: [{ account: { id: ledger.accounts[0].id }, rows: [rows[0]], budgets: [] }] },
+      { readOnly: true, rejectRecordedCfdi: false },
+    );
+
+    if (plan.status !== 'prepared') {
+      throw new Error('Expected a statement part to review');
+    }
+
+    const command = { kind: 'apply-plan', plan: plan.plan } as const;
+
+    failNext('index-before-delivery');
+
+    await expect(runVaultRuntimeCommand(command, a.session({ command }), false, undefined, approve)).rejects.toBe(
+      outage,
+    );
+
+    const { ledger: latest, revision } = await b.ledger.readPersonalSnapshot();
+    const competing = addAccount(latest, crypto.randomUUID(), {
+      name: 'Synthetic second account',
+      currency: 'MXN',
+      openingMinor: '0',
+    });
+
+    await b.ledger.writeObject(head, competing, revision);
+
+    await a.ledger.sync();
+
+    const { changes } = await a.ledger.changes.list();
+    const [copy] = changes;
+
+    expect(copy.state).toBe('to_review');
+
+    await expect(
+      runRetainedChange({ kind: 'changes-reapply', id: copy.id }, a.session, false, approve),
+    ).resolves.toMatchObject({
+      status: 'applied',
+    });
+
+    await expect(a.ledger.read()).resolves.toMatchObject({ imports: [{ id: requestId }] });
+
+    await expect(a.ledger.changes.list()).resolves.toMatchObject({ changes: [] });
+  } finally {
+    await finish();
+  }
+});
 
 it('keeps case-insensitive references together across a part boundary', () => {
   const last = { ...rows[2000], source: { ...importRow.source, reference: 'SYNTHETIC-0' } };
@@ -37,7 +98,9 @@ it('waits after a rate limit, presents unresolved choices and resumes from saved
   client.elicitInput.mockResolvedValueOnce({ action: 'accept' }).mockResolvedValueOnce({ action: 'accept' });
 
   const run = (id = requestId) =>
-    reviewStatementParts({ ...input, requestId: id }, client, '/synthetic', request, invoke);
+    reviewStatementParts({ ...input, requestId: id }, request.signal, invoke, (part, statementPart, retry) =>
+      reviewMcpImport(part, client, '/synthetic', { ...request, statementPart }, retry),
+    );
 
   await expect(run()).resolves.toMatchObject({ error: 'import_decision_required', completedParts: 1, totalParts: 2 });
 

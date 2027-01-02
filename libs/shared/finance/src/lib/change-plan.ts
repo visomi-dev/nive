@@ -157,12 +157,14 @@ const labels: Record<FinanceOperation['kind'], string> = {
   update_shopping_list: 'Update shopping list',
   record_purchase: 'Record purchase',
 };
+const clearOwnerRfcLabel = 'Clear your saved RFC';
 
 export function changePlanSummary({ operations }: ChangePlan): string {
   const counts = new Map<string, number>();
 
   for (const operation of operations) {
-    const label = labels[operation.kind];
+    const label =
+      operation.kind === 'set_owner_rfc' && operation.rfc === null ? clearOwnerRfcLabel : labels[operation.kind];
 
     counts.set(label, (counts.get(label) ?? 0) + 1);
   }
@@ -171,7 +173,13 @@ export function changePlanSummary({ operations }: ChangePlan): string {
 }
 
 export function changePlanListing(plan: ChangePlan, balanceReviews?: ReadonlyMap<number, string>): string[] {
-  return plan.operations.flatMap((operation, index) => balanceReviews?.get(index) ?? operationReview(operation));
+  return plan.operations.flatMap(
+    (operation, index) =>
+      balanceReviews?.get(index) ??
+      (operation.kind === 'set_owner_rfc' && operation.rfc === null
+        ? `${clearOwnerRfcLabel}.`
+        : operationReview(operation)),
+  );
 }
 
 function operationReview(operation: FinanceOperation): string | string[] {

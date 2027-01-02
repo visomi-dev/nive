@@ -17,6 +17,7 @@ import type { z } from 'zod';
 import type { financeData } from './finance-protocol';
 import { formatShopping } from './shopping-cli';
 import { formatSpendingReport } from './spending-report';
+import { formatShoppingComparison } from './shopping-comparison-copy';
 
 type FinanceData = z.infer<typeof financeData>;
 
@@ -350,6 +351,10 @@ export function formatFinanceData(data: FinanceData): string {
     return formatSpendingReport(data);
   }
 
+  if ('shoppingComparison' in data) {
+    return formatShoppingComparison(data.shoppingComparison);
+  }
+
   if ('months' in data) {
     return (
       data.months
@@ -370,6 +375,7 @@ function formatLedgerData(
     | { sources: unknown }
     | { revisions: unknown }
     | { spending: unknown }
+    | { shoppingComparison: unknown }
     | { months: unknown }
     | { next: unknown }
   >,

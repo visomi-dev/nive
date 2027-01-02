@@ -9,7 +9,7 @@ import {
   type DataEnvelope,
 } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
-import { and, asc, eq, inArray, notExists, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, notExists, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { ScopeAccess } from '../access/service';
@@ -23,6 +23,9 @@ export const backupReferenceSchema = z.strictObject({
   digest: encodedBytes(32),
   generation: z.number().int().positive(),
 });
+
+// Reservation rollover only considers the manual queue. History retries have their own lifetime.
+export const historyReclamationDomain = 'history/private-resources';
 
 type StoredEnvelope = typeof vaultSchema.opaqueEvents.$inferSelect.envelope;
 type StagedObjects = { id: string; additionalIds: string[] };
@@ -110,9 +113,11 @@ export class BackupPayloads {
     return staged && staged.expiresAt.getTime() <= Date.now() ? staged : undefined;
   }
 
-  async deleteObject(scopeId: string, id: string): Promise<void> {
+  async deleteObject(scopeId: string, id: string, signal?: AbortSignal): Promise<void> {
     try {
-      await this.requireObjects().delete(this.key(scopeId, id));
+      await (signal
+        ? this.requireObjects().delete(this.key(scopeId, id), signal)
+        : this.requireObjects().delete(this.key(scopeId, id)));
     } catch {
       throw new HttpError(503, 'vault_backup_unavailable');
     }
@@ -227,7 +232,11 @@ export class BackupPayloads {
     }
   }
 
-  async rememberCompacted(context: ScopeAccess, domain: string, removed: { envelope: StoredEnvelope }[]) {
+  async rememberCompacted(
+    context: Pick<ScopeAccess, 'tx' | 'scope'>,
+    domain: string,
+    removed: { envelope: StoredEnvelope }[],
+  ) {
     await context.tx
       .insert(backupReclamation)
       .values(
@@ -241,7 +250,11 @@ export class BackupPayloads {
       .onConflictDoNothing();
   }
 
-  async reclaimable(context: ScopeAccess, domain: string | undefined, limit: number): Promise<string[]> {
+  async reclaimable(
+    context: Pick<ScopeAccess, 'tx' | 'scope'>,
+    domain: string | undefined,
+    limit: number,
+  ): Promise<string[]> {
     const { tx, scope } = context;
     const scoped = (table: typeof opaqueEvents | typeof opaqueUnits | typeof opaqueStreams | typeof backupStaging) =>
       and(eq(table.tenantId, scope.tenantId), eq(table.scopeId, scope.id));
@@ -287,7 +300,7 @@ export class BackupPayloads {
     return ready.map((row) => row.id);
   }
 
-  async acknowledge(context: ScopeAccess, domain: string, ids: string[]) {
+  async acknowledge(context: Pick<ScopeAccess, 'tx' | 'scope'>, domain: string, ids: string[]) {
     const deleted = await context.tx
       .delete(backupReclamation)
       .where(and(this.reclamationScope(context, domain), inArray(backupReclamation.id, ids)))
@@ -369,11 +382,13 @@ export class BackupPayloads {
     return `vault-backups/${scopeId}/${id}`;
   }
 
-  private reclamationScope(context: ScopeAccess, domain?: string) {
+  private reclamationScope(context: Pick<ScopeAccess, 'scope'>, domain?: string) {
     return and(
       eq(backupReclamation.tenantId, context.scope.tenantId),
       eq(backupReclamation.scopeId, context.scope.id),
-      domain === undefined ? undefined : eq(backupReclamation.domain, domain),
+      domain === undefined
+        ? ne(backupReclamation.domain, historyReclamationDomain)
+        : eq(backupReclamation.domain, domain),
     );
   }
 

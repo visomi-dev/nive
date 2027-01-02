@@ -16,7 +16,7 @@ import { syncWriteMembers, VaultError, type DataEnvelope } from '@visomi-stack/s
 import type { PendingWrite, SyncObjectWrite, SyncReplica } from '@visomi-stack/web-frontend-db';
 
 import { VaultHttpError } from './vault-http';
-import { requireNoPendingBatch } from './vault-outbox';
+import { finishLedgerCleanup, requireNoPendingBatch } from './vault-outbox';
 import type { FileVaultStorage } from './vault-storage';
 
 type WriteHousehold = {
@@ -27,11 +27,13 @@ type WriteHousehold = {
   ledger: unknown;
   expectedRevision?: number;
   enabled: boolean;
+  publishedIntent?: boolean;
   open: (envelope: DataEnvelope) => Promise<string>;
   publish: (
     writes: readonly (Omit<SyncObjectWrite, 'expectedRevision'> & { expectedRevision?: number })[],
     cursor?: number,
     blocks?: boolean,
+    phase?: 'stage' | 'publish' | 'retire',
   ) => Promise<void>;
 };
 
@@ -42,9 +44,12 @@ export async function writeHousehold(options: WriteHousehold): Promise<void> {
   requireHouseholdMerchantWrite(saved?.value, ledger as HouseholdLedger);
 
   if (!enabled || (saved && !saved.layout)) {
-    return publish([
-      { objectId: householdLedgerObjectId, text: householdLedgerText(ledger as HouseholdLedger), expectedRevision },
-    ]);
+    return publish(
+      [{ objectId: householdLedgerObjectId, text: householdLedgerText(ledger as HouseholdLedger), expectedRevision }],
+      undefined,
+      false,
+      'publish',
+    );
   }
 
   const revision = saved?.revision ?? 0;
@@ -71,7 +76,7 @@ export async function writeHousehold(options: WriteHousehold): Promise<void> {
 }
 
 async function publishHouseholdBlocks(
-  { storage, replica, id, saved, ledger, open, publish }: WriteHousehold,
+  { storage, replica, id, saved, ledger, open, publish, publishedIntent = false }: WriteHousehold,
   revision: number,
 ) {
   const after = { ...(ledger as HouseholdLedger), version: 3 as const };
@@ -102,25 +107,27 @@ async function publishHouseholdBlocks(
       throw new Error('sync_conflict');
     }
 
-    await publish(batch, cursor, true);
+    await publish(batch, cursor, true, 'stage');
 
     if (cursor !== undefined) {
       cursor += batch.length;
     }
   }
 
-  await publish(plan.publish, cursor, true);
+  await publish(plan.publish, cursor, true, 'publish');
 
-  for (const batch of plan.retire) {
-    const pin = await replica.requireWriter();
-    const latest = await storage.revision(id, householdLedgerObjectId);
+  await finishLedgerCleanup(async () => {
+    for (const batch of plan.retire) {
+      const pin = await replica.requireWriter();
+      const latest = await storage.revision(id, householdLedgerObjectId);
 
-    if (latest !== revision + 1) {
-      break;
+      if (latest !== revision + 1) {
+        break;
+      }
+
+      await publish(batch, pin.cursor, true, 'retire');
     }
-
-    await publish(batch, pin.cursor, true);
-  }
+  }, publishedIntent);
 }
 
 export function legacyHouseholdWriteRevision(

@@ -192,6 +192,7 @@ describe('API executable lifecycle', () => {
 
     await vi.advanceTimersByTimeAsync(0);
 
+    expect(boundary.createApp).toHaveBeenCalledOnce();
     expect(boundary.server.listen).not.toHaveBeenCalled();
     expect(boundary.observability.event).toHaveBeenCalledWith('runtime.failed', 'startup_failed');
     expect(process.exitCode).toBe(1);

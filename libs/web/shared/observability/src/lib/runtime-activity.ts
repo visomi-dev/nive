@@ -13,6 +13,9 @@ export const runtimeCommands = [
   'vault-status',
   'pair',
   'bootstrap',
+  'changes list',
+  'changes reapply',
+  'changes discard',
   'accounts list',
   'accounts add',
   'accounts rename',
@@ -66,6 +69,9 @@ export const runtimeCommands = [
 
 export const runtimeTools = [
   'nive_import_file',
+  'nive_list_unsaved_changes',
+  'nive_reapply_change',
+  'nive_discard_change',
   'nive_list_accounts',
   'nive_add_account',
   'nive_record_valuation',

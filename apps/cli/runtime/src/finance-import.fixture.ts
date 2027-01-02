@@ -4,9 +4,11 @@ import { expect, vi } from 'vitest';
 
 import { financePlanDigest } from './finance-protocol';
 import { type ImportSelections, type RuntimeImportBatch, type RuntimeImportPlan } from './import-plan';
+import { invoiceLinksDigest } from './invoice-link-protocol';
 import type { RuntimeCustody } from './vault-custody';
 import type { VaultHttp } from './vault-http';
 import { VaultLedger } from './vault-ledger';
+import { applyInvoiceLinkParts } from './vault-invoice-links';
 import { type callVault } from './vault-socket';
 import type { FileVaultStorage } from './vault-storage';
 
@@ -80,13 +82,43 @@ export function importFixture() {
     elicitInput: vi.fn().mockResolvedValue({ action: 'decline' }),
   };
   const receivedApproval = vi.fn<(digest: string) => void>();
+  const beforeInvoiceApply = vi.fn<() => Promise<void>>();
   const invoke = vi.fn<typeof callVault>(async (_directory, command, lifetime, approve) => {
     if (command.kind === 'finance-read') {
       return vault.query(command.read);
     }
 
     if (command.kind === 'prepare-import') {
-      return vault.prepareImport(head, command.batch, command.readOnly, command.expectedOwnerRfc);
+      return vault.prepareImport(
+        head,
+        command.batch,
+        command.readOnly,
+        command.expectedOwnerRfc,
+        command.rejectRecordedCfdi,
+      );
+    }
+
+    if (command.kind === 'link-invoices') {
+      const digest = await invoiceLinksDigest(command);
+      const approval = await approve?.({ approvalDigest: digest }, lifetime);
+
+      expect(approval).toBe(digest);
+      receivedApproval(digest);
+
+      return applyInvoiceLinkParts(
+        command,
+        {
+          readPersonalSnapshot: vault.readPersonalSnapshot.bind(vault),
+          writeObject: vault.writeObject.bind(vault),
+          applyImport: async (...args) => {
+            await beforeInvoiceApply();
+
+            return vault.applyImport(...args);
+          },
+        },
+        head,
+        { nextPart: 0, signal: lifetime },
+      );
     }
 
     if (command.kind !== 'apply-plan') {
@@ -119,6 +151,7 @@ export function importFixture() {
     client,
     invoke,
     receivedApproval,
+    beforeInvoiceApply,
     ledger,
     save,
     write,

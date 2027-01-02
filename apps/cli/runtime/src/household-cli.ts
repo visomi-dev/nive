@@ -4,6 +4,7 @@ import { localCalendarDate } from '@nive/finance';
 
 import { runtimeErrorOutcome, runtimeResultOutcome } from './runtime-telemetry';
 import {
+  comparisonRulesJson,
   financeInput,
   historyMonths,
   householdFailure,
@@ -21,6 +22,7 @@ import {
 import { readHouseholdImport } from './household-cli-import';
 import { householdInviteCommand, incompleteInvitation } from './household-invite-protocol';
 import { writeHouseholdResult } from './household-cli-output';
+import { householdProfileCliCommand, householdProfileUsage } from './household-profile-cli';
 import {
   householdBatch,
   householdPurchaseBatch,
@@ -57,6 +59,8 @@ const fields = new Map([
   ['invites', []],
   ['invite', ['email', 'name', 'language']],
   ['invite cancel', ['id']],
+  ['profile create', ['name', 'currency', 'household-name']],
+  ['profile rename', ['name']],
   ['to-pay', ['date']],
   ['accounts', []],
   ['accounts add', accountOptions],
@@ -79,6 +83,7 @@ const fields = new Map([
   ['expense add', expenseFields],
   ['expense edit', expenseFields],
   ['expense void', ['id']],
+  ['expense compare', ['id', 'rules']],
   ['contribution add', contributionFields],
   ['contribution edit', contributionFields],
   ['contribution void', ['id']],
@@ -101,9 +106,10 @@ export const householdUsage =
   'Use nive household spending [--month YYYY-MM] to compare spending, months for activity totals, or members for active participants and available roles. Add --scope <id> to choose a Household.\n' +
   'Use nive household invites, invite --email <email> --name <name> [--language en|es], or invite cancel --id <id>. The link defaults to English. Add --scope <id> or --json. Creating and cancelling require approval.\n' +
   'Use nive household to-pay [--date YYYY-MM-DD] to see pending payments for this half-month and the next.\n' +
+  'Use nive household expense compare --id <expense-id> [--rules <JSON>] to see what changed in a purchase.\n' +
   'Use accounts add --id <uuid> --name <name> [--opening-minor=<signed minor units>] [--opening-date YYYY-MM-DD], accounts edit --id <uuid> with at least one of those fields, or accounts archive --id <uuid>.\n' +
   'Use purchase plan|create|edit|repeat|record|archive|restore|delete or purchase item-add|item-edit|item-remove|item-tick|item-untick with --id <purchase-id> --item-id <item-uuid>. Use --name, --quantity, --unit, --unit-price-minor, and --category <key|automatic> for item details.\n' +
-  'Use recurring list|due|record or recurring add|edit|pause|resume with --id <uuid>. Use --description, --payer, --amount-minor, --day-of-month, and optional --account-id for recurring expense details.';
+  `Use recurring list|due|record or recurring add|edit|pause|resume with --id <uuid>. Use --description, --payer, --amount-minor, --day-of-month, and optional --account-id for recurring expense details.\n${householdProfileUsage}`;
 
 export const householdLedgerGroups = new Set([
   'month',
@@ -112,6 +118,7 @@ export const householdLedgerGroups = new Set([
   'members',
   'invites',
   'invite',
+  'profile',
   'to-pay',
   'accounts',
   'transfer',
@@ -124,7 +131,15 @@ export const householdLedgerGroups = new Set([
   'import',
 ]);
 
-function invitationCommand(name: string, option: (key: string) => string | undefined) {
+function householdManagementCommand(name: string, option: (key: string) => string | undefined) {
+  if (name === 'profile create' || name === 'profile rename') {
+    return householdProfileCliCommand(name === 'profile create' ? 'create' : 'rename', option);
+  }
+
+  if (!name.startsWith('invite')) {
+    return undefined;
+  }
+
   const actions = {
     invites: { action: 'list' },
     invite: { action: 'create', email: option('email'), name: option('name'), language: option('language') },
@@ -174,11 +189,19 @@ export async function parseHouseholdArgs(args: string[], newId = () => crypto.ra
     return wrap(command);
   }
 
-  if (name.startsWith('invite')) {
-    return wrap(invitationCommand(name, option));
+  const management = householdManagementCommand(name, option);
+
+  if (management) {
+    return wrap(management);
   }
 
   switch (name) {
+    case 'expense compare':
+      return read({
+        query: 'shopping-comparison',
+        expenseId: option('id'),
+        rules: comparisonRulesJson(option('rules')),
+      });
     case 'history':
       return read({ query: 'item-history', name: option('name'), months: historyMonths(option('months')) });
     case 'month':
@@ -402,7 +425,7 @@ export async function runHouseholdLedgerCommand(
       reportCliBatchNotice(json),
     );
 
-    writeHouseholdResult(result, json);
+    writeHouseholdResult(result, json, command.command);
 
     finish?.(runtimeResultOutcome(result, signal));
 

@@ -22,6 +22,7 @@ import {
   financeOperation,
   movementFilters,
   movementRecord,
+  maxPersonalImportRows,
   ownerRfc,
   period,
   positiveMinor,
@@ -44,7 +45,9 @@ import {
   runtimeImportPlanSchema,
   type ImportSelections,
 } from './import-plan';
+import { invoiceLinksReply } from './invoice-link-protocol';
 import { reportMinor, spendingMonthSelection, spendingReportSchema } from './spending-report';
+import { personalShoppingComparisonSelection, shoppingComparisonData } from './shopping-comparison-report';
 
 export const budgetSelection = z
   .strictObject({ month: period.optional(), periodKind: budgetPeriodKind.optional(), date: z.iso.date().optional() })
@@ -56,9 +59,14 @@ export const shoppingSelection = z.strictObject({ prefix: shoppingPrefix.optiona
 export const currencyDateSelection = z.strictObject({ currency: currency.optional(), asOf: z.iso.date().optional() });
 export const personalSpendingSelection = spendingMonthSelection.extend({ currency: currency.optional() });
 export const movementSelection = z.strictObject({ movementId: z.uuid() });
+const invoiceFolio = z.uuid();
 
 export const financeQuery = z.discriminatedUnion('query', [
   z.strictObject({ query: z.literal('import-profile') }),
+  z.strictObject({
+    query: z.literal('invoice-folios'),
+    folios: z.array(invoiceFolio).min(1).max(maxPersonalImportRows),
+  }),
   z.strictObject({ query: z.literal('accounts'), asOf: z.iso.date().optional() }),
   currencyDateSelection.extend({ query: z.literal('debts') }),
   debtPlanInput.extend({ query: z.literal('debt-plan') }),
@@ -68,6 +76,7 @@ export const financeQuery = z.discriminatedUnion('query', [
   z.strictObject({ query: z.literal('transactions'), filters: movementFilters }),
   movementSelection.extend({ query: z.literal('transaction-source') }),
   movementSelection.extend({ query: z.literal('transaction-history') }),
+  personalShoppingComparisonSelection.extend({ query: z.literal('shopping-comparison') }),
   personalSpendingSelection.extend({ query: z.literal('spending') }),
   z.strictObject({ query: z.literal('months') }),
   budgetSelection.safeExtend({ query: z.literal('budgets') }),
@@ -91,6 +100,7 @@ export const prepareImportCommand = z.strictObject({
   batch: importBatchInput,
   expectedOwnerRfc: ownerRfc.nullable().optional(),
   readOnly: z.literal(true).optional(),
+  rejectRecordedCfdi: z.literal(true).optional(),
 });
 export const financePlan = z.union([changePlanSchema, runtimeImportPlanSchema]);
 export const applyFinanceCommand = z.strictObject({
@@ -154,6 +164,7 @@ const paymentGroup = z.strictObject({
 });
 
 export const financeData = z.union([
+  shoppingComparisonData,
   z.strictObject({ itemHistory: z.array(expenseItemHistoryResult.extend({ currency })).max(5) }),
   z.strictObject({
     accounts: z.array(accountRecord.extend({ balanceMinor: z.string(), savings: accountSavingsView.optional() })),
@@ -211,7 +222,12 @@ export const financeData = z.union([
 ]);
 
 export const financeReply = z.union([
+  invoiceLinksReply,
   z.strictObject({ status: z.literal('import_profile'), ownerRfc: ownerRfc.nullable() }),
+  z.strictObject({
+    status: z.literal('invoice_folios'),
+    invoiceFolios: z.array(z.strictObject({ folio: invoiceFolio, onExpense: z.boolean() })).max(maxPersonalImportRows),
+  }),
   z.strictObject({ status: z.enum(['ok', 'applied']), data: financeData }),
   z.strictObject({ status: z.literal('approval_required'), summary: z.string(), plan: changePlanSchema.optional() }),
   z.strictObject({ status: z.literal('prepared'), plan: runtimeImportPlanSchema }),
@@ -230,6 +246,7 @@ export function isFinanceCommand(kind: string): boolean {
     'finance-write',
     'apply-plan',
     'prepare-import',
+    'link-invoices',
     'share-household',
     'merchant-read',
     'merchant-write',

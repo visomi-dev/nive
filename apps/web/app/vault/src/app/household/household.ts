@@ -42,12 +42,14 @@ import { HouseholdSaveDeferred, type VaultTarget } from '../db/vault-contracts';
 import { VaultWorkspace } from '../db/vault-workspace';
 import { householdVaultScope } from '../db/vault-resource';
 import { vaultWorkspaceProviders } from '../db/vault-workspace-providers';
+import { VaultSpaceNotice } from '../shared/vault/space-notice/space-notice';
 import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
 import { VaultCeremony } from '../vault/ceremony/vault-ceremony';
 import { VaultUnlock } from '../vault/unlock/vault-unlock';
 import { PinRetirement } from '../vault/pin-reset/pin-retirement/pin-retirement';
 import { PinRecoveryReview } from '../vault/pin-reset/pin-recovery-review/pin-recovery-review';
 import { SpendingCharts } from '../shared/spending-charts/spending-charts';
+import { KeptChangeReview } from '../shared/kept-change-review/kept-change-review';
 import { WorkspaceBackLink } from '../shared/workspace-back-link';
 
 import { HouseholdApi } from './household-api';
@@ -69,8 +71,10 @@ import { HouseholdRecovery } from './members/household-recovery';
     MoreOptions,
     LoadingStatus,
     VaultDevices,
+    VaultSpaceNotice,
     PinRetirement,
     PinRecoveryReview,
+    KeptChangeReview,
     LoadingSkeleton,
     NgTemplateOutlet,
     Button,
@@ -154,7 +158,6 @@ export class Household {
   protected readonly deleteFailed = linkedSignal({ source: () => this.screen(), computation: () => false });
 
   protected readonly screen = computed(() => this.params().get('screen') ?? '');
-
   protected readonly recurringMonth = linkedSignal(() => {
     if (this.screen() === 'expenses/recurring') {
       return householdMonthSchema.safeParse(this.fragment()).data;
@@ -163,6 +166,9 @@ export class Household {
     return undefined;
   });
 
+  protected readonly reviewMemberIds = computed(() =>
+    this.roster.directory() ? this.store.activeMembers().map(({ id }) => id) : undefined,
+  );
   protected readonly spending = computed(() => {
     const ledger = this.store.ledger();
 
@@ -270,6 +276,12 @@ export class Household {
   focusAfterVaultReturn(): void {
     this.focusHeading();
   }
+
+  protected readonly refreshReviewMembers = async () => {
+    await this.roster.refresh();
+
+    return this.roster.failure() ? undefined : this.reviewMemberIds();
+  };
 
   protected selectLedgerMonth(month: string): void {
     if (this.recurringMonth() === undefined) {

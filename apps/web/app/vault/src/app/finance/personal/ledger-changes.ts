@@ -66,7 +66,7 @@ export function ledgerChangeError(error: unknown): string {
   const code = vaultErrorCode(error);
 
   if (code === 'revision-conflict') {
-    return $localize`:@@personalRetryChange:Your data changed on another device. Review the changes and try again with the same form.`;
+    return $localize`:@@personalRetryChange:Your data changed. Review the changes and try again with the same form.`;
   }
 
   if (code === 'locked' || code === 'stale-operation') {

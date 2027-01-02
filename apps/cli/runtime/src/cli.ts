@@ -12,24 +12,34 @@ import { AccountCredentials } from './account-credential';
 import { privatePathTimeoutMessage, runtimeDirectory } from './private-path';
 import { retireAgent } from './start-agent';
 import { financeCommands, financeUsage, runFinanceCommand } from './finance-cli';
+import { fileImportUsage, isFileImportCommand, runFileImportCommand } from './file-import-cli';
+import { invoiceBatchUsage, runInvoiceBatchCommand } from './invoice-batch-cli';
 import { merchantUsage, runMerchantCommand } from './merchant-cli';
-import { ledgerUpgradeMessage, vaultRelinkMessage } from './finance-errors';
+import { changesUsage, runChangesCli } from './changes-client';
+import { changeErrors } from './vault-change-protocol';
+import { financeErrors, ledgerUpgradeMessage, vaultRelinkMessage } from './finance-errors';
 import { householdLedgerGroups, householdUsage, runHouseholdLedgerCommand } from './household-cli';
+import { ownerRfcUsage, runOwnerRfcCommand } from './owner-rfc-cli';
 import { paymentReminderUsage, runPaymentReminderCommand } from './payment-reminder-cli';
 import { commandActivity, runtimeErrorOutcome } from './runtime-telemetry';
 import { runTelemetryCommand } from './telemetry-consent';
-import { runHouseholdCommand, runVaultCommand } from './vault-cli';
+import { accountVaultSpace, runHouseholdCommand, runVaultCommand, showSpaceWarning } from './vault-cli';
 import { agentAvailable, callVault, ReportedBatchNotice } from './vault-socket';
 
 const output = (message: string) => process.stdout.write(`${message}\n`);
 const usage = [
   'Usage: nive login [--email <address>] | status | logout | init | join | unlock [--for <duration>] | lock | vault-status | pair --request <id> | bootstrap --plan <file.json>',
-  'nive household status|link|lock [--scope <id>]',
+  'nive status [--json] | nive vault-status [--json]',
+  'nive household status [--scope <id>] [--json] | nive household link|lock [--scope <id>]',
   'nive household unlock [--scope <id>] [--for <duration>]',
   'nive discard-pending-batch | nive household discard-pending-batch [--scope <id>]',
   'Unlock duration: whole minutes (1m–60m) or 1h.',
   householdUsage,
+  changesUsage,
   financeUsage,
+  fileImportUsage,
+  invoiceBatchUsage,
+  ownerRfcUsage,
   merchantUsage,
   paymentReminderUsage,
   'nive telemetry enable|disable|status',
@@ -147,7 +157,7 @@ async function useStoredSession(origin: string, store: AccountCredentials, logou
   const stored = await store.read();
 
   if (!stored) {
-    return false;
+    return undefined;
   }
 
   if (stored.credential.origin !== origin) {
@@ -165,9 +175,7 @@ async function useStoredSession(origin: string, store: AccountCredentials, logou
     }
 
     if (user && !logout) {
-      output(`Signed in as ${maskedEmail(user.email)} since ${stored.credential.createdAt}.`);
-
-      return true;
+      return { email: maskedEmail(user.email), since: stored.credential.createdAt };
     }
 
     if (user) {
@@ -181,7 +189,7 @@ async function useStoredSession(origin: string, store: AccountCredentials, logou
 
   await store.remove(stored);
 
-  return false;
+  return undefined;
 }
 
 async function logoutRuntime(directory: string, origin: string, store: AccountCredentials, signal: AbortSignal) {
@@ -215,12 +223,26 @@ function requireInitTerminal(args: string[]): void {
 }
 
 function localCommand(args: string[], directory: string, signal: AbortSignal) {
+  if (args[0] === 'changes' || (args[0] === 'household' && args[1] === 'changes')) {
+    return runChangesCli(args, directory, signal);
+  }
+
   if (args[0] === 'merchant') {
     return runMerchantCommand(args.slice(1), directory, signal);
   }
 
   if (args[0] === 'household' && args[1] === 'merchant') {
     return runMerchantCommand(args.slice(2), directory, signal, true);
+  }
+
+  if (args[0] === 'sat') {
+    return args[1] === 'rfc'
+      ? runOwnerRfcCommand(args.slice(2), directory, signal)
+      : runInvoiceBatchCommand(args.slice(1), directory, signal);
+  }
+
+  if (args[0] === 'import' && isFileImportCommand(args.slice(1))) {
+    return runFileImportCommand(args.slice(1), directory, signal);
   }
 
   if (args[0] === 'telemetry') {
@@ -297,6 +319,7 @@ async function runAccountOrVault(cancel: AbortController, directory: string): Pr
       plan: { type: 'string' },
       request: { type: 'string' },
       scope: { type: 'string' },
+      json: { type: 'boolean' },
     },
     allowPositionals: true,
   });
@@ -312,7 +335,7 @@ async function runAccountOrVault(cancel: AbortController, directory: string): Pr
     'discard-pending-batch',
   ].includes(command);
   const account = ['login', 'status', 'logout'].includes(command);
-  const { email, ...options } = values;
+  const { email, json, ...options } = values;
   const { signal } = cancel;
 
   if (command === 'household') {
@@ -323,6 +346,7 @@ async function runAccountOrVault(cancel: AbortController, directory: string): Pr
     positionals.length !== 1 ||
     (!vault && !account) ||
     (email !== undefined && command !== 'login') ||
+    (json !== undefined && command !== 'status' && command !== 'vault-status') ||
     (account && Object.values(options).some((value) => value !== undefined))
   ) {
     throw new Error('usage');
@@ -332,8 +356,19 @@ async function runAccountOrVault(cancel: AbortController, directory: string): Pr
   const store = await AccountCredentials.open(directory, signal);
 
   if (vault) {
-    return runVaultCommand(command, options, { directory, origin, signal, output });
+    return runVaultCommand(command, { ...options, json }, { directory, origin, signal, output });
   }
+
+  return runAccount(command, { email, json }, { directory, origin, store }, cancel);
+}
+
+async function runAccount(
+  command: string,
+  { email, json }: { email?: string; json?: boolean },
+  { directory, origin, store }: { directory: string; origin: string; store: AccountCredentials },
+  cancel: AbortController,
+) {
+  const { signal } = cancel;
 
   if (command === 'logout') {
     return logoutRuntime(directory, origin, store, signal);
@@ -342,6 +377,20 @@ async function runAccountOrVault(cancel: AbortController, directory: string): Pr
   const signedIn = await useStoredSession(origin, store, false, signal);
 
   if (signedIn) {
+    if (!json) {
+      output(`Signed in as ${signedIn.email} since ${signedIn.since}.`);
+    }
+
+    if (command === 'status') {
+      const fields = await accountVaultSpace(directory, signal);
+
+      if (json) {
+        output(JSON.stringify({ status: 'signed_in', ...signedIn, ...fields }));
+      } else {
+        showSpaceWarning(fields, output);
+      }
+    }
+
     return 0;
   }
 
@@ -355,14 +404,24 @@ async function runAccountOrVault(cancel: AbortController, directory: string): Pr
     return login(new AccountClient(origin), store, address, signal);
   }
 
-  output('Signed out.');
+  output(json ? JSON.stringify({ status: 'signed_out' }) : 'Signed out.');
 
   return 0;
 }
 
 async function runHousehold(
   positionals: string[],
-  { scope, for: duration, ...other }: Record<string, string | undefined>,
+  {
+    scope,
+    for: duration,
+    json,
+    ...other
+  }: {
+    scope?: string;
+    for?: string;
+    json?: boolean;
+    [key: string]: string | boolean | undefined;
+  },
   directory: string,
   signal: AbortSignal,
 ) {
@@ -374,10 +433,11 @@ async function runHousehold(
 
   await AccountCredentials.open(directory, signal);
 
-  return runHouseholdCommand(positionals[1], { scope, for: duration }, { directory, origin, signal, output });
+  return runHouseholdCommand(positionals[1], { scope, for: duration, json }, { directory, origin, signal, output });
 }
 
 const messages = new Map([
+  ...changeErrors,
   ['usage', usage],
   [
     'account_mismatch',
@@ -466,7 +526,8 @@ void run(cancel)
       return;
     }
 
-    const message = error instanceof Error ? messages.get(error.message) : undefined;
+    const message =
+      error instanceof Error ? (messages.get(error.message) ?? financeErrors.get(error.message)) : undefined;
 
     process.stderr.write(
       `${message ?? 'Nive could not complete the command. Check the origin, connection and runtime directory.'}\n`,

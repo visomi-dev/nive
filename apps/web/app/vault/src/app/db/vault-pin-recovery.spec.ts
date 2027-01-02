@@ -1,6 +1,7 @@
 import { keyDomainId, VaultError } from '@visomi-stack/shared-db';
 import { createPinMethodId, deviceCustodyContext, PinUnlock } from '@visomi-stack/web-frontend-db';
 
+import { hasKeptChangeDetails } from './kept-change-storage';
 import { pendingVaultPinRetirements } from './vault-pin-recovery';
 import {
   binding,
@@ -39,6 +40,24 @@ it('normalizes valid words, reports pending generations, and leaves both stores 
   expect(pin.every((byte) => byte === 0)).toBe(true);
   f.expectReadOnly();
 });
+
+it('warns about retiring review details without blocking or discarding a pending write', async () => {
+  const f = await environment();
+
+  f.state.reviewCopy = true;
+
+  const prepared = await f.ready();
+
+  await expect(hasKeptChangeDetails(f.replica, binding)).resolves.toBe(true);
+
+  expect(f.removeLocalDrafts).not.toHaveBeenCalled();
+
+  await expect(prepared.commit(newPin())).resolves.toMatchObject({ status: 'committed' });
+
+  expect(f.removeLocalDrafts).not.toHaveBeenCalled();
+
+  await expect(f.pending()).resolves.toBe(fixture.pending);
+}, 30_000);
 
 it('rejects wrong words, another account and another scope before any write', async () => {
   const f = await environment();

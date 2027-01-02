@@ -48,9 +48,14 @@ export const sourceTags = {
   'apps/web/app-e2e/auth/support/household.ts': ['@household'],
   'apps/web/app-e2e/auth/support/short-signup.ts': ['@welcome', '@passkeys'],
   [personalImportFixtures]: ['@personal-import', '@pairing'],
-  '{apps/cli/runtime,libs/backend/assistant-import}/**': ['@runtime', '@onboarding-agent', '@personal-import'],
+  '{apps/cli/runtime/**/!(vault-space-status.ts),libs/backend/assistant-import/**}': [
+    '@runtime',
+    '@onboarding-agent',
+    '@personal-import',
+  ],
   'apps/cli/runtime/src/household{-*.ts,.spec.ts}': ['@household', '@runtime'],
-  'apps/cli/runtime/src/vault-protocol.ts': ['@household', '@runtime'],
+  'apps/cli/runtime/src/vault-space-status.ts': ['@vault-status'],
+  'apps/cli/runtime/src/vault-{command,protocol}.ts': ['@household', '@runtime'],
   'apps/cli/runtime/src/vault-keychain.ts': ['@runtime'],
   'apps/cli/runtime/src/mcp-session.ts': ['@runtime'],
   'apps/cli/runtime/src/exported-plan.ts': ['@runtime'],
@@ -82,10 +87,13 @@ export const sourceTags = {
     '@google',
   ],
   'libs/shared/finance/**': personalTags,
-  'libs/shared/finance/src/lib/{shopping-categories,shopping-category-vocabulary}.ts': ['@household'],
+  'libs/shared/finance/src/lib/shopping-{categories,category-vocabulary,comparison}.ts': ['@household'],
   'libs/shared/household/**': ['@household'],
   'apps/web/app/src/app/household/**': ['@household'],
   'apps/web/api/src/household/**': ['@household'],
+  '{apps/web/api/src/household/runtime-invites,libs/shared/household/src/lib/runtime-household-invites}.ts': [
+    '@runtime',
+  ],
 
   'apps/web/app/auth/src/app/auth/passkeys/enroll/**': ['@passkeys'],
   'apps/web/app/auth/src/app/auth/passkeys/sign-in/**': ['@sign-in'],
@@ -204,7 +212,10 @@ export const sourceTags = {
   'apps/web/app/vault/src/app/finance/**': ['@personal', '@personal-import'],
   'apps/web/app/vault/src/app/db/deferred-recovery*.ts': ['@welcome', '@recovery', '@personal', '@personal-import'],
   'apps/web/app/vault/src/app/vault/ceremony/recovery-reminder.*': ['@welcome', '@recovery', '@personal'],
-  'apps/web/app/vault/src/app/{db,shared}/**': vaultTags,
+  'apps/web/app/vault/src/app/db/{vault-space-notices,vault-space-usage-request}.ts': ['@vault-space'],
+  'apps/web/app/vault/src/app/shared/vault/space-notice/**': ['@vault-space'],
+  'apps/web/app/vault/src/app/db/**/!(vault-space-notices.ts|vault-space-usage-request.ts)': vaultTags,
+  'apps/web/app/vault/src/app/shared/{!(vault),vault/!(space-notice)}{,/**}': vaultTags,
   'apps/web/app/vault/src/app/shared/workspace-*': ['@household', '@shell', '@personal', '@i18n'],
   'apps/web/app/vault/src/app/vault/**': vaultTags,
   'apps/web/app/vault/src/app/vault/{devices/**,vault-page.*,vault-routes.ts,vault-selection.ts}': [
@@ -279,6 +290,7 @@ export const sourceTags = {
     '@household',
   ],
   'apps/web/api/src/db/{records,operation-time}.ts': ['@sync', '@pairing', '@recovery', '@backup'],
+  'apps/web/api/src/db/{vault-space-switch,vault-space-usage}.ts': ['@vault-space', '@vault-status'],
   'apps/web/api/src/db/{router,contracts,composition*,maintenance,vault-product}.ts': [...vaultTags],
   'apps/web/app/vault/src/app/db/vault-workspace-product.ts': [...vaultTags],
   'apps/web/api/src/db/sync-activity.ts': ['@runtime', '@personal', '@sync'],
@@ -291,6 +303,7 @@ export const sourceTags = {
   'apps/web/api/tests/integration/replace-passkey.integration.spec.ts': ['@passkeys', '@household', '@vault-unlock'],
   'apps/web/api/tests/integration/household-blocks.integration.spec.ts': ['@household', '@sync'],
   'apps/web/api/tests/integration/household-recovery.integration.spec.ts': ['@household', '@recovery', '@runtime'],
+  'apps/web/api/tests/integration/household-runtime-invites.integration.spec.ts': ['@household', '@runtime'],
   'apps/web/api/tests/integration/vault-objects-compaction.integration.spec.ts': ['@sync', '@backup', '@household'],
   'apps/web/gateway/src/*': ['@gateway'],
   'apps/web/gateway/src/{document-paths,web-origins}.ts': [
@@ -354,6 +367,7 @@ export const sourceTags = {
 
   'libs/shared/db/src/lib/pairing-code-contract.ts': ['@pairing'],
   'libs/shared/db/src/lib/backup-contract.ts': ['@backup'],
+  'libs/shared/db/src/lib/vault-space-usage.ts': ['@vault-space', '@vault-status'],
   'libs/shared/db/src/lib/payment-reminders.ts': ['@shell', '@personal', '@runtime'],
   'libs/shared/db/src/lib/sync-activity*.ts': ['@runtime', '@personal', '@sync'],
   'libs/shared/db/src/lib/{assistant-job-key-kind,crypto-contract,device-contract,membership*,recovery-copy,sync-contract,vault-contract,vault-product,vault-workspace}.ts':
