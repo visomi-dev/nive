@@ -28,6 +28,7 @@ import type { VaultSession } from '../shared/vault/vault-session';
 import { VaultUnlockPaused } from '../shared/db/vault-retry';
 import type { DatabaseHttp } from '../shared/db/http';
 
+import { removeUnlinkedReviewCopies } from './kept-change-storage';
 import { vaultLocalKey, rosterSchema, type VaultTarget } from './vault-contracts';
 import { rollbackVaultDenial } from './vault-workspace-product';
 import { checkMembership, matchesCurrentDevice, type VaultRoster } from './example-membership';
@@ -285,6 +286,8 @@ async function retireRevokedCustody(
     signal.throwIfAborted();
 
     await local.deleteWorkspace(previous, next.key.generation);
+
+    await removeUnlinkedReviewCopies(database, previous, signal).catch(() => undefined);
   } finally {
     local.close();
   }

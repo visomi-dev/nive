@@ -2,19 +2,11 @@ import { maxPersonalImportCandidates, type ImportReconciliationRow } from '@nive
 
 import type { RuntimeImportBatch, RuntimeImportPlan } from './import-plan';
 import type { BatchInvoice, InvoiceBatch } from './invoice-batch';
+import type { InvoiceCandidate } from './invoice-link-protocol';
 import type { CallPersonalVault } from './vault-socket';
 
 export type InvoiceVault = { directory: string; signal: AbortSignal; invoke: CallPersonalVault; ownerRfc: string };
-export type InvoiceCandidate = {
-  id: string;
-  accountId: string;
-  accountName: string;
-  date: string;
-  amountMinor: string;
-  note: string;
-  hasInvoice: boolean;
-  bankReferences?: string[];
-};
+export type { InvoiceCandidate } from './invoice-link-protocol';
 export type InvoiceProposal = { invoice: BatchInvoice; candidates: InvoiceCandidate[] };
 
 type AccountMatches = {
@@ -33,11 +25,7 @@ export function invoiceGroup(
   return { account: { id: accountId }, budgets: [], rows: invoices.map(({ row }) => row) };
 }
 
-export function prepareInvoiceGroups(
-  vault: InvoiceVault,
-  groups: RuntimeImportBatch['groups'],
-  options?: { rejectRecordedCfdi: true },
-) {
+export function prepareInvoiceGroups(vault: InvoiceVault, groups: RuntimeImportBatch['groups']) {
   vault.signal.throwIfAborted();
 
   return vault.invoke(
@@ -47,7 +35,6 @@ export function prepareInvoiceGroups(
       batch: { requestId: crypto.randomUUID(), groups },
       expectedOwnerRfc: vault.ownerRfc,
       readOnly: true,
-      ...options,
     },
     vault.signal,
   );
@@ -75,6 +62,7 @@ export function invoiceCandidate(
     amountMinor: target.amountMinor ?? row.amountMinor,
     note: target.note,
     hasInvoice: Boolean(target.cfdiReferences?.length),
+    ...(target.cfdiReferences?.length && { cfdiReferences: target.cfdiReferences }),
     ...(target.bankReferences?.length && { bankReferences: target.bankReferences }),
   };
 }

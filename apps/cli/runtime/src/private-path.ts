@@ -210,7 +210,7 @@ export async function syncDirectory(directory: string): Promise<void> {
 
 export async function writePrivateFile(
   path: string,
-  contents: Uint8Array | string,
+  contents: Uint8Array | string | Iterable<string>,
   signal?: AbortSignal,
 ): Promise<void> {
   const file = await openNewPrivateFile(path, signal);

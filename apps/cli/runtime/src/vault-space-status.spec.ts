@@ -3,8 +3,10 @@ import { vaultLocalKey } from '@visomi-stack/shared-db';
 import { expect, it, vi } from 'vitest';
 
 import { readVaultSpaceStatus } from './vault-space-status';
+import { runVaultRuntimeCommand } from './vault-command';
 import { VaultHttpError, vaultPath, type VaultHttp } from './vault-http';
 import type { RuntimeCustody } from './vault-custody';
+import { openQueuedChange } from './vault-queued-change.fixture';
 import type { Enrollment } from './vault-storage';
 
 const usage = (usedBytes: number) => ({ usedBytes, limitBytes: 1000, historyCleanupEnabled: true });
@@ -68,4 +70,30 @@ it('drops an optional read whose deadline has elapsed before sending', async () 
   ).resolves.toEqual({});
 
   expect(request).not.toHaveBeenCalled();
+});
+
+it.each(['Personal', 'Household'] as const)('includes space and the usual status fields for %s', async (space) => {
+  const { a, finish } = await openQueuedChange(space);
+  const household = space === 'Household';
+  const fields = { space: { usedBytes: 840, limitBytes: 1000 }, spaceWarning: 'Synthetic space warning' };
+  const readSpace = vi.fn(async () => fields);
+  const session = { ...a.session(), readSpace };
+  const counts = household ? {} : { accounts: 1, transactions: 0, budgets: 0 };
+
+  try {
+    await expect(runVaultRuntimeCommand({ kind: 'vault-status' }, session, household)).resolves.toEqual({
+      status: 'unlocked',
+      ...counts,
+    });
+
+    expect(readSpace).not.toHaveBeenCalled();
+
+    await expect(
+      runVaultRuntimeCommand({ kind: 'vault-status', space: 'include' }, session, household),
+    ).resolves.toEqual({ status: 'unlocked', ...counts, ...fields });
+
+    expect(readSpace).toHaveBeenCalledOnce();
+  } finally {
+    await finish();
+  }
 });

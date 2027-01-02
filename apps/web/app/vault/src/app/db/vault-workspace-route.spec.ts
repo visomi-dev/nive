@@ -139,6 +139,8 @@ function fixture(
     ready,
     conflict: signal(false),
     batchOutcomeUnknown: () => false,
+    competingSave: () => false,
+    keptLedgerCopy: () => undefined,
     syncQuotaRejected: () => false,
     pinRetirement: () => null,
     pinRecoveryConflict: () => null,
@@ -619,7 +621,10 @@ it('keeps typed values through a Household conflict and saves both members’ en
 
   await submit();
 
-  expect(harness.routeNativeElement?.textContent).toContain('Load the synced version before editing again.');
+  expect(harness.routeNativeElement?.textContent).toContain(
+    'We couldn’t verify what changed. You can discard the local copy.',
+  );
+
   expect(store().ledger()?.expenses).toEqual([remote]);
   expect(input('amount').value).toBe('30.75');
   expect(input('description').value).toBe('Synthetic local expense');

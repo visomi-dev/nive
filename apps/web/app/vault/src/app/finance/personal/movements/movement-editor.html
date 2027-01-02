@@ -12,7 +12,7 @@
   @if (latest(); as current) {
     <p appUI role="status" class="wrap-anywhere">
       @if (current.voided) {
-        <ng-container i18n="@@personalEditVoided">This movement was voided on another device.</ng-container>
+        <ng-container i18n="@@personalEditVoided">This movement was voided.</ng-container>
       } @else {
         <ng-container i18n="@@personalEditUpdated">
           This movement has changed. Review the latest values in the movement list before saving your draft.

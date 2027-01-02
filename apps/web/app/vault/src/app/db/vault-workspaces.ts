@@ -22,6 +22,7 @@ import { retryVaultRequest } from '../shared/db/vault-retry';
 import { vaultSetupReturn } from '../vault/vault-navigation';
 import { vaultStorageKey } from '../shared/storage/local-data';
 
+import { removeUnlinkedReviewCopies } from './kept-change-storage';
 import { recoveryDeferralStatus } from './deferred-recovery';
 import { findDirectoryWorkspace, preferWorkspace, selectPinPeer } from './vault-workspace-selection';
 import {
@@ -304,6 +305,8 @@ export class VaultWorkspaces {
 
     try {
       await storage.deleteWorkspace(binding);
+
+      await removeUnlinkedReviewCopies(this.database, binding, abortSignal).catch(() => undefined);
     } finally {
       storage.close();
     }

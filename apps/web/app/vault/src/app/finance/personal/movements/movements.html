@@ -86,12 +86,14 @@
     <h2 appUI uiSize="md" id="personal-movements-title" i18n="@@personalMovements">Movements</h2>
   }
 
-  <p appUI role="status" [class.sr-only]="!saved() && !saving()">
+  @let savedStatus = workspace.privateResource.conflict() ? null : saved();
+
+  <p appUI role="status" [class.sr-only]="!savedStatus && !saving()">
     @if (saving()) {
       <ng-container i18n="@@vaultSyncInProgress">Syncing your data…</ng-container>
-    } @else if (saved() === 'add_transaction') {
+    } @else if (savedStatus === 'add_transaction') {
       <ng-container i18n="@@personalMovementSaved">Movement saved.</ng-container>
-    } @else if (saved()) {
+    } @else if (savedStatus) {
       <ng-container i18n="@@personalSaved">Saved to your data.</ng-container>
     }
   </p>

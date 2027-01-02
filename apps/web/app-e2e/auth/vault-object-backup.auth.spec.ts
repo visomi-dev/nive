@@ -1,37 +1,9 @@
-import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
-
-import { localCalendarDate, personalLedgerObjectId } from '@nive/finance';
-import type { BrowserContext, Page, Request } from '@playwright/test';
-import { backupS3Client } from '@visomi-stack/dev-testing/s3';
-import {
-  dataEnvelopeSchema,
-  deviceProofSchema,
-  serializeDataEnvelope,
-  syncBatchSchema,
-  syncProtocolOfferSchema,
-  syncPushReceiptSchema,
-  type DataEnvelope,
-} from '@visomi-stack/shared-db';
-import { Pool } from 'pg';
-import { io } from 'socket.io-client';
+import { personalLedgerObjectId } from '@nive/finance';
 import { readMailCode } from '@visomi-stack/dev-testing';
+import { deviceProofSchema } from '@visomi-stack/shared-db';
 
-import {
-  seedLedgerMovement,
-  personalTopic,
-  createLedgerAccount,
-  expectLedgerAccount,
-  ledgerAccount,
-  openPersonal,
-  openPersonalVaultDetails,
-  publishLedgerAccount,
-  vaultSync,
-} from './support/ledger';
 import {
   authClientHeaders,
-  saveRecoveryWords,
   expect,
   expectLockedHome,
   test,
@@ -41,251 +13,51 @@ import {
   waitForRequestWindow,
   createAccountPasskey,
 } from './support/fixtures';
-
-function persistenceRequestBody(request: Request): string {
-  return request.url().includes('/api/vault/') ? (request.postData() ?? '') : '';
-}
-
-async function replicaLedger(page: Page) {
-  return page.evaluate(async () => {
-    const databases = await indexedDB.databases();
-    const name = databases.find((database) => database.name?.startsWith('visomi-sync:'))?.name;
-
-    if (!name) {
-      return { outbox: [], units: [] };
-    }
-
-    const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(name);
-
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    const read = <T>(store: string) =>
-      new Promise<T[]>((resolve, reject) => {
-        const request = database.transaction(store).objectStore(store).getAll();
-
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-
-    try {
-      const [outbox, units] = await Promise.all([read<unknown>('outbox'), read<DataEnvelope>('units')]);
-
-      return { outbox, units };
-    } finally {
-      database.close();
-    }
-  });
-}
-
-async function backupObjects(scopeId: string, envelopes: DataEnvelope[]) {
-  const directory = process.env['E2E_TELEMETRY_DIR']!;
-  const [database, storage] = await Promise.all([
-    readFile(join(directory, 'database.json'), 'utf8'),
-    readFile(join(directory, 's3.json'), 'utf8'),
-  ]);
-  const pool = new Pool({ connectionString: JSON.parse(database).url as string });
-  const s3 = backupS3Client(JSON.parse(storage).endpoint as string);
-
-  try {
-    const { rows } = await pool.query<{ id: string | null; cursor: number; envelope: { id: string }; bytes: number }>(
-      `
-      select id, cursor, envelope, bytes from vault_opaque_units where scope_id = $1
-      union all select null, cursor, envelope, bytes from vault_opaque_events where scope_id = $1
-    `,
-      [scopeId],
-    );
-
-    expect(rows).toHaveLength(2 * envelopes.length);
-    const objects = await Promise.all(
-      envelopes.map(async (envelope) => {
-        const { objectId } = envelope.context;
-        const unit = rows.find(({ id }) => id === objectId);
-
-        expect(unit, `Current backup reference for ${objectId}`).toBeDefined();
-        const wire = serializeDataEnvelope(envelope);
-        const reference = {
-          format: 'vault-object',
-          version: 1,
-          id: unit!.envelope.id,
-          digest: createHash('sha256').update(wire).digest('base64url'),
-          generation: envelope.context.key.generation,
-        };
-        const stored = { cursor: unit!.cursor, envelope: reference, bytes: Buffer.byteLength(wire) };
-
-        expect(unit).toEqual({ id: objectId, ...stored });
-        expect(rows.filter(({ id, cursor }) => id === null && cursor === stored.cursor)).toEqual([
-          { id: null, ...stored },
-        ]);
-        const key = `vault-backups/${scopeId}/${reference.id}`;
-        const result = await s3('GET', key);
-        const body = await result.text();
-
-        expect(body).toBe(wire);
-
-        return { objectId, key, wire };
-      }),
-    );
-
-    return { objects, s3 };
-  } finally {
-    await pool.end();
-  }
-}
-
-async function rejectLoginOnlyWatch(context: BrowserContext, origin: string) {
-  const cookies = await context.cookies(origin);
-  const socket = io(`${origin}/vault`, {
-    autoConnect: false,
-    reconnection: false,
-    transports: ['websocket'],
-    extraHeaders: { origin, cookie: cookies.map(({ name, value }) => `${name}=${value}`).join('; ') },
-  });
-
-  try {
-    const result = await new Promise<string>((resolve) => {
-      socket.once('connect_error', (error) => resolve(error.message));
-      socket.once('connect', () => resolve('connected'));
-      socket.connect();
-    });
-
-    expect(result).toBe('device_approval_required');
-  } finally {
-    socket.disconnect();
-  }
-}
+import {
+  personalTopic,
+  expectLedgerAccount,
+  ledgerAccount,
+  openPersonal,
+  openPersonalVaultDetails,
+  publishLedgerAccount,
+  vaultSync,
+} from './support/ledger';
+import { backUpOfflineLedger, rejectLoginOnlyWatch, replicaLedger } from './support/vault-object-backup';
 
 test(
   'backs up the personal ledger to private object storage and restores it only after recipient pairing',
   { tag: '@backup' },
   async ({ page, context, browser, browserName }, info) => {
-    // eslint-disable-next-line playwright/no-skipped-test
-    test.skip(
-      browserName !== 'chromium',
-      'Requires Chromium CDP and a virtual WebAuthn PRF authenticator for the recipient',
-    );
     test.slow();
 
-    await context.setExtraHTTPHeaders(authClientHeaders());
+    const backup = await backUpOfflineLedger(page, context);
 
-    await context.addInitScript(() => {
-      Object.defineProperty(window, 'PublicKeyCredential', { value: undefined, configurable: true });
-    });
+    expect(backup.activity.exposedSecret).toBe(false);
 
-    const note = 'SYNTHETIC_VAULT_BACKUP_SAME_NOTE';
-    const nextNote = `${note}_SECOND`;
-    const offlineNote = `${note}_WHILE_LOCKED`;
-    const movementAccount = `${note}_CASH`;
-    const movementNote = `${note}_EXPENSE`;
-    const movement = (p: Page) =>
-      p
-        .getByRole('list', { name: 'Movement list' })
-        .locator('[data-movement-row]')
-        .filter({ has: p.getByText(movementNote, { exact: true }) });
-    const pin = '048261';
-    let exposedSecret = false;
-    let uploads = 0;
-    const observe = (request: Request) => {
-      const payload = persistenceRequestBody(request);
-
-      exposedSecret ||= payload.includes(note) || /"048261"|"(?:pin|prf|methodId|secret)"\s*:/.test(payload);
-      uploads += Number(request.url().endsWith('/sync/push'));
-    };
-
-    page.on('request', observe);
-    const email = await signup(page);
-
-    await page.goto('/app/en/vault');
-
-    const panel = page.locator('app-vault-page');
-
-    await expect(page.getByRole('heading', { name: 'Vaults', level: 1 })).toBeVisible();
-
-    await panel.getByRole('button', { name: 'Set up my vault' }).click();
-
-    await panel.getByRole('button', { name: 'Use a PIN' }).click();
-
-    await panel.getByLabel('Your PIN', { exact: true }).fill(pin);
-
-    await panel.getByLabel('Repeat your PIN', { exact: true }).fill(pin);
-
-    await panel.getByRole('button', { name: 'Create PIN' }).click();
-
-    await saveRecoveryWords(page);
-
-    const workspace = new URL(page.url());
-
-    await openPersonal(page).click();
-
-    await personalTopic(page, 'accounts');
-
-    await expect(vaultSync(page)).toHaveText('Your data is synced');
-
-    await personalTopic(page, 'movements');
-
-    await context.setOffline(true);
-
-    await createLedgerAccount(page, note);
-
-    await createLedgerAccount(page, movementAccount);
-
-    await seedLedgerMovement(page, movementAccount, {
-      kind: 'expense',
-      date: localCalendarDate(),
-      amountMinor: '1234',
-      note: movementNote,
-    });
-
-    await personalTopic(page, 'movements');
-
-    await expect(movement(page)).toContainText('$12.34');
-
-    await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Waiting for backup');
-
-    const source = await replicaLedger(page);
-
-    expect(source.units).toEqual([]);
-    expect(source.outbox).toHaveLength(1);
-    const draft = dataEnvelopeSchema.parse(source.outbox[0]);
-
-    expect(draft.context.objectId).toBe(personalLedgerObjectId);
-    expect(draft.algorithm).toBe('A256GCM');
-    expect(JSON.stringify(draft)).not.toContain(note);
-
-    const [push] = await Promise.all([
-      page.waitForResponse((candidate) => candidate.url().endsWith('/sync/push')),
-      context.setOffline(false),
-    ]);
-    const request = push.request();
-    const uploaded = syncBatchSchema.extend({ protocols: syncProtocolOfferSchema }).parse(request.postDataJSON());
-
-    expect(uploaded.protocols).toEqual([2]);
-    const envelopes = uploaded.writes.map(({ envelope }) => envelope);
-
-    expect(envelopes).toHaveLength(2);
-    const index = envelopes.find((envelope) => envelope.context.objectId === personalLedgerObjectId);
-
-    expect(index?.context.revision).toBe(draft.context.revision);
-    for (const envelope of envelopes) {
-      expect(envelope.algorithm).toBe('A256GCM');
-      expect(serializeDataEnvelope(envelope)).not.toContain(note);
+    // eslint-disable-next-line playwright/no-conditional-in-test -- Recipient pairing uses Chromium CDP.
+    if (browserName !== 'chromium') {
+      return;
     }
 
-    expect(push.ok()).toBe(true);
-    const receiptBody: unknown = await push.json();
-    const receipt = syncPushReceiptSchema.parse(receiptBody);
-
-    await expect(page.locator('app-vault-sync-indicator [data-sync-status]')).toHaveText('Your data is synced');
-
-    const attemptsBeforePairing = uploads;
-
-    const committed = await replicaLedger(page);
-
-    expect(committed.units).toHaveLength(envelopes.length);
-    expect(committed.units).toEqual(expect.arrayContaining(envelopes));
-    expect(committed.outbox).toEqual([]);
-    const { objects, s3 } = await backupObjects(workspace.searchParams.get('scopeId')!, envelopes);
+    const {
+      activity,
+      attemptsBeforePairing,
+      committed,
+      email,
+      movement,
+      movementAccount,
+      nextNote,
+      note,
+      objects,
+      observe,
+      offlineNote,
+      panel,
+      pin,
+      receipt,
+      request,
+      s3,
+      workspace,
+    } = backup;
     const block = objects.find(({ objectId }) => objectId !== personalLedgerObjectId)!;
     const emptyReplica = { outbox: [], units: [] };
 
@@ -711,8 +483,8 @@ test(
 
       expect(fits).toBe(true);
 
-      expect(uploads).toBe(attemptsBeforePairing + 2);
-      expect(exposedSecret).toBe(false);
+      expect(activity.uploads).toBe(attemptsBeforePairing + 2);
+      expect(activity.exposedSecret).toBe(false);
     } finally {
       await Promise.all([recipientContext.close(), outsiderContext.close()]);
     }

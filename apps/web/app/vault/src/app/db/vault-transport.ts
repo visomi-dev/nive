@@ -206,6 +206,7 @@ export type VaultWriteConflict = {
   quota?: boolean;
   recovery?: true;
   revisionConflict?: true;
+  competingSave?: boolean;
 };
 
 export async function openReplicaObject(
@@ -278,11 +279,11 @@ export async function synchronizeVaultReplica({
     current();
 
     if (pending && isPendingWriteConflict(error)) {
-      const outcomeUnknown = await batchOutcomeUnknown(storage, id, pending);
+      const conflict = await describeVaultConflict(storage, id, objectId, pending, error);
 
       current();
 
-      onConflict(vaultWriteConflict(pending.operationId, outcomeUnknown, error));
+      onConflict(conflict);
     }
 
     throw error instanceof SyncBatchRejected ? error.cause : error;
@@ -297,6 +298,32 @@ export async function synchronizeVaultReplica({
     cursor: pin ? pin.cursor : null,
     envelope: value,
   };
+}
+
+async function describeVaultConflict(
+  storage: IndexedDbReplicaStorage,
+  id: string,
+  objectId: string,
+  pending: PendingWrite,
+  error: unknown,
+): Promise<VaultWriteConflict> {
+  const unknown = await batchOutcomeUnknown(storage, id, pending);
+  const conflict = vaultWriteConflict(pending.operationId, unknown, error);
+  const saved = await (!unknown && !conflict.quota && competingSave(storage, id, objectId, pending));
+
+  return saved ? { ...conflict, competingSave: true } : conflict;
+}
+
+async function competingSave(storage: IndexedDbReplicaStorage, id: string, objectId: string, pending: PendingWrite) {
+  const root = syncWriteMembers(pending).find(({ envelope }) => envelope.context.objectId === objectId);
+
+  if (!root) {
+    return false;
+  }
+
+  const committed = await storage.revision(id, objectId);
+
+  return committed > root.expectedRevision;
 }
 
 function vaultWriteConflict(operationId: string, outcomeUnknown: boolean, error: unknown): VaultWriteConflict {

@@ -340,6 +340,20 @@ it.each([false, true])('reports a locked vault without asking for approval (agen
   expect(client.elicitInput).not.toHaveBeenCalled();
 });
 
+it('directs a kept pending change to its own review before asking for approval', async () => {
+  const command = vi.spyOn(socket, 'callVault').mockResolvedValue({ status: 'kept_change_pending' });
+  const request = { requestId: 1, signal: new AbortController().signal };
+  const { client } = approvalForm();
+
+  await expect(runVaultTool(discardTool, {}, client, directory, request)).resolves.toMatchObject({
+    status: 'kept_change_pending',
+    message: expect.stringContaining('nive_discard_change'),
+  });
+
+  expect(client.elicitInput).not.toHaveBeenCalled();
+  expect(command).toHaveBeenCalledOnce();
+});
+
 it('reports no pending changes without asking for approval', async () => {
   const command = vi.spyOn(socket, 'callVault').mockResolvedValue({ status: 'no_pending_batch' });
   const request = { requestId: 1, signal: new AbortController().signal };

@@ -23,6 +23,9 @@ contains the clean-clone commands, results and pending device checks.
 
 - [Web and Vault](docs/vault.md) covers setup, unlock, syncing, device approval and recovery.
 - [Nive runtime](docs/runtime.md) covers the `nive` CLI, MCP, agent onboarding and Personal and Household spending reports.
+
+  [Review changes that could not sync](docs/runtime.md#review-changes-that-could-not-sync).
+
 - [Personal finance imports](docs/personal-import.md) covers importing files and reviewing a plan.
 
 ## Maintain Nive

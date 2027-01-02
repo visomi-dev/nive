@@ -1,7 +1,7 @@
 /* eslint-disable max-lines -- The resource owns vault opening, replica synchronization, and cleanup. */
 import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/storage';
 import {
-  type diffPersonalLedger,
+  diffPersonalLedger,
   emptyLedger,
   LedgerBlockRevisionConflict,
   LedgerStorageLimit,
@@ -13,6 +13,7 @@ import {
 } from '@nive/finance';
 import {
   householdLedgerObjectId,
+  householdLedgerText,
   requireLegacyHouseholdText,
   requireLegacyHouseholdWriteText,
   requireWritableHousehold,
@@ -88,6 +89,16 @@ import { openHouseholdObject } from './household-ledger-replica';
 import { readPersonalActivity, readSyncActivityPage, type ActivityCheckpoint } from './personal-activity';
 import { readVaultSpaceUsage } from './vault-space-usage-request';
 import { isSyncConflict } from './vault-sync-conflict';
+import {
+  currentLedger,
+  LedgerCopyStorage,
+  personalLedgerCopy,
+  personalLedgerValue,
+  readHouseholdCopy,
+  type LedgerCopy,
+} from './kept-ledger-copy';
+import { hasNewImportReceipt, isPersonal, reviewKeptLedger, type KeptChange } from './kept-ledger-changes';
+import { removeOrphanedReviewCopies } from './kept-change-storage';
 import { PersonalVaultDraft } from './personal-vault-draft';
 import { resumePinRetirement, type PinRetirementDeferral, type RetirementDraftConsent } from './vault-pin-retirement';
 import { ExampleRecoverySetup } from './example-recovery-setup';
@@ -166,6 +177,7 @@ export class VaultResource {
   private readonly synchronizedState = signal(false);
   private readonly draftAuthorizationLostState = signal(false);
   private readonly conflictState = signal<VaultWriteConflict | null>(null);
+  private readonly ledgerCopy = signal<LedgerCopy | undefined>(undefined);
   private readonly pinRetirementState = signal<PinRetirementDeferral | null>(null);
   private readonly verifiedCursorState = signal<number | null>(null);
   private readonly membershipState = signal<VaultAccessView | null>(null);
@@ -199,12 +211,19 @@ export class VaultResource {
 
   readonly ready = computed(() => this.vault.ready() && !this.generationUpdateState() && !this.verifyingUnlock());
   readonly object = computed(() => (this.ready() ? this.objectState() : null));
+  readonly keptLedgerCopy = computed(() => {
+    const conflict = this.conflictState();
+    const copy = this.ledgerCopy();
+
+    return copy && conflict?.operationId === copy.id ? copy : undefined;
+  });
   readonly conflict = computed(() => this.conflictState() !== null);
   readonly pinRecoveryConflict = computed(() => {
     const conflict = this.conflictState();
 
     return conflict?.recovery ? conflict.operationId : undefined;
   });
+  readonly competingSave = computed(() => this.conflictState()?.competingSave === true);
   readonly batchOutcomeUnknown = computed(() => this.conflictState()?.outcomeUnknown === true);
   readonly syncQuotaRejected = computed(() => this.conflictState()?.quota === true);
   readonly householdBlocksEnabled = computed(() => this.membershipState()?.registry.householdBlocks === true);
@@ -500,7 +519,13 @@ export class VaultResource {
     return this.saveSingleObject(target, value, revision, authorize, { editDraft, ...feedback });
   }
 
-  async saveObjects(target: VaultTarget, objects: readonly SyncObjectWrite[], authorize: () => void, cursor?: number) {
+  async saveObjects(
+    target: VaultTarget,
+    objects: readonly SyncObjectWrite[],
+    authorize: () => void,
+    cursor?: number,
+    review?: KeptChange,
+  ) {
     if (this.membershipState()?.registry.phase === 'rotating') {
       throw new VaultError('unavailable');
     }
@@ -516,16 +541,23 @@ export class VaultResource {
     }
 
     const prepared = await this.prepareObjectWrites(access, objects, cursor);
+    const copy = review && { ...review, id: prepared.operationId };
+    const current = () => this.current(abortSignal);
+    const keptDraft = await (copy && new LedgerCopyStorage(access, target.objectId, current).prepare(copy));
 
-    this.current(abortSignal);
+    current();
 
     if (!this.ready()) {
       throw new VaultError('stale-operation');
     }
 
-    await replica.enqueue(prepared, authorize);
+    await replica.enqueue(prepared, authorize, { keptDraft });
 
-    this.current(abortSignal);
+    current();
+
+    if (copy) {
+      this.ledgerCopy.set(copy);
+    }
 
     this.setPending(true);
     this.synchronizedState.set(false);
@@ -543,7 +575,7 @@ export class VaultResource {
 
     await this.requirePersonalWrite(target, online, authorize);
 
-    this.requirePersonalMerchantSave(after);
+    const baseLedger = this.requirePersonalMerchantSave(after);
 
     if (!online) {
       const local = this.personalDraft(target, access);
@@ -569,6 +601,13 @@ export class VaultResource {
       splitPersonalLedger(after, () => view.crypto.randomUUID(), original.layout);
 
       const draft = await local.save(JSON.stringify(after), revision, previous, authorize, beforeWrite);
+      const copy = personalLedgerCopy(draft.id, original, draft.text);
+
+      this.current(abortSignal);
+      this.ledgerCopy.set(copy);
+
+      // Save the verified base before reconnecting can advance this replica.
+      await this.persistLedgerCopy(target, copy).catch(() => undefined);
 
       this.current(abortSignal);
       this.showDraft(draft);
@@ -604,11 +643,118 @@ export class VaultResource {
         beforeWrite?.();
       },
       cursor,
+      hasNewImportReceipt(baseLedger, after) ? { base: baseLedger, proposal: after } : undefined,
     );
 
     await this.readObject(target);
 
     await this.retirePersonalBlocks(target, plan.retire);
+  }
+
+  async reviewLedgerCopy(target: VaultTarget, memberIds?: readonly string[]) {
+    const copy = this.keptLedgerCopy();
+
+    if (!copy || this.batchOutcomeUnknown() || this.pinRecoveryConflict() || this.syncQuotaRejected()) {
+      return undefined;
+    }
+
+    await this.refreshMembership(target);
+
+    const access = this.active(target);
+    const current = () => this.current(access.signal);
+
+    await pullVaultPages(access.replica, this.completePull(target), current);
+
+    const pending = await access.storage.pending(access.id);
+
+    const unknown = await (pending && batchOutcomeUnknown(access.storage, access.id, pending));
+
+    if (pending && unknown) {
+      current();
+
+      if (this.conflictState()?.operationId === pending.operationId) {
+        this.conflictState.update((conflict) => conflict && { ...conflict, outcomeUnknown: true });
+      }
+
+      return undefined;
+    }
+
+    const envelope = await access.storage.unit(access.id, target.objectId);
+    const object = await this.show(envelope, target, () => false);
+    const ledger = currentLedger(copy, object);
+
+    current();
+
+    if (!ledger || this.keptLedgerCopy() !== copy) {
+      return undefined;
+    }
+
+    const review = reviewKeptLedger(copy, ledger, memberIds);
+    const oversized =
+      review.next && review.next !== ledger && !this.canReapplyInOneBatch(object, review.next, access.view.crypto);
+
+    return { copy, object, ledger, ...review, oversized, next: oversized ? undefined : review.next };
+  }
+
+  async reapplyLedgerCopy(
+    target: VaultTarget,
+    reviewed: NonNullable<Awaited<ReturnType<VaultResource['reviewLedgerCopy']>>>,
+    memberIds: readonly string[] | undefined,
+    authorize: () => void,
+  ) {
+    const fresh = await this.reviewLedgerCopy(target, memberIds);
+
+    if (
+      !fresh?.next ||
+      fresh.copy !== reviewed.copy ||
+      JSON.stringify(fresh.entries) !== JSON.stringify(reviewed.entries) ||
+      JSON.stringify(fresh.rows) !== JSON.stringify(reviewed.rows)
+    ) {
+      throw new VaultError('revision-conflict');
+    }
+
+    authorize();
+
+    if (fresh.next === fresh.ledger) {
+      await this.useSynchronized(target);
+
+      return;
+    }
+
+    const access = this.active(target);
+    const current = () => {
+      this.current(access.signal);
+      authorize();
+    };
+    const { storage, id, replica } = access;
+    const pending = await storage.pending(id);
+    const local = this.personalDraft(target, access);
+    const draft = await local?.read();
+
+    if (pending?.operationId !== fresh.copy.id && draft?.id !== fresh.copy.id) {
+      throw new VaultError('revision-conflict');
+    }
+
+    const prepared = await this.prepareReviewedLedger(target, access, fresh.object, fresh.next, current);
+    const copy = { id: prepared.operationId, base: fresh.ledger, proposal: fresh.next };
+    const keptDraft = await new LedgerCopyStorage(access, target.objectId, current).prepare(copy);
+    const pin = await replica.requireWriter();
+
+    await storage.enqueue(id, prepared, pin, {
+      current,
+      keptDraft,
+      ...(pending && { replaceRejected: pending.operationId }),
+      ...(local && draft && { localDraft: { key: local.key, envelope: draft.envelope } }),
+    });
+
+    this.current(access.signal);
+    this.localDraftId = undefined;
+    this.ledgerCopy.set(copy);
+    this.conflictState.set(null);
+    this.synchronizedState.set(false);
+    this.setPending(true);
+
+    await this.syncReplica(target, true);
   }
 
   canRetryChecklistWrite(operationId: string): boolean {
@@ -646,6 +792,9 @@ export class VaultResource {
       this.localDraftId = undefined;
       this.clearPersonalBlocks();
       this.objectState.set(object);
+
+      await this.clearLedgerCopy(target, access);
+
       this.conflictState.set(null);
       this.setPending(Boolean(remaining));
       this.synchronizedState.set(!remaining);
@@ -678,6 +827,9 @@ export class VaultResource {
 
     this.localDraftId = undefined;
     this.conflictState.set(null);
+
+    await this.clearLedgerCopy(target, access);
+
     this.clearPersonalBlocks();
     this.objectState.set(object);
     this.householdReadFailure.set(null);
@@ -710,6 +862,8 @@ export class VaultResource {
       }
     } catch (error) {
       if (!abortSignal.aborted) {
+        await this.keepLedgerCopy(target);
+
         this.noteUnsupportedLedger(target, error);
         this.noteHouseholdReadFailure(target, error);
       }
@@ -750,6 +904,7 @@ export class VaultResource {
     this.householdReadFailure.set(null);
     this.localDraftId = undefined;
     this.conflictState.set(null);
+    this.ledgerCopy.set(undefined);
     this.pinRetirementState.set(null);
     this.controller.abort();
     this.controller = new AbortController();
@@ -849,6 +1004,78 @@ export class VaultResource {
     return this.deferral.read(vaultPrivatePath(target), this.membershipState(), abortSignal, online, refresh);
   }
 
+  private canReapplyInOneBatch(object: VaultObject, next: Ledger | HouseholdLedger, crypto: Crypto) {
+    const newId = () => crypto.randomUUID();
+
+    try {
+      if (!isPersonal(next) && (!object.householdLayout || !this.householdBlocksEnabled())) {
+        requireLegacyHouseholdWriteText(householdLedgerText(next));
+
+        return true;
+      }
+
+      const plan = isPersonal(next)
+        ? diffPersonalLedger(object.layout, next, object.revision, newId)
+        : diffHouseholdLedger(object.householdLayout, next, object.revision, newId);
+
+      return !plan.stage.length && !plan.retire.length;
+    } catch {
+      return false;
+    }
+  }
+
+  private async prepareReviewedLedger(
+    target: VaultTarget,
+    access: ReturnType<VaultResource['active']>,
+    object: VaultObject,
+    next: Ledger | HouseholdLedger,
+    current: () => void,
+  ) {
+    const revision = object.revision;
+
+    if (isPersonal(next)) {
+      await this.requirePersonalWrite(target, true, current);
+
+      requirePersonalMerchantWrite(personalLedgerValue(object), next);
+
+      const { plan } = await planPersonalLedgerBatches(access, this.vault, object.layout, next, revision);
+
+      if (plan.stage.length || plan.retire.length) {
+        throw new VaultError('unsupported-version');
+      }
+
+      return this.prepareObjectWrites(access, plan.publish);
+    }
+
+    requireWritableHousehold(object.household, this.householdBlocksEnabled());
+    requireHouseholdMerchantWrite(object.household, next);
+
+    if (!object.householdLayout || !this.householdBlocksEnabled()) {
+      const value = householdLedgerText(next);
+
+      await this.requireHouseholdWrite(access, value);
+
+      return prepareSyncWrite(
+        access,
+        this.vault,
+        {
+          objectId: target.objectId,
+          value,
+          expectedRevision: revision,
+        },
+        current,
+      );
+    }
+
+    const plan = diffHouseholdLedger(object.householdLayout, next, revision, () => access.view.crypto.randomUUID());
+
+    if (plan.stage.length || plan.retire.length) {
+      throw new VaultError('unsupported-version');
+    }
+
+    return this.prepareObjectWrites(access, plan.publish, undefined, true);
+  }
+
   private requireChecklistRejection(operationId?: string): void {
     if (operationId && !this.canRetryChecklistWrite(operationId)) {
       throw new VaultError('revision-conflict');
@@ -937,9 +1164,7 @@ export class VaultResource {
           authorize?.();
           beforeWrite?.();
         },
-        replaceDraft,
-        undefined,
-        true,
+        { replaceDraft, editable: true },
       );
 
       onQueued?.(prepared.operationId);
@@ -964,8 +1189,11 @@ export class VaultResource {
 
   private requirePersonalMerchantSave(after: Ledger) {
     const text = this.objectState()?.text;
+    const base = text == null ? undefined : parseLedger(JSON.parse(text));
 
-    requirePersonalMerchantWrite(text == null ? undefined : parseLedger(JSON.parse(text)), after);
+    requirePersonalMerchantWrite(base, after);
+
+    return base ?? emptyLedger();
   }
 
   private async trySaveHouseholdBlocks(
@@ -1186,6 +1414,8 @@ export class VaultResource {
   }
 
   private async flushBackedBatch(target: VaultTarget, access: ReturnType<VaultResource['active']>) {
+    await this.rememberPendingLedgerCopy(target, access);
+
     await synchronizeVaultReplica({
       access,
       objectId: target.objectId,
@@ -1194,14 +1424,24 @@ export class VaultResource {
       current: () => this.current(access.signal),
       onPending: () => undefined,
       onConflict: (conflict) => this.conflictState.set(conflict),
-    }).catch((error: unknown) => {
-      this.current(access.signal);
-      this.rejectRollbackDenial(error, target.product);
+    })
+      .catch((error: unknown) => {
+        this.current(access.signal);
+        this.rejectRollbackDenial(error, target.product);
 
-      throw error;
-    });
+        throw error;
+      })
+      .catch(async (error: unknown) => {
+        await this.keepLedgerCopy(target);
+
+        throw error;
+      });
 
     this.setPending(Boolean(this.localDraftId));
+
+    if (!this.localDraftId && this.ledgerCopy()) {
+      await this.clearLedgerCopy(target, access);
+    }
   }
 
   private async retirePersonalBlocks(target: VaultTarget, batches: ReturnType<typeof diffPersonalLedger>['retire']) {
@@ -1220,39 +1460,169 @@ export class VaultResource {
     }
   }
 
-  private async syncReplica(target: VaultTarget, flush: boolean): Promise<void> {
-    const access = this.active(target);
-    const local = this.personalDraft(target, access);
-    const draft = await local?.read();
+  private async keepLedgerCopy(target: VaultTarget) {
+    const copy = this.keptLedgerCopy();
 
-    if (local && draft) {
-      if (!flush) {
-        return;
+    if (!copy) {
+      return;
+    }
+
+    await this.persistLedgerCopy(target, copy).catch(() => undefined);
+  }
+
+  private async persistLedgerCopy(target: VaultTarget, copy: LedgerCopy) {
+    const access = this.active(target);
+    const pending = await access.storage.pending(access.id);
+
+    if (pending && pending.operationId !== copy.id) {
+      return;
+    }
+
+    await new LedgerCopyStorage(access, target.objectId, () => this.current(access.signal)).save(
+      copy,
+      Boolean(pending),
+    );
+  }
+
+  private async clearLedgerCopy(target: VaultTarget, access: ReturnType<VaultResource['active']>) {
+    if (target.objectId !== personalLedgerObjectId && target.objectId !== householdLedgerObjectId) {
+      return;
+    }
+
+    const copyId = this.ledgerCopy()?.id ?? this.conflictState()?.operationId;
+
+    this.ledgerCopy.set(undefined);
+
+    if (copyId) {
+      await new LedgerCopyStorage(access, target.objectId, () => this.current(access.signal))
+        .clear(copyId)
+        .catch(() => undefined);
+    }
+
+    const { id, binding, storage } = access;
+
+    // Resolve ciphertext left if a previous tab closed immediately after acknowledgment.
+    await removeOrphanedReviewCopies(storage, id, binding.deviceId).catch(() => undefined);
+  }
+
+  private async rememberPendingLedgerCopy(
+    target: VaultTarget,
+    access: ReturnType<VaultResource['active']>,
+    flush = true,
+  ) {
+    const ledger = target.objectId === householdLedgerObjectId || target.objectId === personalLedgerObjectId;
+
+    if (!flush || !ledger) {
+      return;
+    }
+
+    const pending = await access.storage.pending(access.id);
+
+    if (!pending || this.ledgerCopy()?.id === pending.operationId) {
+      return;
+    }
+
+    const stored = await new LedgerCopyStorage(access, target.objectId, () => this.current(access.signal))
+      .read(pending.operationId)
+      .catch(() => undefined);
+    let copy = stored;
+
+    if (!copy && target.objectId === householdLedgerObjectId) {
+      const candidate = await readHouseholdCopy(access, this.vault, pending).catch(() => undefined);
+
+      copy = candidate;
+    }
+
+    this.current(access.signal);
+
+    this.ledgerCopy.set(copy);
+
+    if (copy && !stored) {
+      await this.persistLedgerCopy(target, copy).catch(() => undefined);
+    }
+  }
+
+  private async rememberPersonalDraft(
+    target: VaultTarget,
+    access: ReturnType<VaultResource['active']>,
+    draft: { id: string; baseRevision: number; text: string },
+  ) {
+    const remembered = this.ledgerCopy();
+
+    if (remembered?.id === draft.id) {
+      await this.persistLedgerCopy(target, remembered).catch(() => undefined);
+
+      return;
+    }
+
+    const saved = await new LedgerCopyStorage(access, target.objectId, () => this.current(access.signal))
+      .read(draft.id)
+      .catch(() => undefined);
+
+    if (saved) {
+      this.ledgerCopy.set(saved);
+
+      return;
+    }
+
+    const prior = await access.storage.unit(access.id, target.objectId);
+    const original = await this.show(prior, target, () => false);
+
+    if (original.revision === draft.baseRevision) {
+      const copy = personalLedgerCopy(draft.id, original, draft.text);
+
+      this.ledgerCopy.set(copy);
+
+      await this.persistLedgerCopy(target, copy).catch(() => undefined);
+
+      return;
+    }
+
+    this.ledgerCopy.set(undefined);
+  }
+
+  private async syncPersonalDraft(
+    target: VaultTarget,
+    access: ReturnType<VaultResource['active']>,
+    local: PersonalVaultDraft,
+    draft: NonNullable<Awaited<ReturnType<PersonalVaultDraft['read']>>>,
+  ) {
+    const current = () => this.current(access.signal);
+
+    let competingSave = false;
+
+    try {
+      await this.rememberPersonalDraft(target, access, draft).catch(() => undefined);
+
+      current();
+
+      const retained = this.ledgerCopy();
+
+      await synchronizeVaultReplica({
+        access,
+        objectId: target.objectId,
+        flush: true,
+        backed: true,
+        current,
+        onPending: () => undefined,
+        onConflict: (conflict) => this.conflictState.set(conflict),
+      });
+
+      const envelope = await access.storage.unit(access.id, target.objectId);
+      const base = await this.show(envelope, target, () => false);
+
+      if (base.revision !== draft.baseRevision) {
+        competingSave = base.revision > draft.baseRevision;
+
+        throw new VaultError('revision-conflict');
       }
 
-      const current = () => this.current(access.signal);
+      let retire: ReturnType<typeof diffPersonalLedger>['retire'] = [];
 
-      try {
-        await synchronizeVaultReplica({
-          access,
-          objectId: target.objectId,
-          flush: true,
-          backed: true,
-          current,
-          onPending: () => undefined,
-          onConflict: (conflict) => this.conflictState.set(conflict),
-        });
-
-        const envelope = await access.storage.unit(access.id, target.objectId);
-        const base = await this.show(envelope, target, () => false);
-
-        if (base.revision !== draft.baseRevision) {
-          throw new VaultError('revision-conflict');
-        }
-
-        let retire: ReturnType<typeof diffPersonalLedger>['retire'] = [];
-
-        await local.promote(draft, access.replica, async ({ text, baseRevision }) => {
+      const operationId = await local.promote(
+        draft,
+        access.replica,
+        async ({ text, baseRevision }) => {
           const plan = await preparePersonalLedgerBatches({
             access,
             vault: this.vault,
@@ -1263,7 +1633,7 @@ export class VaultResource {
             stage: async (writes, cursor) => {
               const { value } = await preparePersonalBatch(access, this.vault, writes, current, cursor);
 
-              await access.replica.enqueue(value, current, undefined, draft.id);
+              await access.replica.enqueue(value, current, { localDraftId: draft.id });
 
               await this.flushBackedBatch(target, access);
             },
@@ -1272,23 +1642,46 @@ export class VaultResource {
           retire = plan.retire;
 
           return plan.value;
-        });
+        },
+        retained?.id === draft.id
+          ? (id) => new LedgerCopyStorage(access, target.objectId, current).prepare({ ...retained, id })
+          : undefined,
+      );
 
-        current();
-        this.localDraftId = undefined;
+      current();
+      this.localDraftId = undefined;
 
-        await this.retirePersonalBlocks(target, retire);
-      } catch (error) {
-        if (
-          this.localDraftId === draft.id &&
-          !this.conflictState() &&
-          (isSyncConflict(error) || error instanceof LedgerStorageLimit)
-        ) {
-          this.conflictState.set({ operationId: draft.id, quota: error instanceof LedgerStorageLimit });
-        }
-
-        throw error;
+      if (retained?.id === draft.id) {
+        this.ledgerCopy.set({ ...retained, id: operationId });
       }
+
+      await this.retirePersonalBlocks(target, retire);
+    } catch (error) {
+      if (
+        this.localDraftId === draft.id &&
+        !this.conflictState() &&
+        (isSyncConflict(error) || error instanceof LedgerStorageLimit)
+      ) {
+        this.conflictState.set({ operationId: draft.id, quota: error instanceof LedgerStorageLimit, competingSave });
+      }
+
+      throw error;
+    }
+  }
+
+  private async syncReplica(target: VaultTarget, flush: boolean): Promise<void> {
+    const access = this.active(target);
+    const local = this.personalDraft(target, access);
+    const draft = await local?.read();
+
+    await this.rememberPendingLedgerCopy(target, access, flush);
+
+    if (local && draft) {
+      if (!flush) {
+        return;
+      }
+
+      await this.syncPersonalDraft(target, access, local, draft);
     }
 
     const held = await this.holdHouseholdWrite(target, access, flush);
@@ -1333,6 +1726,9 @@ export class VaultResource {
 
     this.setPending(false);
     this.synchronizedState.set(true);
+
+    await this.clearLedgerCopy(target, access);
+
     this.conflictState.set(null);
   }
 
@@ -1367,6 +1763,9 @@ export class VaultResource {
     }
 
     const draft = await local.save(value, base, previous, authorize);
+
+    // Keep the verified base before a reconnect can advance the local replica.
+    await this.rememberPersonalDraft(target, access, draft).catch(() => undefined);
 
     this.current(access.signal);
     this.showDraft(draft);
@@ -1516,11 +1915,15 @@ export class VaultResource {
       return false;
     }
 
-    // Keep an incompatible unpublished operation available for explicit discard.
+    const outcomeUnknown = await batchOutcomeUnknown(storage, id, pending);
+
+    current();
+
+    // Keep an incompatible operation available for explicit discard.
     this.householdReadFailure.set(null);
     this.objectState.set(committed);
     this.setPending(true);
-    this.conflictState.set({ operationId: pending.operationId });
+    this.conflictState.set({ operationId: pending.operationId, outcomeUnknown });
 
     return true;
   }
