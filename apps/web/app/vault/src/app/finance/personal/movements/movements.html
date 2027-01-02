@@ -462,32 +462,48 @@
     <div class="grid gap-3 wrap-anywhere">
       @let movement = entry.movement;
       @let source = accounts().get(movement.accountId);
-      <div class="grid gap-3" [class.workspace-form-card]="route.routed">
-        <p appUI tone="muted">
-          @if (movementReportKind(entry) === 'household-expense') {
-            <ng-container i18n="@@personalForHousehold">For the Household</ng-container>
-          } @else {
-            {{ movementName(movementKind(entry)) }}
-          }
-          ·
-          <time [attr.datetime]="movement.date">{{ movement.date | ledgerDate }}</time>
-        </p>
+      @let items = movement.kind === 'expense' ? movement.items : undefined;
+      @let activeExpense =
+        !entry.voided && movementKind(entry) === 'expense' && entry.pendingHouseholdCopy?.kind !== 'contribution';
+      @let hasPurchase = route.routed && source && items?.length && activeExpense;
 
-        @if (source) {
-          @if (route.routed) {
-            <div class="workspace-summary">
-              <p class="workspace-summary-amount">
+      @if (hasPurchase) {
+        <ng-container [ngTemplateOutlet]="expenseItems" />
+      }
+
+      <div class="grid gap-3" [class.workspace-form-card]="route.routed">
+        @if (!hasPurchase) {
+          <p appUI tone="muted">
+            @if (movementReportKind(entry) === 'household-expense') {
+              <ng-container i18n="@@personalForHousehold">For the Household</ng-container>
+            } @else {
+              {{ movementName(movementKind(entry)) }}
+            }
+            ·
+            <time [attr.datetime]="movement.date">{{ movement.date | ledgerDate }}</time>
+          </p>
+
+          @if (source) {
+            @if (route.routed) {
+              <div class="workspace-summary">
+                <p class="workspace-summary-amount">
+                  {{ movement.amountMinor | ledgerMoney: source.currency : currencyDisplay() : true }}
+                </p>
+              </div>
+            } @else {
+              <span class="font-medium tabular-nums">
                 {{ movement.amountMinor | ledgerMoney: source.currency : currencyDisplay() : true }}
-              </p>
-            </div>
-          } @else {
-            <span class="font-medium tabular-nums">
-              {{ movement.amountMinor | ledgerMoney: source.currency : currencyDisplay() : true }}
-            </span>
+              </span>
+            }
           }
         }
 
         <p appUI>
+          @if (hasPurchase && movementReportKind(entry) === 'household-expense') {
+            <ng-container i18n="@@personalForHousehold">For the Household</ng-container>
+            ·
+          }
+
           @if (source) {
             {{ source.name }}
             @if (movement.kind === 'transfer') {
@@ -506,15 +522,22 @@
         </p>
       </div>
 
-      @if (source && movement.kind === 'expense' && movement.items?.length) {
-        <app-expense-items-detail
-          [currency-display]="currencyDisplay()"
-          [items]="movement.items"
-          [currency]="source.currency"
-          [amount-minor]="movement.amountMinor"
-          [heading-id]="'personal-items-' + entry.id"
-        />
+      @if (!hasPurchase && items?.length) {
+        <ng-container [ngTemplateOutlet]="expenseItems" />
       }
+
+      <ng-template #expenseItems>
+        @if (source && items?.length) {
+          <app-expense-items-detail
+            [items]="items"
+            [purchase]="hasPurchase ? { space: 'personal', ledger, entry } : undefined"
+            [currency-display]="currencyDisplay()"
+            [currency]="source.currency"
+            [amount-minor]="movement.amountMinor"
+            [heading-id]="'personal-items-' + entry.id"
+          />
+        }
+      </ng-template>
 
       @if (movement.kind === 'transfer' && movement.goalId) {
         @if (goals().get(movement.goalId); as goal) {

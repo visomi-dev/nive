@@ -14519,6 +14519,210 @@
         <source>Dismiss for this session</source>
         <target>Ocultar durante esta sesión</target>
       </trans-unit>
+      <trans-unit id="shoppingCompareTotal" datatype="html">
+        <source>Purchase total</source>
+        <target>Total de la compra</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareHeading" datatype="html">
+        <source>What changed in this shop?</source>
+        <target>¿Qué cambió en esta compra?</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareSame" datatype="html">
+        <source>You spent the same as usual.</source>
+        <target>Gastaste lo mismo que sueles gastar.</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareSamePartial" datatype="html">
+        <source>You spent the usual amount on the items we compared.</source>
+        <target>Gastaste lo habitual en los artículos que pudimos comparar.</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareLess" datatype="html">
+        <source><x id="AMOUNT"/> less than usual.</source>
+        <target><x id="AMOUNT"/> menos de lo normal.</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareLessPartial" datatype="html">
+        <source><x id="AMOUNT"/> less than usual on the items we compared.</source>
+        <target><x id="AMOUNT"/> menos de lo normal en los artículos que pudimos comparar.</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareMore" datatype="html">
+        <source><x id="AMOUNT"/> more than usual.</source>
+        <target><x id="AMOUNT"/> más de lo normal.</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareMorePartial" datatype="html">
+        <source><x id="AMOUNT"/> more than usual on the items we compared.</source>
+        <target><x id="AMOUNT"/> más de lo normal en los artículos que pudimos comparar.</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareDrivers" datatype="html">
+        <source>What made the biggest difference</source>
+        <target>Lo que más pesó</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareMissing" datatype="html">
+        <source>What was missing</source>
+        <target>Lo que faltó</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareByCategory" datatype="html">
+        <source>See by category</source>
+        <target>Ver por categoría</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareUsual" datatype="html">
+        <source>Usual amount</source>
+        <target>Monto habitual</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareChecked" datatype="html">
+        <source>Amount compared</source>
+        <target>Monto comparado</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareOtherChanges" datatype="html">
+        <source>Other changes</source>
+        <target>Otros cambios</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareOutside" datatype="html">
+        <source>Amount without a comparison</source>
+        <target>Monto sin comparar</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareQuantityEffect" datatype="html">
+        <source>From quantity <x id="AMOUNT"/></source>
+        <target>Por cantidad <x id="AMOUNT"/></target>
+      </trans-unit>
+      <trans-unit id="shoppingComparePriceEffect" datatype="html">
+        <source>From price <x id="AMOUNT"/></source>
+        <target>Por precio <x id="AMOUNT"/></target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareNotEnough" datatype="html">
+        <source>There aren’t enough past purchases to compare this one yet.</source>
+        <target>Aún faltan compras anteriores para poder comparar esta.</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareLimited" datatype="html">
+        <source>There are too many past items to compare this purchase.</source>
+        <target>Hay demasiados artículos de compras anteriores para hacer la comparación.</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareNothingDue" datatype="html">
+        <source>We couldn’t find a usual amount for this purchase.</source>
+        <target>Aún no tenemos un monto habitual para esta compra.</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareQuantity" datatype="html">
+        <source>You bought <x id="BOUGHT_QUANTITY"/>. You usually buy <x id="USUAL_QUANTITY"/>.</source>
+        <target>Compraste <x id="BOUGHT_QUANTITY"/>. Sueles comprar <x id="USUAL_QUANTITY"/>.</target>
+      </trans-unit>
+      <trans-unit id="shoppingComparePriceUp" datatype="html">
+        <source>The price went up.</source>
+        <target>Subió de precio.</target>
+      </trans-unit>
+      <trans-unit id="shoppingComparePriceDown" datatype="html">
+        <source>The price went down.</source>
+        <target>Bajó de precio.</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareFirst" datatype="html">
+        <source>It’s the first time you’ve bought it.</source>
+        <target>Es la primera vez que lo compras.</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareDue" datatype="html">
+        <source>It was about time to buy it again.</source>
+        <target>Ya tocaba comprarlo otra vez.</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareProduce" datatype="html">
+        <source>Fruit and vegetables</source>
+        <target>Frutas y verduras</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareMeat" datatype="html">
+        <source>Meat and fish</source>
+        <target>Carnes y pescados</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareDairy" datatype="html">
+        <source>Dairy and eggs</source>
+        <target>Lácteos y huevos</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareBakery" datatype="html">
+        <source>Bread and pastries</source>
+        <target>Panadería</target>
+      </trans-unit>
+      <trans-unit id="shoppingComparePantry" datatype="html">
+        <source>Pantry</source>
+        <target>Despensa</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareFrozen" datatype="html">
+        <source>Frozen foods</source>
+        <target>Congelados</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareDrinks" datatype="html">
+        <source>Drinks</source>
+        <target>Bebidas</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareCleaning" datatype="html">
+        <source>Cleaning</source>
+        <target>Limpieza</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareCare" datatype="html">
+        <source>Personal care</source>
+        <target>Cuidado personal</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareHousehold" datatype="html">
+        <source>Home supplies</source>
+        <target>Artículos para el hogar</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareUncategorized" datatype="html">
+        <source>Uncategorized</source>
+        <target>Sin categoría</target>
+      </trans-unit>
+      <trans-unit id="shoppingSettingApplied" datatype="html">
+        <source>Your adjustments apply only while this purchase is open.</source>
+        <target>Tus ajustes solo aplican mientras esta compra esté abierta.</target>
+      </trans-unit>
+      <trans-unit id="shoppingSettingActionLabel" datatype="html">
+        <source>Adjust <x id="ITEM"/></source>
+        <target>Ajustar <x id="ITEM"/></target>
+      </trans-unit>
+      <trans-unit id="shoppingSettingAction" datatype="html">
+        <source>Adjust</source>
+        <target>Ajustar</target>
+      </trans-unit>
+      <trans-unit id="shoppingSettingTitle" datatype="html">
+        <source>Adjust <x id="ITEM"/></source>
+        <target>Ajustar <x id="ITEM"/></target>
+      </trans-unit>
+      <trans-unit id="shoppingSettingPreview" datatype="html">
+        <source>This adjustment applies only while this purchase is open.</source>
+        <target>Este ajuste solo aplica mientras esta compra esté abierta.</target>
+      </trans-unit>
+      <trans-unit id="shoppingSettingFrequency" datatype="html">
+        <source>How often do you buy it?</source>
+        <target>¿Cada cuánto lo compras?</target>
+      </trans-unit>
+      <trans-unit id="shoppingSettingOneOff" datatype="html">
+        <source>This time was a one-off</source>
+        <target>Esta vez fue una compra puntual</target>
+      </trans-unit>
+      <trans-unit id="shoppingSettingOneOffHint" datatype="html">
+        <source>For example, if you bought it as a gift.</source>
+        <target>Por ejemplo, si lo compraste para regalar.</target>
+      </trans-unit>
+      <trans-unit id="shoppingSettingCancel" datatype="html">
+        <source>Cancel</source>
+        <target>Cancelar</target>
+      </trans-unit>
+      <trans-unit id="shoppingSettingApply" datatype="html">
+        <source>Apply adjustment</source>
+        <target>Aplicar ajuste</target>
+      </trans-unit>
+      <trans-unit id="shoppingCompareFirstCurrency" datatype="html">
+        <source>It’s the first time you’ve bought it in <x id="CURRENCY"/>.</source>
+        <target>Es la primera vez que lo compras en <x id="CURRENCY"/>.</target>
+      </trans-unit>
+      <trans-unit id="shoppingSettingHistory" datatype="html">
+        <source>Use my past purchases</source>
+        <target>Según mis compras anteriores</target>
+      </trans-unit>
+      <trans-unit id="shoppingSettingFortnightly" datatype="html">
+        <source>Every 2 weeks</source>
+        <target>Cada 2 semanas</target>
+      </trans-unit>
+      <trans-unit id="shoppingSettingMonthly" datatype="html">
+        <source>Every month</source>
+        <target>Cada mes</target>
+      </trans-unit>
+      <trans-unit id="shoppingSettingOccasional" datatype="html">
+        <source>Now and then</source>
+        <target>De vez en cuando</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>
