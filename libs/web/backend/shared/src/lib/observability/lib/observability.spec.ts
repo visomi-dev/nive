@@ -146,6 +146,10 @@ describe('observability runtime', () => {
 
     f.telemetry.event(marker as never, marker as never);
     request.finish(marker as never, marker as never);
+    const cleanup = { scopes: 2, events: 4, tombstones: 1, objects: 3, failures: 0, durationMs: 18, scopeId: marker };
+
+    f.telemetry.vaultHistoryCleanup!(cleanup);
+    expect(f.lines[2]).toMatchObject({ event: 'vault.history_cleanup', scopes: 2, events: 4, duration_ms: 18 });
     expect(f.lines[0]).toMatchObject({ event: 'runtime.failed', code: 'none', msg: 'runtime.failed' });
     expect(f.lines[1]).toMatchObject({ event: 'http.request', outcome: 'server_error' });
     expect(f.lines[1]).not.toHaveProperty('status');

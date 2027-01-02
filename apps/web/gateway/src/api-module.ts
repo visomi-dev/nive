@@ -1,4 +1,4 @@
-import type { BackupObjects, Database } from '@visomi-stack/backend-db';
+import type { BackupObjects, Database, DatabaseResource } from '@visomi-stack/backend-db';
 import type { MailTransport, RealtimePublisher, VaultWatchTarget } from '@visomi-stack/backend-shared';
 import type { Observability } from '@visomi-stack/web-backend-shared';
 import type { Request, RequestHandler } from 'express';
@@ -27,6 +27,12 @@ export type ApiModule = {
   webPushConfig?: (environment: NodeJS.ProcessEnv, siteOrigin: string) => WebPushConfig | undefined;
   vaultApiVersion?: 1;
   createBackupObjects?: (environment: NodeJS.ProcessEnv) => BackupObjects | undefined;
+  startVaultHistoryCleanup?: (
+    enabled: boolean,
+    database: DatabaseResource | undefined,
+    objects: BackupObjects | undefined,
+    report: NonNullable<Observability['vaultHistoryCleanup']>,
+  ) => { stop: () => Promise<void> } | undefined;
   createApp: (options: {
     observability?: Observability;
     basePath?: string;
