@@ -7,6 +7,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import { createHousehold, householdHome, householdPin, householdSync } from './support/household';
 import { createLedgerAccount, navigateWithinVault, setupPersonalVault, vaultSync } from './support/ledger';
+import { unlockIfAsked } from './support/vault-unlock';
 
 test.use({
   viewport: { width: 390, height: 844 },
@@ -100,17 +101,9 @@ function spanishUrl(url: string) {
 }
 
 async function unlockSpanishComparison(page: Page) {
-  // The field is disabled while the vault opens, and may go away without asking for the PIN.
-  const pin = page.getByLabel('Tu PIN', { exact: true }).and(page.locator('input:enabled'));
   const heading = page.getByRole('heading', { name: '¿Qué cambió en esta compra?', exact: true });
 
-  await expect(pin.or(heading).first()).toBeVisible(householdSync);
-
-  const needsPin = await pin.isVisible();
-
-  if (needsPin) {
-    await pin.fill(householdPin);
-  }
+  await unlockIfAsked(page.getByLabel('Tu PIN', { exact: true }), heading, householdPin, householdSync);
 }
 
 async function checkEnglish(page: Page, url: string) {
