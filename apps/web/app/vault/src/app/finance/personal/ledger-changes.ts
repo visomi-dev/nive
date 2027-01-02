@@ -24,7 +24,7 @@ import { ZodError } from 'zod';
 import { PendingUploadError } from '../../db/vault-resource';
 import { DeferredRecoveryRequired } from '../../db/deferred-recovery';
 import { VaultWorkspace } from '../../db/vault-workspace';
-import { vaultErrorCode } from '../../shared/vault/vault-messages';
+import { isBrowserStorageQuota, storageFullSave, vaultErrorCode } from '../../shared/vault/vault-messages';
 import type { NewExpenseMerchant } from '../merchants/merchant-view';
 
 import { LedgerStore } from './ledger-store';
@@ -98,6 +98,10 @@ export function ledgerChangeError(error: unknown): string {
 }
 
 function personalSaveFailure(error: unknown): string {
+  if (isBrowserStorageQuota(error)) {
+    return storageFullSave();
+  }
+
   if (error instanceof DeferredRecoveryRequired) {
     return error.message;
   }

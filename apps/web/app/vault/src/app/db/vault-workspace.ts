@@ -32,7 +32,13 @@ import { combinedPrfUnavailable, pendingCombinedCredential, useSinglePrf } from 
 import { WaitingPinFailed } from '../shared/vault/waiting-pin';
 import { listVaultPasskeyIds } from '../shared/vault/unlock-passkeys';
 import { canTryPrf, UnlockCapabilities } from '../shared/vault/unlock-capabilities';
-import { vaultErrorCode, vaultMessage, vaultWorkspaceNotice } from '../shared/vault/vault-messages';
+import {
+  isBrowserStorageQuota,
+  storageFullUnlock,
+  vaultErrorCode,
+  vaultMessage,
+  vaultWorkspaceNotice,
+} from '../shared/vault/vault-messages';
 import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
 import { VaultNavigation } from '../vault/vault-navigation';
 import { BrowserRealtimeSession } from '../shared/realtime/browser-realtime-session';
@@ -97,6 +103,7 @@ export class VaultWorkspace {
     withRecovery?: boolean;
     wrongPin?: boolean;
     syncPath?: string;
+    storageFullWhileSaving?: boolean;
   } | null>(null);
   private readonly alternate = signal<WrappingContext | undefined>(undefined);
   private readonly binding = signal<WrappingContext | null>(null);
@@ -330,7 +337,9 @@ export class VaultWorkspace {
       return vaultMessage('draft-authorization-lost');
     }
 
-    return this.noticeState()?.message ?? '';
+    const notice = this.noticeState();
+
+    return notice?.storageFullWhileSaving ? storageFullUnlock() : (notice?.message ?? '');
   });
   readonly pinUnlockError = computed(() => (this.noticeState()?.wrongPin ? (this.noticeState()?.message ?? '') : ''));
   readonly hasDiscoveredHousehold = computed(
@@ -787,7 +796,7 @@ export class VaultWorkspace {
           throw error;
         }
 
-        this.reportOperationFailure(error, cancel, true);
+        this.reportOperationFailure(error, cancel, 'return');
       }
     });
 
@@ -946,7 +955,7 @@ export class VaultWorkspace {
           }
         }
       },
-      { propagate: true, afterBackground: true, checklist: Boolean(checklistQueued) },
+      { propagate: true, afterBackground: true, checklist: Boolean(checklistQueued), saving: true },
     );
   }
 
@@ -1336,12 +1345,14 @@ export class VaultWorkspace {
       afterBackground,
       rateLimit,
       checklist,
+      saving,
     }: {
       background?: boolean;
       propagate?: boolean;
       afterBackground?: boolean;
       rateLimit?: AbortSignal;
       checklist?: boolean;
+      saving?: boolean;
     } = {},
   ): Promise<void> {
     const follow = afterBackground && this.busyState() === 'background' ? this.reconciling : undefined;
@@ -1374,7 +1385,7 @@ export class VaultWorkspace {
 
       await work(abortSignal);
     } catch (error) {
-      this.reportOperationFailure(error, abortSignal);
+      this.reportOperationFailure(error, abortSignal, saving ? 'save' : undefined);
 
       if (propagate) {
         throw error instanceof VaultSyncFailure ? error.cause : error;
@@ -1424,11 +1435,11 @@ export class VaultWorkspace {
     this.privateResource.recovery.status?.notice.set('');
   }
 
-  private reportOperationFailure(failure: unknown, abortSignal: AbortSignal, returning = false): void {
+  private reportOperationFailure(failure: unknown, abortSignal: AbortSignal, operation?: 'return' | 'save'): void {
     const syncFailure = failure instanceof VaultSyncFailure ? failure : undefined;
     const error = syncFailure ? syncFailure.cause : failure;
 
-    if (this.personal && !returning && error instanceof VaultError && error.code === 'pin-retry') {
+    if (this.personal && operation !== 'return' && error instanceof VaultError && error.code === 'pin-retry') {
       return;
     }
 
@@ -1453,6 +1464,7 @@ export class VaultWorkspace {
       withRecovery: vaultErrorCode(error) !== 'recovery_replace_interrupted',
       wrongPin: vaultErrorCode(error) === 'pin-retry',
       syncPath: syncFailure && vaultPrivatePath(syncFailure.target),
+      storageFullWhileSaving: operation === 'save' && isBrowserStorageQuota(error),
     });
   }
 

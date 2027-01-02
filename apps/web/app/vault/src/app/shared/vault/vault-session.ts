@@ -4,6 +4,7 @@ import {
   DestroyRef,
   InjectionToken,
   Service,
+  afterRenderEffect,
   computed,
   effect,
   inject,
@@ -55,6 +56,7 @@ import {
   type BrowserVaultScope,
 } from './local-unlock';
 import { AlternateEnrollment, alternateGenerationIsCurrent, openAlternateDevice } from './local-alternate';
+import { requestPersistentStorage } from './request-persistent-storage';
 import { assertVaultCurrent, openVaultStorage, readVaultBinding, type ReadVaultBinding } from './vault-session-io';
 import { broadcastVaultLock, watchVaultActivity } from './vault-auto-lock';
 import { consumeVaultBytes, decodeVaultText, encryptVaultText } from './vault-text';
@@ -1231,5 +1233,13 @@ export class VaultSession {
     if (owner && this.openVault()) {
       extendCombinedPrf(this.document.defaultView, owner, () => this.openVault() && !this.owner.activity?.expired());
     }
+  });
+
+  private readonly persistOpenVault = afterRenderEffect({
+    write: () => {
+      if (this.owner === this && this.openVault()) {
+        void requestPersistentStorage(this.document);
+      }
+    },
   });
 }

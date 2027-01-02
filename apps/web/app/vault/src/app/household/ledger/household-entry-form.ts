@@ -13,6 +13,7 @@ import {
 
 import { HouseholdSaveDeferred } from '../../db/vault-contracts';
 import { isSyncConflict } from '../../db/vault-sync-conflict';
+import { isBrowserStorageQuota, storageFullSave } from '../../shared/vault/vault-messages';
 
 import { householdCapacityFull, householdStorageLimitMessage } from './household-capacity-message';
 import type { Entry, ListedEntry } from './household-ledger-display';
@@ -250,6 +251,10 @@ export function householdEntrySaveFeedback(
   error: unknown,
   locale: string,
 ): { kind: 'error' | 'message'; text: string } | undefined {
+  if (isBrowserStorageQuota(error)) {
+    return { kind: 'error', text: storageFullSave() };
+  }
+
   if (error instanceof HouseholdStorageLimit) {
     return { kind: 'error', text: householdStorageLimitMessage() };
   }

@@ -47,9 +47,21 @@ export function storageError(error: unknown): VaultError {
     return error;
   }
 
-  const name = (error as { name?: unknown } | null)?.name;
+  const failure = error as { name?: unknown; inner?: { name?: unknown } | null } | null;
 
-  return new VaultError(name === 'QuotaExceededError' ? 'quota' : 'unavailable');
+  // Dexie wraps a native error in AbortError when the transaction fails at commit.
+  if (
+    failure?.name === 'QuotaExceededError' ||
+    (failure?.name === 'AbortError' && failure.inner?.name === 'QuotaExceededError')
+  ) {
+    const quota = new VaultError('quota');
+
+    quota.name = 'QuotaExceededError';
+
+    return quota;
+  }
+
+  return new VaultError('unavailable');
 }
 
 /** Abort an in-flight write even after its last request succeeds, until IndexedDB commits it. */

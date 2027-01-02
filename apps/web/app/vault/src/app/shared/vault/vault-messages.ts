@@ -28,6 +28,15 @@ const vaultReady = () => $localize`:@@vaultReady:Unlocked on this device.`;
 const vaultCorrupt = () =>
   $localize`:@@vaultCorrupt:We couldn’t verify the encrypted data. Keep the encrypted copy and restore from a trusted backup.`;
 const vaultQuota = () => $localize`:@@vaultQuota:You’ve reached a storage or encryption limit.`;
+
+export const storageFullSave = () =>
+  $localize`:@@storageFullSave:Your browser ran out of space before saving the change. Keep this form open and try saving again when there’s room.`;
+export const storageFullUnlock = () =>
+  $localize`:@@storageFullUnlock:Your browser ran out of space before saving the change. Free up space, unlock your vault, and make the change again.`;
+
+export function isBrowserStorageQuota(error: unknown): boolean {
+  return (error as { name?: unknown } | null)?.name === 'QuotaExceededError';
+}
 const vaultRecovery = () => $localize`:@@vaultRecovery:Recover your vault with your words or link this device.`;
 const vaultUnlockToUpdate = () =>
   $localize`:@@vaultUnlockToUpdate:Open your vault with your passkey to update this device.`;
