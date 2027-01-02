@@ -7,9 +7,19 @@ import type { householdReadData, householdReply } from './household-protocol';
 import { formatItemCategory } from './shopping-cli';
 import { formatShoppingComparison } from './shopping-comparison-copy';
 import { formatSpendingReport } from './spending-report';
+import type { HouseholdCommand } from './vault-socket';
 
-function formatResult(result: z.infer<typeof householdReply> | { status: string }) {
+function formatResult(
+  result: z.infer<typeof householdReply> | { status: string },
+  command?: HouseholdCommand['command'],
+) {
   if (!('data' in result)) {
+    if (result.status === 'applied' && command?.kind === 'household-profile') {
+      return command.profile.kind === 'create'
+        ? 'Household profile created.'
+        : 'Your name in the Household was updated.';
+    }
+
     return result.status === 'declined' ? 'Plan declined.' : result.status;
   }
 
@@ -200,12 +210,16 @@ function formatRead(data: z.infer<typeof householdReadData>) {
   ].join('\n');
 }
 
-export function writeHouseholdResult(result: z.infer<typeof householdReply> | { status: string }, json: boolean): void {
+export function writeHouseholdResult(
+  result: z.infer<typeof householdReply> | { status: string },
+  json: boolean,
+  command?: HouseholdCommand['command'],
+): void {
   if ('data' in result && 'capacity' in result.data) {
     for (const capacity of result.data.capacity ?? []) {
       process.stderr.write(`${householdCapacityMessage(capacity)}\n`);
     }
   }
 
-  process.stdout.write(`${json ? JSON.stringify(result) : formatResult(result)}\n`);
+  process.stdout.write(`${json ? JSON.stringify(result) : formatResult(result, command)}\n`);
 }

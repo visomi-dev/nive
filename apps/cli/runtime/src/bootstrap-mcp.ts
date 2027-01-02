@@ -28,6 +28,7 @@ import {
   type RuntimeImportPlan,
 } from './import-plan';
 import { removeMatchingExports, writeExportedPlan } from './exported-plan';
+import { hasOnlyRecordedFileRows } from './statement-import-parts';
 import { approveReviewedPlan, callVault, type CallPersonalVault, type ReportBatch } from './vault-socket';
 
 export const bootstrapInput = z.strictObject({ plan: bootstrapPlanSchema, exportPlan: z.boolean().optional() });
@@ -111,13 +112,7 @@ export async function reviewMcpImport(
     );
 
     if (prepared.status === 'prepared' && 'plan' in prepared) {
-      if (
-        request.statementPart &&
-        prepared.plan.rows.every(
-          ({ recordedOutcome, allowedChoices }) =>
-            !allowedChoices.length && recordedOutcome?.sourceIdentity.kind === 'file',
-        )
-      ) {
+      if (request.statementPart && hasOnlyRecordedFileRows(prepared.plan)) {
         return { status: 'already_applied' } as const;
       }
 

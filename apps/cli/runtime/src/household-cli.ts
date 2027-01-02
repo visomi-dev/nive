@@ -22,6 +22,7 @@ import {
   recurringCommand,
 } from './household-cli-changes';
 import { writeHouseholdResult } from './household-cli-output';
+import { householdProfileCliCommand, householdProfileUsage } from './household-profile-cli';
 import {
   householdBatch,
   householdImportByteLimit,
@@ -61,6 +62,8 @@ const fields = new Map([
   ['months', []],
   ['spending', ['month']],
   ['members', []],
+  ['profile create', ['name', 'currency', 'household-name']],
+  ['profile rename', ['name']],
   ['to-pay', ['date']],
   ['accounts', []],
   ['accounts add', accountOptions],
@@ -108,13 +111,14 @@ export const householdUsage =
   'Use nive household expense compare --id <expense-id> [--rules <JSON>] to see what changed in a purchase.\n' +
   'Use accounts add --id <uuid> --name <name> [--opening-minor=<signed minor units>] [--opening-date YYYY-MM-DD], accounts edit --id <uuid> with at least one of those fields, or accounts archive --id <uuid>.\n' +
   'Use purchase plan|create|edit|repeat|record|archive|restore|delete or purchase item-add|item-edit|item-remove|item-tick|item-untick with --id <purchase-id> --item-id <item-uuid>. Use --name, --quantity, --unit, --unit-price-minor, and --category <key|automatic> for item details.\n' +
-  'Use recurring list|due|record or recurring add|edit|pause|resume with --id <uuid>. Use --description, --payer, --amount-minor, --day-of-month, and optional --account-id for recurring expense details.';
+  `Use recurring list|due|record or recurring add|edit|pause|resume with --id <uuid>. Use --description, --payer, --amount-minor, --day-of-month, and optional --account-id for recurring expense details.\n${householdProfileUsage}`;
 
 export const householdLedgerGroups = new Set([
   'month',
   'months',
   'spending',
   'members',
+  'profile',
   'to-pay',
   'accounts',
   'transfer',
@@ -235,6 +239,11 @@ export async function parseHouseholdArgs(args: string[], newId = () => crypto.ra
     const command = await purchaseCommand(action, option, newId);
 
     return wrap(command);
+  }
+
+  if (group === 'profile') {
+    // householdOptions accepts only the registered profile subcommands.
+    return wrap(householdProfileCliCommand(action as 'create' | 'rename', option));
   }
 
   switch (name) {
@@ -457,7 +466,7 @@ export async function runHouseholdLedgerCommand(
       reportCliBatchNotice(json),
     );
 
-    writeHouseholdResult(result, json);
+    writeHouseholdResult(result, json, command.command);
 
     finish?.(runtimeResultOutcome(result, signal));
 
