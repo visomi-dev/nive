@@ -376,6 +376,7 @@ export async function expectLedgerAccount(page: Page, name: string, unlockOption
   await expect(personal).toBeVisible(unlockOptions);
 
   const vaultUrl = vaultLocation(page);
+  const vaultEntry = await page.evaluate(() => navigation.currentEntry!.index);
 
   await personal.click();
 
@@ -385,7 +386,8 @@ export async function expectLedgerAccount(page: Page, name: string, unlockOption
 
   await expect(ledgerAccount(page, name)).toBeVisible();
 
-  await page.evaluate(() => history.go(-2));
+  // Accounts can be reached through its add screen while the list loads, so return to the recorded entry.
+  await page.evaluate((entry) => history.go(entry - navigation.currentEntry!.index), vaultEntry);
 
   try {
     await expect(page).toHaveURL(vaultUrl.href);
