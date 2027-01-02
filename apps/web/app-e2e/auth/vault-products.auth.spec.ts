@@ -41,7 +41,15 @@ import { openMoreOptions } from './support/more-options';
 import { disconnectBrowser } from './support/network-gate';
 import { enterResetPin, forgotPin, submitResetWords } from './support/pin-reset';
 import { recoveryTextFixture, reserveNiveVault } from './support/vault-products';
-import { beginVault, confirmPin, directory, localPin, makeVault, pin } from './support/vault-recovery';
+import {
+  beginVault,
+  confirmPin,
+  directory,
+  holdRotationKeyWrite,
+  localPin,
+  makeVault,
+  pin,
+} from './support/vault-recovery';
 
 function unlockAddress(page: Page, { tenantId, scopeId }: VaultWorkspaceTarget) {
   const address = new URL(directory, page.url());
@@ -262,16 +270,13 @@ for (const layout of recoveryLayouts) {
   });
 }
 
-test('resets a Nive PIN using its recovery words', { tag: ['@recovery', '@vault-unlock'] }, async ({ page }) => {
-  test.slow();
-
+async function resetNivePin(page: Page, account: string) {
   await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
   const email = await signup(page);
 
   const workspace = await reserveNiveVault(email);
 
-  const account = 'Synthetic account before resetting a Nive PIN';
   const vault = await makeVault(page, 'Continue vault setup', account);
   const unlock = unlockAddress(page, workspace);
 
@@ -287,6 +292,15 @@ test('resets a Nive PIN using its recovery words', { tag: ['@recovery', '@vault-
 
   await expect(page.getByText('Your new PIN is ready.', { exact: true })).toBeVisible();
 
+  return unlock;
+}
+
+test('resets a Nive PIN using its recovery words', { tag: ['@recovery', '@vault-unlock'] }, async ({ page }) => {
+  test.slow();
+
+  const account = 'Synthetic account before resetting a Nive PIN';
+  const unlock = await resetNivePin(page, account);
+
   await page.goto(unlock);
 
   await localPin(page).fill('371054');
@@ -295,6 +309,49 @@ test('resets a Nive PIN using its recovery words', { tag: ['@recovery', '@vault-
 
   await expectLedgerAccount(page, account);
 });
+
+test(
+  'keeps Personal open during PIN retirement rotation',
+  { tag: ['@recovery', '@vault-unlock'] },
+  async ({ page }) => {
+    test.slow();
+
+    const account = 'Synthetic account during PIN retirement';
+    const revoke = '**/domains/private-resources/devices/revoke';
+
+    // Leave retirement for the fresh unlock so the reset confirmation page cannot finish it first.
+    await page.route(revoke, (route) => route.abort());
+
+    const unlock = await resetNivePin(page, account);
+
+    await page.goto(unlock);
+
+    await holdRotationKeyWrite(page);
+
+    await page.unroute(revoke);
+
+    try {
+      const [rotation] = await Promise.all([
+        page.waitForResponse((response) => response.url().endsWith('/devices/rotate')),
+        localPin(page).fill('371054'),
+      ]);
+
+      expect(rotation.ok()).toBe(true);
+
+      await expect(page.locator('html')).toHaveAttribute('data-rotation-key-stored', 'true', { timeout: 20_000 });
+
+      await openPersonal(page).click();
+
+      await expect(page).toHaveURL(/\/personal(?:[?#]|$)/);
+    } finally {
+      await page.evaluate(() => window.dispatchEvent(new Event('test-complete-rotation-key-write')));
+    }
+
+    await personalTopic(page, 'accounts');
+
+    await expect(ledgerAccount(page, account)).toBeVisible();
+  },
+);
 
 test(
   'joins and edits a Nive Household while its owner keeps a legacy Personal vault',

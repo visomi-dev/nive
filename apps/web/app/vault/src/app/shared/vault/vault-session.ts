@@ -129,6 +129,8 @@ export class VaultSession {
   private readonly alternateScopes: Map<string, 'opening' | 'ready'> =
     this.owner === this ? new Map() : this.owner.alternateScopes;
   private readonly bindings: Map<string, WrappingContext> = this.owner === this ? new Map() : this.owner.bindings;
+  private readonly generationWrites: Map<string, Promise<boolean>> =
+    this.owner === this ? new Map() : this.owner.generationWrites;
   private readonly cleanup = this.destroyRef.onDestroy(() => (this.owner === this ? this.dispose() : this.release()));
   private readonly enrollment = new AlternateEnrollment();
   private readonly protectOpenVaults = this.documentWork.protect(this.openVault, this.destroyRef, 'vault');
@@ -688,29 +690,55 @@ export class VaultSession {
 
   async advanceGeneration(before: WrappingContext, after: WrappingContext, raw: Uint8Array, explicit = false) {
     const { vault, storage, session, isCurrent } = this.selectedScope(before);
+    const account = this.identity(before.ownerId, this.owner.closed.signal);
 
     this.requirePrimary(before);
     const previous = keyDomainId(before.ownerId, before.key);
     const next = keyDomainId(after.ownerId, after.key);
+    const resource = keyDomainId(before.ownerId, { ...before.key, generation: 1 });
 
-    await vault.advanceGeneration(after, raw, explicit);
-
-    if (!isCurrent() || !this.isSelected(before)) {
-      throw new VaultError('stale-operation');
+    if (this.generationWrites.has(resource)) {
+      throw new VaultError('revision-conflict');
     }
 
-    this.dropWaitingFor(before);
-    this.scopes.delete(previous);
-    this.bindings.delete(previous);
-    this.alternateScopes.delete(previous);
-    this.scopes.get(next)?.vault.close(false);
-    this.scopes.set(next, { vault, storage });
-    this.bindings.set(next, after);
-    this.alternateScopes.delete(next);
-    this.selected.set({ id: next, version: session.version, ownerId: session.ownerId });
-    this.catalog.update((current) => latestBindings(current, [after]));
-    this.clearDisplay();
-    this.revision.update((value) => value + 1);
+    const write = vault.advanceGeneration(after, raw, explicit).then(() => {
+      // The committed generation belongs to the account even if the originating view has left.
+      if (!account.isCurrent() || this.scopes.get(previous)?.vault !== vault || vault.state !== 'ready') {
+        throw new VaultError('stale-operation');
+      }
+
+      this.dropWaitingFor(before);
+      this.scopes.delete(previous);
+      this.bindings.delete(previous);
+      this.alternateScopes.delete(previous);
+      this.scopes.get(next)?.vault.close(false);
+      this.scopes.set(next, { vault, storage });
+      this.bindings.set(next, after);
+      this.alternateScopes.delete(next);
+      const selected = isCurrent() && this.isSelected(before);
+
+      if (selected) {
+        this.selected.set({ id: next, version: session.version, ownerId: session.ownerId });
+        this.clearDisplay();
+      }
+
+      this.catalog.update((current) => latestBindings(current, [after]));
+      this.revision.update((value) => value + 1);
+
+      return selected;
+    });
+
+    this.generationWrites.set(resource, write);
+
+    try {
+      const selected = await write;
+
+      if (!selected || !isCurrent()) {
+        throw new VaultError('stale-operation');
+      }
+    } finally {
+      this.generationWrites.delete(resource);
+    }
   }
 
   /** Caller has verified the signed delivery with the independently trusted signer. */
@@ -767,7 +795,14 @@ export class VaultSession {
   }
 
   localLatestBinding(key: Omit<KeyDomain, 'generation'>, lifetime?: AbortSignal): Promise<WrappingContext | undefined> {
-    return this.readLocalBinding((storage, ownerId) => storage.getLatestKey(ownerId, key), lifetime);
+    return this.readLocalBinding(async (storage, ownerId) => {
+      const resource = keyDomainId(ownerId, { ...key, generation: 1 });
+
+      // Read the stored wrapper after the account has finished updating its open scope.
+      await this.generationWrites.get(resource)?.catch(() => undefined);
+
+      return storage.getLatestKey(ownerId, key);
+    }, lifetime);
   }
 
   async device(
