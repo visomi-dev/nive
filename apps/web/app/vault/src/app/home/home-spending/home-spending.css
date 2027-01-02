@@ -192,6 +192,19 @@ h2,
   min-block-size: 2.75rem;
 }
 
+@media (width < 360px) {
+  .figures-paired {
+    grid-template-columns: 1fr;
+  }
+
+  .figures-paired .figures-source + .figures-source {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--spending-rule);
+    padding-inline-start: 0;
+    padding-block-start: 0.5rem;
+  }
+}
+
 @media (width >= 64rem) {
   :host {
     display: contents;

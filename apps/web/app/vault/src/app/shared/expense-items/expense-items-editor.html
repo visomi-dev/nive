@@ -48,7 +48,7 @@
 
           <span class="max-w-2/3 text-end text-sm wrap-anywhere tabular-nums">
             @if (previewAmount(row.amount); as minor) {
-              {{ minor | ledgerMoney: currency() : 'own' : true }}
+              {{ minor | ledgerMoney: currency() : currencyDisplay() : true }}
             } @else {
               —
             }

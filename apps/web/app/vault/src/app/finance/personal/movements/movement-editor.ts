@@ -21,6 +21,8 @@ import {
   formatMoney,
   ledgerLabel,
   movementInput,
+  movementKind,
+  merchantWritesEnabled,
   parseMoney,
   positiveMinor,
   type FinanceOperation,
@@ -31,9 +33,11 @@ import { Button, Field, Heading, Input, LinkButton, Select, Text } from '@nive/w
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { ExpenseItemsEditor } from '../../../shared/expense-items/expense-items-editor';
+import { ExpenseMerchant } from '../../merchants/expense-merchant/expense-merchant';
+import { expenseMerchantChoice, type MerchantSelection, type NewExpenseMerchant } from '../../merchants/merchant-view';
 import { LedgerChanges } from '../ledger-changes';
 import { LedgerStore } from '../ledger-store';
-import { localDate, movementName } from '../ledger-view';
+import { ledgerCurrencyDisplay, localDate, movementName } from '../ledger-view';
 
 type Movement = Ledger['movements'][number];
 
@@ -66,6 +70,7 @@ const movementForm: SchemaFn<MovementDraft> = (path) => {
     ActionRow,
     Button,
     ExpenseItemsEditor,
+    ExpenseMerchant,
     Field,
     FormField,
     Heading,
@@ -90,6 +95,7 @@ export class MovementEditor {
   protected readonly ledger = this.store.ledger;
 
   readonly original = input<Movement | null>(null);
+
   private readonly originalCurrency = computed(
     () => this.ledger()?.accounts.find(({ id }) => id === this.original()?.movement.accountId)?.currency,
   );
@@ -109,9 +115,15 @@ export class MovementEditor {
   protected readonly categoryError = signal('');
   protected readonly dateError = signal('');
   protected readonly saving = signal(false);
+  protected readonly merchantSelection = linkedSignal<MerchantSelection | undefined>(() => {
+    const movement = this.original()?.movement;
+
+    return movement?.kind === 'expense' && movement.merchantId ? { merchantId: movement.merchantId } : undefined;
+  });
 
   protected readonly fields = form(this.draft, movementForm);
 
+  protected readonly currencyDisplay = computed(() => ledgerCurrencyDisplay(this.ledger()));
   protected readonly editable = computed(() => this.workspace.canWriteObject() && !this.changes.busy());
   protected readonly activeAccounts = computed(() => this.ledger()?.accounts.filter(({ archived }) => !archived) ?? []);
   protected readonly latest = computed(() => {
@@ -120,6 +132,18 @@ export class MovementEditor {
     return this.ledger()?.movements.find(({ id, revision }) => id === original?.id && revision !== original.revision);
   });
   protected readonly expense = computed(() => this.draft().kind === 'expense');
+  protected readonly merchantEligible = computed(() => {
+    const original = this.original();
+
+    if (!merchantWritesEnabled || !this.expense()) {
+      return false;
+    }
+
+    return (
+      !original || (movementKind(original) === 'expense' && original.pendingHouseholdCopy?.kind !== 'contribution')
+    );
+  });
+  protected readonly merchantDescription = computed(() => this.draft().note.trim() || this.draft().category.trim());
   protected readonly originalItems = computed(() => {
     const movement = this.original()?.movement;
 
@@ -187,7 +211,7 @@ export class MovementEditor {
   readonly cancelled = output();
   readonly reviewing = input(false);
 
-  readonly save = input.required<(operation: FinanceOperation) => Promise<boolean>>();
+  readonly save = input.required<(operation: FinanceOperation, newMerchant?: NewExpenseMerchant) => Promise<boolean>>();
 
   protected goalLabel(goal: NonNullable<Ledger['goals']>[number]): string {
     return distinctLedgerLabel(this.ledger()?.goals ?? [], goal);
@@ -207,7 +231,9 @@ export class MovementEditor {
     }
 
     const draft = this.draft();
-    const movement = this.validate(draft);
+    const selection = this.merchantEligible() ? this.merchantSelection() : undefined;
+    const { merchantId, newMerchant } = expenseMerchantChoice(selection);
+    const movement = this.validate(draft, merchantId ?? undefined);
     const category = draft.category.trim();
     const validCategory = !category || ledgerLabel.safeParse(category).success;
     const validGoal = !this.transfer() || !this.unavailableGoal();
@@ -234,7 +260,7 @@ export class MovementEditor {
       if (original) {
         const changes = this.changesToMovement(original, movement, category);
 
-        const saved = await this.applyEdit(original.id, changes);
+        const saved = await this.applyEdit(original.id, changes, newMerchant);
 
         if (saved) {
           this.saved.emit(original.id);
@@ -243,34 +269,47 @@ export class MovementEditor {
         return;
       }
 
-      const movementId = crypto.randomUUID();
+      await this.addMovement(draft, movement, category, newMerchant);
+    } finally {
+      this.saving.set(false);
+    }
+  }
 
-      const saved = await this.save()({
+  private async addMovement(
+    draft: MovementDraft,
+    movement: MovementInput,
+    category: string,
+    newMerchant?: NewExpenseMerchant,
+  ): Promise<void> {
+    const movementId = crypto.randomUUID();
+
+    const saved = await this.save()(
+      {
         kind: 'add_transaction',
         movementId,
         movement,
         category: category || undefined,
-      });
+      },
+      newMerchant,
+    );
 
-      if (!saved) {
-        return;
-      }
+    if (!saved) {
+      return;
+    }
 
-      this.resetSavedEntry(draft);
+    this.resetSavedEntry(draft);
 
-      if (this.routed()) {
-        this.added.emit();
-      } else {
-        this.focusNewEntry.set(true);
-      }
-    } finally {
-      this.saving.set(false);
+    if (this.routed()) {
+      this.added.emit();
+    } else {
+      this.focusNewEntry.set(true);
     }
   }
 
   private resetSavedEntry(draft: MovementDraft): void {
     this.fields().reset(this.nextDraft(draft));
     this.itemEditor()?.reset();
+    this.merchantSelection.set(undefined);
   }
 
   private nextDraft(draft: MovementDraft): MovementDraft {
@@ -301,12 +340,13 @@ export class MovementEditor {
   private applyEdit(
     id: string,
     changes: Extract<FinanceOperation, { kind: 'edit_transaction' }>['changes'],
+    newMerchant?: NewExpenseMerchant,
   ): Promise<boolean> {
     if (!Object.keys(changes).length) {
       return Promise.resolve(true);
     }
 
-    return this.save()({ kind: 'edit_transaction', movementId: id, changes });
+    return this.save()({ kind: 'edit_transaction', movementId: id, changes }, newMerchant);
   }
 
   private initialDraft(): MovementDraft {
@@ -360,7 +400,7 @@ export class MovementEditor {
     };
   }
 
-  private validate(draft: MovementDraft): MovementInput | undefined {
+  private validate(draft: MovementDraft, merchantId?: string): MovementInput | undefined {
     const account = this.source();
     const original = this.original()?.movement;
     const validSource = account && (!account.archived || account.id === original?.accountId);
@@ -388,7 +428,7 @@ export class MovementEditor {
       return;
     }
 
-    const movement = this.readMovement(draft, amountMinor);
+    const movement = this.readMovement(draft, amountMinor, merchantId);
 
     if (!movement) {
       return;
@@ -399,12 +439,15 @@ export class MovementEditor {
     return movement.data;
   }
 
-  private readMovement(draft: MovementDraft, amountMinor: string) {
+  private readMovement(draft: MovementDraft, amountMinor: string, merchantId?: string) {
     const items = this.expense() ? this.itemEditor()?.read(amountMinor) : undefined;
 
     if (items === null) {
       return;
     }
+
+    const previous = this.original()?.movement;
+    const retained = !this.merchantEligible() && previous?.kind === 'expense' ? previous.merchantId : undefined;
 
     return movementInput.safeParse({
       accountId: draft.accountId,
@@ -413,6 +456,7 @@ export class MovementEditor {
       date: draft.date,
       note: draft.note,
       ...(items && { items }),
+      ...(this.expense() && (merchantId ?? retained) && { merchantId: merchantId ?? retained }),
       ...(this.transfer() && { destinationId: draft.destinationId, ...(draft.goalId && { goalId: draft.goalId }) }),
     });
   }
@@ -437,16 +481,21 @@ export class MovementEditor {
       ...(next.kind === 'transfer' &&
         movement.kind === 'transfer' &&
         next.goalId !== movement.goalId && { goalId: next.goalId ?? null }),
-      ...this.itemChanges(movement, next),
+      ...this.expenseChanges(movement, next),
       ...(category !== (original.category ?? '') && { category: category || null }),
     };
   }
 
-  private itemChanges(movement: MovementInput, next: MovementInput) {
+  private expenseChanges(movement: MovementInput, next: MovementInput) {
+    if (next.kind !== 'expense' || movement.kind !== 'expense') {
+      return {};
+    }
+
+    const merchantChanged = merchantWritesEnabled && next.merchantId !== movement.merchantId;
+
     return {
-      ...(next.kind === 'expense' &&
-        movement.kind === 'expense' &&
-        JSON.stringify(next.items) !== JSON.stringify(movement.items) && { items: next.items ?? null }),
+      ...(JSON.stringify(next.items) !== JSON.stringify(movement.items) && { items: next.items ?? null }),
+      ...(merchantChanged ? { merchantId: next.merchantId ?? null } : {}),
     };
   }
 

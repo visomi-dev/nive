@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 
 import type { Page } from '@playwright/test';
 
+import { expectUnlinkedCopyMerchant } from './support/merchant-options';
 import { authClientHeaders, expect, saveRecoveryWords, signup, test, waitForRequestWindow } from './support/fixtures';
 import { addExpense as addHouseholdExpense, createHousehold, householdHome, householdSync } from './support/household';
 import {
@@ -556,6 +557,8 @@ test(
     await transferRow.getByRole('checkbox').check();
 
     await transferRow.getByRole('combobox', { name: 'Share as' }).selectOption('contribution');
+
+    await expectUnlinkedCopyMerchant(bring, 'Household merchant');
 
     await button(page, 'Bring expenses to household').click();
 

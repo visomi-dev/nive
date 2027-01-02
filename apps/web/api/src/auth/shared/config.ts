@@ -22,7 +22,7 @@ export function authConfig(input: {
 
   validateOrigins(surfaces);
 
-  if (process.env.NODE_ENV === 'production') {
+  if (process.env['NODE_ENV'] === 'production') {
     validateProductionOrigins(origin, input.runtimeOrigin);
   }
 

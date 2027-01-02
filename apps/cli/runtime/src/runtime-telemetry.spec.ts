@@ -20,6 +20,8 @@ const dist = resolve(import.meta.dirname, '../../../../dist/apps/cli/runtime');
 const exec = promisify(execFile);
 const marker = 'SYNTHETIC_PRIVATE_RUNTIME_VALUE';
 const processTimeoutMs = 5_000;
+const vaultTools = ['nive_vault_status', 'nive_lock_vault', 'nive_discard_pending_changes'];
+const profileTools = ['nive_household_create_profile', 'nive_household_rename_owner'];
 
 it.each([
   [['accounts'], 'accounts list'],
@@ -35,6 +37,8 @@ it.each([
   [['household', 'spending', '--scope', marker], undefined],
   [['household', 'months', '--scope', marker], undefined],
   [['household', 'members', '--scope', marker], undefined],
+  [['household', 'profile', 'create', '--name', marker], undefined],
+  [['household', 'profile', 'rename', '--name', marker], undefined],
   [['reminders', 'save', '--account', marker], 'reminders save'],
   [['accounts', marker], undefined],
   [['household', 'expense', marker], undefined],
@@ -119,14 +123,15 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
             !/^nive_(set_account_balance|set_account_profile|rename_account|archive_account|void_transaction)$/.test(
               name,
             ) &&
+            !/^nive_(list_merchants|get_merchant|review_merchant_matches)$/.test(name) &&
             name !== 'nive_item_history' &&
             name !== 'nive_household_item_history' &&
-            !/^nive_(spending|list_months|transaction_source|transaction_history|household_spending|household_months|household_members)$/.test(
+            !/^nive_(spending|list_months|transaction_source|transaction_history|household_spending|household_months|household_members|(?:household_)?shopping_comparison)$/.test(
               name,
             ),
         )
         .sort(),
-    ).toEqual([...runtimeTools].sort());
+    ).toEqual([...runtimeTools, 'nive_sat_import', ...vaultTools, ...profileTools].sort());
 
     await Promise.all([
       expect(cli(['telemetry', 'status'])).resolves.toMatchObject({ stdout: 'Runtime telemetry is off.\n' }),
@@ -171,6 +176,14 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
     await active.callTool({ name: 'nive_household_transfer_add', arguments: { value: { note: marker } } });
 
     await cli(['household', 'transfer', 'add', '--from', marker]).catch(() => undefined);
+
+    for (const name of profileTools) {
+      await active.callTool({ name, arguments: { name: marker } });
+    }
+
+    for (const name of vaultTools) {
+      await active.callTool({ name });
+    }
 
     if (requests.length < 2) {
       await once(reports, 'received', { signal: AbortSignal.timeout(processTimeoutMs) });

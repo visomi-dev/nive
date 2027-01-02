@@ -18,8 +18,15 @@ import type { z } from 'zod';
 export type ImportDocumentFormat = ReturnType<typeof importFileFormat>;
 
 type Delimiter = z.infer<typeof csvDelimiter>;
-type ReadOptions = { delimiter?: Delimiter; sheet?: string; mapping?: FileColumnMapping; ownerRfc?: string | null };
-type ParsedRows = { rows: ImportRow[]; skipped: number; clippedDescription?: true };
+type ReadOptions = {
+  delimiter?: Delimiter;
+  sheet?: string;
+  mapping?: FileColumnMapping;
+  ownerRfc?: string | null;
+  includeCfdiDetails?: boolean;
+};
+type CfdiDetails = { type: string; issuedAt: string; currency: string; total: string };
+type ParsedRows = { rows: ImportRow[]; skipped: number; clippedDescription?: true; cfdiDetails?: CfdiDetails };
 
 function checkSize(bytes: ArrayBuffer) {
   if (bytes.byteLength > maxImportFileBytes) {
@@ -86,7 +93,34 @@ export async function previewImportDocument(format: ImportDocumentFormat, bytes:
 
 async function readRows(format: ImportDocumentFormat, bytes: ArrayBuffer, options: ReadOptions): Promise<ParsedRows> {
   if (format === 'cfdi') {
-    return readImportCfdi(decode(bytes), parseXml, options.ownerRfc);
+    let cfdiDetails: CfdiDetails | undefined;
+    const parsed = readImportCfdi(
+      decode(bytes),
+      (text) => {
+        const document = parseXml(text);
+        const root = document.documentElement;
+
+        if (options.includeCfdiDetails && root) {
+          const attribute = (name: string) => {
+            const value = root.getAttribute(name);
+
+            return (value === '' ? null : value) ?? root.getAttribute(name[0].toLowerCase() + name.slice(1)) ?? '';
+          };
+
+          cfdiDetails = {
+            type: attribute('TipoDeComprobante'),
+            issuedAt: attribute('Fecha'),
+            currency: attribute('Moneda'),
+            total: attribute('Total'),
+          };
+        }
+
+        return document;
+      },
+      options.ownerRfc,
+    );
+
+    return { ...parsed, ...(cfdiDetails && { cfdiDetails }) };
   }
 
   const { delimiter, sheet, mapping } = options;
@@ -109,13 +143,14 @@ export async function readImportDocument(format: ImportDocumentFormat, bytes: Ar
   checkSize(bytes);
 
   const digest = await sha256(bytes);
-  const { rows, skipped, clippedDescription } = await readRows(format, bytes, options);
+  const { rows, skipped, clippedDescription, cfdiDetails } = await readRows(format, bytes, options);
 
   return {
     format,
     digest,
     skipped,
     ...(clippedDescription && { clippedDescription }),
+    ...(cfdiDetails && { cfdiDetails }),
     rows: rows.map((row) => ({
       ...row,
       file: {

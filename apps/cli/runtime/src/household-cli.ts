@@ -6,6 +6,7 @@ import { localCalendarDate } from '@nive/finance';
 
 import { runtimeErrorOutcome, runtimeResultOutcome } from './runtime-telemetry';
 import {
+  comparisonRulesJson,
   financeInput,
   historyMonths,
   householdFailure,
@@ -21,6 +22,7 @@ import {
   recurringCommand,
 } from './household-cli-changes';
 import { writeHouseholdResult } from './household-cli-output';
+import { householdProfileCliCommand, householdProfileUsage } from './household-profile-cli';
 import {
   householdBatch,
   householdImportByteLimit,
@@ -39,7 +41,18 @@ import { callVault, ReportedBatchNotice, type HouseholdCommand } from './vault-s
 
 import type { RuntimeOutcome } from '@visomi-stack/web-shared-observability';
 
-const expenseFields = ['id', 'payer', 'amount-minor', 'date', 'description', 'group', 'items', 'account', 'account-id'];
+const expenseFields = [
+  'id',
+  'payer',
+  'amount-minor',
+  'date',
+  'description',
+  'group',
+  'items',
+  'account',
+  'account-id',
+  'merchant',
+];
 const contributionFields = ['id', 'member', 'amount-minor', 'date', 'note', 'account-id'];
 const accountOptions = ['id', 'name', 'opening-minor', 'opening-date'];
 const purchaseItemFields = ['id', 'item-id', 'name', 'quantity', 'unit', 'unit-price-minor', 'category'];
@@ -49,6 +62,8 @@ const fields = new Map([
   ['months', []],
   ['spending', ['month']],
   ['members', []],
+  ['profile create', ['name', 'currency', 'household-name']],
+  ['profile rename', ['name']],
   ['to-pay', ['date']],
   ['accounts', []],
   ['accounts add', accountOptions],
@@ -71,6 +86,7 @@ const fields = new Map([
   ['expense add', expenseFields],
   ['expense edit', expenseFields],
   ['expense void', ['id']],
+  ['expense compare', ['id', 'rules']],
   ['contribution add', contributionFields],
   ['contribution edit', contributionFields],
   ['contribution void', ['id']],
@@ -92,15 +108,17 @@ export const householdUsage =
   'Use nive household month [--month YYYY-MM], accounts [add|edit|archive], history --name <item> [--months N], expense|contribution|transfer add|edit|void, apply --changes <file.json>, or import --file <file.json>.\n' +
   'Use nive household spending [--month YYYY-MM] to compare spending, months for activity totals, or members for active participants and available roles. Add --scope <id> to choose a Household.\n' +
   'Use nive household to-pay [--date YYYY-MM-DD] to see pending payments for this half-month and the next.\n' +
+  'Use nive household expense compare --id <expense-id> [--rules <JSON>] to see what changed in a purchase.\n' +
   'Use accounts add --id <uuid> --name <name> [--opening-minor=<signed minor units>] [--opening-date YYYY-MM-DD], accounts edit --id <uuid> with at least one of those fields, or accounts archive --id <uuid>.\n' +
   'Use purchase plan|create|edit|repeat|record|archive|restore|delete or purchase item-add|item-edit|item-remove|item-tick|item-untick with --id <purchase-id> --item-id <item-uuid>. Use --name, --quantity, --unit, --unit-price-minor, and --category <key|automatic> for item details.\n' +
-  'Use recurring list|due|record or recurring add|edit|pause|resume with --id <uuid>. Use --description, --payer, --amount-minor, --day-of-month, and optional --account-id for recurring expense details.';
+  `Use recurring list|due|record or recurring add|edit|pause|resume with --id <uuid>. Use --description, --payer, --amount-minor, --day-of-month, and optional --account-id for recurring expense details.\n${householdProfileUsage}`;
 
 export const householdLedgerGroups = new Set([
   'month',
   'months',
   'spending',
   'members',
+  'profile',
   'to-pay',
   'accounts',
   'transfer',
@@ -223,7 +241,18 @@ export async function parseHouseholdArgs(args: string[], newId = () => crypto.ra
     return wrap(command);
   }
 
+  if (group === 'profile') {
+    // householdOptions accepts only the registered profile subcommands.
+    return wrap(householdProfileCliCommand(action as 'create' | 'rename', option));
+  }
+
   switch (name) {
+    case 'expense compare':
+      return read({
+        query: 'shopping-comparison',
+        expenseId: option('id'),
+        rules: comparisonRulesJson(option('rules')),
+      });
     case 'history':
       return read({ query: 'item-history', name: option('name'), months: historyMonths(option('months')) });
     case 'month':
@@ -358,10 +387,12 @@ function entryOperation(
 
   const groupLabel = option('group');
   const accountLabel = option('account');
+  const merchantId = option('merchant');
   const payerFields = {
     payerId: option('payer'),
     description: option('description'),
     items: itemJson(option('items')),
+    merchantId: action === 'edit' ? clearable(merchantId) : merchantId,
     group: action === 'edit' ? clearable(groupLabel) : groupLabel,
     account: action === 'edit' ? clearable(accountLabel) : accountLabel,
   };
@@ -435,7 +466,7 @@ export async function runHouseholdLedgerCommand(
       reportCliBatchNotice(json),
     );
 
-    writeHouseholdResult(result, json);
+    writeHouseholdResult(result, json, command.command);
 
     finish?.(runtimeResultOutcome(result, signal));
 

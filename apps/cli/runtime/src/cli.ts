@@ -12,8 +12,12 @@ import { AccountCredentials } from './account-credential';
 import { privatePathTimeoutMessage, runtimeDirectory } from './private-path';
 import { retireAgent } from './start-agent';
 import { financeCommands, financeUsage, runFinanceCommand } from './finance-cli';
+import { fileImportUsage, isFileImportCommand, runFileImportCommand } from './file-import-cli';
+import { invoiceBatchUsage, runInvoiceBatchCommand } from './invoice-batch-cli';
+import { merchantUsage, runMerchantCommand } from './merchant-cli';
 import { ledgerUpgradeMessage, vaultRelinkMessage } from './finance-errors';
 import { householdLedgerGroups, householdUsage, runHouseholdLedgerCommand } from './household-cli';
+import { ownerRfcUsage, runOwnerRfcCommand } from './owner-rfc-cli';
 import { paymentReminderUsage, runPaymentReminderCommand } from './payment-reminder-cli';
 import { commandActivity, runtimeErrorOutcome } from './runtime-telemetry';
 import { runTelemetryCommand } from './telemetry-consent';
@@ -29,6 +33,10 @@ const usage = [
   'Unlock duration: whole minutes (1m–60m) or 1h.',
   householdUsage,
   financeUsage,
+  fileImportUsage,
+  invoiceBatchUsage,
+  ownerRfcUsage,
+  merchantUsage,
   paymentReminderUsage,
   'nive telemetry enable|disable|status',
 ].join('\n');
@@ -212,6 +220,32 @@ function requireInitTerminal(args: string[]): void {
   }
 }
 
+function localCommand(args: string[], directory: string, signal: AbortSignal) {
+  if (args[0] === 'merchant') {
+    return runMerchantCommand(args.slice(1), directory, signal);
+  }
+
+  if (args[0] === 'household' && args[1] === 'merchant') {
+    return runMerchantCommand(args.slice(2), directory, signal, true);
+  }
+
+  if (args[0] === 'sat') {
+    return args[1] === 'rfc'
+      ? runOwnerRfcCommand(args.slice(2), directory, signal)
+      : runInvoiceBatchCommand(args.slice(1), directory, signal);
+  }
+
+  if (args[0] === 'import' && isFileImportCommand(args.slice(1))) {
+    return runFileImportCommand(args.slice(1), directory, signal);
+  }
+
+  if (args[0] === 'telemetry') {
+    return runTelemetryCommand(args.slice(1), directory, signal);
+  }
+
+  return undefined;
+}
+
 async function run(cancel: AbortController): Promise<number> {
   const args = process.argv.slice(2);
 
@@ -227,8 +261,10 @@ async function run(cancel: AbortController): Promise<number> {
 
   const directory = runtimeDirectory();
 
-  if (args[0] === 'telemetry') {
-    return runTelemetryCommand(args.slice(1), directory, cancel.signal);
+  const local = localCommand(args, directory, cancel.signal);
+
+  if (local) {
+    return local;
   }
 
   const finish = args[0] === 'init' ? undefined : commandActivity(directory, args);

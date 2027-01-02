@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { McpRequest } from './bootstrap-mcp';
 import { financeInput, householdFailure, householdShareFailure } from './finance-errors';
 import { householdCapacityMessage } from './household-capacity-copy';
+import { createHouseholdProfileInput, renameHouseholdOwnerInput } from './household-profile-protocol';
 import {
   householdBatch,
   householdOperations,
@@ -14,6 +15,7 @@ import {
   householdShareInput,
   type HouseholdOperation,
 } from './household-protocol';
+import { householdShoppingComparisonSelection } from './shopping-comparison-report';
 import { spendingMonthSelection } from './spending-report';
 import type { Notice } from './vault-protocol';
 import { callVault, type HouseholdCommand } from './vault-socket';
@@ -63,6 +65,22 @@ const tools = new Map(
       true,
       () => ({ kind: 'vault-status' }),
     ),
+    nive_household_create_profile: tool(
+      'Create the profile for an already linked and unlocked Household with no ledger. Only the owner can create it. Choose the owner name, currency, and optional Household name with the person. Household members will see these details. Requires human approval.',
+      householdScopeSelection.extend(createHouseholdProfileInput.shape),
+      false,
+      ({ name, currency, householdName }) => ({
+        kind: 'household-profile',
+        profile: { kind: 'create', name, currency, householdName },
+      }),
+      { idempotentHint: false },
+    ),
+    nive_household_rename_owner: tool(
+      'Change your visible name as the Household owner. Choose the new name with the person. Household members will see it. Requires human approval.',
+      householdScopeSelection.extend(renameHouseholdOwnerInput.shape),
+      false,
+      ({ name }) => ({ kind: 'household-profile', profile: { kind: 'rename', name } }),
+    ),
     nive_household_accounts: tool(
       'Read Household account IDs, names, opening dates, archive status and current balances in exact minor units.',
       householdScopeSelection,
@@ -105,6 +123,15 @@ const tools = new Map(
       householdScopeSelection.extend(spendingMonthSelection.shape),
       true,
       ({ month }) => ({ kind: 'household-read', read: { query: 'spending', month } }),
+    ),
+    nive_household_shopping_comparison: tool(
+      'See what changed in a recorded Household purchase. Use an expenseId from nive_household_month and choose scopeId when several Households are linked. Amounts are exact minor-unit strings with a currency code. Optional rules name an item and set cadence (fortnightly, monthly or occasional) or oneOff: true. Rules apply to this answer only. Nothing is saved.',
+      householdScopeSelection.extend(householdShoppingComparisonSelection.shape),
+      true,
+      ({ scopeId: _scopeId, ...input }) => ({
+        kind: 'household-read',
+        read: { query: 'shopping-comparison', ...input },
+      }),
     ),
     nive_household_months: tool(
       'List Household months with expense or contribution activity, newest first, with both totals in exact minor units. Use scopeId when several Households are linked.',

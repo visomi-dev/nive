@@ -2,6 +2,7 @@ import { expenseItemsTotalError, maxLedgerMovements, maxShoppingItems, maxShoppi
 import { householdBlockEntryLimit, HouseholdCapacityError, maxHouseholdAccounts } from '@nive/household';
 import { type z } from 'zod';
 
+import { merchantCopy } from './merchant-copy';
 import { householdCapacityErrorMessage } from './household-capacity-copy';
 import { householdImportByteLimit, HouseholdImportRowsError } from './household-protocol';
 import { importReviewCopy } from './import-review-copy';
@@ -31,6 +32,9 @@ export const financeErrors = new Map([
   ['file_rows_limit', 'Split the files into batches of up to 2,000 rows.'],
   ['statement_rows_limit', copy.rowLimit],
   ['file_destination_required', copy.destination],
+  ['file_batch_conflict', 'Use either --file or --batch.'],
+  ['file_account_option', 'Use --account for an existing account or --new-account with --currency to create one.'],
+  ['file_options_require_one', 'Use --mapping, --sheet and --delimiter with one --file at a time.'],
   ['file_reference_limit', copy.referenceLimit],
   ['file_mapping_invalid', 'Preview the statement and check the column mapping.'],
   ['file_sheet_required', 'Choose one worksheet per file entry.'],
@@ -45,6 +49,12 @@ export const financeErrors = new Map([
     `This change would exceed your limit of ${maxLedgerMovements.toLocaleString('en-US')} transactions. Add fewer transactions or edit existing ones.`,
   ],
   ['ledger_upgrade_required', ledgerUpgradeMessage],
+  ['merchant_write_unavailable', merchantCopy.errors.merchant_write_unavailable],
+  ['merchant_not_found', merchantCopy.errors.merchant_not_found],
+  ['merchant_archived', merchantCopy.errors.merchant_archived],
+  ['merchant_expense_required', merchantCopy.errors.merchant_expense_required],
+  ['merchant_limit', merchantCopy.errors.merchant_limit],
+  ['merchant_conflict', merchantCopy.errors.merchant_conflict],
   ['ledger_not_empty', 'Bootstrap requires an empty ledger.'],
   ['plan_changed', 'The plan changed after review. Review and approve the updated plan.'],
   ['busy', 'The vault runtime is handling another request. Retry shortly.'],
@@ -175,7 +185,12 @@ export const householdOperationErrors = new Map([
   ['household_copy_kind', 'The reserved Household ID is in use by a different kind of entry.'],
   ['household_import_scope', 'Choose the Household scope specified in the import file.'],
   ['household_read_only', 'Update Nive to save changes to your Household.'],
-  ['household_ledger_missing', 'Start the Household ledger in the web app first.'],
+  ['household_ledger_missing', 'Start the Household ledger in the web app or run nive household profile create.'],
+  [
+    'household_profile_exists',
+    'This Household already has a profile. To change your name, run nive household profile rename.',
+  ],
+  ['household_owner_required', 'Only the Household owner can create the profile or change the owner name.'],
   ['household_purchase_limit', 'Delete an old purchase to make room.'],
   ['household_purchase_items_limit', 'Delete an old purchase to make room for more items.'],
   ['household_purchase_unavailable', 'Choose an open Household purchase.'],
@@ -322,6 +337,22 @@ export function itemJson(value: string | undefined): unknown {
   } catch {
     throw new InvalidFinanceInput('items');
   }
+}
+
+export function comparisonRulesJson(value: string | undefined): unknown {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (value.length <= 16_384) {
+    try {
+      return JSON.parse(value);
+    } catch {
+      throw new InvalidFinanceInput('rules');
+    }
+  }
+
+  throw new InvalidFinanceInput('rules');
 }
 
 export function historyMonths(raw: string | undefined): number | undefined {

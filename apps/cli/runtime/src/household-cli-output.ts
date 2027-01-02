@@ -5,10 +5,21 @@ import { formatItemHistory } from './finance-cli-views';
 import { householdCapacityMessage } from './household-capacity-copy';
 import type { householdReadData, householdReply } from './household-protocol';
 import { formatItemCategory } from './shopping-cli';
+import { formatShoppingComparison } from './shopping-comparison-copy';
 import { formatSpendingReport } from './spending-report';
+import type { HouseholdCommand } from './vault-socket';
 
-function formatResult(result: z.infer<typeof householdReply> | { status: string }) {
+function formatResult(
+  result: z.infer<typeof householdReply> | { status: string },
+  command?: HouseholdCommand['command'],
+) {
   if (!('data' in result)) {
+    if (result.status === 'applied' && command?.kind === 'household-profile') {
+      return command.profile.kind === 'create'
+        ? 'Household profile created.'
+        : 'Your name in the Household was updated.';
+    }
+
     return result.status === 'declined' ? 'Plan declined.' : result.status;
   }
 
@@ -28,6 +39,10 @@ function formatResult(result: z.infer<typeof householdReply> | { status: string 
 function formatRead(data: z.infer<typeof householdReadData>) {
   if ('spending' in data) {
     return formatSpendingReport(data);
+  }
+
+  if ('shoppingComparison' in data) {
+    return formatShoppingComparison(data.shoppingComparison);
   }
 
   if ('members' in data) {
@@ -195,12 +210,16 @@ function formatRead(data: z.infer<typeof householdReadData>) {
   ].join('\n');
 }
 
-export function writeHouseholdResult(result: z.infer<typeof householdReply> | { status: string }, json: boolean): void {
+export function writeHouseholdResult(
+  result: z.infer<typeof householdReply> | { status: string },
+  json: boolean,
+  command?: HouseholdCommand['command'],
+): void {
   if ('data' in result && 'capacity' in result.data) {
     for (const capacity of result.data.capacity ?? []) {
       process.stderr.write(`${householdCapacityMessage(capacity)}\n`);
     }
   }
 
-  process.stdout.write(`${json ? JSON.stringify(result) : formatResult(result)}\n`);
+  process.stdout.write(`${json ? JSON.stringify(result) : formatResult(result, command)}\n`);
 }

@@ -18,6 +18,7 @@ import {
   type Ledger,
   type MovementImportSource,
 } from './ledger';
+import { merchantIssuer as merchantIssuerSchema } from './merchants';
 import { categoryMovements } from './ledger-queries';
 
 export const importRow = z
@@ -32,10 +33,12 @@ export const importRow = z
     needsReview: z.boolean(),
     cfdi: cfdiEvidence.optional(),
     cfdiNeedsOwnerRfc: z.literal(true).optional(),
+    merchantIssuer: merchantIssuerSchema.optional(),
     transfer: z.strictObject({ side: transferImportSide, counterpartyAccountId: z.uuid() }).optional(),
     items: categorizedExpenseItems.optional(),
     itemizationIssue: z.enum(['too_many_items', 'invalid_items', 'items_total']).optional(),
   })
+  .refine(({ merchantIssuer, source, kind }) => !merchantIssuer || (source.format === 'cfdi' && kind === 'expense'))
   .refine(
     ({ items, kind, amountMinor }) =>
       items === undefined || (kind === 'expense' && amountMinor !== null && expenseItemsFit({ items, amountMinor })),
@@ -84,7 +87,15 @@ export const importInput = z
 export type ImportBatch = z.infer<typeof importInput>;
 
 export function importDigest(batch: ImportBatch): Promise<string> {
-  return sha256(JSON.stringify(importInput.parse(batch).groups));
+  return sha256(
+    JSON.stringify(
+      importInput.parse(batch).groups.map(({ account, rows, budgets }) => ({
+        account,
+        rows: rows.map(({ merchantIssuer: _merchantIssuer, ...row }) => row),
+        budgets,
+      })),
+    ),
+  );
 }
 
 function sameReference(left: ImportSource, right: ImportSource): boolean {

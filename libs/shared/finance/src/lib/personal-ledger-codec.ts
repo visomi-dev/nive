@@ -10,8 +10,10 @@ import {
   period,
   personalLedgerFields,
   personalLedgerObjectId,
+  personalMerchantVersion,
   type Ledger,
 } from './ledger';
+import { hasPersonalMerchantData } from './personal-merchant-fields';
 
 export const ledgerBlockPadding = 16 * 1024;
 // The vault adds a 4-byte length prefix and rounds to a power of two. A full index
@@ -41,7 +43,7 @@ const totalsRow = z.tuple([period, z.uuid(), z.string().nullable(), unsignedTota
 export const indexedPersonalLedgerVersion = 5;
 
 const indexSchema = personalLedgerFields.extend({
-  version: z.literal(indexedPersonalLedgerVersion),
+  version: z.literal([indexedPersonalLedgerVersion, personalMerchantVersion]),
   blocks: z.array(blockReference).max(9999),
 });
 const entrySchema = z.tuple([z.number().int().nonnegative(), movementRecord]);
@@ -77,7 +79,8 @@ export function parsePersonalLedgerIndex(text: string): PersonalLedgerIndex {
     typeof value === 'object' &&
     'version' in value &&
     Number.isInteger(value.version) &&
-    value.version !== indexedPersonalLedgerVersion
+    value.version !== indexedPersonalLedgerVersion &&
+    value.version !== personalMerchantVersion
   ) {
     throw new LedgerUpgradeRequired();
   }
@@ -158,7 +161,13 @@ export function joinPersonalLedger(index: PersonalLedgerIndex, blocks: readonly 
   const { blocks: _blocks, ...fields } = index;
   const imports = receiptPages.sort((a, b) => a.reference.part - b.reference.part).flatMap(({ receipts }) => receipts);
 
-  return parseLedger({ ...fields, version: 2, imports, movements: entries.map(([, entry]) => entry) });
+  const ledger = parseLedger({ ...fields, version: 2, imports, movements: entries.map(([, entry]) => entry) });
+
+  if (hasPersonalMerchantData(ledger) !== (index.version === personalMerchantVersion)) {
+    throw new Error('ledger_block_invalid');
+  }
+
+  return ledger;
 }
 
 type EncodedEntry = { entry: Entry; text: string; bytes: number };
@@ -411,7 +420,7 @@ export function splitPersonalLedger(
   const blocks = [...partition(parsed, previous, newId), ...partitionReceipts(imports, previous, newId)];
   const index: PersonalLedgerIndex = {
     ...fields,
-    version: indexedPersonalLedgerVersion,
+    version: hasPersonalMerchantData(parsed) ? personalMerchantVersion : indexedPersonalLedgerVersion,
     blocks: blocks.map(({ reference }) => reference),
   };
 

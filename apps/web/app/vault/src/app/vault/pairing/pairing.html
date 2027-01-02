@@ -42,7 +42,7 @@
       </p>
 
       <p i18n="@@vaultReturnPairApprove">Approve the request on a device that can open your vault.</p>
-    } @else if (profileFailed() && pairingTargets().length) {
+    } @else if (profileFailed() && pairingAddress()) {
       <p role="alert">{{ profileError }}</p>
 
       <button

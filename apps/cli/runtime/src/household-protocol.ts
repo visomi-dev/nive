@@ -4,6 +4,7 @@ import {
   expenseItemHistoryResult,
   expenseItems,
   itemHistorySelection,
+  merchantName,
   shoppingCategoryChoice,
   shoppingCategoryReadFields,
 } from '@nive/finance';
@@ -32,6 +33,7 @@ import {
 import { z } from 'zod';
 
 import { spendingMonthSelection, spendingReportSchema } from './spending-report';
+import { householdShoppingComparisonSelection, shoppingComparisonData } from './shopping-comparison-report';
 
 const expense = householdExpenseFields.omit({ voided: true, recurringId: true });
 const contribution = householdContributionSchema.omit({ voided: true });
@@ -62,6 +64,7 @@ export const householdOperations = {
       .extend({
         group: expense.shape.group.unwrap().nullable(),
         items: expenseItems.nullable(),
+        merchantId: z.uuid().nullable(),
         account: expense.shape.account.unwrap().nullable(),
         accountId: z.uuid().nullable(),
       })
@@ -203,6 +206,7 @@ export const householdQuery = z.discriminatedUnion('query', [
   itemHistorySelection.extend({ query: z.literal('item-history') }),
   z.strictObject({ query: z.literal('month'), month: householdMonthSchema.optional() }),
   spendingMonthSelection.extend({ query: z.literal('spending') }),
+  householdShoppingComparisonSelection.extend({ query: z.literal('shopping-comparison') }),
   z.strictObject({ query: z.literal('months') }),
   z.strictObject({ query: z.literal('members') }),
   z.strictObject({ query: z.literal('recurring-list') }),
@@ -257,6 +261,7 @@ const toPayGroup = z.strictObject({
 });
 
 export const householdReadData = z.union([
+  shoppingComparisonData,
   spendingReportSchema,
   z.strictObject({
     currency,
@@ -331,7 +336,7 @@ export const householdReply = z.union([
 ]);
 export const householdReview = z.strictObject({
   scopeId: z.uuid(),
-  revision: z.number().int().positive(),
+  revision: z.int().nonnegative(),
   personal: z.strictObject({ scopeId: z.uuid(), revision: z.int().nonnegative() }).optional(),
   summaryLines: z.array(z.string()).optional(),
   requireDetails: z.literal(true).optional(),
@@ -351,7 +356,9 @@ export const householdShareInput = householdScopeSelection
     kind: z.enum(['expense', 'contribution']),
     account: householdAccountSchema.optional(),
     accountId: z.uuid().optional(),
+    merchant: z.union([z.strictObject({ merchantId: z.uuid() }), z.strictObject({ name: merchantName })]).optional(),
   })
+  .refine(({ kind, merchant }) => kind === 'expense' || !merchant, { path: ['merchant'] })
   .refine(({ kind, accountId }) => kind === 'contribution' || accountId === undefined, { path: ['accountId'] })
   .refine(({ kind, account: label }) => kind === 'expense' || label === undefined, { path: ['account'] });
 

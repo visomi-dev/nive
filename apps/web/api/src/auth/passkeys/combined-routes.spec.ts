@@ -329,8 +329,8 @@ it('binds replacement routes to the Vault session and sends a notice after commi
     'synthetic-session',
     user,
     operationId,
-    challengeId,
-    assertion,
+    { challengeId, response: assertion },
+    false,
   );
   expect(expectSessionRotation(fixture).totpEnrolled).toBeUndefined();
   expect(fixture.notifications.notify).toHaveBeenCalledExactlyOnceWith(user.email, 'passkey_replaced', 'en');

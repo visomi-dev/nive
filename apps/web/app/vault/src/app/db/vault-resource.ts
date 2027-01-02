@@ -6,6 +6,7 @@ import {
   LedgerBlockRevisionConflict,
   LedgerStorageLimit,
   parseLedger,
+  requirePersonalMerchantWrite,
   splitPersonalLedger,
   ledgerWriteCapacity,
   type Ledger,
@@ -15,6 +16,8 @@ import {
   requireLegacyHouseholdText,
   requireLegacyHouseholdWriteText,
   requireWritableHousehold,
+  parseHouseholdRoot,
+  requireHouseholdMerchantWrite,
   diffHouseholdLedger,
   reuseStagedHouseholdBlocks,
   HouseholdStorageLimit,
@@ -58,7 +61,7 @@ import {
   vaultPrivatePath,
 } from './vault-contracts';
 import type { VaultObject, VaultTarget } from './vault-contracts';
-import { rememberRevokedDevice } from './vault-workspaces';
+import { rememberRevokedDevice, rollbackVaultDenial } from './vault-workspace-product';
 import {
   vaultReplica,
   pullVaultPages,
@@ -523,6 +526,8 @@ export class VaultResource {
 
     await this.requirePersonalWrite(target, online, authorize);
 
+    this.requirePersonalMerchantSave(after);
+
     if (!online) {
       const local = this.personalDraft(target, access);
 
@@ -688,7 +693,12 @@ export class VaultResource {
       }
     } catch (error) {
       if (!abortSignal.aborted) {
+        this.noteUnsupportedLedger(target, error);
         this.noteHouseholdReadFailure(target, error);
+      }
+
+      if (!abortSignal.aborted) {
+        this.rejectRollbackDenial(error, target.product);
       }
 
       if (error instanceof HttpErrorResponse && error.status === 403 && this.offlinePersonal) {
@@ -935,6 +945,12 @@ export class VaultResource {
     this.synchronizedState.set(false);
   }
 
+  private requirePersonalMerchantSave(after: Ledger) {
+    const text = this.objectState()?.text;
+
+    requirePersonalMerchantWrite(text == null ? undefined : parseLedger(JSON.parse(text)), after);
+  }
+
   private async trySaveHouseholdBlocks(
     target: VaultTarget,
     value: string,
@@ -964,7 +980,7 @@ export class VaultResource {
     target: VaultTarget,
     access: ReturnType<VaultResource['active']>,
     value: string,
-    { revision, householdLayout: previous }: VaultObject,
+    { revision, householdLayout: previous, household }: VaultObject,
     { authorize, beforeWrite, onQueued }: WriteFeedback & { authorize?: () => void },
   ): Promise<void> {
     const { storage, replica, id, view, signal: abortSignal } = access;
@@ -985,6 +1001,8 @@ export class VaultResource {
     }
 
     const after = { ...(JSON.parse(value) as HouseholdLedger), version: 3 as const };
+
+    requireHouseholdMerchantWrite(household, after);
     let plan = diffHouseholdLedger(previous, after, revision, () => view.crypto.randomUUID());
     let cursor: number | undefined;
     let phase: 'stage' | 'publish' = 'stage';
@@ -1159,6 +1177,11 @@ export class VaultResource {
       current: () => this.current(access.signal),
       onPending: () => undefined,
       onConflict: (conflict) => this.conflictState.set(conflict),
+    }).catch((error: unknown) => {
+      this.current(access.signal);
+      this.rejectRollbackDenial(error, target.product);
+
+      throw error;
     });
 
     this.setPending(Boolean(this.localDraftId));
@@ -1521,6 +1544,10 @@ export class VaultResource {
     }
 
     requireLegacyHouseholdWriteText(text);
+    requireHouseholdMerchantWrite(
+      root.text === null ? undefined : (parseHouseholdRoot(root.text) as HouseholdLedger),
+      parseHouseholdRoot(text) as HouseholdLedger,
+    );
 
     return root.revision;
   }
@@ -1598,6 +1625,16 @@ export class VaultResource {
     }
 
     return new VaultError('recovery-required');
+  }
+
+  private rejectRollbackDenial(error: unknown, product: VaultTarget['product']): void {
+    if (!rollbackVaultDenial(error, product)) {
+      return;
+    }
+
+    this.lockScope();
+
+    throw new VaultError('unsupported-version');
   }
 
   private async open(
@@ -1935,6 +1972,8 @@ export class VaultResource {
     ).catch((error: unknown) => {
       this.current(abortSignal);
 
+      this.rejectRollbackDenial(error, binding.key.product);
+
       const code = error instanceof VaultError ? error.code : undefined;
 
       if (
@@ -2084,6 +2123,20 @@ export class VaultResource {
     return failure !== null && failure === error && this.vault.ready();
   }
 
+  private noteUnsupportedLedger(target: VaultTarget, error: unknown): void {
+    if (!(
+      (target.objectId === personalLedgerObjectId || target.objectId === householdLedgerObjectId) &&
+      vaultErrorCode(error) === 'unsupported-version'
+    )) {
+      return;
+    }
+
+    this.synchronizedState.set(false);
+    this.verifiedCursorState.set(null);
+    this.objectState.set(null);
+    this.clearPersonalBlocks();
+  }
+
   private noteHouseholdReadFailure(target: VaultTarget, error: unknown): void {
     if (target.objectId !== householdLedgerObjectId || vaultErrorCode(error) !== 'corrupt') {
       return;
@@ -2227,6 +2280,7 @@ export class VaultResource {
       return next;
     } catch (error) {
       if (!abortSignal.aborted && publish()) {
+        this.noteUnsupportedLedger(target, error);
         this.noteHouseholdReadFailure(target, error);
       }
 

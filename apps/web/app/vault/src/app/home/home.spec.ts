@@ -1,8 +1,9 @@
 /* eslint-disable max-lines -- Home state and dashboard regressions share the same component fixture. */
-import { signal } from '@angular/core';
+import { LOCALE_ID, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import {
+  addAccount,
   budgetPeriodContaining,
   changePlanDigest,
   type ChangePlan,
@@ -10,7 +11,9 @@ import {
   localCalendarDate,
   type Ledger,
   postMovement,
+  setBudget,
 } from '@nive/finance';
+import { createHouseholdLedger, type HouseholdLedger } from '@nive/household';
 import { Session } from '@nive/web-angular/auth/session/session';
 
 import type { VaultResource } from '../db/vault-resource';
@@ -33,7 +36,7 @@ import { Home } from './home';
 import { HomeSpending } from './home-spending/home-spending';
 import { HomeOpening } from './opening/home-opening';
 
-function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null) {
+function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null, locale = 'en-US') {
   const target = signal<object | null>(null);
   const loaded = signal(false);
   const detectPersonal = vi.fn().mockResolvedValue(undefined);
@@ -45,13 +48,18 @@ function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null) {
   const upgradeRequired = signal(false);
   const hasDiscoveredHousehold = signal(false);
   const ledger = signal<Ledger | null>(null);
+  const householdLedger = signal<HouseholdLedger | null>(null);
   const notice = signal('');
   const skipAutomaticPasskey = signal(false);
 
   const owner = crypto.randomUUID();
 
   TestBed.configureTestingModule({
-    providers: [provideRouter([]), { provide: Session, useValue: { user: () => ({ id: owner }) } }],
+    providers: [
+      provideRouter([]),
+      { provide: LOCALE_ID, useValue: locale },
+      { provide: Session, useValue: { user: () => ({ id: owner }) } },
+    ],
   });
 
   TestBed.overrideComponent(Home, {
@@ -103,7 +111,7 @@ function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null) {
             detectHousehold: async () => undefined,
           },
         },
-        { provide: HouseholdStore, useValue: { ledger: () => null } },
+        { provide: HouseholdStore, useValue: { ledger: householdLedger } },
       ],
     },
   });
@@ -116,6 +124,7 @@ function setup(reminder: ReturnType<VaultResource['recoveryReminder']> = null) {
     detectPersonal,
     fixture,
     hasDiscoveredHousehold,
+    householdLedger,
     host,
     ledger,
     loaded,
@@ -671,4 +680,136 @@ it('only accepts the original expense when retrying a committed request ID', asy
   await expect(saveWelcomePlan(store, requestId, today, () => [changed], options)).rejects.toThrow('request_conflict');
 
   expect(update).not.toHaveBeenCalled();
+});
+
+it('uses the same currency context for the plan, spending figures, and accessible table', async () => {
+  const { fixture, hasDiscoveredHousehold, householdLedger, host, ledger, loaded, ready, synchronized, target } = setup(
+    null,
+    'es',
+  );
+  const today = localCalendarDate();
+  const accountId = crypto.randomUUID();
+  const owner = { id: crypto.randomUUID(), name: 'Synthetic owner' };
+  const personal = addAccount(emptyLedger(), accountId, { name: 'Travel', currency: 'USD', openingMinor: '0' });
+  const budget = setBudget(personal, {
+    accountId,
+    month: today.slice(0, 7),
+    category: 'Books',
+    limitMinor: '50000',
+    basisMonths: [],
+  });
+
+  loaded.set(true);
+  target.set({});
+  ready.set(true);
+  synchronized.set(true);
+  ledger.set(
+    postMovement(
+      budget,
+      crypto.randomUUID(),
+      {
+        kind: 'expense',
+        accountId,
+        date: today,
+        amountMinor: '15300',
+        note: 'Synthetic books',
+      },
+      'Books',
+    ),
+  );
+
+  const text = (selector: string) => host.querySelector(selector)?.textContent?.trim().replaceAll('\u00a0', ' ');
+
+  await fixture.whenStable();
+
+  expect(text('.home-balance strong')).toBe('$347');
+  expect(text('.spending-amount')).toBe('$153');
+  expect(text('app-home-spending table tbody tr:last-child td')).toBe('$153');
+
+  hasDiscoveredHousehold.set(true);
+  householdLedger.set({
+    ...createHouseholdLedger('MXN', owner),
+    expenses: [
+      {
+        id: crypto.randomUUID(),
+        payerId: owner.id,
+        date: today,
+        description: 'Synthetic expense',
+        amountMinor: '78900',
+      },
+    ],
+  });
+
+  await fixture.whenStable();
+
+  expect(text('.home-balance strong')).toBe('USD 347');
+  expect(text('.spending-amount')).toBe('USD 153');
+  expect(text('app-home-spending table tbody tr:last-child td')).toBe('USD 153');
+  expect(host.querySelector('.figures')?.textContent).toContain('$789');
+});
+
+it('prefers an active peso account for the main chart and keeps archived currencies in the amounts', async () => {
+  const { fixture, host, ledger, loaded, ready, synchronized, target } = setup(null, 'es');
+  const today = localCalendarDate();
+  const pesoId = crypto.randomUUID();
+  const dollarId = crypto.randomUUID();
+  const usd = addAccount(emptyLedger(), dollarId, { name: 'Travel', currency: 'USD', openingMinor: '0' });
+  const mixed = addAccount(usd, pesoId, { name: 'Pesos', currency: 'MXN', openingMinor: '0' });
+  const spent = postMovement(mixed, crypto.randomUUID(), {
+    kind: 'expense',
+    accountId: dollarId,
+    date: today,
+    amountMinor: '153600',
+    note: '',
+  });
+
+  loaded.set(true);
+  ready.set(true);
+  synchronized.set(true);
+  target.set({});
+  ledger.set(
+    postMovement(spent, crypto.randomUUID(), {
+      kind: 'expense',
+      accountId: pesoId,
+      date: today,
+      amountMinor: '2500',
+      note: '',
+    }),
+  );
+
+  const mainTotal = () =>
+    host.querySelector('app-home-spending table tbody tr:last-child td')?.textContent?.trim().replaceAll('\u00a0', ' ');
+
+  await fixture.whenStable();
+
+  expect(mainTotal()).toBe('$25');
+
+  ledger.update((current) => ({
+    ...current!,
+    accounts: current!.accounts.map((account) => (account.id === pesoId ? { ...account, archived: true } : account)),
+  }));
+
+  await fixture.whenStable();
+
+  expect(mainTotal()).toBe('USD 1,536');
+});
+
+it('defaults the main chart to pesos when Personal has no accounts', async () => {
+  const { fixture, hasDiscoveredHousehold, householdLedger, host, ledger, loaded, ready, synchronized, target } = setup(
+    null,
+    'es',
+  );
+
+  loaded.set(true);
+  ready.set(true);
+  synchronized.set(true);
+  target.set({});
+  hasDiscoveredHousehold.set(true);
+  ledger.set(emptyLedger());
+  householdLedger.set(createHouseholdLedger('EUR', { id: crypto.randomUUID(), name: 'Synthetic owner' }));
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('app-home-spending table tbody tr:last-child td')?.textContent?.trim()).toBe('$0');
+  expect(host.querySelector('app-home-spending table thead tr')?.children).toHaveLength(2);
 });

@@ -4,7 +4,8 @@ import { vaultSchema } from '@visomi-stack/backend-db';
 import {
   syncBatchBody,
   syncWatchBody,
-  syntheticHybridPolicy,
+  vaultPolicy,
+  legacyVaultProduct,
   type CryptoScope,
   type ProductPolicy,
 } from '@visomi-stack/shared-db';
@@ -60,7 +61,7 @@ describe('ciphertext API authorization and bounded failure states', () => {
     ['resource', 'resource'],
   ] as const)('authorizes a %s target with a %s key', async (scope, keyScope) => {
     const f = await fixture();
-    const policy = structuredClone(syntheticHybridPolicy);
+    const policy = structuredClone(vaultPolicy(legacyVaultProduct));
 
     Object.assign(policy.domains[1], { keyScope });
     policy.domains[1].authorization.scope = scope;
@@ -163,7 +164,7 @@ describe('ciphertext API authorization and bounded failure states', () => {
 
     await expect(f.owner.call(`${path}/approve`, 'POST', approve)).resolves.toMatchObject({ status: 200 });
 
-    const sync = new OpaqueSync(new Access(resource.db, syntheticHybridPolicy), undefined, undefined, 2);
+    const sync = new OpaqueSync(new Access(resource.db, vaultPolicy(legacyVaultProduct)), undefined, undefined, 2);
     const write = (value: ReturnType<typeof push>) => sync.write(f.owner.actor, f.target, domain, value);
     const current = await membershipHead(f.owner, f.target);
     const nextKey = Buffer.alloc(32, 8);
@@ -235,7 +236,7 @@ describe('ciphertext API authorization and bounded failure states', () => {
 
   it('rechecks recipient membership/grants, preserves identical roles and returns only declared policy metadata', async () => {
     const f = await fixture();
-    const access = new Access(resource.db, syntheticHybridPolicy);
+    const access = new Access(resource.db, vaultPolicy(legacyVaultProduct));
 
     await expect(
       access.withScope(f.owner.actor, f.target, 'share', (context) =>
@@ -267,7 +268,7 @@ describe('ciphertext API authorization and bounded failure states', () => {
     const metadata = await f.owner.call('/vault/policy');
 
     expect(metadata.status).toBe(200);
-    expect(metadata.body).toMatchObject({ policy: syntheticHybridPolicy });
+    expect(metadata.body).toMatchObject({ policy: vaultPolicy(legacyVaultProduct) });
     const candidate = identity();
     const unauthorizedBootstrap = await request(f.member, f.target, candidate);
     const deniedBody = await bootstrapBody(candidate, unauthorizedBootstrap);
@@ -533,7 +534,7 @@ describe('ciphertext API authorization and bounded failure states', () => {
 
   it('enforces configured unit/count/byte quotas before accepting encrypted content', async () => {
     const f = await fixture();
-    const policy: ProductPolicy = structuredClone(syntheticHybridPolicy);
+    const policy: ProductPolicy = structuredClone(vaultPolicy(legacyVaultProduct));
 
     policy.domains[1].quotas = { maxUnitBytes: 4096, maxUnits: 1, maxScopeBytes: 16_384 };
     const access = new Access(resource.db, policy);

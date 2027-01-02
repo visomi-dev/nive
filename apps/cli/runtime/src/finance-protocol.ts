@@ -22,6 +22,7 @@ import {
   financeOperation,
   movementFilters,
   movementRecord,
+  maxPersonalImportRows,
   ownerRfc,
   period,
   positiveMinor,
@@ -45,6 +46,7 @@ import {
   type ImportSelections,
 } from './import-plan';
 import { reportMinor, spendingMonthSelection, spendingReportSchema } from './spending-report';
+import { personalShoppingComparisonSelection, shoppingComparisonData } from './shopping-comparison-report';
 
 export const budgetSelection = z
   .strictObject({ month: period.optional(), periodKind: budgetPeriodKind.optional(), date: z.iso.date().optional() })
@@ -56,9 +58,14 @@ export const shoppingSelection = z.strictObject({ prefix: shoppingPrefix.optiona
 export const currencyDateSelection = z.strictObject({ currency: currency.optional(), asOf: z.iso.date().optional() });
 export const personalSpendingSelection = spendingMonthSelection.extend({ currency: currency.optional() });
 export const movementSelection = z.strictObject({ movementId: z.uuid() });
+const invoiceFolio = z.uuid();
 
 export const financeQuery = z.discriminatedUnion('query', [
   z.strictObject({ query: z.literal('import-profile') }),
+  z.strictObject({
+    query: z.literal('invoice-folios'),
+    folios: z.array(invoiceFolio).min(1).max(maxPersonalImportRows),
+  }),
   z.strictObject({ query: z.literal('accounts'), asOf: z.iso.date().optional() }),
   currencyDateSelection.extend({ query: z.literal('debts') }),
   debtPlanInput.extend({ query: z.literal('debt-plan') }),
@@ -68,6 +75,7 @@ export const financeQuery = z.discriminatedUnion('query', [
   z.strictObject({ query: z.literal('transactions'), filters: movementFilters }),
   movementSelection.extend({ query: z.literal('transaction-source') }),
   movementSelection.extend({ query: z.literal('transaction-history') }),
+  personalShoppingComparisonSelection.extend({ query: z.literal('shopping-comparison') }),
   personalSpendingSelection.extend({ query: z.literal('spending') }),
   z.strictObject({ query: z.literal('months') }),
   budgetSelection.safeExtend({ query: z.literal('budgets') }),
@@ -91,6 +99,7 @@ export const prepareImportCommand = z.strictObject({
   batch: importBatchInput,
   expectedOwnerRfc: ownerRfc.nullable().optional(),
   readOnly: z.literal(true).optional(),
+  rejectRecordedCfdi: z.literal(true).optional(),
 });
 export const financePlan = z.union([changePlanSchema, runtimeImportPlanSchema]);
 export const applyFinanceCommand = z.strictObject({
@@ -120,7 +129,7 @@ export async function financePlanDigest(
   return changePlanDigest(plan);
 }
 
-export const publicTransaction = movementRecord.omit({ sources: true });
+export const publicTransaction = movementRecord.omit({ sources: true, merchantIssuer: true });
 
 const transactionFacts = z.strictObject({
   revision: z.int().nonnegative(),
@@ -133,6 +142,7 @@ const transactionFacts = z.strictObject({
   category: z.string().optional(),
   note: z.string().optional(),
   goalName: z.string().optional(),
+  merchantId: z.uuid().optional(),
 });
 
 const paymentAmount = z.string().regex(/^(0|[1-9][0-9]*)$/);
@@ -153,6 +163,7 @@ const paymentGroup = z.strictObject({
 });
 
 export const financeData = z.union([
+  shoppingComparisonData,
   z.strictObject({ itemHistory: z.array(expenseItemHistoryResult.extend({ currency })).max(5) }),
   z.strictObject({
     accounts: z.array(accountRecord.extend({ balanceMinor: z.string(), savings: accountSavingsView.optional() })),
@@ -211,6 +222,10 @@ export const financeData = z.union([
 
 export const financeReply = z.union([
   z.strictObject({ status: z.literal('import_profile'), ownerRfc: ownerRfc.nullable() }),
+  z.strictObject({
+    status: z.literal('invoice_folios'),
+    invoiceFolios: z.array(z.strictObject({ folio: invoiceFolio, onExpense: z.boolean() })).max(maxPersonalImportRows),
+  }),
   z.strictObject({ status: z.enum(['ok', 'applied']), data: financeData }),
   z.strictObject({ status: z.literal('approval_required'), summary: z.string(), plan: changePlanSchema.optional() }),
   z.strictObject({ status: z.literal('prepared'), plan: runtimeImportPlanSchema }),
@@ -224,5 +239,13 @@ export const financeReply = z.union([
 export type FinanceQuery = z.infer<typeof financeQuery>;
 
 export function isFinanceCommand(kind: string): boolean {
-  return ['finance-read', 'finance-write', 'apply-plan', 'prepare-import', 'share-household'].includes(kind);
+  return [
+    'finance-read',
+    'finance-write',
+    'apply-plan',
+    'prepare-import',
+    'share-household',
+    'merchant-read',
+    'merchant-write',
+  ].includes(kind);
 }

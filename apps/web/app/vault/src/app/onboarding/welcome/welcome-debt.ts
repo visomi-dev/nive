@@ -1,4 +1,11 @@
-import { distinctLedgerLabel, parseMoney, positiveMinor, type AccountProfile, type Ledger } from '@nive/finance';
+import {
+  defaultCurrency,
+  distinctLedgerLabel,
+  parseMoney,
+  positiveMinor,
+  type AccountProfile,
+  type Ledger,
+} from '@nive/finance';
 
 import { accountTypeLabel } from '../../finance/personal/accounts/account-profile-fields';
 import type { LedgerStore } from '../../finance/personal/ledger-store';
@@ -7,7 +14,12 @@ import type { WelcomeCheckpoint } from './welcome-checkpoint';
 import { saveWelcomePlan, welcomeSaveReceipt } from './welcome-save';
 
 export type DebtProfile = Extract<AccountProfile, { kind: 'debt' }>;
-export type WelcomeDebtAccount = { name: string; currency: 'MXN'; openingMinor: string; profile: DebtProfile };
+export type WelcomeDebtAccount = {
+  name: string;
+  currency: typeof defaultCurrency;
+  openingMinor: string;
+  profile: DebtProfile;
+};
 
 export function debtOwedMinor(raw: string): string | null {
   try {
@@ -26,7 +38,7 @@ export function welcomeDebtAccount(
     return null;
   }
 
-  return { name: accountTypeLabel(subtype), currency: 'MXN', openingMinor: `-${owedMinor}`, profile };
+  return { name: accountTypeLabel(subtype), currency: defaultCurrency, openingMinor: `-${owedMinor}`, profile };
 }
 
 export function saveWelcomeDebt(

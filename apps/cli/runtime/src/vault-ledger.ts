@@ -12,6 +12,7 @@ import {
   diffPersonalLedger,
   parseLedger,
   personalLedgerObjectId,
+  requirePersonalMerchantWrite,
   type BootstrapPlan,
   type ChangePlan,
   type Ledger,
@@ -38,7 +39,7 @@ import {
   readPersonalLedgerLayout,
 } from './vault-ledger-objects';
 import { writeHousehold, legacyHouseholdWriteRevision, pendingAddsFirstAccount } from './vault-household-writes';
-import { queryPersonal } from './vault-ledger-queries';
+import { findInvoiceFolios, queryPersonal } from './vault-ledger-queries';
 import { VaultHttpError, type VaultHttp } from './vault-http';
 import { runtimeVaultReplica } from './vault-replica-transport';
 import { importAccountReview, prepareVaultImport, reconcileVaultImport, type ImportSnapshot } from './vault-import';
@@ -141,9 +142,13 @@ export class VaultLedger {
     };
   }
 
-  async discardPendingBatch() {
+  async discardPendingBatch(expectedOperationId?: string) {
     const { storage, replica, id, signal } = this;
     const pending = await storage.pending(id);
+
+    if (expectedOperationId !== undefined && pending?.operationId !== expectedOperationId) {
+      return { status: 'pending_batch_changed' };
+    }
 
     if (!pending) {
       return { status: 'no_pending_batch' };
@@ -159,6 +164,7 @@ export class VaultLedger {
       return { status: 'pending_batch_saved' };
     }
 
+    // Storage matches this operation ID again in the same mutation that removes the entry.
     await replica.resolve(pending.operationId, null);
 
     return { status: 'pending_batch_discarded' };
@@ -246,11 +252,23 @@ export class VaultLedger {
     batch: RuntimeImportBatch,
     readOnly = false,
     expectedOwnerRfc?: string | null,
+    rejectRecordedCfdi = false,
   ) {
     const snapshot = await this.readPersonalSnapshot();
 
     if (expectedOwnerRfc !== undefined && expectedOwnerRfc !== (snapshot.ledger.ownerRfc ?? null)) {
       throw new Error('plan_changed');
+    }
+
+    if (rejectRecordedCfdi) {
+      const folios = batch.groups.flatMap(({ rows }) =>
+        rows.flatMap(({ source }) => (source.format === 'cfdi' && source.reference ? [source.reference] : [])),
+      );
+
+      // The draft binds this snapshot's revision through to publication.
+      if (findInvoiceFolios(snapshot.ledger, folios).length) {
+        throw new Error('plan_changed');
+      }
     }
 
     const prepared = await prepareVaultImport(snapshot, batch).catch(importAccountReview);
@@ -349,7 +367,10 @@ export class VaultLedger {
 
     const previous = await (before &&
       readPersonalLedgerLayout(before.text, this.storage, this.custody, this.signal, this.id));
-    let plan = diffPersonalLedger(previous?.layout, parseLedger(ledger), revision, () => crypto.randomUUID());
+    const after = parseLedger(ledger);
+
+    requirePersonalMerchantWrite(previous?.ledger, after);
+    let plan = diffPersonalLedger(previous?.layout, after, revision, () => crypto.randomUUID());
 
     let cursor: number | undefined;
 

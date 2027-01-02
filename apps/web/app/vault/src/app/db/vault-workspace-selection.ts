@@ -1,6 +1,58 @@
-import type { VaultWorkspaceKind } from '@visomi-stack/shared-db';
+import { VaultError, type VaultWorkspaceKind } from '@visomi-stack/shared-db';
 
 import { vaultLocalKey, type VaultTarget, type VaultWorkspacePage } from './vault-contracts';
+
+type Workspace = VaultWorkspacePage['items'][number];
+type Selection = Pick<VaultTarget, 'tenantId' | 'scopeId'>;
+
+export async function findDirectoryWorkspace(
+  pages: AsyncIterable<VaultWorkspacePage & { productAware: boolean }>,
+  kind: VaultWorkspaceKind,
+  selected?: Selection,
+  usePrimaryIfCurrent = false,
+) {
+  let primary: Workspace | undefined;
+  let explicit: Workspace | undefined;
+  const discovery = { pendingSetup: false, hasPersonal: false, hasHousehold: false, productAware: true };
+
+  for await (const page of pages) {
+    discovery.pendingSetup ||= page.pendingSetup === true;
+    discovery.productAware &&= page.productAware;
+
+    for (const item of page.items) {
+      discovery.hasPersonal ||= preferWorkspace(item, undefined, 'personal');
+      discovery.hasHousehold ||= item.kind === 'family' && !item.deletingBackup;
+
+      if (preferWorkspace(item, primary, kind)) {
+        primary = item;
+      }
+
+      if (selected && preferWorkspace(item, undefined, kind, selected)) {
+        explicit = item;
+      }
+    }
+  }
+
+  const allowDefault = !selected || (usePrimaryIfCurrent && discovery.productAware);
+
+  return {
+    ...directorySelection(primary, explicit, allowDefault),
+    ...discovery,
+  };
+}
+
+function directorySelection(primary: Workspace | undefined, explicit: Workspace | undefined, allowDefault: boolean) {
+  const item = explicit ?? (allowDefault ? primary : undefined);
+
+  if (item?.deletingBackup) {
+    throw new VaultError('unavailable');
+  }
+
+  return {
+    workspace: item ? { tenantId: item.tenantId, scopeId: item.scopeId, product: item.product } : null,
+    isDefault: item !== undefined && item === primary,
+  };
+}
 
 export function preferWorkspace(
   item: VaultWorkspacePage['items'][number],

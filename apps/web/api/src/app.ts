@@ -16,7 +16,7 @@ import { assistantJobsEnabled } from '@nive/backend-assistant';
 import { documentStorageEnabled } from '@nive/backend-assistant/documents';
 import type { BackupObjects } from '@visomi-stack/backend-db';
 import { createPrivateObjects, type PrivateObjects } from '@visomi-stack/backend-shared';
-import { isSyncActivityRequest } from '@visomi-stack/shared-db';
+import { isSyncActivityRequest, vaultProductHeader, vaultProductProtocol } from '@visomi-stack/shared-db';
 
 import {
   combinedPasskeyContracts,
@@ -90,6 +90,11 @@ export function createApp(options: AppOptions = {}) {
   const observability = options.observability ?? currentObservability();
 
   app.disable('x-powered-by');
+
+  app.use(vaultPath, (_request, response, next) => {
+    response.set(vaultProductHeader, vaultProductProtocol);
+    next();
+  });
 
   if (options.trustProxy) {
     app.set('trust proxy', options.trustProxy);

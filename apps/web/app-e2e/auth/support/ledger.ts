@@ -8,6 +8,7 @@ import { Pool } from 'pg';
 
 import { expect, openVaultSecurity, register, saveRecoveryWords } from './fixtures';
 import { openOverviewShortcuts } from './more-options';
+import { attachVaultReturnHistory } from './vault-return-history';
 import { resumeLegacyWelcome } from './welcome';
 
 export async function signupWithUnavailableBackup(page: Page): Promise<void> {
@@ -207,6 +208,7 @@ export async function seedLedgerMovement(
   page: Page,
   account: string,
   movement: Pick<MovementInput, 'date' | 'note' | 'amountMinor'> & { kind: 'expense' | 'income'; category?: string },
+  configure?: (editor: Locator) => Promise<void>,
 ) {
   const editor = await beginMovement(page, movement.kind === 'income' ? 'Income' : 'Expense');
 
@@ -223,6 +225,8 @@ export async function seedLedgerMovement(
   if (movement.category) {
     await editor.getByRole('textbox', { name: 'Category', exact: true }).fill(movement.category);
   }
+
+  await configure?.(editor);
 
   await editor.getByRole('button', { name: 'Save movement', exact: true }).click();
 
@@ -372,16 +376,26 @@ export async function expectLedgerAccount(page: Page, name: string, unlockOption
   await expect(personal).toBeVisible(unlockOptions);
 
   const vaultUrl = vaultLocation(page);
+  const vaultEntry = await page.evaluate(() => navigation.currentEntry!.index);
 
   await personal.click();
+
+  await expect(page).toHaveURL(/\/personal(?:[?#]|$)/);
 
   await personalTopic(page, 'accounts');
 
   await expect(ledgerAccount(page, name)).toBeVisible();
 
-  await page.evaluate(() => history.go(-2));
+  // Accounts can be reached through its add screen while the list loads, so return to the recorded entry.
+  await page.evaluate((entry) => history.go(entry - navigation.currentEntry!.index), vaultEntry);
 
-  await expect(page).toHaveURL(vaultUrl.href);
+  try {
+    await expect(page).toHaveURL(vaultUrl.href);
+  } catch (error) {
+    await attachVaultReturnHistory(page).catch(() => undefined);
+
+    throw error;
+  }
 
   await expect(openPersonal(page)).toBeVisible();
 }

@@ -27,7 +27,14 @@ import { injectFinanceSaveFeedback } from '../../../finance-save-notice';
 import { type CommitLedgerChange, LedgerChanges, ledgerChangeError } from '../../ledger-changes';
 import { LedgerConfirmation } from '../../ledger-confirmation';
 import { LedgerStore } from '../../ledger-store';
-import { LedgerDate, LedgerMoney, formatLedgerDate, formatLedgerMoney, localDate } from '../../ledger-view';
+import {
+  LedgerDate,
+  LedgerMoney,
+  formatLedgerDate,
+  formatLedgerMoney,
+  localDate,
+  type LedgerCurrencyDisplay,
+} from '../../ledger-view';
 
 type ValuationDraft = { value: string; date: string };
 type GoalDraft = { name: string; target: string; startDate: string; targetDate: string };
@@ -101,7 +108,7 @@ export class AccountSavings {
   protected readonly prefix = computed(() => `personal-savings-${this.account().id}`);
 
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
-  readonly currencyDisplay = input<'code' | 'own'>('own', { alias: 'currency-display' });
+  readonly currencyDisplay = input<LedgerCurrencyDisplay>('own', { alias: 'currency-display' });
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
   readonly showValuation = input(true, { alias: 'show-valuation' });
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
@@ -246,8 +253,7 @@ export class AccountSavings {
   ) {
     const confirmation = this.confirmation()!;
     const account = this.account();
-    const money = (minor: string) =>
-      formatLedgerMoney(minor, account.currency, this.locale, this.currencyDisplay(), true);
+    const money = (minor: string) => formatLedgerMoney(minor, account.currency, this.locale, 'code', true);
     const date = (value: string) => formatLedgerDate(value, this.locale);
 
     if (operation.kind === 'record_valuation') {

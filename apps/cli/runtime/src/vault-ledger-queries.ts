@@ -4,6 +4,7 @@ import {
   budgetPeriodContaining,
   budgetViewForPeriod,
   carryoverExplanation,
+  comparePersonalShoppingExpense,
   dailySummary,
   distinctLedgerLabel,
   importSource,
@@ -29,6 +30,7 @@ import {
 } from '@nive/finance';
 
 import { financeReply, type FinanceQuery } from './finance-protocol';
+import { shoppingComparisonReport } from './shopping-comparison-report';
 import { spendingReport } from './spending-report';
 import { queryDebt } from './vault-debt-plan';
 
@@ -50,6 +52,18 @@ export async function queryPersonal(ledger: Ledger, query: Exclude<FinanceQuery,
   }
 
   switch (query.query) {
+    case 'invoice-folios':
+      return financeReply.parse({ status: 'invoice_folios', invoiceFolios: findInvoiceFolios(ledger, query.folios) });
+    case 'shopping-comparison': {
+      const entry = ledgerMovement(ledger, query.movementId);
+      const { movement, id, voided } = entry;
+      const { currency } = ledgerAccount(ledger, movement.accountId);
+      const shoppingComparison = shoppingComparisonReport({ ...movement, id, voided, currency }, query.rules, (rules) =>
+        comparePersonalShoppingExpense(ledger, entry, currency, rules),
+      );
+
+      return financeReply.parse({ status: 'ok', data: { shoppingComparison } });
+    }
     case 'transaction-source':
       return queryTransactionSource(ledger, query.movementId);
     case 'transaction-history': {
@@ -89,11 +103,13 @@ async function queryLedger(
     {
       query:
         | 'import-profile'
+        | 'invoice-folios'
         | 'item-history'
         | 'transaction-source'
         | 'transaction-history'
         | 'months'
         | 'spending'
+        | 'shopping-comparison'
         | 'to-pay';
     }
   >,
@@ -124,7 +140,9 @@ async function queryLedger(
       return financeReply.parse({
         status: 'ok',
         data: {
-          transactions: listMovements(ledger, query.filters).map(({ sources: _sources, ...record }) => record),
+          transactions: listMovements(ledger, query.filters).map(
+            ({ sources: _sources, merchantIssuer: _issuer, ...record }) => record,
+          ),
         },
       });
     case 'budgets':
@@ -165,6 +183,35 @@ async function queryLedger(
         },
       });
   }
+}
+
+export function findInvoiceFolios(ledger: Ledger, folios: readonly string[]) {
+  const wanted = new Set(folios.map((folio) => folio.toLowerCase()));
+  const found = new Map<string, boolean>();
+
+  for (const { uuid } of ledger.pendingCfdi ?? []) {
+    const folio = uuid.toLowerCase();
+
+    if (wanted.has(folio)) {
+      found.set(folio, false);
+    }
+  }
+
+  for (const { voided, movement, sources } of ledger.movements) {
+    if (voided || !sources) {
+      continue;
+    }
+
+    for (const { format, reference } of sources) {
+      const folio = reference?.toLowerCase();
+
+      if (format === 'cfdi' && folio && wanted.has(folio)) {
+        found.set(folio, found.get(folio) === true || movement.kind === 'expense');
+      }
+    }
+  }
+
+  return [...found].map(([folio, onExpense]) => ({ folio, onExpense }));
 }
 
 function queryTransactionSource(ledger: Ledger, movementId: string) {
@@ -212,6 +259,7 @@ function transactionFacts(
     ...(category && { category: safeTerminalText(category) }),
     ...(note && { note: safeTerminalText(note) }),
     ...(goal && { goalName: safeTerminalText(distinctLedgerLabel(goals, goal)) }),
+    ...(movement.kind === 'expense' && movement.merchantId && { merchantId: movement.merchantId }),
   };
 }
 

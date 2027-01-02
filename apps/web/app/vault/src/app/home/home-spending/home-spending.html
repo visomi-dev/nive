@@ -86,10 +86,10 @@
             <tr>
               <th scope="row">{{ column.month | ledgerDate: true }}</th>
 
-              <td>{{ column.personal.toString() | ledgerMoney: mainCurrency() : 'code' : true }}</td>
+              <td>{{ column.personal.toString() | ledgerMoney: mainCurrency() : currencyDisplay() : true }}</td>
 
               @if (plotHousehold()) {
-                <td>{{ column.household.toString() | ledgerMoney: mainCurrency() : 'code' : true }}</td>
+                <td>{{ column.household.toString() | ledgerMoney: mainCurrency() : currencyDisplay() : true }}</td>
               }
             </tr>
           }
@@ -140,10 +140,7 @@
 
             @if (expense.amountMinor !== undefined) {
               <p class="workspace-entry-value">
-                {{
-                  expense.amountMinor
-                    | ledgerMoney: expense.currency : (showCode(expense.currency) ? 'code' : 'own') : true
-                }}
+                {{ expense.amountMinor | ledgerMoney: expense.currency : currencyDisplay() : true }}
               </p>
             }
           </li>
@@ -183,10 +180,7 @@
             </div>
 
             <p class="workspace-entry-value">
-              {{
-                expense.amountMinor
-                  | ledgerMoney: expense.currency : (showCode(expense.currency) ? 'code' : 'own') : true
-              }}
+              {{ expense.amountMinor | ledgerMoney: expense.currency : currencyDisplay() : true }}
             </p>
           </li>
         }
@@ -199,7 +193,7 @@
 
 <ng-template #spendingFigure let-figure>
   <p class="spending-amount">
-    {{ figure.total | ledgerMoney: figure.currency : (showCode(figure.currency) ? 'code' : 'own') : true }}
+    {{ figure.total | ledgerMoney: figure.currency : currencyDisplay() : true }}
   </p>
 
   <p class="workspace-entry-context">{{ figure.text }}</p>

@@ -1,10 +1,11 @@
-import { isSyncActivityRequest, syntheticHybridPolicy } from '@visomi-stack/shared-db';
+import { isSyncActivityRequest, legacyVaultProduct, vaultPolicy, vaultProductSchema } from '@visomi-stack/shared-db';
 import type { BackupObjects } from '@visomi-stack/backend-db';
 import { AuthHttpError, HttpError, routes } from '@visomi-stack/web-backend-shared';
 import type { ErrorRequestHandler, NextFunction, Request, Response } from 'express';
 import { Router, json } from 'express';
 
 import { Access } from '../access/service';
+import { listVaultWorkspaces } from '../access/vault-directory';
 import { vaultPasskeyContracts } from '../auth/passkeys/contract';
 import { createVaultPasskeyRouter } from '../auth/passkeys/router';
 import type { AuthRuntime } from '../auth/runtime';
@@ -18,14 +19,19 @@ import {
   vaultDeleteContract,
   vaultSetupContract,
   vaultWorkspacesContract,
+  vaultWorkspaceProductContract,
   persistenceContracts as contracts,
 } from './contracts';
 import { vaultContracts } from './vault-contracts';
 import { registerVaultRoutes } from './vault-router';
-import { validatePersistenceComposition } from './composition';
 import { PersistenceMaintenance } from './maintenance';
+import { productAware } from './vault-product';
 
-export const actor = (request: Request) => ({ sessionId: request.sessionID, principal: requireFull(request.user) });
+export const actor = (request: Request) => ({
+  sessionId: request.sessionID,
+  principal: requireFull(request.user),
+  productAware: productAware(request),
+});
 
 export const target = (params: { tenantId: string; scopeId: string }) => ({
   tenantId: params.tenantId,
@@ -92,6 +98,7 @@ export const vaultPath = '/vault';
 export const vaultApiContracts = [
   ...Object.values(contracts),
   vaultWorkspacesContract,
+  vaultWorkspaceProductContract,
   vaultSetupContract,
   vaultDeleteContract,
   ...Object.values(vaultContracts),
@@ -110,12 +117,7 @@ export function createVaultRouter(
   paymentRemindersEnabled = false,
 ) {
   const router = Router();
-  const access = new Access(
-    auth.database,
-    validatePersistenceComposition(syntheticHybridPolicy),
-    householdFeatures.blocks,
-    householdFeatures.accounts,
-  );
+  const access = Access.vault(auth.database, householdFeatures.blocks, householdFeatures.accounts);
   const maintenance = new PersistenceMaintenance(access, objects);
 
   router.use(...persistenceGuards(auth));
@@ -134,7 +136,17 @@ export function createVaultRouter(
     {
       contract: vaultWorkspacesContract,
       handler: async (req, res, value) => {
-        const result = await access.listVaultWorkspaces(actor(req), value.query);
+        const result = await listVaultWorkspaces(access, actor(req), value.query);
+
+        return res.json(result);
+      },
+    },
+    {
+      contract: vaultWorkspaceProductContract,
+      handler: async (req, res, { params }) => {
+        const result = await access.withScope(actor(req), params, 'read', async ({ tenant }) => ({
+          product: vaultProductSchema.parse(tenant.product),
+        }));
 
         return res.json(result);
       },
@@ -149,9 +161,9 @@ export function createVaultRouter(
     },
     {
       contract: contracts.policy,
-      handler: (_request, response) =>
+      handler: (request, response) =>
         response.json({
-          policy: access.policy,
+          ...(!productAware(request) && { policy: vaultPolicy(legacyVaultProduct) }),
           origin: auth.config.origin,
           rpId: auth.config.vaultRpId,
           ...(objects ? { objectBackups: true } : {}),
@@ -180,7 +192,11 @@ export function createVaultRouter(
 
         const result = await access.startVault(actor(req), value.body);
 
-        return res.json(result);
+        if (!result || productAware(req)) {
+          return res.json(result);
+        }
+
+        return res.json({ tenantId: result.tenantId, scopeId: result.scopeId });
       },
     },
   ]);

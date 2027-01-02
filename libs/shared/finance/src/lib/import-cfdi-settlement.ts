@@ -1,9 +1,12 @@
+/* eslint-disable max-lines -- Keep CFDI invoice settlement and its matching rules together. */
 import { z } from 'zod';
 
 import { pendingCfdiInvoice } from './cfdi-evidence';
 import { invoiceHasCfdiPayment, invoiceOnActiveMovement } from './import-evidence';
 import type { FinalizedImportReconciliationPlan, ImportReconciliationRow } from './import-reconciliation';
 import type { ImportRow } from './imports';
+import { merchantWritesEnabled } from './merchants';
+import { retainSettledMerchantIssuer } from './personal-merchants';
 import { ledgerAccount, ledgerMovement, type Ledger } from './ledger';
 
 export const cfdiSettlementReasons = [
@@ -133,7 +136,7 @@ type SettlementContext = {
 
 type InvoiceBalance = {
   account: string | number;
-  invoice: Pick<Invoice, 'kind' | 'currency' | 'date' | 'payments'>;
+  invoice: Pick<Invoice, 'kind' | 'currency' | 'date' | 'payments' | 'merchantIssuer'>;
   remaining: bigint;
 };
 
@@ -462,7 +465,13 @@ export function recordPendingInvoice(ledger: Ledger, row: ImportRow, accountId: 
     throw new Error('import_decision_invalid');
   }
 
-  return { ...ledger, pendingCfdi: [...(ledger.pendingCfdi ?? []), invoice] };
+  const issuer =
+    merchantWritesEnabled && ledger.merchants?.length && invoice.kind === 'expense' ? row.merchantIssuer : undefined;
+
+  return {
+    ...ledger,
+    pendingCfdi: [...(ledger.pendingCfdi ?? []), { ...invoice, ...(issuer && { merchantIssuer: issuer }) }],
+  };
 }
 
 function linkedMovements(ledger: Ledger) {
@@ -593,11 +602,13 @@ export function applyCfdiPayment(
   }
 
   const allocations = new Map(payment.allocations.map((item) => [item.uuid, item.amount.toString()]));
+  const settledInvoice = payment.allocations.length === 1 ? payment.allocations[0].balance.invoice : undefined;
+  const next = retainSettledMerchantIssuer(ledger, link?.movementId, settledInvoice?.merchantIssuer);
   const evidence = { uuid, row: row.source.row, date: row.date, ...(link && { movementId: link.movementId }) };
 
   return {
-    ...ledger,
-    pendingCfdi: ledger.pendingCfdi?.map((invoice) => {
+    ...next,
+    pendingCfdi: next.pendingCfdi?.map((invoice) => {
       const amountMinor = allocations.get(invoice.uuid);
 
       return amountMinor ? { ...invoice, payments: [...invoice.payments, { ...evidence, amountMinor }] } : invoice;

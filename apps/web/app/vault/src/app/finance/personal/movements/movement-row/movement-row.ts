@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { movementKind, movementReportKind, type Currency, type Ledger } from '@nive/finance';
 
-import { LedgerDate, LedgerMoney, movementName } from '../../ledger-view';
+import { LedgerDate, LedgerMoney, movementName, type LedgerCurrencyDisplay } from '../../ledger-view';
 
 @Component({
   selector: 'a[app-movement-row]',
@@ -54,7 +54,7 @@ export class MovementRow {
 
   readonly account = input<{ name: string; currency: Currency }>();
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
-  readonly currencyDisplay = input<'code' | 'own'>('own', { alias: 'currency-display' });
+  readonly currencyDisplay = input<LedgerCurrencyDisplay>('own', { alias: 'currency-display' });
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
   readonly showDate = input(false, { alias: 'show-date' });
 }

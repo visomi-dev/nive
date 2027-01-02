@@ -43,7 +43,7 @@
                 appUI
                 class="w-full sm:w-fit"
                 [routerLink]="recoveryReturn(result.target) ?? recoveryPath(result.target)"
-                [queryParams]="recoveryReturn(result.target) ? undefined : result.target"
+                [queryParams]="recoveryReturn(result.target) ? undefined : workspaceParams(result.target)"
                 i18n="@@vaultDevicesOpen"
               >
                 Unlock your vault
@@ -180,7 +180,7 @@
         <a
           appUI
           [routerLink]="returnLink() ?? workspacePath()"
-          [queryParams]="returnLink() ? undefined : target()"
+          [queryParams]="returnLink() ? undefined : workspaceParams(target())"
           [state]="{ replaceRecoveryId: pairing.recoveredFileIdentity() }"
           i18n="@@vaultDevicesOpen"
         >
@@ -312,7 +312,7 @@
           <a
             appUI
             [routerLink]="returnLink() ?? workspacePath()"
-            [queryParams]="returnLink() ? undefined : target()"
+            [queryParams]="returnLink() ? undefined : workspaceParams(target())"
             [state]="{ replaceRecoveryId: pairing.recoveredFileIdentity() }"
             i18n="@@vaultDevicesOpen"
           >

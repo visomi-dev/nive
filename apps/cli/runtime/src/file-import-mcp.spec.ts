@@ -12,6 +12,28 @@ import { McpSession } from './mcp-session';
 
 const mapping = { date: 0, dateFormat: 'dd/mm/yyyy', amount: 1, fixedCurrency: 'MXN', decimal: ',', note: 2 };
 
+it('asks to clear the saved RFC and approves the original change-plan digest', async () => {
+  const { client, invoke, ledger, receivedApproval, save } = importFixture();
+  const digest = createHash('sha256')
+    .update(`{"operations":[{"kind":"set_owner_rfc","rfc":null}],"requestId":"${requestId}"}`)
+    .digest('hex');
+
+  save({ ...ledger(), ownerRfc: 'ZZZ010101Z90' });
+  client.elicitInput.mockResolvedValueOnce({ action: 'accept' });
+
+  await expect(setMcpOwnerRfc({ requestId, rfc: null }, client, '/synthetic', request, invoke)).resolves.toMatchObject({
+    status: 'applied',
+  });
+
+  const message = client.elicitInput.mock.lastCall?.[0].message;
+
+  expect(message).toContain('Clear your saved RFC.');
+  expect(message).not.toMatch(/Save your RFC|\{"rfc":null\}/);
+  expect(message).toContain(`SHA-256 ${digest}`);
+  expect(receivedApproval).toHaveBeenCalledWith(digest);
+  expect(ledger().ownerRfc).toBeUndefined();
+});
+
 it.each(['statement', 'invoice-only'])('requires choosing the saved account for a %s file retry', async (source) => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-file-import-rfc-'));
   const paths = ['statement.csv', 'invoice.xml', 'payment.xml'].map((name) => join(directory, name));

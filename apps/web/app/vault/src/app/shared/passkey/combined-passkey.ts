@@ -3,6 +3,7 @@ import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { Session } from '@nive/web-angular/auth/session/session';
 import type { Factor, FactorPending, Pending, SessionView } from '@nive/web-angular/auth/session/models';
 import type { VaultPrfUses } from '@visomi-stack/web-frontend-db';
+import { vaultProductHeader, vaultProductProtocol } from '@visomi-stack/shared-db';
 
 import { createCombinedCredential, getCombinedCredential, type registrationFields } from './combined-webauthn';
 
@@ -80,7 +81,9 @@ export class CombinedPasskey {
   }
 
   replace<T>(step: string, body: object, signal: AbortSignal): Promise<T> {
-    return this.http.request<T>('POST', `${first}/replace/${step}`, body, signal);
+    return this.http.request<T>('POST', `${first}/replace/${step}`, body, signal, {
+      [vaultProductHeader]: vaultProductProtocol,
+    });
   }
 
   async replacementProofs(signal: AbortSignal) {

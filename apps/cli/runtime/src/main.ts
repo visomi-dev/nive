@@ -18,6 +18,7 @@ import {
   type McpRequest,
 } from './bootstrap-mcp';
 import { fileImportToolDefinitions, importMcpFiles, previewMcpFile, setMcpOwnerRfc } from './file-import-mcp';
+import { importMcpInvoices, invoiceBatchTool } from './invoice-batch-mcp';
 import {
   financeToolDefinitions,
   isFinanceTool,
@@ -28,10 +29,12 @@ import {
 import { financeErrors } from './finance-errors';
 import { householdToolDefinitions, isHouseholdTool, runHouseholdTool } from './household-mcp';
 import { mcpAppToolMetadata, registerMcpApps } from './mcp-apps';
+import { isMerchantTool, merchantToolDefinitions, runMerchantTool } from './merchant-mcp';
 import { importedTextGuidance, McpSession } from './mcp-session';
 import { NoticeTransport } from './notice-transport';
 import { isPaymentReminderTool, paymentReminderTools, runPaymentReminderTool } from './payment-reminder-mcp';
 import { runtimeErrorOutcome, runtimeResultOutcome, toolActivity } from './runtime-telemetry';
+import { isVaultTool, runVaultTool, vaultToolDefinitions } from './vault-mcp';
 import type { BatchNoticeCode } from './vault-outbox';
 import { callVault, type CallPersonalVault, type ReportBatch } from './vault-socket';
 
@@ -39,7 +42,10 @@ const tools = [
   ...paymentReminderTools,
   ...financeToolDefinitions,
   ...fileImportToolDefinitions,
+  invoiceBatchTool,
   ...householdToolDefinitions,
+  ...merchantToolDefinitions,
+  ...vaultToolDefinitions,
   {
     name: 'nive_bootstrap',
     description:
@@ -202,12 +208,21 @@ async function main(): Promise<void> {
       await transport.waitForAcknowledgments();
 
       const result = await session.run(request.signal, async (requiresApproval, markImportedText) => {
-        const value = await runTool(params, server, directory, {
-          ...request,
-          requiresApproval,
-          markImportedText,
-          reportBatch,
-        });
+        const context = { ...request, requiresApproval, markImportedText, reportBatch };
+        let operation;
+
+        if (isVaultTool(params.name)) {
+          operation = runVaultTool(params.name, params.arguments, server, directory, context);
+        } else {
+          const handle = isMerchantTool(params.name) ? runMerchantTool : runTool;
+
+          operation =
+            params.name === invoiceBatchTool.name
+              ? importMcpInvoices(params.arguments, server, directory, context)
+              : handle(params, server, directory, context);
+        }
+
+        const value = await operation;
 
         return notices.size
           ? { ...value, notices: [...notices].map(([id, code]) => ({ id, code, message: financeErrors.get(code) })) }

@@ -5,6 +5,7 @@ import { HttpError, routes } from '@visomi-stack/web-backend-shared';
 import type { Router, Request, RequestHandler } from 'express';
 
 import type { Access } from '../access/service';
+import { listVaultPairings } from '../access/vault-directory';
 import { requireRecoveryAuthentication } from '../auth/shared/security';
 import type { AuthRuntime } from '../auth/runtime';
 import { requireFull, requireFullBrowser } from '../auth/shared/identity';
@@ -16,8 +17,13 @@ import { readRecoveryCopies } from './recovery-copies';
 import { replaceRecovery } from './recovery-replacement';
 import { OpaqueSync } from './opaque';
 import { vaultContracts as contracts } from './vault-contracts';
+import { productAware } from './vault-product';
 
-const actor = (req: Request) => ({ sessionId: req.sessionID, principal: requireFull(req.user) });
+const actor = (req: Request, browser = false) => ({
+  sessionId: req.sessionID,
+  principal: browser ? requireFullBrowser(req.user) : requireFull(req.user),
+  productAware: productAware(req),
+});
 
 const target = ({ tenantId, scopeId }: { tenantId: string; scopeId: string }) => ({ tenantId, scopeId });
 
@@ -86,7 +92,7 @@ export function registerVaultRoutes(
     {
       contract: contracts.pairings,
       handler: async (req, res) => {
-        const result = await access.listVaultPairings(actor(req));
+        const result = await listVaultPairings(access, actor(req));
 
         return res.json(result);
       },
@@ -194,7 +200,7 @@ export function registerVaultRoutes(
     {
       contract: contracts.bootstrapDeferred,
       handler: async (req, res, { params, body }) => {
-        const session = { sessionId: req.sessionID, principal: requireFullBrowser(req.user) };
+        const session = actor(req, true);
         const result = await devices.bootstrap(session, target(params), params.domain, body, {
           origin: auth.config.origin,
           deferred: true,
@@ -207,7 +213,7 @@ export function registerVaultRoutes(
       contract: contracts.recoveryDeferral,
       handler: async (req, res, { params }) => {
         res.set('Cache-Control', 'private, no-store').vary('Cookie');
-        const session = { sessionId: req.sessionID, principal: requireFullBrowser(req.user) };
+        const session = actor(req, true);
         const result = await readRecoveryDeferral(access, session, target(params), params.domain);
 
         return res.json(result);
@@ -304,7 +310,7 @@ export function registerVaultRoutes(
       contract: contracts.activity,
       handler: async (req, res, { params, body }) => {
         res.set('Cache-Control', 'private, no-store').vary('Cookie');
-        const session = { sessionId: req.sessionID, principal: requireFullBrowser(req.user) };
+        const session = actor(req, true);
         const result = await sync.activity(session, target(params), params.domain, body, req.session.csrf);
 
         return res.json(result);

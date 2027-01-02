@@ -29,7 +29,7 @@ async function configuredRules(cwd = workspace) {
 }
 
 describe('workspace lint configuration', () => {
-  // The first ESLint run cold-starts the TypeScript project service for typed linting.
+  // The first ESLint run cold-starts the TypeScript project service and can share the CPU with a full affected run.
   it.each([
     { name: 'root hooks', cwd: workspace },
     { name: 'Nx project tasks', cwd: resolve(workspace, 'apps/web/app-e2e') },

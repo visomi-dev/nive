@@ -2,9 +2,11 @@ import { VaultError, syncBatchPushTimeoutMs, syncWatchBody } from '@visomi-stack
 import { signSyncRequest } from '@visomi-stack/web-frontend-db';
 import { type z } from 'zod';
 
+import { runMerchantLedger } from './merchant-ledger';
 import type { AccountCredentials } from './account-credential';
 import { financeInput } from './finance-errors';
 import { readHouseholdSession, runHouseholdLedger } from './household-ledger';
+import { runHouseholdProfile } from './household-profile';
 import { runHouseholdShare } from './household-share';
 import { RuntimeCustody } from './vault-custody';
 import {
@@ -14,7 +16,7 @@ import {
   refreshVaultMembership,
   requireVaultEnrollment,
 } from './vault-enrollment';
-import { signedOut, VaultHttp, VaultHttpError, type Target } from './vault-http';
+import { rollbackVaultDenial, signedOut, VaultHttp, VaultHttpError, type Target } from './vault-http';
 import type { RuntimeKeychain } from './vault-keychain';
 import type { BatchNotice } from './vault-outbox';
 import { VaultLedger } from './vault-ledger';
@@ -73,6 +75,10 @@ export class VaultAgent {
     return this.reconciliation;
   }
 
+  get enrolledKey() {
+    return this.storage.enrollment?.binding.key;
+  }
+
   async invoke(
     input: unknown,
     notify: (value: Notice) => void,
@@ -109,6 +115,36 @@ export class VaultAgent {
       const result = await this.withOperation(signal, async (lifetime) => {
         if (value.kind === 'vault-status' && !this.custody) {
           return { status: localVaultLockState(this.storage), ...this.pinWrapping() };
+        }
+
+        if (value.kind === 'pending-batch-status') {
+          if (this.custody?.vault.state !== 'ready') {
+            throw new Error(localVaultLockState(this.storage));
+          }
+
+          const operationId = this.storage.pendingOperationId;
+
+          return operationId ? { status: 'pending_batch', operationId } : { status: 'no_pending_batch' };
+        }
+
+        if (this.household && (value.kind === 'merchant-read' || value.kind === 'merchant-write')) {
+          const api = await VaultHttp.open(this.credentials, this.origin, lifetime);
+          const snapshot = await readHouseholdSession(this.ledgerSession(api, lifetime));
+
+          return runMerchantLedger(
+            value,
+            {
+              ledger: snapshot.ledger,
+              revision: snapshot.revision,
+              save: async (updated) => {
+                if ('expenses' in updated) {
+                  await snapshot.save(updated);
+                }
+              },
+            },
+            lifetime,
+            options.approve,
+          );
         }
 
         if (isHouseholdLedgerCommand(value)) {
@@ -173,9 +209,9 @@ export class VaultAgent {
 
       return result;
     } catch (error) {
-      await this.lockForFailure(error);
+      const failure = await this.lockForFailure(error);
 
-      throw error;
+      throw failure;
     } finally {
       this.opening = undefined;
       this.operation = undefined;
@@ -254,7 +290,7 @@ export class VaultAgent {
     const { head, roster } = membership;
 
     if (value.kind === 'discard-pending-batch') {
-      return ledger.discardPendingBatch();
+      return ledger.discardPendingBatch(value.expectedOperationId);
     }
 
     if (this.household) {
@@ -267,6 +303,20 @@ export class VaultAgent {
       await approvePairing(api, session.custody, { roster, head, id: value.requestId, code: value.code }, signal);
 
       return { status: 'paired' };
+    }
+
+    if (value.kind === 'merchant-read' || value.kind === 'merchant-write') {
+      const snapshot = await ledger.readPersonalSnapshot();
+
+      return runMerchantLedger(
+        value,
+        {
+          ...snapshot,
+          save: (updated) => ledger.writeObject(head, updated, snapshot.revision),
+        },
+        signal,
+        approve,
+      );
     }
 
     if (value.kind === 'finance-read' || value.kind === 'finance-write' || value.kind === 'prepare-import') {
@@ -291,6 +341,10 @@ export class VaultAgent {
 
     const api = await VaultHttp.open(this.credentials, this.origin, signal);
     const session = this.ledgerSession(api, signal);
+
+    if (value.kind === 'household-profile') {
+      return runHouseholdProfile(value.profile, session, approve);
+    }
 
     const includeIdentity = value.kind === 'household-read' && value.read.query === 'members';
 
@@ -349,6 +403,14 @@ export class VaultAgent {
   }
 
   private async lockForFailure(error: unknown) {
+    const enrolled = this.enrolledKey;
+
+    if (enrolled && rollbackVaultDenial(error, enrolled.product)) {
+      this.lock();
+
+      return new VaultError('unsupported-version');
+    }
+
     const accessDenied = this.household && error instanceof VaultHttpError && error.code === 'scope_access_denied';
     const corrupt =
       this.custody?.vault.state === 'corrupt' ||
@@ -361,6 +423,8 @@ export class VaultAgent {
     if (accessDenied) {
       await this.storage.reset(true);
     }
+
+    return error;
   }
 
   private async openCustody(binding: Enrollment['binding'], pin: Uint8Array, signal: AbortSignal, provision = false) {

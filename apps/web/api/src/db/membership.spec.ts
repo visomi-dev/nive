@@ -20,7 +20,7 @@ async function fixture() {
   const target = { tenantId: randomUUID(), scopeId: randomUUID() };
   const ownerId = randomUUID();
   const key: KeyDomain = {
-    product: 'synthetic-test',
+    product: 'synthetic-example',
     domain: 'private-resources',
     generation: 1,
     scope: { kind: 'resource', tenantId: target.tenantId, resourceId: target.scopeId, groupId: null },

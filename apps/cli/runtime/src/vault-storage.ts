@@ -290,6 +290,10 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
     return structuredClone(this.state.outbox?.write);
   }
 
+  get pendingOperationId(): string | undefined {
+    return this.state.outbox?.write.operationId;
+  }
+
   get batchNotices(): readonly BatchNotice[] {
     return activeNotices(this.state);
   }

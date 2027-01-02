@@ -14,14 +14,18 @@ import { AccountHttpError } from './account-client';
 import { AccountCredentials } from './account-credential';
 import { VaultAgent } from './vault-agent';
 import {
+  clearActionPin,
   decodeVaultReply,
+  decodeVaultRequest,
   householdActions,
   householdCapacityFailureReply,
   isHouseholdLedgerCommand,
   legacyVaultReply,
   localVaultLockState,
   reportsPersonalRevocation,
+  requireShoppingComparisonReply,
   revokedVaultReply,
+  shoppingComparisonFrame,
   type Notice,
   type VaultCommand,
   type vaultStatusReply,
@@ -50,11 +54,6 @@ export type HouseholdCommand = z.input<typeof householdCommand>;
 type SocketCommand = VaultCommand | HouseholdCommand | { kind: 'lock-all' | 'rotate-ipc' };
 const lockAll = z.strictObject({ kind: z.literal('lock-all') });
 const rotateIpc = z.strictObject({ kind: z.literal('rotate-ipc') });
-const batchNoticeRequest = z.strictObject({
-  acceptBatchNotices: z.literal(true),
-  acceptHouseholdCapacity: z.literal(true).optional(),
-  command: z.unknown(),
-});
 // The 0.3.0 agent rejects the Household capacity extension before dispatch.
 const householdFrameRejected = z.strictObject({ error: z.literal('invalid_input'), field: z.literal('kind') });
 
@@ -105,7 +104,7 @@ function safeError(error: unknown) {
   }
 
   if (error instanceof VaultError) {
-    return error.code;
+    return error.code === 'unsupported-version' ? 'ledger_upgrade_required' : error.code;
   }
 
   if (
@@ -124,6 +123,8 @@ const vaultHttpCodes = new Map([
   ['device_approval_required', 'device_approval_required'],
   ['device_state_conflict', 'sync_conflict'],
   ['sync_protocol_unsupported', 'ledger_upgrade_required'],
+  ['policy_migration_required', 'ledger_upgrade_required'],
+  ['vault_migration_retained', 'ledger_upgrade_required'],
 ]);
 
 export type ReportBatch = (
@@ -195,6 +196,16 @@ export async function callVault(
   reportBatch?: ReportBatch,
 ) {
   try {
+    const comparisonFrame = shoppingComparisonFrame(command);
+
+    if (comparisonFrame) {
+      const reply = await requireShoppingComparisonReply(
+        requestVault(directory, command, signal, undefined, { frame: comparisonFrame }),
+      );
+
+      return reply;
+    }
+
     const capacity = command.kind === 'household' && isHouseholdLedgerCommand(command.command);
 
     if (capacity || command.kind === 'share-household') {
@@ -216,15 +227,7 @@ export async function callVault(
 
     return result;
   } finally {
-    clearCommandPin(command);
-  }
-}
-
-function clearCommandPin(command: SocketCommand) {
-  const action = command.kind === 'household' ? command.command : command;
-
-  if ('pin' in action) {
-    action.pin = '';
+    clearActionPin(command.kind === 'household' ? command.command : command);
   }
 }
 
@@ -255,7 +258,7 @@ async function requestVault(
   try {
     await sendMessage(socket, request);
 
-    clearCommandPin(command);
+    clearActionPin(command.kind === 'household' ? command.command : command);
 
     let frame = await iterator.next();
 
@@ -326,12 +329,12 @@ async function handle(socket: Socket, invoke: VaultAgent['invoke'], connectionId
       return;
     }
 
-    const request = batchNoticeRequest.safeParse(first.value);
+    const { command, batchNotices, householdCapacity } = decodeVaultRequest(first.value);
 
-    acceptHouseholdCapacity = request.data?.acceptHouseholdCapacity === true;
+    acceptHouseholdCapacity = householdCapacity;
 
     const result = await invoke(
-      request.success ? request.data.command : first.value,
+      command,
       (value) => send(socket, { notice: value }),
       async (signal, passphrase?: string) => {
         send(socket, { notice: { recoverySaved: true, passphrase } });
@@ -352,7 +355,7 @@ async function handle(socket: Socket, invoke: VaultAgent['invoke'], connectionId
       },
       controller.signal,
       {
-        onBatchNotices: request.success
+        onBatchNotices: batchNotices
           ? (value) => {
               notices = value;
             }
@@ -463,7 +466,7 @@ export async function startVaultSocket(
 
     const { command, scopeId: requested } = financeInput(householdCommand, input);
     const target = await (command.kind === 'join'
-      ? VaultHttp.open(credentials, origin, lifetime).then((api) => api.household(lifetime, requested))
+      ? VaultHttp.householdForJoin(credentials, origin, lifetime, requested, householdAgent)
       : undefined);
     const scopeId = await (target?.scopeId ?? localHouseholdScope(canonicalDirectory, requested));
 

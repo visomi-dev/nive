@@ -56,8 +56,9 @@ const commands = {
   'tx history': ['name', 'months'],
   'tx source': ['id'],
   'tx revisions': ['id'],
+  'tx compare': ['id', 'rules'],
   'tx list': ['account', 'month', 'category', 'kind'],
-  'tx add': ['account', 'amount-minor', 'date', 'kind', 'destination', 'goal', 'note', 'category', 'items'],
+  'tx add': ['account', 'amount-minor', 'date', 'kind', 'destination', 'goal', 'note', 'category', 'items', 'merchant'],
   'tx edit': [
     'id',
     'account',
@@ -66,12 +67,13 @@ const commands = {
     'destination',
     'goal',
     'clear-goal',
+    'merchant',
     'note',
     'items',
     'plan-out',
   ],
   'tx void': ['id', 'plan-out'],
-  'tx share': ['id', 'scope', 'kind', 'account-label', 'receiving-account'],
+  'tx share': ['id', 'scope', 'kind', 'account-label', 'receiving-account', 'merchant', 'new-merchant'],
   'tx mark-household-withdrawal': ['id', 'plan-out'],
   'tx categorize': ['id', 'category', 'clear'],
   'budget list': ['month', 'period-kind', 'date'],
@@ -118,7 +120,7 @@ export const financeUsage =
   'Use nive accounts set-balance --account <id> --balance-minor=<signed minor units> to set today’s balance.\n' +
   'Use nive accounts set-profile --account <id> --profile <JSON> to set the full profile. Use null for an everyday account.\n' +
   'Use nive spending [--month YYYY-MM] [--currency CODE] to compare spending, or nive months to list months with activity.\n' +
-  'Use nive tx source --id <movement-id> for import sources, or nive tx revisions --id <movement-id> for revision history.\n' +
+  'Use nive tx source --id <movement-id> for import sources, tx revisions --id <movement-id> for revisions, or tx compare --id <movement-id> [--rules <JSON>] to compare a purchase.\n' +
   'Use nive tx share --id <movement-id> [--id <movement-id>] --kind expense|contribution [--scope <id>] [--account-label <label> | --receiving-account <id>] to share Personal expenses.\n' +
   'Use nive tx mark-household-withdrawal --id <movement-id> to mark Personal income.\n' +
   'Use nive to-pay [--date YYYY-MM-DD] to see pending Personal payments for this half-month and the next.';

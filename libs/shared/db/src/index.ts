@@ -1,6 +1,12 @@
 export * from './lib/policy';
 export {
-  syntheticHybridPolicy,
+  vaultPolicy,
+  vaultWorkspaceTargetSchema,
+  vaultWorkspaceResponseSchema,
+  type VaultWorkspaceTarget,
+  vaultObjectTargetSchema,
+  vaultPairingLinksSchema,
+  vaultWorkspacePageSchema,
   exampleWorkspaceTargetSchema,
   vaultWorkspaceKindSchema,
   type VaultWorkspaceKind,
@@ -10,6 +16,7 @@ export {
   exampleWorkspacePageSchema,
   exampleVaultWorkspacePageSchema,
 } from './lib/example';
+export * from './lib/vault-product';
 export * from './lib/crypto-contract';
 export * from './lib/vault-contract';
 export * from './lib/device-contract';

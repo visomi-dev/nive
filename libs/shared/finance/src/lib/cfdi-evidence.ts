@@ -10,6 +10,8 @@ export const ownerRfc = z
   .toUpperCase()
   .regex(/^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/);
 
+export const merchantIssuer = z.strictObject({ rfc: ownerRfc, name: z.string().trim().min(1).max(140).optional() });
+
 export const maxCfdiAllocations = 50;
 
 export const cfdiEvidence = z.discriminatedUnion('type', [
@@ -44,6 +46,7 @@ export const pendingCfdiInvoice = z.strictObject({
   note: z.string().max(140),
   category: z.string().min(1).max(80).nullable(),
   source: importSource,
+  merchantIssuer: merchantIssuer.optional(),
   payments: z.array(
     z.strictObject({
       uuid: z.uuid(),
