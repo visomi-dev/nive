@@ -425,7 +425,7 @@ it('removes 404 and 410 subscriptions while retaining failed ones and delivering
   expect(live.map(({ endpoint }) => endpoint).sort()).toEqual([keep.endpoint, working.endpoint].sort());
 });
 
-it('reports no public key and refuses mutations when delivery is disabled', async () => {
+it('reports no public key and refuses mutations without Web Push keys', async () => {
   const account = await fixture.signup();
   const sid = await sidFor(account.browser.csrf);
   const disabled = new PushNotifications(fixture.db);
@@ -435,4 +435,32 @@ it('reports no public key and refuses mutations when delivery is disabled', asyn
   await expect(disabled.remove(sid, account.userId)).rejects.toMatchObject({ status: 503, code: 'push_unavailable' });
 
   await expect(disabled.test(sid, account.userId)).rejects.toMatchObject({ status: 503, code: 'push_unavailable' });
+});
+
+it('reports missing and expired test subscriptions and removes an active subscription on request', async () => {
+  const { browser } = await fixture.signup();
+
+  await expect(browser.call('POST', `${path}/test`, {})).resolves.toMatchObject({
+    status: 404,
+    data: { error: 'push_subscription_missing' },
+  });
+
+  expect(sender).not.toHaveBeenCalled();
+
+  await expect(browser.call('PUT', path, registration())).resolves.toMatchObject({ status: 204 });
+
+  sender.mockResolvedValueOnce(410);
+
+  await expect(browser.call('POST', `${path}/test`, {})).resolves.toMatchObject({
+    status: 410,
+    data: { error: 'push_expired' },
+  });
+
+  await expect(browser.call('GET', path)).resolves.toMatchObject({ data: { subscription: null } });
+
+  await expect(browser.call('PUT', path, registration())).resolves.toMatchObject({ status: 204 });
+
+  await expect(browser.call('DELETE', path)).resolves.toMatchObject({ status: 204 });
+
+  await expect(browser.call('GET', path)).resolves.toMatchObject({ data: { subscription: null } });
 });

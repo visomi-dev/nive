@@ -14,10 +14,9 @@ import {
   localPin,
   openHousehold,
 } from './support/household';
-import { createLedgerAccount, seedLedgerMovement, setupPersonalVault, vaultSync } from './support/ledger';
+import { createLedgerAccount, seedLedgerMovement, setupPersonalVault } from './support/ledger';
 import { moreOptionsTrigger, openMoreOptions } from './support/more-options';
 
-const enabled = process.env['E2E_HOUSEHOLD_ACCOUNTS'] === 'on';
 const first = 'Cuenta de la casa';
 const second = 'Ahorro para reparaciones';
 const pin = '072461';
@@ -145,10 +144,7 @@ async function capture(
   await page.screenshot({ path: join(directory, `${name}.png`), animations: 'disabled', fullPage: true });
 }
 
-test.describe('Household accounts on', () => {
-  // eslint-disable-next-line playwright/no-skipped-test -- This suite requires the enabled fixture.
-  test.skip(!enabled, 'Requires the Household accounts setting');
-
+test.describe('Household accounts', () => {
   test(
     'moves money, edits and voids it from the other account, and shares balances with a member',
     {
@@ -535,40 +531,3 @@ async function accountLinkFromDetail(page: Page) {
 
   await accountLink(page, first).click();
 }
-
-test.describe('Household accounts off', () => {
-  // eslint-disable-next-line playwright/no-skipped-test -- This suite requires the default-off fixture.
-  test.skip(enabled, 'Requires the default-off Household setting');
-
-  test('keeps the account controls out of an existing-style ledger', { tag: ['@household'] }, async ({ page }) => {
-    test.setTimeout(150_000);
-
-    await startHousehold(page);
-
-    await expect(link(page, 'Add account')).toHaveCount(0);
-
-    await waitForRequestWindow(25);
-
-    await page.goto('/app/en/household/accounts/add');
-
-    await openHousehold(page, householdPin);
-
-    await expect(main(page).getByRole('heading', exact('New Household account'))).toHaveCount(0);
-
-    await link(page, 'Add expense').click();
-
-    await expect(input(page, 'Household account')).toHaveCount(0);
-
-    await expect(input(page, 'Account label (optional)')).toBeVisible();
-
-    await input(page, 'Amount').fill('2');
-
-    await input(page, 'Description').fill('Synthetic unlinked expense');
-
-    await button(page, 'Save transaction').click();
-
-    await expect(main(page).getByText('Synthetic unlinked expense', { exact: true })).toBeVisible(householdSync);
-
-    await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
-  });
-});

@@ -18,7 +18,7 @@ import {
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import { WebCryptoCipher } from '@visomi-stack/web-frontend-db';
 import { eq } from 'drizzle-orm';
-import { afterAll, expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { denied, fresh, household, joinHousehold } from './support/household';
 import { enableBackupObjects, fixture, policy, resource } from './support/persistence';
@@ -38,10 +38,6 @@ import {
   transition,
 } from './support/vault';
 
-vi.stubEnv('HOUSEHOLD_BLOCKS', 'on');
-afterAll(() => {
-  vi.unstubAllEnvs();
-});
 enableBackupObjects((objects) => objects);
 
 function batch(
@@ -89,7 +85,11 @@ it('allows an enrolled member to publish changed blocks and fences a losing conc
     return syncPageSchema.parse(result.body).head;
   };
 
-  await expect(owner.call(`${path}/devices`)).resolves.toMatchObject({ status: 200, body: { householdBlocks: true } });
+  // The published agent and already-open apps need both capability fields to write to a Household.
+  await expect(owner.call(`${path}/devices`)).resolves.toMatchObject({
+    status: 200,
+    body: { household: true, householdBlocks: true, householdAccounts: true },
+  });
 
   await expect(outsider.call(`${path}/devices`)).resolves.toMatchObject(denied);
 
