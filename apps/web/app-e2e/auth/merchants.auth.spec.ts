@@ -111,7 +111,7 @@ async function enterSpace(page: Page, space: 'personal' | 'household', reload = 
     await primary.getByRole('link', exact(label)).click();
   }
 
-  const key = page.getByLabel(word('Your PIN', 'Tu PIN'), { exact: true });
+  const key = page.getByLabel(word('Your PIN', 'Tu PIN'), { exact: true }).and(page.locator('input:enabled'));
 
   await expect(ready.or(key).filter({ visible: true })).toBeVisible();
 

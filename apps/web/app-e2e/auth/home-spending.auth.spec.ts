@@ -331,7 +331,8 @@ async function enterHome(page: Page) {
 }
 
 async function openSpanishHousehold(page: Page) {
-  const input = page.getByLabel('Tu PIN', { exact: true });
+  // The field is disabled while the vault opens, and may go away without asking for the PIN.
+  const input = page.getByLabel('Tu PIN', { exact: true }).and(page.locator('input:enabled'));
   const ready = page.locator('#household-view');
 
   await expect(input.or(ready).first()).toBeVisible(householdSync);

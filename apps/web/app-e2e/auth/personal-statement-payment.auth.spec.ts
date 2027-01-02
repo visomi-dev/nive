@@ -367,6 +367,8 @@ test(
       // The fixed ledger day survives navigation. Signed vault requests need the current time.
       await page.clock.setSystemTime(new Date());
 
+      await waitForRequestWindow(24);
+
       await page.reload();
 
       await completeVaultPull(page, () => pinField.fill(pin));

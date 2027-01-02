@@ -16,7 +16,6 @@ import { and, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import { input, type Access, type ScopeAccess, type SessionActor } from '../access/service';
 import { requireFullBrowser } from '../auth/shared/identity';
-import { householdRosterFlags } from '../household/blocks-switch';
 import { requireRecoveryAuthentication } from '../auth/shared/security';
 
 import { enrollmentChallenge, verifyDeviceProof } from './device-proof';
@@ -36,6 +35,9 @@ import {
 import { recoveryCopyIds } from './recovery-copies';
 import { requireDeferralEligibility } from './recovery-deferral';
 import { bootstrapSchema, deviceRequestSchema } from './device-schemas';
+
+// Published agents and already-open app versions use these capabilities to enable Household writes.
+const householdCapabilities = { household: true, householdBlocks: true, householdAccounts: true } as const;
 
 const { keyScopes, keyDevices, keyChallenges } = vaultSchema;
 
@@ -400,7 +402,7 @@ export class KeyDevices {
           ...(copies.has(device.id) ? { recoveryCopyAvailable: true as const } : {}),
         })),
         ...(context.scope.objectBackup ? { objectBackup: true } : {}),
-        ...householdRosterFlags(context.tenant.vaultKind === 'family', this.access),
+        ...(context.tenant.vaultKind === 'family' && householdCapabilities),
       };
     });
   }

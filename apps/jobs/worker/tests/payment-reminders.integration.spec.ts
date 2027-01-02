@@ -49,7 +49,6 @@ it('claims due reminders in a production worker with no Redis or web app configu
   const worker = spawn(process.execPath, [entry], {
     env: {
       NODE_ENV: 'production',
-      PAYMENT_REMINDERS: 'on',
       DATABASE_URL: fixture.url,
       WEB_PUSH_PUBLIC_KEY: publicKey,
       WEB_PUSH_PRIVATE_KEY: privateKey,
@@ -96,24 +95,25 @@ it('claims due reminders in a production worker with no Redis or web app configu
   }
 });
 
-it('exits cleanly with both switches off and reports invalid enabled configuration without secrets', async () => {
-  for (const enabled of [false, true]) {
-    const worker = spawn(process.execPath, [entry], {
-      env: { NODE_ENV: 'production', ...(enabled && { PAYMENT_REMINDERS: 'on', DATABASE_URL: fixture.url }) },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    const output: string[] = [];
+it('exits cleanly when there are no keys or other jobs', async () => {
+  const worker = spawn(process.execPath, [entry], { env: { NODE_ENV: 'production' } });
 
-    worker.stdout.setEncoding('utf8').on('data', (value: string) => output.push(value));
-    worker.stderr.setEncoding('utf8').on('data', (value: string) => output.push(value));
+  await expect(once(worker, 'exit')).resolves.toEqual([0, null]);
+});
 
-    await expect(once(worker, 'exit')).resolves.toEqual([enabled ? 1 : 0, null]);
+it('reports invalid delivery configuration without logging credentials', async () => {
+  const { publicKey } = generateVAPIDKeys();
+  const worker = spawn(process.execPath, [entry], {
+    env: { NODE_ENV: 'production', DATABASE_URL: fixture.url, WEB_PUSH_PUBLIC_KEY: publicKey },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const output: string[] = [];
 
-    if (enabled) {
-      expect(output.join('')).toContain('startup_failed');
-      expect(output.join('')).not.toContain(fixture.url);
-    } else {
-      expect(output).toEqual([]);
-    }
-  }
+  worker.stdout.setEncoding('utf8').on('data', (value: string) => output.push(value));
+  worker.stderr.setEncoding('utf8').on('data', (value: string) => output.push(value));
+
+  await expect(once(worker, 'close')).resolves.toEqual([1, null]);
+
+  expect(output.join('')).toContain('startup_failed');
+  expect(output.join('')).not.toContain(fixture.url);
 });

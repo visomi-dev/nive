@@ -40,9 +40,8 @@ activation requirements.
 The production Railway definition declares `payment-reminders-worker` as a
 private service with one replica and a 256 MiB memory limit. Railway passes
 `APP_NAME=jobs-worker` to the shared Dockerfile to select the worker entrypoint.
-Both the gateway and the worker set `PAYMENT_REMINDERS=on`. The worker connects
-to PostgreSQL over the private network and references the gateway's Web Push key
-pair. Delivery traces go to the private OTLP receiver. The worker has no HTTP
+The worker connects to PostgreSQL over the private network and references the
+gateway's Web Push key pair. Delivery traces go to the private OTLP receiver. The worker has no HTTP
 listener, public domain or HTTP health check. Its 17-second drain allows up to
 15 seconds for draining and closing dependencies and one second for telemetry.
 The test assistant handler is restricted to development and test.
@@ -75,7 +74,7 @@ worker. The Compose `reminders` profile uses PostgreSQL and exposes no worker
 port. It does not depend on Redis.
 
 ```sh
-PAYMENT_REMINDERS=on pnpm dev:compose --profile reminders up -d --build app payment-reminders-worker
+pnpm dev:compose --profile reminders up -d --build app payment-reminders-worker
 ```
 
 See [worker configuration](configuration.md), [payment reminder delivery](architecture.md#payment-reminders)
@@ -401,11 +400,9 @@ older address-only parser cannot start with it. Release the compatible image
 before applying the new environment value. When rolling back to an older image,
 restore its compatible address/CIDR setting as part of that operation.
 
-The API reads `HOUSEHOLD_BLOCKS` at startup. It defaults to `off` and accepts
-only `off` or `on`. While on, compatible clients create new Households in the
-block format. Existing legacy Households keep their format and limits. When off,
-clients can still read block-format Households.
-Production sets it to `on` in [`.railway/railway.ts`](../.railway/railway.ts).
+The authorized Household device roster advertises monthly block storage and
+Household accounts. Compatible clients create new Households in the block format.
+Existing legacy Households keep their format and limits.
 
 Leave `VAULT_SPACE_WARNING` unset or `off` until separate approval. The
 gateway and standalone API accept only `off` or `on`. The setting controls
@@ -455,25 +452,18 @@ production image. Gateway startup does not run migrations. Email verification
 needs SMTP configuration. See the [API guide](../apps/web/api/README.md) and
 [database initialization](development.md#container-database-initialization).
 
-### Activate Household accounts
+### Household account compatibility
 
-The API reads `HOUSEHOLD_ACCOUNTS` at startup. It accepts `off` and `on` and
-defaults to `off`. The authorized Household device roster reports the setting
-when enabled. It controls creating the first account in each Household. Any
-Household with existing accounts keeps them available when the setting is off.
+Before adding the first account in a Household, update every linked assistant
+and reload older browser tabs and installed web apps that open the Household.
+Agent 0.5.0 can read a Household without accounts. That version and older app
+builds reject the Household ledger once it contains an account.
 
-`.railway/railway.ts` sets it to `on` in production. For a new environment:
-
-1. Deploy the compatible API and web app with `HOUSEHOLD_ACCOUNTS=off`.
-2. Publish `@gonive/mcp` 0.6.0 or later.
-3. Set `HOUSEHOLD_ACCOUNTS=on`.
-4. Before adding the first account, update every linked assistant and reload older browser
-   tabs and installed web apps that open the Household.
-
-A Household without accounts keeps the format that agent 0.5.0 reads. That version and
-older app builds reject the Household ledger once it contains an account. Turning the setting off stops new Households from adopting accounts. Older
-clients still need an update to open ledgers that already contain accounts, so keep
-a compatible app and runtime available.
+Deploy the compatible gateway and worker before removing retired feature
+variables from the deployment environment. After deployment, verify that an
+already-open app can still open and sync its Household.
+Older images read those variables and default to off. Restore them before rolling
+back to one of those images.
 
 ## Close one account
 

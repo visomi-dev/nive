@@ -19,7 +19,8 @@ import {
 import { deviceCustodyContext } from '../vault/device-custody';
 import { isLocalPasskeyOf, validatePair, type AlternatePair, type LocalPasskeyStorage } from '../vault/local-passkey';
 
-import { VaultDatabase, openDatabase, storageError, writeVault } from './database';
+import { VaultDatabase, isStorageQuota, openDatabase, storageError, writeVault } from './database';
+import type { EncryptionUsage } from './replica-memory';
 import {
   bindingPrefix,
   matchesWrapper,
@@ -279,14 +280,37 @@ export class IndexedDbVaultStorage implements VaultStorage {
     }
   }
 
-  async reserveEncryption(id: string, limit: number, writer?: EncryptionReservation): Promise<void> {
-    const reserved = await this.change<StoredKey>('keys', id, (value) => reserveKey(value, id, limit, writer));
+  async reserveEncryption(
+    id: string,
+    limit: number,
+    writer?: EncryptionReservation,
+    usage?: EncryptionUsage,
+  ): Promise<void> {
+    const reserve = (value: StoredKey | undefined, retain: boolean) => {
+      // A restored wrapper carries a sentinel count. Only a reconciled vault writer can replace it.
+      const reconciledWriter = writer && usage?.reconciled;
+      const canRetain = value && (!value.restored || reconciledWriter);
+      const retained =
+        retain && canRetain ? reconcileKey(value, id, Math.max(writer?.minimum ?? 0, usage!.highWater)) : value;
 
-    writer?.reserved(reserved.used);
+      return reserveKey(retained, id, limit, writer);
+    };
+    const used = await (usage
+      ? this.changeEncryption(id, usage, reserve)
+      : this.change<StoredKey>('keys', id, (value) => reserve(value, false)).then((key) => key.used));
+
+    writer?.reserved(used);
   }
 
-  async reconcileEncryption(id: string, minimum: number): Promise<number> {
-    const key = await this.change<StoredKey>('keys', id, (value) => reconcileKey(value, id, minimum));
+  async reconcileEncryption(id: string, minimum: number, usage?: EncryptionUsage): Promise<number> {
+    const reconcile = (value: StoredKey | undefined) =>
+      reconcileKey(value, id, Math.max(minimum, usage?.highWater ?? 0));
+
+    if (usage) {
+      return this.changeEncryption(id, usage, reconcile, true);
+    }
+
+    const key = await this.change<StoredKey>('keys', id, reconcile);
 
     return key.used;
   }
@@ -483,6 +507,34 @@ export class IndexedDbVaultStorage implements VaultStorage {
       }
 
       await entries.put(after);
+    });
+  }
+
+  private changeEncryption(
+    id: string,
+    usage: EncryptionUsage,
+    update: (value: StoredKey | undefined, retain: boolean) => StoredKey,
+    reconciliation = false,
+  ): Promise<number> {
+    return usage.serialize(async () => {
+      try {
+        const key = await this.change<StoredKey>('keys', id, (value) => update(value, usage.inMemory));
+
+        usage.record(key.used, false, reconciliation);
+
+        return key.used;
+      } catch (error) {
+        if (!isStorageQuota(error)) {
+          throw error;
+        }
+
+        const value = await this.read<StoredKey>('keys', id);
+        const key = update(value, true);
+
+        usage.record(key.used, true, reconciliation);
+
+        return key.used;
+      }
     });
   }
 

@@ -25,6 +25,12 @@
     <div appUI="alert" role="status">{{ pairing.message() }}</div>
   }
 
+  @if (recoveredVault()) {
+    <p appUI role="status" i18n="@@vaultRecoverySyncedData">
+      Your synced data is ready. Some pending changes may be missing.
+    </p>
+  }
+
   @if (pairing.recoveryResults().length) {
     <ul class="grid gap-3" role="status">
       @for (result of pairing.recoveryResults(); track result.path) {
@@ -39,14 +45,19 @@
             @case ('recovered') {
               <span i18n="@@vaultScopeRecovered">Recovered</span>
 
+              @let returnLink = recoveryReturn(result.target);
+              @let destination = returnLink ?? recoveryPath(result.target);
               <a
                 appUI
                 class="w-full sm:w-fit"
-                [routerLink]="recoveryReturn(result.target) ?? recoveryPath(result.target)"
-                [queryParams]="recoveryReturn(result.target) ? undefined : workspaceParams(result.target)"
-                i18n="@@vaultDevicesOpen"
+                [routerLink]="destination"
+                [queryParams]="returnLink ? undefined : workspaceParams(result.target)"
               >
-                Unlock your vault
+                @if (opensPersonalVault(destination)) {
+                  <ng-container i18n="@@vaultRecoveryViewPersonal">View my Personal vault</ng-container>
+                } @else {
+                  <ng-container i18n="@@vaultPairingUnlockToFinish">Unlock your vault</ng-container>
+                }
               </a>
             }
             @case ('wrong-words') {
@@ -177,14 +188,18 @@
       <!-- Links to recovered vaults are shown above. -->
     } @else if (pairing.paired()) {
       @if (!runtimePairing()) {
+        @let destination = returnLink() ?? workspacePath();
         <a
           appUI
-          [routerLink]="returnLink() ?? workspacePath()"
+          [routerLink]="destination"
           [queryParams]="returnLink() ? undefined : workspaceParams(target())"
           [state]="{ replaceRecoveryId: pairing.recoveredFileIdentity() }"
-          i18n="@@vaultDevicesOpen"
         >
-          Unlock your vault
+          @if (pairing.recoveredFileIdentity() && opensPersonalVault(destination)) {
+            <ng-container i18n="@@vaultRecoveryViewPersonal">View my Personal vault</ng-container>
+          } @else {
+            <ng-container i18n="@@vaultPairingUnlockToFinish">Unlock your vault</ng-container>
+          }
         </a>
       }
     } @else if (pairing.existing()) {

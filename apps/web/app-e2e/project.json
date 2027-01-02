@@ -36,12 +36,6 @@
         {
           "env": "E2E_AUTH"
         },
-        {
-          "env": "E2E_HOUSEHOLD_BLOCKS"
-        },
-        {
-          "env": "E2E_HOUSEHOLD_ACCOUNTS"
-        },
         "{workspaceRoot}/tools/development/ports.mjs",
         {
           "env": "TEST_COMPOSE_CLI"

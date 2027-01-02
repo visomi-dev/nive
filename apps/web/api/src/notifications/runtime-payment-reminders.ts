@@ -39,7 +39,12 @@ export const runtimePaymentContract = defineRoute({
   },
 });
 
-export function registerRuntimePaymentReminders(router: Router, access: Access, database: Database, enabled: boolean) {
+export function registerRuntimePaymentReminders(
+  router: Router,
+  access: Access,
+  database: Database,
+  paymentsConfigured: boolean,
+) {
   const vault = new VaultAccess(access);
   const policy = vault.policy('private-resources');
   const payments = new PaymentReminders(database);
@@ -77,14 +82,14 @@ export function registerRuntimePaymentReminders(router: Router, access: Access, 
               throw new HttpError(409, 'rotation_required');
             }
 
-            if (!enabled && command.action !== 'list' && command.action !== 'remove') {
+            if (!paymentsConfigured && command.action !== 'list' && command.action !== 'remove') {
               throw new HttpError(503, 'payment_reminders_unavailable');
             }
 
             const hasNotifications = await hasPushRecipient(context.tx, principal.id);
             const paymentResult = await manage(payments, context.tx, principal.id, command);
 
-            return { version: runtimePaymentVersion, enabled, hasNotifications, ...paymentResult };
+            return { version: runtimePaymentVersion, enabled: paymentsConfigured, hasNotifications, ...paymentResult };
           },
         );
 

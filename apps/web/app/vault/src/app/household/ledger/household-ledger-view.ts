@@ -417,6 +417,8 @@ export class HouseholdLedgerView {
     this.focus.set('heading');
   }
 
+  protected readonly memoryWriteHeld = () => this.store.volatileWrite?.() ?? false;
+
   protected async submitEntry(event: Event, form: HTMLFormElement, edit: Edit): Promise<void> {
     event.preventDefault();
     const fields = new FormData(form);
@@ -502,6 +504,10 @@ export class HouseholdLedgerView {
         save.beforeWrite,
       );
 
+      if (this.memoryWriteHeld()) {
+        return;
+      }
+
       if ('value' in operation && 'date' in operation.value) {
         this.setMonth(operation.value.date.slice(0, 7));
       }
@@ -526,6 +532,10 @@ export class HouseholdLedgerView {
     } catch (error) {
       save.reportFailure(() => {
         const feedback = householdEntrySaveFeedback(error, this.locale);
+
+        if (this.memoryWriteHeld() && feedback?.kind === 'message') {
+          return;
+        }
 
         if (feedback?.kind === 'message') {
           this.message.set(feedback.text);
