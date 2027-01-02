@@ -242,6 +242,10 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
     return structuredClone(this.state.outbox?.write);
   }
 
+  get pendingOperationId(): string | undefined {
+    return this.state.outbox?.write.operationId;
+  }
+
   get batchNotices(): readonly BatchNotice[] {
     return activeNotices(this.state);
   }
@@ -280,11 +284,15 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
   }
 
   async discardReviewedBatch(operationId: string) {
-    const binding = this.state.enrollment?.binding;
-
-    if (binding && this.state.outbox?.write.operationId === operationId) {
-      await this.resolve(replicaId(binding.ownerId, binding.key, binding.key.scope), operationId, null);
+    if (this.pendingOperationId !== operationId) {
+      return;
     }
+
+    await this.change((state) => {
+      if (state.outbox?.write.operationId === operationId) {
+        delete state.outbox;
+      }
+    });
   }
 
   async revision(id: string, objectId: string): Promise<number> {

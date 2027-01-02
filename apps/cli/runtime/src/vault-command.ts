@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 
 import { readHouseholdSession, runHouseholdLedger } from './household-ledger';
+import { runHouseholdProfile } from './household-profile';
 import { runInvoiceLinkCommand } from './vault-invoice-links';
 import { runMerchantLedger } from './merchant-ledger';
 import type { RetainedCommand } from './vault-change-protocol';
@@ -70,6 +71,10 @@ export async function runVaultRuntimeCommand(
       throw new Error('invalid');
     }
 
+    if (value.kind === 'household-profile') {
+      return runHouseholdProfile(value.profile, session, approve);
+    }
+
     const includeIdentity = value.kind === 'household-read' && value.read.query === 'members';
 
     return runHouseholdLedger(value, () => readHouseholdSession(session, includeIdentity), signal, approve);
@@ -82,7 +87,7 @@ export async function runVaultRuntimeCommand(
   const { membership, replica: ledger } = await session.load();
 
   if (value.kind === 'discard-pending-batch') {
-    return ledger.discardPendingBatch();
+    return ledger.discardPendingBatch(value.expectedOperationId);
   }
 
   if (household) {

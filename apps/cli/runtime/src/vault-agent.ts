@@ -20,7 +20,7 @@ import { VaultLedger } from './vault-ledger';
 import { vaultLedgerSession, type VaultLedgerSession } from './vault-ledger-session';
 import { runVaultRuntimeCommand, retentionIntent } from './vault-command';
 import { VaultChanges, type ChangeIntent } from './vault-changes';
-import { discardRetainedChange, runRetainedChange } from './vault-change-review';
+import { discardRetainedChange, readPendingBatchStatus, runRetainedChange } from './vault-change-review';
 import { initialKey } from './vault-membership';
 import {
   defaultUnlockIdle,
@@ -120,8 +120,10 @@ export class VaultAgent {
           return { status: localVaultLockState(this.storage), ...this.pinWrapping() };
         }
 
-        if (value.kind === 'changes-list') {
-          return new VaultChanges(this.storage, this.custody).list();
+        if (value.kind === 'changes-list' || value.kind === 'pending-batch-status') {
+          return value.kind === 'changes-list'
+            ? new VaultChanges(this.storage, this.custody).list()
+            : readPendingBatchStatus(this.storage, this.custody);
         }
 
         if (isHouseholdLedgerCommand(value)) {

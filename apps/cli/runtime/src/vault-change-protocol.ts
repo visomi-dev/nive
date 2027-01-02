@@ -57,4 +57,5 @@ export const changeErrors = [
   ['change_missing', 'This change is no longer waiting. Run nive changes list to refresh.'],
   ['change_unknown', 'We don’t know whether this change was saved. The available sync history may be incomplete.'],
   ['change_approval_required', 'Review this change in a terminal or an assistant that can ask for your approval.'],
+  ['kept_change_pending', 'Review kept changes with nive changes list, then use nive changes discard.'],
 ] as const;

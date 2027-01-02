@@ -303,6 +303,23 @@ unchanged. The runtime locks one hour after unlock even while you use it, limiti
 an agent can read or change data after a single PIN entry.
 `nive lock`, `nive logout`, and an agent restart discard unlocked custody.
 
+Your assistant can use `nive_vault_status` to check whether the Personal vault is unlocked, locked, revoked, or
+not enrolled. It shows the PIN protection mode for a linked vault and account, transaction, and budget counts
+while unlocked. Checking an unlocked vault uses the same sync and idle timer behavior as `nive vault-status`.
+`nive_lock_vault` locks Personal on this computer without approval. Run `nive unlock` in your terminal to unlock it.
+Both tools work with the vault agent stopped and leave it stopped.
+
+`nive_discard_pending_changes` asks for approval in a form before discarding pending Personal changes on this
+computer. It checks what is pending before opening the form. If that change is replaced or cleared while the
+form is open, Nive discards nothing and asks you to review again. Changes already saved stay. If the vault is
+locked or there is nothing pending, the tool tells you without opening the form. If your assistant cannot show
+the form, run `nive discard-pending-batch` in your terminal. This command needs an unlocked Personal vault.
+
+If a pending write has a kept copy, the pending-discard tool and command direct you to the kept change review.
+Use `nive_list_unsaved_changes` and `nive_discard_change`, or `nive changes list` and `nive changes discard`.
+That approval discards the copy and its matching pending write together. If the runtime stops during discard,
+it finishes the discard before it can retry the write.
+
 `nive vault-status` shows pending sync notices for your personal vault. For a
 household, use `nive household status --scope <id>`. Both commands can show
 pending notices even when the vault agent is stopped. In MCP, a notice stays
@@ -322,6 +339,13 @@ save after verifying the change in history or a signed recovered snapshot.
 If a newer save prevents a queued Personal or Household change from syncing,
 Nive keeps the whole change encrypted on this computer. Unlock the space to see what
 you tried to save. Locked notices only tell you that a change needs review.
+
+Statement files can be reviewed and saved in parts. Nive keeps the approved part if it cannot sync.
+Earlier parts can already be saved, and later parts still need review. Invoice linking keeps the approved
+links that have yet to be saved, including when the links are saved in several groups.
+Household profile creation and owner-name changes use the normal pending sync retry.
+If a newer save prevents a profile change from syncing, review the current profile and enter the change again.
+Profile changes do not appear in the kept change list.
 
 ```sh
 nive changes list
@@ -442,6 +466,26 @@ than one Household snapshot exists locally. Each Household uses a private
 still use `vault.json`. `nive logout` locks all vaults in the runtime directory. If an administrator
 removes you from the Household, the runtime loses access and clears its local Household snapshot
 on reconciliation.
+
+### Set up your Household profile
+
+Once your Household vault is linked and unlocked, the owner can create the first profile or change
+their own visible name.
+
+```sh
+nive household profile create --name "Marina" --currency MXN --household-name "Casa"
+nive household profile rename --name "Mari"
+```
+
+In MCP, use `nive_household_create_profile` with `name`, `currency`, and optional `householdName`,
+or `nive_household_rename_owner` with `name`. Choose the names and currency with the person. Add
+`--scope <scope-id>` in the terminal or `scopeId` in MCP to select a Household.
+
+Both commands ask for approval. The creation review shows your name, currency, and optional
+Household name. The rename review shows your current and new name. Household members can see the
+saved details. Once a profile exists, creation is refused. Approving the same name leaves the
+profile as it was. If the Household changes during review, run the command again to review the
+current details.
 
 ### Work with the Household ledger
 
@@ -1225,9 +1269,12 @@ no amount to either half-month. A list includes an estimate only when all its pe
 
 ### CLI reference
 
-Use `--json` on any finance command. A successful read returns `{"status":"ok","data":{…}}`,
-and a successful write returns `{"status":"applied","data":{"results":[…]}}` with one account,
-movement or shopping list reference per operation. A declined terminal review returns `{"status":"declined"}`.
+Use `--json` on any finance command. Standard ledger reads return `{"status":"ok","data":{…}}`.
+Plan changes return `{"status":"applied","data":{"results":[…]}}` with one reference per
+operation. File previews return the format and either sample tables or XML row counts.
+`nive sat rfc --json` returns `{"status":"import_profile","ownerRfc":…}` when showing the
+saved RFC. A declined terminal review returns `{"status":"declined"}`. Long statement
+imports also report how many parts are complete.
 Errors return `{"status":"error","error":"…","message":"…"}` and a nonzero exit code.
 Schema errors also return `field`. Prompts and review text go to stderr when using JSON mode.
 
@@ -1255,7 +1302,10 @@ Schema errors also return `field`. Prompts and review text go to stderr when usi
 | `nive summary --today`      | Active account balances through today and current budget amounts by currency, pending carryover count, and up to five recent movements through today.                                                                                                                             |
 | `nive to-pay`               | `[--date YYYY-MM-DD]`. Pending Personal debt payments and shopping lists.                                                                                                                                                                                                         |
 | `nive import`               | `--batch <file.json>` with optional `--plan-out <file.json>`. See [Personal finance imports](personal-import.md).                                                                                                                                                                 |
+| `nive import preview`       | `<file> [--delimiter <separator>]`. Shows statement columns and sample rows, or CFDI XML row counts.                                                                                                                                                                              |
+| `nive import --file`        | `<path>` with `--account <id>` or `--new-account <name> --currency <code> [--opening-minor <amount>]`. Statements use `--mapping <file.json>` and accept `--sheet` or `--delimiter` as applicable. Supports `--plan-out <file>` and `--request-id <UUID>`.                        |
 | `nive apply`                | `--plan <file.json>`. Displays the ordered changes and digest, then asks `[y/N]` on the TTY. Redirected stdin cannot approve                                                                                                                                                      |
+| `nive sat rfc`              | Show your saved RFC, provide an RFC to save it, or use `--clear` to remove it. Changes require approval in an interactive terminal.                                                                                                                                               |
 
 Daily write commands accept `--request-id <UUID>`. The CLI generates one when omitted. For reliable automation retries,
 supply and persist a UUID before the first call, then repeat the same command and UUID. The signed

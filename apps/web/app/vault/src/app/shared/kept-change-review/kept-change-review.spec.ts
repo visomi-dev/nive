@@ -267,6 +267,7 @@ describe.each(['Personal', 'Household'] as const)('%s overwrite confirmation', (
       await view.click('Review change');
 
       expect(view.dialog.textContent).toContain('$280.00');
+      expect(view.dialog.textContent).toContain('Your change will replace what’s saved now.');
 
       view.reviewConflict.mockResolvedValue(newer);
       view.reapplyConflict.mockImplementationOnce(async () => {
@@ -304,6 +305,8 @@ describe.each(['Personal', 'Household'] as const)('%s overwrite confirmation', (
 
     await view.click('Review changes');
 
+    expect(view.dialog.textContent).toContain('Your changes will replace what’s saved now.');
+
     const save = button(view.dialog, 'Use my changes');
 
     save.click();
@@ -314,5 +317,21 @@ describe.each(['Personal', 'Household'] as const)('%s overwrite confirmation', (
 
     expect(view.reapplyConflict).toHaveBeenCalledOnce();
     expect(view.keptLedgerCopy()).toBeDefined();
+  });
+
+  it('describes saving new entries together with replacements', async () => {
+    const view = await conflictReview(true);
+    const [replacement, addition] = view.review.rows;
+
+    view.reviewConflict.mockResolvedValue({
+      ...view.review,
+      rows: [replacement, { kind: 'add', proposed: addition.proposed }],
+    });
+
+    await view.click('Review changes');
+
+    expect(view.dialog.textContent).toContain(
+      'We’ll save the changes shown here, replacing what’s saved now where needed.',
+    );
   });
 });

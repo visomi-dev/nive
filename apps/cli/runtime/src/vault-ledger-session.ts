@@ -24,7 +24,7 @@ export function vaultLedgerSession(
     api,
     custody,
     signal,
-    intent,
+    ...(intent && { intent }),
     load: async (lifetime = signal) => {
       const membership = await refresh(lifetime);
       const replica = new VaultLedger(storage, custody, membership, api, { signal: lifetime, intent });

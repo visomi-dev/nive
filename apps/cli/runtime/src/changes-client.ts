@@ -196,7 +196,7 @@ const definitions = {
     kind: 'changes-discard',
     schema: selectChange,
     description:
-      'Review and approve deleting a saved change from this device. Use the ID from nive_list_unsaved_changes.',
+      'Review and approve discarding a kept change and its matching pending write. Use the ID from nive_list_unsaved_changes.',
   },
 } as const;
 

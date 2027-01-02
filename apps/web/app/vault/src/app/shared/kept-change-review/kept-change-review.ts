@@ -173,12 +173,13 @@ export class KeptChangeReview {
   }
 
   private reviewPrompt(review: ChangeReview, refreshed = false) {
-    const several = review.rows.filter(({ issue }) => issue !== 'present').length > 1;
+    const pending = review.rows.filter(({ issue }) => issue !== 'present');
+    const several = pending.length > 1;
     const useMine = review.useMine && Boolean(review.next);
 
     return {
       title: $localize`:@@keptChangeReviewTitle:Review your change`,
-      description: this.reviewDescription(Boolean(review.next), Boolean(review.oversized), useMine),
+      description: useMine ? this.overwriteDescription(pending, several) : this.reviewDescription(review),
       status: refreshed ? $localize`:@@keptChangeChangedAgain:It changed again. Review it again.` : undefined,
       lines: this.reviewLines(review.rows),
       action: this.saveLabel(useMine, several),
@@ -310,12 +311,18 @@ export class KeptChangeReview {
     }
   }
 
-  private reviewDescription(canApply: boolean, oversized: boolean, useMine: boolean) {
-    if (useMine) {
-      return $localize`:@@keptChangeOverwriteHelp:Save your version of each pending change shown here.`;
+  private overwriteDescription(pending: readonly ReviewRow[], several: boolean) {
+    if (pending.some(({ issue }) => issue !== 'changed')) {
+      return $localize`:@@keptChangeOverwriteMixed:We’ll save the changes shown here, replacing what’s saved now where needed.`;
     }
 
-    if (canApply) {
+    return several
+      ? $localize`:@@keptChangeOverwriteSeveral:Your changes will replace what’s saved now.`
+      : $localize`:@@keptChangeOverwriteHelp:Your change will replace what’s saved now.`;
+  }
+
+  private reviewDescription({ next, oversized }: ChangeReview) {
+    if (next) {
       return $localize`:@@keptChangeReviewHelp:Check what will change before saving.`;
     }
 

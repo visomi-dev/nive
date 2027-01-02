@@ -35,6 +35,7 @@ import { importedTextGuidance, McpSession } from './mcp-session';
 import { NoticeTransport } from './notice-transport';
 import { isPaymentReminderTool, paymentReminderTools, runPaymentReminderTool } from './payment-reminder-mcp';
 import { runtimeErrorOutcome, runtimeResultOutcome, toolActivity } from './runtime-telemetry';
+import { isVaultTool, runVaultTool, vaultToolDefinitions } from './vault-mcp';
 import type { ReportedNotice } from './vault-outbox';
 import { callVault, type CallPersonalVault, type ReportBatch } from './vault-socket';
 
@@ -46,6 +47,7 @@ const tools = [
   invoiceBatchTool,
   ...householdToolDefinitions,
   ...merchantToolDefinitions,
+  ...vaultToolDefinitions,
   {
     name: 'nive_bootstrap',
     description:
@@ -147,6 +149,10 @@ function dispatchTool(
   directory: string,
   request: McpRequest,
 ) {
+  if (isVaultTool(params.name)) {
+    return runVaultTool(params.name, params.arguments, server, directory, request);
+  }
+
   if (isChangeTool(params.name)) {
     return runChangesTool(params.name, params.arguments, server, directory, request);
   }

@@ -8,9 +8,24 @@ import { changeApprovalDigest, VaultChanges, type ChangeIntent } from './vault-c
 import { runVaultRuntimeCommand } from './vault-command';
 import { runUseMine } from './vault-use-mine';
 import type { VaultLedgerSession } from './vault-ledger-session';
-import type { Approve } from './vault-protocol';
+import { localVaultLockState, type Approve } from './vault-protocol';
 import type { RuntimeCustody } from './vault-custody';
 import type { FileVaultStorage } from './vault-storage';
+
+export async function readPendingBatchStatus(storage: FileVaultStorage, custody?: RuntimeCustody) {
+  if (custody?.vault.state !== 'ready') {
+    throw new Error(localVaultLockState(storage));
+  }
+
+  const operationId = storage.pendingOperationId;
+  const retained = await (operationId && new VaultChanges(storage, custody).tracks(operationId));
+
+  if (retained) {
+    return { status: 'kept_change_pending' };
+  }
+
+  return operationId ? { status: 'pending_batch', operationId } : { status: 'no_pending_batch' };
+}
 
 function prepareReplay(command: RetainedCommand, revision: number): RetainedCommand {
   switch (command.kind) {
@@ -117,12 +132,6 @@ export async function discardRetainedChange(
 
   if (accepted !== digest) {
     throw new Error('plan_changed');
-  }
-
-  const pending = saved?.header.operations.at(-1);
-
-  if (pending) {
-    await storage.discardReviewedBatch(pending);
   }
 
   await changes.discard(id);

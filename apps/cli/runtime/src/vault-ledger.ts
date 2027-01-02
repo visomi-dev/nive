@@ -91,9 +91,9 @@ export class VaultLedger {
 
     await replica.pull(true);
 
-    const pending = await storage.pending(id);
-
     await this.changes.recover(id);
+
+    const pending = await storage.pending(id);
 
     if (!pending) {
       return;
@@ -134,9 +134,13 @@ export class VaultLedger {
     };
   }
 
-  async discardPendingBatch() {
+  async discardPendingBatch(expectedOperationId?: string) {
     const { storage, replica, id, signal } = this;
     const pending = await storage.pending(id);
+
+    if (expectedOperationId !== undefined && pending?.operationId !== expectedOperationId) {
+      return { status: 'pending_batch_changed' };
+    }
 
     if (!pending) {
       return { status: 'no_pending_batch' };
@@ -155,9 +159,10 @@ export class VaultLedger {
     const retained = await this.changes.tracks(pending.operationId);
 
     if (retained) {
-      throw new Error('change_approval_required');
+      throw new Error('kept_change_pending');
     }
 
+    // Storage matches this operation ID again in the same mutation that removes the entry.
     await replica.resolve(pending.operationId, null);
 
     return { status: 'pending_batch_discarded' };

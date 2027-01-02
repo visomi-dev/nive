@@ -13,7 +13,7 @@ import type { BatchNotice } from './vault-outbox';
 import type { FileVaultStorage } from './vault-storage';
 
 const headerSchema = z.strictObject({
-  state: z.enum(['to_review', 'unknown']),
+  state: z.enum(['to_review', 'unknown', 'discarding']),
   count: z.int().positive(),
   operations: z.array(z.uuid()),
   invoiceParts: z.strictObject({ next: z.int().nonnegative(), total: z.int().positive() }).optional(),
@@ -176,8 +176,14 @@ export class VaultChanges {
     const rows = await this.rows().catch(() => []);
     const pending = await this.storage.pending(id);
 
-    for (const { header } of rows) {
+    for (const { row, header } of rows) {
       const operationId = header?.operations.at(-1);
+
+      if (header?.state === 'discarding') {
+        await this.finishDiscard(row.id, operationId);
+
+        continue;
+      }
 
       if (!header || !operationId || header.state !== 'unknown' || pending?.operationId === operationId) {
         continue;
@@ -204,6 +210,10 @@ export class VaultChanges {
     const changes = [];
 
     for (const { row, header } of rows) {
+      if (header?.state === 'discarding') {
+        continue;
+      }
+
       const item = await this.listedChange(row, header);
 
       changes.push(item);
@@ -262,18 +272,43 @@ export class VaultChanges {
   }
 
   async discard(id: string) {
-    const rows = await this.storage.changeFile.read();
-    const retained = rows.filter((row) => row.id !== id);
+    const rows = await this.rows();
+    const entry = rows.find(({ row }) => row.id === id);
 
-    if (retained.length !== rows.length) {
-      await this.storage.changeFile.write(retained);
+    if (!entry) {
+      return;
     }
+
+    const { row, header } = entry;
+    const operationId = header?.operations.at(-1);
+
+    if (header && operationId && this.storage.pendingOperationId === operationId) {
+      // Record approval before removing the write so a restart can finish the discard without retrying it.
+      await this.saveHeader(row, { ...header, state: 'discarding' });
+
+      await this.storage.changeFile.write(rows.map(({ row: retained }) => retained));
+    }
+
+    await this.finishDiscard(id, operationId);
   }
 
   description(payload: ChangePayload, header?: ChangeHeader) {
     return payload.command.kind === 'link-invoices'
       ? invoiceLinkDescription(payload.command, header?.invoiceParts?.next)
       : payload.description;
+  }
+
+  private async finishDiscard(id: string, operationId?: string) {
+    if (operationId) {
+      await this.storage.discardReviewedBatch(operationId);
+    }
+
+    const rows = await this.storage.changeFile.read();
+    const retained = rows.filter((row) => row.id !== id);
+
+    if (retained.length !== rows.length) {
+      await this.storage.changeFile.write(retained);
+    }
   }
 
   private async listedChange(row: SavedChange, header?: ChangeHeader) {
@@ -287,7 +322,7 @@ export class VaultChanges {
       return { id, state: locked ? ('locked' as const) : ('unavailable' as const) };
     }
 
-    if (header) {
+    if (header && header.state !== 'discarding') {
       const payload = await this.openPayload(row).catch(() => undefined);
 
       if (payload) {

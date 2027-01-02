@@ -12,12 +12,14 @@ import { AccountCredentials } from './account-credential';
 import { privatePathTimeoutMessage, runtimeDirectory } from './private-path';
 import { retireAgent } from './start-agent';
 import { financeCommands, financeUsage, runFinanceCommand } from './finance-cli';
+import { fileImportUsage, isFileImportCommand, runFileImportCommand } from './file-import-cli';
 import { invoiceBatchUsage, runInvoiceBatchCommand } from './invoice-batch-cli';
 import { merchantUsage, runMerchantCommand } from './merchant-cli';
 import { changesUsage, runChangesCli } from './changes-client';
 import { changeErrors } from './vault-change-protocol';
 import { financeErrors, ledgerUpgradeMessage, vaultRelinkMessage } from './finance-errors';
 import { householdLedgerGroups, householdUsage, runHouseholdLedgerCommand } from './household-cli';
+import { ownerRfcUsage, runOwnerRfcCommand } from './owner-rfc-cli';
 import { paymentReminderUsage, runPaymentReminderCommand } from './payment-reminder-cli';
 import { commandActivity, runtimeErrorOutcome } from './runtime-telemetry';
 import { runTelemetryCommand } from './telemetry-consent';
@@ -34,7 +36,9 @@ const usage = [
   householdUsage,
   changesUsage,
   financeUsage,
+  fileImportUsage,
   invoiceBatchUsage,
+  ownerRfcUsage,
   merchantUsage,
   paymentReminderUsage,
   'nive telemetry enable|disable|status',
@@ -233,7 +237,13 @@ function localCommand(args: string[], directory: string, signal: AbortSignal) {
   }
 
   if (args[0] === 'sat') {
-    return runInvoiceBatchCommand(args.slice(1), directory, signal);
+    return args[1] === 'rfc'
+      ? runOwnerRfcCommand(args.slice(2), directory, signal)
+      : runInvoiceBatchCommand(args.slice(1), directory, signal);
+  }
+
+  if (args[0] === 'import' && isFileImportCommand(args.slice(1))) {
+    return runFileImportCommand(args.slice(1), directory, signal);
   }
 
   if (args[0] === 'telemetry') {

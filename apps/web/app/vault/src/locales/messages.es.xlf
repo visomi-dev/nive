@@ -13840,7 +13840,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">185</context>
+          <context context-type="linenumber">186</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeUnknown" datatype="html">
@@ -14000,7 +14000,7 @@
         <target state="translated">Revisa tu cambio</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">180</context>
+          <context context-type="linenumber">181</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeChangedAgain" datatype="html">
@@ -14008,7 +14008,7 @@
         <target state="translated">Volvió a cambiar. Revísalo otra vez.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">182</context>
+          <context context-type="linenumber">183</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeUseMineSeveral" datatype="html">
@@ -14016,7 +14016,7 @@
         <target state="translated">Usar mis cambios</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">194</context>
+          <context context-type="linenumber">195</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeUseMineOne" datatype="html">
@@ -14024,7 +14024,7 @@
         <target state="translated">Usar mi cambio</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">195</context>
+          <context context-type="linenumber">196</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeSaveSeveral" datatype="html">
@@ -14032,7 +14032,7 @@
         <target state="translated">Guardar cambios</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">198</context>
+          <context context-type="linenumber">199</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeSaveOne" datatype="html">
@@ -14040,7 +14040,7 @@
         <target state="translated">Guardar cambio</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">198</context>
+          <context context-type="linenumber">199</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeAddEntry" datatype="html">
@@ -14048,7 +14048,7 @@
         <target state="translated">Agregar <x id="kind" equiv-text="kind"/>: <x id="detail" equiv-text="detail"/></target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">216</context>
+          <context context-type="linenumber">217</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeEditEntry" datatype="html">
@@ -14056,7 +14056,7 @@
         <target state="translated">Cambiar <x id="kind" equiv-text="kind"/>: <x id="detail" equiv-text="detail"/></target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">218</context>
+          <context context-type="linenumber">219</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeRemoveEntry" datatype="html">
@@ -14064,7 +14064,7 @@
         <target state="translated">Quitar <x id="kind" equiv-text="kind"/>: <x id="detail" equiv-text="detail"/></target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">220</context>
+          <context context-type="linenumber">221</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeExpense" datatype="html">
@@ -14072,7 +14072,7 @@
         <target state="translated">gasto</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">227</context>
+          <context context-type="linenumber">228</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeIncome" datatype="html">
@@ -14080,7 +14080,7 @@
         <target state="translated">ingreso</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">229</context>
+          <context context-type="linenumber">230</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeTransfer" datatype="html">
@@ -14088,7 +14088,7 @@
         <target state="translated">transferencia</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">231</context>
+          <context context-type="linenumber">232</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeContribution" datatype="html">
@@ -14096,7 +14096,7 @@
         <target state="translated">aportación</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">233</context>
+          <context context-type="linenumber">234</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeNoEntry" datatype="html">
@@ -14104,7 +14104,7 @@
         <target state="translated">Sin movimiento</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">239</context>
+          <context context-type="linenumber">240</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeRemoved" datatype="html">
@@ -14112,7 +14112,7 @@
         <target state="translated">Eliminado</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">243</context>
+          <context context-type="linenumber">244</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeReviewAccount" datatype="html">
@@ -14120,7 +14120,7 @@
         <target state="translated">Cuenta: <x id="name" equiv-text="accounts"/></target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">250</context>
+          <context context-type="linenumber">251</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeReviewMember" datatype="html">
@@ -14128,7 +14128,7 @@
         <target state="translated">Integrante: <x id="name" equiv-text="value.member"/></target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">251</context>
+          <context context-type="linenumber">252</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeReviewCategory" datatype="html">
@@ -14136,7 +14136,7 @@
         <target state="translated">Categoría: <x id="name" equiv-text="value.category"/></target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">252</context>
+          <context context-type="linenumber">253</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeAlreadySaved" datatype="html">
@@ -14144,7 +14144,7 @@
         <target state="translated">Ya se guardó · <x id="entry" equiv-text="proposed"/></target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">262</context>
+          <context context-type="linenumber">263</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeSinceEdit" datatype="html">
@@ -14152,7 +14152,7 @@
         <target state="translated">Cambió desde que lo editaste</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">268</context>
+          <context context-type="linenumber">269</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeReferenceMissing" datatype="html">
@@ -14160,7 +14160,7 @@
         <target state="translated">No se puede volver a aplicar este movimiento</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">269</context>
+          <context context-type="linenumber">270</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeCurrent" datatype="html">
@@ -14168,7 +14168,7 @@
         <target state="translated">Ahora: <x id="entry" equiv-text="now"/></target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">277</context>
+          <context context-type="linenumber">278</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeProposedRemoval" datatype="html">
@@ -14176,7 +14176,7 @@
         <target state="translated">Tu cambio: <x id="entry" equiv-text="this.operationLabel(&apos;remove&apos;, row.current, current)"/></target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">279</context>
+          <context context-type="linenumber">280</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeProposed" datatype="html">
@@ -14184,7 +14184,7 @@
         <target state="translated">Tu cambio: <x id="entry" equiv-text="proposal"/></target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">280</context>
+          <context context-type="linenumber">281</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangePrevious" datatype="html">
@@ -14192,7 +14192,7 @@
         <target state="translated">Antes: <x id="entry" equiv-text="before"/></target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">290</context>
+          <context context-type="linenumber">291</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeOverwriteMissing" datatype="html">
@@ -14200,7 +14200,7 @@
         <target state="translated">Este movimiento se eliminó o ya no está disponible.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">303</context>
+          <context context-type="linenumber">304</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeOverwriteReference" datatype="html">
@@ -14208,7 +14208,7 @@
         <target state="translated">La cuenta o un integrante de este movimiento ya no está disponible.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">305</context>
+          <context context-type="linenumber">306</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeOverwriteDetails" datatype="html">
@@ -14216,15 +14216,31 @@
         <target state="translated">Este movimiento tiene detalles que no puedes reemplazar aquí.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">307</context>
+          <context context-type="linenumber">308</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="keptChangeOverwriteMixed" datatype="html">
+        <source>We’ll save the changes shown here, replacing what’s saved now where needed.</source>
+        <target state="translated">Guardaremos los cambios que ves aquí y reemplazaremos lo que está guardado cuando haga falta.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
+          <context context-type="linenumber">316</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="keptChangeOverwriteSeveral" datatype="html">
+        <source>Your changes will replace what’s saved now.</source>
+        <target state="translated">Tus cambios reemplazarán lo que está guardado ahora.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
+          <context context-type="linenumber">320</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeOverwriteHelp" datatype="html">
-        <source>Save your version of each pending change shown here.</source>
-        <target state="translated">Se guardará tu versión de los movimientos pendientes.</target>
+        <source>Your change will replace what’s saved now.</source>
+        <target state="translated">Tu cambio reemplazará lo que está guardado ahora.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">315</context>
+          <context context-type="linenumber">321</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeReviewHelp" datatype="html">
@@ -14232,7 +14248,7 @@
         <target state="translated">Revisa lo que va a cambiar antes de guardar.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">319</context>
+          <context context-type="linenumber">326</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeTooLarge" datatype="html">
@@ -14240,7 +14256,7 @@
         <target state="translated">Este cambio es demasiado grande para volver a aplicarlo aquí. Tu copia sigue disponible.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">323</context>
+          <context context-type="linenumber">330</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangeBlocked" datatype="html">
@@ -14248,7 +14264,7 @@
         <target state="translated">Conserva tu copia para consultarla o descártala para editar tus datos sincronizados.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
-          <context context-type="linenumber">324</context>
+          <context context-type="linenumber">331</context>
         </context-group>
       </trans-unit>
       <trans-unit id="keptChangePinReset" datatype="html">
