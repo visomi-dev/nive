@@ -5,7 +5,7 @@ import { addAccount, emptyLedger, postMovement } from '@nive/finance';
 import { changeHouseholdLedger, createHouseholdLedger } from '@nive/household';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { reviewKeptLedger } from '../../db/kept-ledger-changes';
+import { isPersonal, reviewKeptLedger } from '../../db/kept-ledger-changes';
 import type { LedgerCopy } from '../../db/kept-ledger-copy';
 import { VaultWorkspace } from '../../db/vault-workspace';
 
@@ -65,7 +65,7 @@ async function setup(space: 'Personal' | 'Household', entryCount = 1) {
   const conflict = signal(true);
   const competingSave = signal(true);
   const pending = signal(true);
-  const reviewConflict = vi.fn(async () => reviewKeptLedger(copy, copy.base, [memberId]));
+  const reviewConflict = vi.fn(async () => ({ copy, ...reviewKeptLedger(copy, copy.base, [memberId]) }));
   const reapplyConflict = vi.fn(async (): Promise<void> => {
     throw new Error('Synthetic network failure');
   });
@@ -135,6 +135,50 @@ async function setup(space: 'Personal' | 'Household', entryCount = 1) {
 }
 
 afterEach(() => TestBed.resetTestingModule());
+
+it('shows a kept pending invoice even when the import did not add a movement', async () => {
+  const view = await setup('Personal');
+  const original = view.keptLedgerCopy()!;
+
+  if (!isPersonal(original.base)) {
+    throw new Error('Personal ledger required');
+  }
+
+  const base = original.base;
+  const copy = {
+    id: original.id,
+    base,
+    proposal: {
+      ...base,
+      imports: [{ id: id(), digest: '0'.repeat(64) }],
+      pendingCfdi: [
+        {
+          uuid: id(),
+          accountId: base.accounts[0].id,
+          kind: 'expense' as const,
+          date,
+          currency: 'MXN' as const,
+          amountMinor: '4200',
+          note: 'Synthetic pending invoice',
+          category: null,
+          source: { format: 'cfdi' as const },
+          payments: [],
+        },
+      ],
+    },
+  };
+
+  view.keptLedgerCopy.set(copy);
+  view.reviewConflict.mockResolvedValue({ copy, ...reviewKeptLedger(copy, base) });
+
+  await view.fixture.whenStable();
+
+  await view.click('Review change');
+
+  expect(view.dialog.textContent).toContain('Pending invoice · Synthetic pending invoice · $42.00');
+  expect(view.dialog.textContent).toContain('Close review');
+  expect(view.dialog.textContent).not.toContain('Save change');
+});
 
 describe.each(['Personal', 'Household'] as const)('%s kept-change notice', (space) => {
   it('keeps the copy through review cancellation and requires a separate confirmation to discard', async () => {

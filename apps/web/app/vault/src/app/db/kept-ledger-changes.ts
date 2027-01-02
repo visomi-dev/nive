@@ -76,6 +76,10 @@ export function isPersonal(value: LedgerValue): value is Ledger {
   return 'movements' in value;
 }
 
+export function hasNewImportReceipt(base: LedgerValue, proposal: LedgerValue): boolean {
+  return isPersonal(base) && isPersonal(proposal) && base.imports.length < proposal.imports.length;
+}
+
 function differences(base: LedgerValue, proposal: LedgerValue): EntryChange[] {
   if (isPersonal(base)) {
     return isPersonal(proposal)

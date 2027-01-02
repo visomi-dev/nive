@@ -10,9 +10,16 @@ import {
   viewChild,
   afterRenderEffect,
 } from '@angular/core';
+import { canonicalFinanceInput } from '@nive/finance';
 import { Button, Card, Heading, Text } from '@nive/web-angular/ui';
 
-import { isPersonal, reviewKeptLedger, type ReviewRow, type ReviewValue } from '../../db/kept-ledger-changes';
+import {
+  hasNewImportReceipt,
+  isPersonal,
+  reviewKeptLedger,
+  type ReviewRow,
+  type ReviewValue,
+} from '../../db/kept-ledger-changes';
 import { isSyncConflict } from '../../db/vault-sync-conflict';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { LedgerConfirmation } from '../../finance/personal/ledger-confirmation';
@@ -50,10 +57,16 @@ export class KeptChangeReview {
 
   protected readonly unknown = this.resource.batchOutcomeUnknown;
   protected readonly quota = this.resource.syncQuotaRejected;
-  protected readonly canReview = computed(
-    () =>
-      Boolean(this.summary()?.supported) && !this.unknown() && !this.quota() && !this.resource.pinRecoveryConflict(),
-  );
+  protected readonly canReview = computed(() => {
+    const copy = this.resource.keptLedgerCopy();
+
+    return (
+      (Boolean(this.summary()?.supported) || Boolean(copy && hasNewImportReceipt(copy.base, copy.proposal))) &&
+      !this.unknown() &&
+      !this.quota() &&
+      !this.resource.pinRecoveryConflict()
+    );
+  });
 
   protected readonly competingSave = this.resource.competingSave;
   protected readonly conflict = this.resource.conflict;
@@ -181,12 +194,29 @@ export class KeptChangeReview {
       title: $localize`:@@keptChangeReviewTitle:Review your change`,
       description: useMine ? this.overwriteDescription(pending, several) : this.reviewDescription(review),
       status: refreshed ? $localize`:@@keptChangeChangedAgain:It changed again. Review it again.` : undefined,
-      lines: this.reviewLines(review.rows),
+      lines: [...this.reviewLines(review.rows), ...this.pendingInvoiceLines(review.copy)],
       action: this.saveLabel(useMine, several),
       cancelAction: useMine ? $localize`:@@keptChangeCloseReview:Close review` : undefined,
       readOnly: !review.next,
       touchTargets: true,
     };
+  }
+
+  private pendingInvoiceLines(copy: ChangeReview['copy']): string[] {
+    if (!isPersonal(copy.base) || !isPersonal(copy.proposal)) {
+      return [];
+    }
+
+    const before = new Map(copy.base.pendingCfdi?.map((invoice) => [invoice.uuid, canonicalFinanceInput(invoice)]));
+
+    return (copy.proposal.pendingCfdi ?? [])
+      .filter((invoice) => before.get(invoice.uuid) !== canonicalFinanceInput(invoice))
+      .map(({ note, date, amountMinor, currency }) => {
+        const amount = this.money({ amount: amountMinor, currency });
+        const issued = formatLedgerDate(date, this.locale);
+
+        return $localize`:@@keptChangePendingInvoice:Pending invoice · ${note}:invoice: · ${amount}:amount: · ${issued}:date:`;
+      });
   }
 
   private saveLabel(useMine: boolean, several: boolean) {
@@ -199,14 +229,14 @@ export class KeptChangeReview {
     return several ? $localize`:@@keptChangeSaveSeveral:Save changes` : $localize`:@@keptChangeSaveOne:Save change`;
   }
 
-  private money(value: ReviewValue): string {
+  private money({ amount, currency }: Pick<ReviewValue, 'amount' | 'currency'>): string {
     const copy = this.resource.keptLedgerCopy();
     const base = copy && isPersonal(copy.base) ? copy.base : undefined;
     const proposalCurrencies =
-      copy && isPersonal(copy.proposal) ? copy.proposal.accounts.map(({ currency }) => currency) : [];
+      copy && isPersonal(copy.proposal) ? copy.proposal.accounts.map((account) => account.currency) : [];
     const display = ledgerCurrencyDisplay(base, proposalCurrencies);
 
-    return value.currency ? formatLedgerMoney(value.amount, value.currency, this.locale, display) : value.amount;
+    return currency ? formatLedgerMoney(amount, currency, this.locale, display) : amount;
   }
 
   private operationLabel(action: ReviewRow['kind'], value: ReviewValue, detail: string): string {

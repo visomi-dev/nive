@@ -13,6 +13,7 @@ import {
   test,
   waitForRequestWindow,
 } from './support/fixtures';
+import { expectKeptInvoiceImport, openLocalImporter, openStatementDetails } from './support/import';
 import {
   captureKeptChange,
   discardKeptChange,
@@ -22,7 +23,6 @@ import {
   mockVaultSpaceWarning,
   useMineReview,
 } from './support/kept-change';
-import { openLocalImporter } from './support/import';
 import {
   beginMovement,
   completeVaultPull,
@@ -58,25 +58,27 @@ async function importMovement(page: Page) {
 
   await review.getByRole('textbox', { name: 'Opening amount', exact: true }).fill('100');
 
+  await openStatementDetails(review);
+
   await review.getByRole('textbox', { name: 'Budget category' }).first().fill('Supplies');
 
   await expect(
-    review.getByRole('group', { name: /CSV · Row 2/ }).getByRole('radio', { name: 'Add movement' }),
+    review.getByRole('group', { name: /CSV · Position 2/ }).getByRole('radio', { name: 'Add movement' }),
   ).toBeChecked();
 
   await review
-    .getByRole('group', { name: /CSV · Row 3/ })
-    .getByRole('radio', { name: 'Skip row' })
+    .getByRole('group', { name: /CSV · Position 3/ })
+    .getByRole('radio', { name: 'Skip' })
     .check();
 
   await review
-    .getByRole('group', { name: /CSV · Row 4/ })
-    .getByRole('radio', { name: 'Skip row' })
+    .getByRole('group', { name: /CSV · Position 4/ })
+    .getByRole('radio', { name: 'Skip' })
     .check();
 
-  await review.getByRole('button', { name: 'Review exact values' }).click();
+  await review.getByRole('button', { name: 'Review all' }).click();
 
-  await completeVaultPull(page, () => review.getByRole('button', { name: 'Approve and save import' }).click());
+  await completeVaultPull(page, () => review.getByRole('button', { name: 'Save import' }).click());
 
   await expect(
     page.locator('app-personal-movements').getByRole('link', { name: 'Accounts', exact: true }),
@@ -96,7 +98,7 @@ async function expectImportedLedger(page: Page) {
   await expect(movements.locator('[data-movement-row]').filter({ hasText: movement })).toContainText('24.50');
 }
 
-async function renameAccount(page: Page, name: string, currentName = account) {
+async function renameAccount(page: Page, name: string, currentName = account, balance = '$75.50') {
   const accounts = page.locator('app-personal-accounts');
 
   await personalTopic(page, 'accounts');
@@ -115,7 +117,7 @@ async function renameAccount(page: Page, name: string, currentName = account) {
 
   await expect(accounts.getByRole('heading', { name, exact: true, level: 1 })).toBeVisible();
 
-  await expect(row).toContainText('$75.50');
+  await expect(row).toContainText(balance);
 }
 
 test(
@@ -308,6 +310,25 @@ test(
       await expect(vaultSync(page)).toHaveText('Your data is synced');
 
       await reviewOfflineExpense(page, peer, latestName);
+
+      await waitForRequestWindow(36);
+
+      await expectKeptInvoiceImport(
+        page,
+        'Synthetic current account',
+        info.outputPath('conflicted-invoice.xml'),
+        async () => {
+          await peer.goto(workspace);
+
+          await peer.getByLabel('Your PIN', { exact: true }).fill('208146');
+
+          await completeVaultPull(peer, () => openPersonal(peer).click());
+
+          await renameAccount(peer, 'Synthetic account after invoice review', 'Synthetic current account', '174.50');
+
+          await expect(vaultSync(peer)).toHaveText('Your data is synced');
+        },
+      );
 
       await reviewConflictingExpense(page, peer);
     } finally {

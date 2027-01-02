@@ -214,6 +214,8 @@ export class Movements {
   protected readonly workspace = inject(VaultWorkspace);
   protected readonly activity = inject(PersonalActivityState, { optional: true });
 
+  protected readonly localImport = viewChild(LocalImport);
+
   protected readonly imported = signal<{ accounts: boolean; budgets: boolean } | null>(null);
   protected readonly editing = signal<Movement | null>(null);
   protected readonly error = signal('');
