@@ -15,6 +15,7 @@ import {
   setBudget,
   type Ledger,
 } from '@nive/finance';
+import { Session } from '@nive/web-angular/auth/session/session';
 import { VaultError } from '@visomi-stack/shared-db';
 
 import { VaultWorkspace } from '../../db/vault-workspace';
@@ -60,6 +61,7 @@ async function personal(
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: 'personal', component: PersonalFinance, children: personalRoutes }]),
+      { provide: Session, useValue: { cancellation: signal(new AbortController().signal) } },
       { provide: PaymentReminders, useValue: { noticeVersion: signal(0) } },
       {
         provide: PushPreferences,
