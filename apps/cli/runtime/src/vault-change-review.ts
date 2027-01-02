@@ -1,11 +1,12 @@
-import { bootstrapListing, changePlanListing, reviewLine } from '@nive/finance';
+import { bootstrapListing, changePlanListing, localCalendarDate, reviewLine, type Ledger } from '@nive/finance';
 
-import { importReview, selectImportDecisions } from './import-plan';
+import { importReview, runtimeImportPlanDigest, selectImportDecisions } from './import-plan';
 import { changedEntryReview } from './vault-change-details';
 import { invoiceLinkReviewLines } from './vault-invoice-links';
 import { isReappliedChangeStatus, type ChangeCommand, type RetainedCommand } from './vault-change-protocol';
 import { changeApprovalDigest, VaultChanges, type ChangeIntent } from './vault-changes';
 import { runVaultRuntimeCommand } from './vault-command';
+import { debtPaymentReviewContext } from './vault-import';
 import { runUseMine } from './vault-use-mine';
 import type { VaultLedgerSession } from './vault-ledger-session';
 import { localVaultLockState, type Approve } from './vault-protocol';
@@ -27,12 +28,24 @@ export async function readPendingBatchStatus(storage: FileVaultStorage, custody?
   return operationId ? { status: 'pending_batch', operationId } : { status: 'no_pending_batch' };
 }
 
-function prepareReplay(command: RetainedCommand, revision: number): RetainedCommand {
+function prepareReplay(command: RetainedCommand, revision: number, ledger?: Ledger): RetainedCommand {
   switch (command.kind) {
     case 'finance-write':
       return { kind: 'apply-plan', plan: { requestId: command.requestId, operations: [command.operation] } };
-    case 'apply-plan':
-      return 'batch' in command.plan ? { ...command, plan: { ...command.plan, baseRevision: revision } } : command;
+    case 'apply-plan': {
+      const { plan } = command;
+
+      if (!('batch' in plan)) {
+        return command;
+      }
+
+      const debtPaymentContext =
+        ledger && plan.batch.paymentsInCurrentBalance
+          ? debtPaymentReviewContext(ledger, plan, plan.accounts, localCalendarDate())
+          : plan.debtPaymentContext;
+
+      return { ...command, plan: { ...plan, baseRevision: revision, debtPaymentContext } };
+    }
     case 'household-write':
     case 'merchant-write':
       return { ...command, requireApproval: true };
@@ -83,6 +96,27 @@ function acceptedApproval(accepted: string | undefined, digest: string) {
   }
 
   return accepted === digest;
+}
+
+async function hasSavedBalanceImport(command: RetainedCommand, ledger?: Ledger) {
+  if (command.kind !== 'apply-plan' || !('batch' in command.plan) || !command.plan.batch.paymentsInCurrentBalance) {
+    return false;
+  }
+
+  const { plan, importSelections } = command;
+  const receipt = ledger?.imports.find(({ id }) => id === plan.batch.requestId);
+
+  if (!receipt) {
+    return false;
+  }
+
+  const digest = await runtimeImportPlanDigest(selectImportDecisions(plan, importSelections));
+
+  if (receipt.finalPlanDigest !== digest) {
+    throw new Error('import_conflict');
+  }
+
+  return true;
 }
 
 export async function discardRetainedChange(
@@ -183,7 +217,8 @@ export async function runRetainedChange(
 
   const revision = snapshot.revision;
   const review = changedEntryReview(payload.guards, 'ledger' in snapshot ? snapshot.ledger : snapshot.value);
-  const command = prepareReplay(payload.command, revision);
+  const personal = 'ledger' in snapshot ? snapshot.ledger : undefined;
+  const command = prepareReplay(payload.command, revision, personal);
 
   if (review.length) {
     return useMine
@@ -201,6 +236,8 @@ export async function runRetainedChange(
   const replaySession = load(intent);
   const description = replica.changes.description(payload, header);
   const heading = `Apply this change again: ${description}`;
+  const acknowledge = ['This change is already saved. Remove the copy waiting for review?', description];
+  const alreadySaved = await hasSavedBalanceImport(payload.command, personal);
   let showedReview = false;
   const confirm: Approve = (digest, lifetime, householdReview, financeReview) => {
     showedReview = true;
@@ -212,7 +249,9 @@ export async function runRetainedChange(
       });
     }
 
-    return approve(digest, lifetime, undefined, [heading, ...(financeReview ?? reviewLines(command))]);
+    const lines = alreadySaved ? acknowledge : [heading, ...(financeReview ?? reviewLines(command))];
+
+    return approve(digest, lifetime, undefined, lines);
   };
 
   if (command.kind === 'prepare-import') {
@@ -232,9 +271,8 @@ export async function runRetainedChange(
 
   if (isReappliedChangeStatus(result.status)) {
     if (!showedReview) {
-      const lines = ['This change is already saved. Remove the copy waiting for review?', heading];
-      const digest = await changeApprovalDigest('acknowledge', id, lines);
-      const accepted = await approve(digest, signal, undefined, lines);
+      const digest = await changeApprovalDigest('acknowledge', id, acknowledge);
+      const accepted = await approve(digest, signal, undefined, acknowledge);
 
       signal.throwIfAborted();
 

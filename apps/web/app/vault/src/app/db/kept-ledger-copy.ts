@@ -17,12 +17,31 @@ export function personalLedgerValue(object: VaultObject) {
   return object.text === null ? emptyLedger() : parseLedger(JSON.parse(object.text));
 }
 
-export function personalLedgerCopy(id: string, base: VaultObject, text: string): LedgerCopy {
-  return { id, base: personalLedgerValue(base), proposal: parseLedger(JSON.parse(text)) };
+export function personalLedgerCopy(
+  id: string,
+  base: VaultObject,
+  text: string,
+  draft?: { extendsDraft: boolean; balanceImport?: KeptChange['balanceImport'] },
+): LedgerCopy {
+  return {
+    id,
+    base: personalLedgerValue(base),
+    proposal: parseLedger(JSON.parse(text)),
+    // An import plan covers one save. An existing draft may contain other edits.
+    balanceImport: draft?.extendsDraft ? undefined : draft?.balanceImport,
+  };
 }
 
 export async function readHouseholdCopy(
-  { storage, id, binding }: { storage: IndexedDbReplicaStorage; id: string; binding: WrappingContext },
+  {
+    storage,
+    id,
+    binding,
+  }: {
+    storage: IndexedDbReplicaStorage;
+    id: string;
+    binding: WrappingContext;
+  },
   vault: VaultSession,
   pending: PendingWrite,
 ): Promise<LedgerCopy | undefined> {
@@ -70,11 +89,11 @@ export class LedgerCopyStorage {
 
   constructor(
     access: {
-      storage: IndexedDbReplicaStorage;
+      storage: Pick<IndexedDbReplicaStorage, 'localDraft' | 'saveLocalDraft' | 'enqueue'>;
       id: string;
       binding: WrappingContext;
-      custody: DeviceCustody;
-      view: Window;
+      custody: Pick<DeviceCustody, 'encryptLocalDraft' | 'decryptLocalDraft'>;
+      view: Pick<Window, 'crypto'>;
     },
     private readonly objectId: string,
     private readonly current: () => void,
@@ -102,7 +121,7 @@ export class LedgerCopyStorage {
     const parse = (value: unknown) =>
       this.objectId === householdLedgerObjectId ? parseHouseholdLedger(value as HouseholdLedger) : parseLedger(value);
 
-    return { id, base: parse(copy.base), proposal: parse(copy.proposal) };
+    return { ...copy, id, base: parse(copy.base), proposal: parse(copy.proposal) };
   }
 
   async save(copy: LedgerCopy, pending: boolean) {

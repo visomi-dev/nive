@@ -238,3 +238,21 @@ Update connected assistants before approving an import with items.
 Use the [sample statement](fixtures/personal-import/statement.csv) to try the browser flow. The
 [import skill](../libs/backend/assistant-import/src/lib/personal-import-skill.ts)
 covers how review handles invoice items, settlements, transfer links and replays.
+
+## Import debt payments already in today’s balance
+
+Set the movement type to **Transfer** and choose the funding account and the loan or credit
+card. Review the exact values, then select **These payments are already in today's balance**
+if both accounts already reflect those payments. The option starts unchecked.
+
+The review shows each affected account’s balance before and after these payments, the count
+and total, and whether its starting balance will change. Approve once to save the payments
+with their original dates and adjust the starting balances together. Payments dated this
+month count toward this month’s payment progress. Future payments and other rows follow the
+usual import rules. Link the other statement’s row to the existing transfer when you import
+the second side.
+
+Editing or voiding a payment later changes the balance as usual. The starting balance
+adjustment remains in place. This can also change the balances shown for earlier dates.
+The app assigns transfer accounts one row at a time. For a longer history, use a structured
+batch in the CLI or through your assistant.

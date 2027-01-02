@@ -13,6 +13,7 @@ import {
 import { canonicalFinanceInput } from '@nive/finance';
 import { Button, Card, Heading, Text } from '@nive/web-angular/ui';
 
+import { startingBalanceChanges } from '../../db/kept-balance-import';
 import {
   hasNewImportReceipt,
   isPersonal,
@@ -54,6 +55,7 @@ export class KeptChangeReview {
 
     return copy && reviewKeptLedger(copy, copy.base, this.memberIds());
   });
+  protected readonly keptBalanceImport = computed(() => Boolean(this.resource.keptLedgerCopy()?.balanceImport));
 
   protected readonly unknown = this.resource.batchOutcomeUnknown;
   protected readonly quota = this.resource.syncQuotaRejected;
@@ -71,6 +73,8 @@ export class KeptChangeReview {
   protected readonly competingSave = this.resource.competingSave;
   protected readonly conflict = this.resource.conflict;
   protected readonly busy = this.workspace.busy;
+
+  readonly hasFeedback = computed(() => this.conflict() || Boolean(this.status()));
 
   readonly refreshMembers = input<() => Promise<readonly string[] | undefined>>();
 
@@ -122,7 +126,11 @@ export class KeptChangeReview {
   }
 
   protected async discard() {
-    const lines = this.summary()?.rows.map((row) => this.short(row)) ?? [];
+    const copy = this.resource.keptLedgerCopy();
+    const lines = [
+      ...(this.summary()?.rows.map((row) => this.short(row)) ?? []),
+      ...(copy ? this.startingBalanceLines(copy) : []),
+    ];
     const result = await this.confirmation().request(
       {
         title: $localize`:@@keptChangeDiscardTitle:Discard your local copy?`,
@@ -189,17 +197,35 @@ export class KeptChangeReview {
     const pending = review.rows.filter(({ issue }) => issue !== 'present');
     const several = pending.length > 1;
     const useMine = review.useMine && Boolean(review.next);
+    const alreadySaved = review.copy.balanceImport && review.next === review.ledger;
+    const copy =
+      review.copy.balanceImport && review.next
+        ? { ...review.copy, base: review.ledger, proposal: review.next }
+        : review.copy;
 
     return {
       title: $localize`:@@keptChangeReviewTitle:Review your change`,
       description: useMine ? this.overwriteDescription(pending, several) : this.reviewDescription(review),
       status: refreshed ? $localize`:@@keptChangeChangedAgain:It changed again. Review it again.` : undefined,
-      lines: [...this.reviewLines(review.rows), ...this.pendingInvoiceLines(review.copy)],
-      action: this.saveLabel(useMine, several),
+      lines: [...this.reviewLines(review.rows), ...this.startingBalanceLines(copy), ...this.pendingInvoiceLines(copy)],
+      action: alreadySaved ? $localize`:@@keptChangeDiscard:Discard` : this.saveLabel(useMine, several),
       cancelAction: useMine ? $localize`:@@keptChangeCloseReview:Close review` : undefined,
       readOnly: !review.next,
       touchTargets: true,
     };
+  }
+
+  private startingBalanceLines({ base, proposal, balanceImport }: ChangeReview['copy']): string[] {
+    if (!isPersonal(base) || !isPersonal(proposal) || !hasNewImportReceipt(base, proposal)) {
+      return [];
+    }
+
+    return startingBalanceChanges(base, proposal, balanceImport).map(({ name, currency, before, after }) => {
+      const previous = this.money({ amount: before, currency });
+      const proposed = this.money({ amount: after, currency });
+
+      return $localize`:@@keptImportStartingBalance:${name}:account: · Starting balance ${previous}:before: → ${proposed}:after:`;
+    });
   }
 
   private pendingInvoiceLines(copy: ChangeReview['copy']): string[] {
@@ -351,7 +377,11 @@ export class KeptChangeReview {
       : $localize`:@@keptChangeOverwriteHelp:Your change will replace what’s saved now.`;
   }
 
-  private reviewDescription({ next, oversized }: ChangeReview) {
+  private reviewDescription({ copy, ledger, next, oversized }: ChangeReview) {
+    if (copy.balanceImport && next === ledger) {
+      return $localize`:@@importAlreadyApplied:These transactions are already in your data.`;
+    }
+
     if (next) {
       return $localize`:@@keptChangeReviewHelp:Check what will change before saving.`;
     }

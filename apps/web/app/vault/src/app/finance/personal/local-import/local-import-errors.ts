@@ -46,5 +46,9 @@ export function saveImportError(error: unknown): string {
     return error.code === 'locked' ? fileSaveLocked : vaultMessage(error.code, fileSaveError);
   }
 
+  if (error instanceof Error && error.message === 'import_opening_limit') {
+    return $localize`:@@importOpeningLimit:The adjusted starting balance is too large. Review these payments with the balance option turned off.`;
+  }
+
   return fileSaveError();
 }

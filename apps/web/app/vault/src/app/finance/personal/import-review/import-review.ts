@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   DestroyRef,
+  LOCALE_ID,
   computed,
   inject,
   input,
@@ -27,22 +28,40 @@ import { Button, Link } from '@nive/web-angular/ui';
 import { WorkspaceBackLink } from '../../../shared/workspace-back-link';
 import { injectFinanceSaveFeedback } from '../../finance-save-notice';
 import { ImportAccount, type ReviewedImportAccount } from '../import-account/import-account';
+import { LedgerDay } from '../ledger-day';
+import { LedgerMoney } from '../ledger-view';
 import { importAccountRetryMessage, importCapacityMessage } from '../ledger-changes';
 import { ImportFileNotices } from '../local-import/import-file-notices/import-file-notices';
 import type { InvoiceNotice } from '../local-import/local-invoices';
 
-import { invoiceDestinations } from './invoice-destinations';
+import { debtPaymentReview, reviewedImportPlan } from './reviewed-import-plan';
 
-export type ApprovedImport = { plan: FinalizedImportReconciliationPlan; accountIds: (string | null)[] };
+export type ApprovedImport = {
+  plan: FinalizedImportReconciliationPlan;
+  accountIds: (string | null)[];
+  balanceDate?: string;
+};
+
 type InvoicePosition = { group: number; row: number };
 
 @Component({
   selector: 'app-import-review',
-  imports: [ImportAccount, ImportFileNotices, Button, Link, NavigationHeading, NgTemplateOutlet, WorkspaceBackLink],
+  imports: [
+    ImportAccount,
+    ImportFileNotices,
+    Button,
+    Link,
+    NavigationHeading,
+    NgTemplateOutlet,
+    WorkspaceBackLink,
+    LedgerMoney,
+  ],
   templateUrl: './import-review.html',
 })
 export class ImportReview {
   private readonly destroy = inject(DestroyRef);
+  private readonly locale = inject(LOCALE_ID);
+  private readonly today = inject(LedgerDay).today;
 
   private readonly accounts = viewChildren(ImportAccount);
 
@@ -62,6 +81,10 @@ export class ImportReview {
   protected readonly validating = signal(false);
   protected readonly preparing = signal(false);
   protected readonly returnToFinal = signal(false);
+  protected readonly paymentsInCurrentBalance = linkedSignal({
+    source: () => [this.batch(), this.before(), this.today()],
+    computation: () => false,
+  });
 
   protected readonly invoices = computed(() => {
     const editors = this.accounts();
@@ -178,6 +201,7 @@ export class ImportReview {
   });
 
   readonly options = input.required<ImportReconciliationRowOptions[]>();
+
   protected readonly optionsByGroup = computed(() =>
     this.batch().groups.map((_, index) =>
       this.options()
@@ -200,6 +224,18 @@ export class ImportReview {
   readonly invoiceFiles = input<readonly string[]>([], { alias: 'invoice-files' });
   protected readonly groupedFinal = computed(() => this.page() === 'final' && this.invoiceFiles().length > 1);
 
+  readonly before = input.required<Ledger>();
+  protected readonly debtPaymentReview = computed(() =>
+    this.complete()
+      ? debtPaymentReview(
+          this.before(),
+          this.submittedPlan(this.plans().filter((plan) => plan !== null)),
+          this.today(),
+          this.locale,
+        )
+      : undefined,
+  );
+
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
   readonly fileName = input('', { alias: 'file-name' });
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
@@ -207,7 +243,6 @@ export class ImportReview {
   readonly visible = input(true);
   readonly standalone = input(false);
   readonly importFiles = output<void>();
-  readonly before = input.required<Ledger>();
   readonly busy = input(false);
   readonly approved = output<ApprovedImport>();
   readonly rejected = output<void>();
@@ -342,6 +377,11 @@ export class ImportReview {
 
   protected record(index: number, plan: ReviewedImportAccount | null): void {
     this.plans.update((plans) => plans.map((item, i) => (i === index ? plan : item)));
+
+    if (!plan) {
+      this.paymentsInCurrentBalance.set(false);
+    }
+
     this.invalid.set(false);
     this.reviewError.set('');
   }
@@ -358,6 +398,7 @@ export class ImportReview {
     }
 
     const pending = this.plans();
+    const balanceDate = this.paymentsInCurrentBalance() && this.debtPaymentReview() ? this.today() : undefined;
     const plans = pending.filter((plan) => plan !== null);
     const feedback = this.saveFeedback(() => this.plans() === pending);
 
@@ -366,7 +407,7 @@ export class ImportReview {
     this.validating.set(true);
 
     try {
-      const { plan, accountIds } = await this.validatePlans(plans);
+      const approved = await this.validatePlans(plans, balanceDate);
 
       if (this.destroy.destroyed || this.plans() !== pending) {
         feedback.reportFailure();
@@ -374,7 +415,7 @@ export class ImportReview {
         return;
       }
 
-      this.approved.emit({ plan, accountIds });
+      this.approved.emit(approved);
     } catch (error) {
       feedback.reportFailure(() => {
         const message = this.reviewFailure(error);
@@ -392,22 +433,12 @@ export class ImportReview {
     }
   }
 
-  private async validatePlans(plans: readonly ReviewedImportAccount[]): Promise<ApprovedImport> {
-    const { requestId } = this.batch();
-    const options = this.options();
-    const submitted = this.invoiceFiles().length
-      ? invoiceDestinations(requestId, plans, options)
-      : {
-          accountIds: plans.map(({ accountId }) => accountId),
-          plan: {
-            version: 1,
-            batch: { requestId, groups: plans.map(({ group }) => group) },
-            rowOptions: options,
-            rows: plans.flatMap(({ rows }, index) =>
-              rows.map((entry) => ({ ...entry, position: { ...entry.position, group: index + 1 } })),
-            ),
-          },
-        };
+  private submittedPlan(plans: readonly ReviewedImportAccount[]) {
+    return reviewedImportPlan(this.batch().requestId, plans, this.options(), this.invoiceFiles().length > 0);
+  }
+
+  private async validatePlans(plans: readonly ReviewedImportAccount[], balanceDate?: string): Promise<ApprovedImport> {
+    const submitted = this.submittedPlan(plans);
     const { accountIds } = submitted;
     const destinations = accountIds.filter((id) => id !== null);
 
@@ -416,13 +447,17 @@ export class ImportReview {
     }
 
     const before = this.before();
-    const plan = await validateImportReconciliation(before, submitted.plan);
+    const { plan: reviewed } = submitted;
+    const plan = await validateImportReconciliation(
+      before,
+      balanceDate ? { ...reviewed, batch: { ...reviewed.batch, paymentsInCurrentBalance: true } } : reviewed,
+    );
 
-    if (plans.length > 1) {
-      applyImportDecisions(before, plan, accountIds);
+    if (plans.length > 1 || balanceDate) {
+      applyImportDecisions(before, plan, accountIds, balanceDate);
     }
 
-    return { plan, accountIds };
+    return { plan, accountIds, balanceDate };
   }
 
   private reviewFailure(error: unknown): string {

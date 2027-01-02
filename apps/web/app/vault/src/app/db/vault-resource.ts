@@ -97,7 +97,7 @@ import {
   readHouseholdCopy,
   type LedgerCopy,
 } from './kept-ledger-copy';
-import { hasNewImportReceipt, isPersonal, reviewKeptLedger, type KeptChange } from './kept-ledger-changes';
+import { hasNewImportReceipt, isPersonal, reviewKeptLedgerReplay, type KeptChange } from './kept-ledger-changes';
 import { removeOrphanedReviewCopies } from './kept-change-storage';
 import { PersonalVaultDraft } from './personal-vault-draft';
 import { resumePinRetirement, type PinRetirementDeferral, type RetirementDraftConsent } from './vault-pin-retirement';
@@ -157,6 +157,17 @@ type UnlockOptions = {
 const personalMembershipFreshFor = 10_000;
 
 type WriteFeedback = { onQueued?: (id: string) => void; beforeWrite?: () => void };
+
+type KeptLedgerReview = NonNullable<Awaited<ReturnType<VaultResource['reviewLedgerCopy']>>>;
+
+function sameLedgerReview(reviewed: KeptLedgerReview, fresh: KeptLedgerReview): boolean {
+  return (
+    fresh.copy === reviewed.copy &&
+    (!fresh.copy.balanceImport || fresh.object.revision === reviewed.object.revision) &&
+    JSON.stringify(fresh.entries) === JSON.stringify(reviewed.entries) &&
+    JSON.stringify(fresh.rows) === JSON.stringify(reviewed.rows)
+  );
+}
 
 /** Vault consumer of the common protocol. The manifest is fixed in code. */
 @Service({ autoProvided: false })
@@ -568,7 +579,11 @@ export class VaultResource {
     after: Ledger,
     revision: number,
     authorize: () => void,
-    { online, beforeWrite }: { online: boolean; beforeWrite?: () => void },
+    {
+      online,
+      beforeWrite,
+      balanceImport,
+    }: { online: boolean; beforeWrite?: () => void; balanceImport?: KeptChange['balanceImport'] },
   ) {
     const access = this.active(target);
     const { storage, id, view, signal: abortSignal } = access;
@@ -601,7 +616,10 @@ export class VaultResource {
       splitPersonalLedger(after, () => view.crypto.randomUUID(), original.layout);
 
       const draft = await local.save(JSON.stringify(after), revision, previous, authorize, beforeWrite);
-      const copy = personalLedgerCopy(draft.id, original, draft.text);
+      const copy = personalLedgerCopy(draft.id, original, draft.text, {
+        extendsDraft: Boolean(previous),
+        balanceImport,
+      });
 
       this.current(abortSignal);
       this.ledgerCopy.set(copy);
@@ -643,7 +661,7 @@ export class VaultResource {
         beforeWrite?.();
       },
       cursor,
-      hasNewImportReceipt(baseLedger, after) ? { base: baseLedger, proposal: after } : undefined,
+      hasNewImportReceipt(baseLedger, after) ? { base: baseLedger, proposal: after, balanceImport } : undefined,
     );
 
     await this.readObject(target);
@@ -685,11 +703,18 @@ export class VaultResource {
 
     current();
 
-    if (!ledger || this.keptLedgerCopy() !== copy) {
+    if (!ledger) {
       return undefined;
     }
 
-    const review = reviewKeptLedger(copy, ledger, memberIds);
+    const review = await reviewKeptLedgerReplay(copy, ledger, memberIds);
+
+    current();
+
+    if (this.keptLedgerCopy() !== copy) {
+      return undefined;
+    }
+
     const oversized =
       review.next && review.next !== ledger && !this.canReapplyInOneBatch(object, review.next, access.view.crypto);
 
@@ -698,18 +723,13 @@ export class VaultResource {
 
   async reapplyLedgerCopy(
     target: VaultTarget,
-    reviewed: NonNullable<Awaited<ReturnType<VaultResource['reviewLedgerCopy']>>>,
+    reviewed: KeptLedgerReview,
     memberIds: readonly string[] | undefined,
     authorize: () => void,
   ) {
     const fresh = await this.reviewLedgerCopy(target, memberIds);
 
-    if (
-      !fresh?.next ||
-      fresh.copy !== reviewed.copy ||
-      JSON.stringify(fresh.entries) !== JSON.stringify(reviewed.entries) ||
-      JSON.stringify(fresh.rows) !== JSON.stringify(reviewed.rows)
-    ) {
+    if (!fresh?.next || !sameLedgerReview(reviewed, fresh)) {
       throw new VaultError('revision-conflict');
     }
 
@@ -736,7 +756,12 @@ export class VaultResource {
     }
 
     const prepared = await this.prepareReviewedLedger(target, access, fresh.object, fresh.next, current);
-    const copy = { id: prepared.operationId, base: fresh.ledger, proposal: fresh.next };
+    const copy = {
+      id: prepared.operationId,
+      base: fresh.ledger,
+      proposal: fresh.next,
+      balanceImport: fresh.copy.balanceImport,
+    };
     const keptDraft = await new LedgerCopyStorage(access, target.objectId, current).prepare(copy);
     const pin = await replica.requireWriter();
 

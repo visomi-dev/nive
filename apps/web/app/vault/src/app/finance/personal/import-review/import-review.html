@@ -167,6 +167,94 @@
           </p>
         }
 
+        @if (debtPaymentReview(); as review) {
+          <section class="space-y-3 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
+            <label class="flex min-h-11 cursor-pointer items-start gap-3 py-2">
+              <input
+                #preserve
+                type="checkbox"
+                class="mt-1 size-4 shrink-0 accent-(--nive-brand) ui-focus-ring"
+                aria-describedby="import-preserve-payments-help"
+                [checked]="paymentsInCurrentBalance()"
+                [disabled]="busy() || validating()"
+                (change)="paymentsInCurrentBalance.set(preserve.checked)"
+              />
+
+              <span class="font-semibold" i18n="@@importKeepDebtPaymentBalances">
+                These payments are already in today's balance
+              </span>
+            </label>
+
+            <p id="import-preserve-payments-help" class="text-sm" i18n="@@importKeepDebtPaymentBalancesHelp">
+              They’re saved in your history and today’s balances don’t change.
+            </p>
+
+            <div aria-live="polite" class="space-y-3">
+              @if (paymentsInCurrentBalance()) {
+                <ul
+                  role="list"
+                  class="divide-y divide-zinc-300 border-y border-zinc-300 dark:divide-zinc-700 dark:border-zinc-700"
+                >
+                  @for (account of review.accounts; track account.id) {
+                    <li class="grid gap-0.5 py-2.5 wrap-anywhere">
+                      <p class="font-semibold">{{ account.name }}</p>
+
+                      @switch (account.balanceKind) {
+                        @case ('owed') {
+                          <p i18n="@@importDebtStillOwe">You still owe {{ account.balance }}</p>
+                        }
+                        @case ('funds') {
+                          <p i18n="@@importDebtStillHave">You still have {{ account.balance }}</p>
+                        }
+                        @default {
+                          <p i18n="@@importDebtSameBalance">Your balance stays at {{ account.balance }}</p>
+                        }
+                      }
+
+                      @let total = account.totalMinor | ledgerMoney: account.currency : review.currencyDisplay;
+                      @if (account.count === 1) {
+                        <p class="text-sm" i18n="@@importDebtOnePayment">1 payment · {{ total }}</p>
+                      } @else {
+                        <p class="text-sm" i18n="@@importDebtPaymentCount">
+                          {{ account.count }} payments · {{ total }}
+                        </p>
+                      }
+                    </li>
+                  }
+                </ul>
+
+                @if (review.everyOpeningChanges) {
+                  <p class="text-sm" i18n="@@importDebtAdjustsOpening">Nive adjusts each account’s starting balance.</p>
+                } @else if (review.someOpeningChanges) {
+                  <p class="text-sm" i18n="@@importDebtAdjustsSomeOpenings">
+                    Nive adjusts starting balances where needed.
+                  </p>
+                }
+
+                <div class="space-y-1 text-sm">
+                  @if (review.other) {
+                    <p i18n="@@importOtherRowsUsual">Other rows can change your balances.</p>
+                  }
+
+                  @if (review.currentMonth) {
+                    <p i18n="@@importDebtCurrentMonth">This month’s payments count toward your progress.</p>
+                  }
+
+                  <p i18n="@@importDebtEditChangesBalance">
+                    Editing or voiding these payments later can change your balances.
+                  </p>
+                </div>
+              }
+
+              @if (review.future) {
+                <p class="text-sm" i18n="@@importDebtFuturePayments">
+                  Future payments affect your balances on their dates.
+                </p>
+              }
+            </div>
+          </section>
+        }
+
         <button
           appUI
           uiBusyDelay="300"

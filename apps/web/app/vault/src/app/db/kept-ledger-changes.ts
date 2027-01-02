@@ -11,6 +11,8 @@ import {
 } from '@nive/finance';
 import { changeHouseholdLedger, mergeHouseholdParticipants, type HouseholdLedger } from '@nive/household';
 
+import { replayKeptBalanceImport, type KeptBalanceImport } from './kept-balance-import';
+
 export type LedgerValue = Ledger | HouseholdLedger;
 type Movement = Ledger['movements'][number];
 type Expense = HouseholdLedger['expenses'][number];
@@ -374,7 +376,7 @@ function reviewSideEffects(latest: LedgerValue, next: LedgerValue, changes: read
   );
 }
 
-export type KeptChange = { base: LedgerValue; proposal: LedgerValue };
+export type KeptChange = { base: LedgerValue; proposal: LedgerValue; balanceImport?: KeptBalanceImport };
 
 function blockedOverwrite(
   { before, after }: Delta<Row>,
@@ -476,4 +478,22 @@ export function reviewKeptLedger({ base, proposal }: KeptChange, latest: LedgerV
   }
 
   return { rows, entries, useMine, supported, next: supported && !blocked ? next : undefined };
+}
+
+export async function reviewKeptLedgerReplay(
+  { base, proposal, balanceImport }: KeptChange,
+  latest: LedgerValue,
+  memberIds?: readonly string[],
+): Promise<ReturnType<typeof reviewKeptLedger>> {
+  if (balanceImport && isPersonal(base) && isPersonal(proposal) && isPersonal(latest)) {
+    const next = await replayKeptBalanceImport({ base, proposal, balanceImport }, latest);
+
+    if (next) {
+      const review = reviewKeptLedger({ base: latest, proposal: next }, latest, memberIds);
+
+      return { ...review, rows: review.rows.map(({ issue: _issue, ...row }) => row), supported: true, next };
+    }
+  }
+
+  return reviewKeptLedger({ base, proposal }, latest, memberIds);
 }

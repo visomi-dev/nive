@@ -84,7 +84,7 @@ it('hashes the original file bytes and requires a new review when the vault revi
     );
   });
 
-  expect(update).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), 4, undefined);
+  expect(update).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), 4, undefined, undefined);
   expect(saved).not.toHaveBeenCalled();
   expect(review()?.before()).toBe(ledger());
   expect(review()?.options()[0].file).toEqual(identity);
@@ -237,4 +237,140 @@ it.each([
   }
 
   expect(f.applied).not.toHaveBeenCalled();
+});
+
+it('clears a checked balance option and reviews the refreshed amounts after a revision conflict', async () => {
+  const funding = crypto.randomUUID();
+  const debt = crypto.randomUUID();
+  const initial = addAccount(
+    addAccount(emptyLedger(), funding, { name: 'Synthetic checking', currency: 'MXN', openingMinor: '420000' }),
+    debt,
+    {
+      name: 'Synthetic card',
+      currency: 'MXN',
+      openingMinor: '-185000',
+      profile: {
+        kind: 'debt',
+        subtype: 'credit_card',
+        annualRateBps: 0,
+        paymentDay: 15,
+        statementCutDay: 20,
+        minimumPaymentMinor: '100',
+      },
+    },
+  );
+  const f = await invoiceFixture(initial);
+  const latest = {
+    ...initial,
+    accounts: initial.accounts.map((account) =>
+      account.id === debt ? { ...account, openingMinor: '-210000' } : account,
+    ),
+  };
+
+  f.update.mockImplementationOnce(async () => {
+    f.ledger.set(latest);
+    f.revision.set(5);
+
+    throw new VaultError('revision-conflict');
+  });
+
+  const text = 'date,kind,amount,currency,note,reference\n2020-03-18,expense,72.50,MXN,Synthetic payment,';
+  const bytes = new TextEncoder().encode(text);
+  const file = new File([text], 'statement.csv');
+
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes.buffer });
+  f.select(file);
+  const { fixture } = f;
+  const element = fixture.nativeElement as HTMLElement;
+  const check = () => element.querySelector<HTMLInputElement>('input[aria-describedby=import-preserve-payments-help]');
+
+  const mapForm = await vi.waitFor(() => {
+    fixture.detectChanges();
+    const form = fixture.debugElement.query(By.css('form:has(select)'));
+
+    expect(form).not.toBeNull();
+
+    return form;
+  });
+
+  mapForm.triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+
+  const select = async (selector: string, value: string) => {
+    const control = await vi.waitFor(() => {
+      fixture.detectChanges();
+      const input = element.querySelector<HTMLSelectElement>(selector);
+
+      expect(Array.from(input?.options ?? [], (option) => option.value)).toContain(value);
+
+      return input!;
+    });
+
+    control.value = value;
+    control.dispatchEvent(new Event('change'));
+
+    await fixture.whenStable();
+  };
+
+  const click = async (name: string) => {
+    const button = await vi.waitFor(() => {
+      fixture.detectChanges();
+      const found = fixture.debugElement
+        .queryAll(By.css('app-import-review button'))
+        .find(({ nativeElement }) => (nativeElement as HTMLButtonElement).textContent?.trim() === name);
+
+      expect((found?.nativeElement as HTMLButtonElement | undefined)?.disabled).toBe(false);
+
+      return found!;
+    });
+
+    button.triggerEventHandler('click', { isTrusted: true, preventDefault: vi.fn() });
+
+    await fixture.whenStable();
+  };
+
+  const reviewPayment = async () => {
+    await select('app-import-account select', funding);
+
+    const details = [...element.querySelectorAll<HTMLElement>('app-import-account summary')].find(
+      (summary) => summary.textContent?.trim() === 'Change details',
+    );
+
+    details?.click();
+
+    await select('app-import-account select:has(option[value=transfer])', 'transfer');
+
+    await select('app-import-account select:has(option[value=debit])', 'debit');
+
+    await select('app-import-account select[id$="-counterparty"]', debt);
+
+    await click('Review all');
+
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(check()?.checked).toBe(false);
+    });
+
+    check()!.click();
+    fixture.detectChanges();
+  };
+
+  await reviewPayment();
+
+  expect(element.textContent).toContain('1,850.00');
+
+  await click('Save import');
+
+  await vi.waitFor(() => {
+    fixture.detectChanges();
+    expect(f.review()?.before()).toBe(latest);
+    expect(element.textContent).toContain('Your data changed. Review the rows again before saving.');
+    expect(check()).toBeNull();
+  });
+
+  expect(f.applied).not.toHaveBeenCalled();
+
+  await reviewPayment();
+
+  expect(element.textContent).toContain('2,100.00');
+  expect(element.textContent).not.toContain('1,850.00');
 });

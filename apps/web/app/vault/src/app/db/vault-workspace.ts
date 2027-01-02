@@ -38,6 +38,7 @@ import { VaultNavigation } from '../vault/vault-navigation';
 import { BrowserRealtimeSession } from '../shared/realtime/browser-realtime-session';
 import { HomeOpening } from '../home/opening/home-opening';
 
+import type { KeptBalanceImport } from './kept-balance-import';
 import type { RetirementDraftConsent } from './vault-pin-retirement';
 import { PendingUploadError, VaultResource, householdVaultScope } from './vault-resource';
 import type { AccessDecision } from './example-membership';
@@ -489,8 +490,9 @@ export class VaultWorkspace {
     expectedRevision: number,
     authorize: () => void,
     beforeWrite?: () => void,
+    balanceImport?: KeptBalanceImport,
   ): Promise<void> {
-    return this.saveWrites({ ledger, expectedRevision }, authorize, undefined, beforeWrite);
+    return this.saveWrites({ ledger, expectedRevision, balanceImport }, authorize, undefined, beforeWrite);
   }
 
   openWorkspace(workspace: VaultWorkspacePage['items'][number]) {
@@ -940,7 +942,7 @@ export class VaultWorkspace {
   private saveWrites(
     objects:
       | readonly (Omit<SyncObjectWrite, 'objectId'> & { objectId?: string })[]
-      | { ledger: Ledger; expectedRevision: number },
+      | { ledger: Ledger; expectedRevision: number; balanceImport?: KeptBalanceImport },
     authorize: () => void,
     checklistQueued?: (id: string) => void,
     beforeWrite?: () => void,
@@ -1037,7 +1039,7 @@ export class VaultWorkspace {
     target: VaultTarget,
     objects:
       | readonly (Omit<SyncObjectWrite, 'objectId'> & { objectId?: string })[]
-      | { ledger: Ledger; expectedRevision: number },
+      | { ledger: Ledger; expectedRevision: number; balanceImport?: KeptBalanceImport },
     authorize: () => void,
     checklistQueued?: (id: string) => void,
     beforeWrite?: () => void,
@@ -1046,6 +1048,7 @@ export class VaultWorkspace {
       return this.privateResource.savePersonalLedger(target, objects.ledger, objects.expectedRevision, authorize, {
         online: this.syncAvailable(),
         beforeWrite,
+        ...(objects.balanceImport && { balanceImport: objects.balanceImport }),
       });
     }
 

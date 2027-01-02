@@ -21,11 +21,8 @@ const xml = (
       UUID="${folio}"/></c:Complemento>
   </c:Comprobante>`;
 
-export async function openStatementDetails(review: Locator): Promise<void> {
-  const disclosures = await review
-    .locator('summary')
-    .filter({ hasText: /^Change details$/ })
-    .all();
+export async function openStatementDetails(review: Locator, label = /^Change details$/): Promise<void> {
+  const disclosures = await review.locator('summary').filter({ hasText: label }).all();
 
   for (const disclosure of disclosures) {
     const open = await disclosure.locator('..').getAttribute('open');

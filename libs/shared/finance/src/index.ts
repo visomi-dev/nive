@@ -17,6 +17,12 @@ export * from './lib/imports';
 export * from './lib/assistant-proposal';
 export * from './lib/import-reconciliation';
 export * from './lib/import-reconciliation-apply';
+export { checkImportRequest } from './lib/import-request';
+export {
+  importDebtPaymentContext,
+  importDebtPaymentContextSchema,
+  reviewImportDebtPayments,
+} from './lib/import-debt-payments';
 export { ImportAccountAlreadyCreated, occurrenceKey, readRecordedOutcomes } from './lib/import-evidence';
 export * from './lib/import-reconciliation-targets';
 

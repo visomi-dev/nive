@@ -58,6 +58,10 @@ export const financeErrors = new Map([
   ['merchant_limit', merchantCopy.errors.merchant_limit],
   ['merchant_conflict', merchantCopy.errors.merchant_conflict],
   ['ledger_not_empty', 'Bootstrap requires an empty ledger.'],
+  [
+    'import_opening_limit',
+    'The adjusted starting balance is too large. Review these payments with the balance option turned off.',
+  ],
   ['plan_changed', 'The plan changed after review. Review and approve the updated plan.'],
   ['busy', 'The vault runtime is handling another request. Retry shortly.'],
   ['rate_limited', 'The server request limit was reached. Retry in a minute.'],
@@ -171,6 +175,23 @@ export const financeErrors = new Map([
 ]);
 
 export const householdOperationErrors = new Map([
+  ['household_invite_admin_required', 'Ask a Household owner or co-admin to manage invitations.'],
+  [
+    'household_invites_server_upgrade',
+    'This server does not support Household invitations from the runtime yet. Use the Nive app.',
+  ],
+  ['household_invite_unavailable', 'This invitation is no longer available. List pending invitations again.'],
+  ['household_invite_quota', 'This Household has 32 pending invitations. Cancel one before creating another.'],
+  [
+    'household_invite_change_unknown',
+    'We couldn’t confirm the invitation change. Check pending invitations in the Nive app before trying again.',
+  ],
+  [
+    'household_history_unshareable',
+    'This Household’s data can’t be shared with a new member. Open the Nive app to review it.',
+  ],
+  ['household_history_limit', 'This Household has reached its history limit for new members.'],
+  ['email_invalid', 'Enter a valid email address.'],
   ['household_storage_limit', 'This change would exceed your Household storage limit.'],
   ['household_locked', 'Household vault locked. Run nive household unlock in a terminal.'],
   ['household_not_enrolled', 'Link this Household with nive household link before sharing.'],

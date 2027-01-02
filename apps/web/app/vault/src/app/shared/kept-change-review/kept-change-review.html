@@ -42,7 +42,7 @@
           </ul>
         }
 
-        @if (!preview.supported) {
+        @if (!preview.supported && !keptBalanceImport()) {
           <p appUI i18n="@@keptChangeUnsupported">You can’t apply this type of change again here.</p>
         }
       } @else if (!quota() && !unknown()) {
@@ -87,4 +87,4 @@
   {{ status() }}
 </p>
 
-<app-ledger-confirmation />
+<app-ledger-confirmation class="contents" />

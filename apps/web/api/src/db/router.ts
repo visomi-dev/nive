@@ -13,6 +13,7 @@ import { requireFull } from '../auth/shared/identity';
 import { csrf, rateLimit } from '../auth/shared/security';
 import { householdContracts } from '../household/contracts';
 import { registerHouseholdRoutes } from '../household/router';
+import { registerRuntimeHouseholdInvites, runtimeHouseholdInvitesContract } from '../household/runtime-invites';
 import { registerRuntimePaymentReminders, runtimePaymentContract } from '../notifications/runtime-payment-reminders';
 
 import {
@@ -106,6 +107,7 @@ export const vaultApiContracts = [
   runtimePaymentContract,
   vaultSpaceUsageContract,
   ...Object.values(householdContracts),
+  runtimeHouseholdInvitesContract,
   ...Object.values(vaultPasskeyContracts).map((contract) => ({
     ...contract,
     path: `/unlock-passkeys${contract.path === '/' ? '' : contract.path}`,
@@ -212,6 +214,7 @@ export function createVaultRouter(
   registerVaultRoutes(router, access, auth, objects, auth.realtimePublisher);
   registerRuntimePaymentReminders(router, access, auth.database, paymentsConfigured);
   registerVaultSpaceUsage(router, access, vaultSpaceWarning, vaultHistoryCleanup);
+  registerRuntimeHouseholdInvites(router, access);
   registerHouseholdRoutes(router, access, auth.realtimePublisher);
 
   router.use(errors);

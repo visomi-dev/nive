@@ -347,6 +347,32 @@ test(
 
     await review.getByRole('button', { name: 'Review all' }).click();
 
+    const finalRows = review.locator('ul.workspace-list-card > li');
+    const matched = finalRows.filter({ hasText: 'Synthetic evidence' });
+    const disclosure = matched.locator('summary');
+
+    await expect(matched).toContainText('Matched to Edited synthetic pens, Oct 6, 2026');
+
+    await expect(finalRows.filter({ hasText: 'Refund of synthetic charge' })).toContainText('Income');
+
+    await expect(finalRows.filter({ hasText: 'Synthetic skipped row' })).toContainText('Skipped');
+
+    await expect(finalRows.filter({ hasText: 'Synthetic additional charge' })).toContainText('Expense');
+
+    await expect(disclosure).toHaveAccessibleName('View details for Synthetic evidence, row 1');
+
+    await expect(matched.getByText('TEST-LINK', { exact: true })).toHaveCount(0);
+
+    await disclosure.press('Enter');
+
+    await expect(matched.getByText('TEST-LINK', { exact: true })).toBeVisible();
+
+    await expect(matched.getByText('Statement date', { exact: true })).toBeVisible();
+
+    await disclosure.press('Space');
+
+    await expect(matched.getByText('TEST-LINK', { exact: true })).toHaveCount(0);
+
     await waitForRequestWindow();
 
     const viewport = page.viewportSize()!;

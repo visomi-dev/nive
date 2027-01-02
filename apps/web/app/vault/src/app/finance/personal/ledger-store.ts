@@ -2,6 +2,7 @@ import { Injector, Service, computed, effect, inject } from '@angular/core';
 import { emptyLedger, LedgerUpgradeRequired, parseLedger, type Ledger } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
+import type { KeptBalanceImport } from '../../db/kept-balance-import';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { PaymentReminders } from '../../notifications/payment-reminders';
 
@@ -97,6 +98,7 @@ export class LedgerStore {
     authorized = () => true,
     expectedRevision?: number,
     beforeWrite?: () => void,
+    balanceImport?: KeptBalanceImport,
   ): Promise<void> {
     const current = this.guardReady();
     const target = this.target();
@@ -132,6 +134,7 @@ export class LedgerStore {
           }
         },
         beforeWrite,
+        balanceImport,
       );
     } catch (error) {
       if (error instanceof VaultError && error.code === 'revision-conflict' && current()) {

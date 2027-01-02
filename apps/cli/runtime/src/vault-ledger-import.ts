@@ -76,7 +76,7 @@ export async function applyLedgerImport(
 
   // Derive the final plan inside the vault from the approved draft and selections.
   const plan = selectImportDecisions(draft, selections);
-  const receiptPlan = original ? { ...plan, baseRevision: original.baseRevision } : plan;
+  const receiptPlan = original ? selectImportDecisions(original, selections) : plan;
   const finalPlanDigest = await runtimeImportPlanDigest(receiptPlan);
   const { ledger, revision } = await vault.readPersonalSnapshot();
   const receipt = ledger.imports.find(({ id }) => id === plan.batch.requestId);
@@ -109,7 +109,7 @@ export async function applyLedgerImport(
 
   if (updated === ledger) {
     const batchDigest = await importDigest(plan.batch);
-    const replayDigest = await importReplayDigest(batchDigest, plan.rowOptions);
+    const replayDigest = await importReplayDigest(batchDigest, plan.rowOptions, plan.batch.paymentsInCurrentBalance);
     const receiptOnly = ledgerSchema.parse({
       ...ledger,
       imports: [...ledger.imports, { id: plan.batch.requestId, digest: replayDigest, finalPlanDigest }],

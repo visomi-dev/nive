@@ -6,6 +6,7 @@ import {
   hasImportEffects,
   importAccountReviewLabel,
   importGroup,
+  importDebtPaymentContextSchema,
   importInput,
   importReconciliationPlanDigest,
   importReconciliationPlanSchema,
@@ -25,6 +26,7 @@ import {
 } from '@nive/finance';
 import { z } from 'zod';
 
+import { debtPaymentReviewLines } from './import-debt-payment-review';
 import { importReviewCopy } from './import-review-copy';
 
 export const importBatchInput = importInput.safeExtend({
@@ -44,6 +46,7 @@ export type RuntimeImportBatch = z.infer<typeof importBatchInput>;
 
 export const runtimeImportPlanSchema = importReconciliationPlanSchema.extend({
   baseRevision: z.number().int().nonnegative(),
+  debtPaymentContext: importDebtPaymentContextSchema.optional(),
   accounts: z
     .array(z.strictObject({ id: z.uuid(), name: importAccountReviewLabel }).nullable())
     .min(1)
@@ -66,10 +69,18 @@ export const serializeRuntimeImportPlan = (plan: RuntimeImportPlan) =>
   canonicalFinanceInput(runtimeImportPlanSchema.parse(plan));
 
 export async function runtimeImportPlanDigest(plan: RuntimeImportPlan): Promise<string> {
-  const { baseRevision, accounts, targets, ...reconciliation } = plan;
+  const { baseRevision, accounts, targets, debtPaymentContext, ...reconciliation } = plan;
   const reconciliationDigest = await importReconciliationPlanDigest(reconciliation);
 
-  return sha256(canonicalFinanceInput({ baseRevision, accounts, targets, reconciliationDigest }));
+  return sha256(
+    canonicalFinanceInput({
+      baseRevision,
+      accounts,
+      targets,
+      reconciliationDigest,
+      ...(debtPaymentContext && { debtPaymentContext }),
+    }),
+  );
 }
 
 export function importApprovalDigest(draftDigest: string, selections: ImportSelections = {}): Promise<string> {
@@ -226,7 +237,15 @@ export function importReview(plan: RuntimeImportPlan, clippedInvoiceRows?: Reado
   });
   const summary = `Post ${posted} · Link ${linked}${settled ? ` · Save ${settled} payments` : ''} · Skip ${skipped} · Replay ${replayed} · Review ${selections.length} · Create ${created} accounts · Set ${budgets} budgets`;
 
-  return { listing, selections, summary, compact, totals: compact ? importPeriodTotals(plan) : [] };
+  const debtPayments = debtPaymentReviewLines(plan);
+
+  return {
+    listing: [...debtPayments, ...listing],
+    selections,
+    summary,
+    compact,
+    totals: compact ? [...debtPayments, ...importPeriodTotals(plan)] : [],
+  };
 }
 
 function importPeriodTotals(plan: RuntimeImportPlan) {

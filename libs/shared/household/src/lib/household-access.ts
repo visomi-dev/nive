@@ -1,6 +1,12 @@
 import { keyDomainSchema, pairingOriginSchema } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
+import {
+  householdInviteLimit,
+  runtimeHouseholdInvitesVersion,
+  runtimePendingInviteSchema,
+} from './runtime-household-invites';
+
 export const householdLedgerObjectId = '7fbff843-c5bc-41bd-9800-74f8659ed99e';
 export const householdRoleSchema = z.enum(['owner', 'co-admin', 'member']);
 export const householdSelfSchema = z.strictObject({ role: householdRoleSchema, self: z.uuid() });
@@ -45,3 +51,34 @@ export const householdInviteOriginSchema = z.strictObject({
   origin: pairingOriginSchema.nullable(),
   memberId: z.uuid(),
 });
+
+export {
+  householdInviteLimit,
+  runtimeHouseholdInvitesBody,
+  runtimeHouseholdInvitesPath,
+  runtimeHouseholdInvitesRequestSchema,
+  runtimeHouseholdInvitesRoute,
+  runtimeHouseholdInvitesVersion,
+  runtimeInviteEmailSchema,
+  runtimePendingInviteSchema,
+  type RuntimeHouseholdInviteCommand,
+  type RuntimeHouseholdInvitesRequest,
+  type RuntimePendingInvite,
+} from './runtime-household-invites';
+
+export const runtimeHouseholdInvitesResponseSchema = z.discriminatedUnion('action', [
+  z.strictObject({
+    version: z.literal(runtimeHouseholdInvitesVersion),
+    action: z.literal('list'),
+    invites: z.array(runtimePendingInviteSchema).max(householdInviteLimit),
+  }),
+  householdCreatedInviteSchema.extend({
+    version: z.literal(runtimeHouseholdInvitesVersion),
+    action: z.literal('create'),
+  }),
+  z.strictObject({
+    version: z.literal(runtimeHouseholdInvitesVersion),
+    action: z.literal('cancel'),
+    changed: z.literal(true),
+  }),
+]);

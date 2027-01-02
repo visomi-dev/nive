@@ -14,6 +14,7 @@ import {
   importDigest,
   LedgerMovementLimit,
   LedgerStorageLimit,
+  localCalendarDate,
   type ImportBatch,
   type ImportReconciliationRowOptions,
   type Ledger,
@@ -235,7 +236,7 @@ export class LocalImport {
     }
   }
 
-  protected async save({ plan, accountIds }: ApprovedImport): Promise<void> {
+  protected async save({ plan, accountIds, balanceDate }: ApprovedImport): Promise<void> {
     const active = this.proposal();
 
     if (!active || this.busy()) {
@@ -249,8 +250,10 @@ export class LocalImport {
     try {
       const { before, revision } = active;
       const reconciliationDigest = await importReconciliationPlanDigest(plan);
-      const planDigest = await sha256(canonicalFinanceInput({ revision, accountIds, reconciliationDigest }));
-      const after = await applyImportReconciliation(before, plan, accountIds, planDigest);
+      const planDigest = await sha256(
+        canonicalFinanceInput({ revision, accountIds, reconciliationDigest, ...(balanceDate && { balanceDate }) }),
+      );
+      const after = await applyImportReconciliation(before, plan, accountIds, planDigest, balanceDate);
 
       if (before === after) {
         this.clear();
@@ -262,7 +265,7 @@ export class LocalImport {
       await this.store.update(
         (ledger) => {
           // An unsynced draft can change while the server revision stays the same.
-          if (ledger !== before) {
+          if (ledger !== before || (balanceDate && balanceDate !== localCalendarDate())) {
             throw new VaultError('revision-conflict');
           }
 
@@ -271,6 +274,7 @@ export class LocalImport {
         () => !this.destroyRef.destroyed && this.proposal() === active && active.current(),
         revision,
         feedback.beforeWrite,
+        balanceDate ? { plan, accountIds, balanceDate } : undefined,
       );
 
       this.clear();

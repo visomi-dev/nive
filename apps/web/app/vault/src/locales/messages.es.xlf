@@ -14455,6 +14455,46 @@
         <source>Dismiss for this session</source>
         <target>Ocultar durante esta sesión</target>
       </trans-unit>
+      <trans-unit id="importPossibleDuplicate" datatype="html">
+        <source>Possible duplicate</source>
+        <target>Posible duplicado</target>
+      </trans-unit>
+      <trans-unit id="importViewStatementDetails" datatype="html">
+        <source>View details for <x id="NAME" equiv-text="title"/>, row <x id="POSITION" equiv-text="position"/></source>
+        <target>Ver detalle de <x id="NAME" equiv-text="title"/>, fila <x id="POSITION" equiv-text="position"/></target>
+      </trans-unit>
+      <trans-unit id="importOriginalEmpty" datatype="html">
+        <source>Empty</source>
+        <target>Sin dato</target>
+      </trans-unit>
+      <trans-unit id="importCategoryToAdd" datatype="html">
+        <source>Category to add</source>
+        <target>Categoría que se agrega</target>
+      </trans-unit>
+      <trans-unit id="importMatchedNote" datatype="html">
+        <source>Matched transaction note</source>
+        <target>Nota del movimiento vinculado</target>
+      </trans-unit>
+      <trans-unit id="importMatchedAccounts" datatype="html">
+        <source>Matched transaction accounts</source>
+        <target>Cuentas del movimiento vinculado</target>
+      </trans-unit>
+      <trans-unit id="importMatchedBankReference" datatype="html">
+        <source>Matched transaction reference</source>
+        <target>Referencia del movimiento vinculado</target>
+      </trans-unit>
+      <trans-unit id="importMatchReason" datatype="html">
+        <source>Reason for review</source>
+        <target>Motivo de revisión</target>
+      </trans-unit>
+      <trans-unit id="importUnitemizedAmount" datatype="html">
+        <source>Not itemized</source>
+        <target>Sin desglosar</target>
+      </trans-unit>
+      <trans-unit id="importOriginalValues" datatype="html">
+        <source>Original values</source>
+        <target>Datos del archivo</target>
+      </trans-unit>
       <trans-unit id="keptChangeCloseReview" datatype="html">
         <source> Close review </source>
         <target state="translated">Cerrar revisión</target>
@@ -14902,6 +14942,126 @@
       <trans-unit id="keptChangePendingInvoice" datatype="html">
         <source>Pending invoice · <x id="invoice" equiv-text="note"/> · <x id="amount" equiv-text="amount"/> · <x id="date" equiv-text="issued"/></source>
         <target>Factura pendiente · <x id="invoice" equiv-text="note"/> · <x id="amount" equiv-text="amount"/> · <x id="date" equiv-text="issued"/></target>
+      </trans-unit>
+      <trans-unit id="importKeepDebtPaymentBalances" datatype="html">
+        <source> These payments are already in today&apos;s balance </source>
+        <target>Estos pagos ya están en mi saldo de hoy</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-review/import-review.html</context>
+          <context context-type="linenumber">157,159</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importKeepDebtPaymentBalancesHelp" datatype="html">
+        <source> They’re saved in your history and today’s balances don’t change. </source>
+        <target>Se guardan en tu historial y tus saldos de hoy no cambian.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-review/import-review.html</context>
+          <context context-type="linenumber">162,165</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importDebtStillOwe" datatype="html">
+        <source>You still owe <x id="INTERPOLATION" equiv-text="{{ account.balance }}"/></source>
+        <target>Sigues debiendo <x id="INTERPOLATION" equiv-text="{{ account.balance }}"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-review/import-review.html</context>
+          <context context-type="linenumber">177,178</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importDebtStillHave" datatype="html">
+        <source>You still have <x id="INTERPOLATION" equiv-text="{{ account.balance }}"/></source>
+        <target>Sigues teniendo <x id="INTERPOLATION" equiv-text="{{ account.balance }}"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-review/import-review.html</context>
+          <context context-type="linenumber">180,181</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importDebtSameBalance" datatype="html">
+        <source>Your balance stays at <x id="INTERPOLATION" equiv-text="{{ account.balance }}"/></source>
+        <target>Tu saldo sigue en <x id="INTERPOLATION" equiv-text="{{ account.balance }}"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-review/import-review.html</context>
+          <context context-type="linenumber">183,184</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importDebtOnePayment" datatype="html">
+        <source>1 payment · <x id="INTERPOLATION" equiv-text="{{ total }}"/></source>
+        <target>1 pago · <x id="INTERPOLATION" equiv-text="{{ total }}"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-review/import-review.html</context>
+          <context context-type="linenumber">189,190</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importDebtPaymentCount" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ account.count }}"/> payments · <x id="INTERPOLATION_1" equiv-text="{{ total }}"/> </source>
+        <target><x id="INTERPOLATION" equiv-text="{{ account.count }}"/> pagos · <x id="INTERPOLATION_1" equiv-text="{{ total }}"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-review/import-review.html</context>
+          <context context-type="linenumber">192,193</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importDebtAdjustsOpening" datatype="html">
+        <source>Nive adjusts each account’s starting balance.</source>
+        <target>Nive ajusta el saldo con el que empezó cada cuenta.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-review/import-review.html</context>
+          <context context-type="linenumber">200,201</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importDebtAdjustsSomeOpenings" datatype="html">
+        <source> Nive adjusts starting balances where needed. </source>
+        <target>Nive ajusta el saldo con el que empezaron las cuentas que lo necesitan.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-review/import-review.html</context>
+          <context context-type="linenumber">203,205</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importOtherRowsUsual" datatype="html">
+        <source>Other rows can change your balances.</source>
+        <target>Las demás filas pueden cambiar tus saldos.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-review/import-review.html</context>
+          <context context-type="linenumber">209,212</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importDebtCurrentMonth" datatype="html">
+        <source>This month’s payments count toward your progress.</source>
+        <target>Los pagos de este mes cuentan para tu avance.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-review/import-review.html</context>
+          <context context-type="linenumber">213,216</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importDebtEditChangesBalance" datatype="html">
+        <source> Editing or voiding these payments later can change your balances. </source>
+        <target>Si editas o anulas estos pagos después, tus saldos pueden cambiar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-review/import-review.html</context>
+          <context context-type="linenumber">217,219</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importDebtFuturePayments" datatype="html">
+        <source> Future payments affect your balances on their dates. </source>
+        <target>Los pagos futuros cambian tus saldos en sus fechas.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-review/import-review.html</context>
+          <context context-type="linenumber">224,226</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importOpeningLimit" datatype="html">
+        <source>The adjusted starting balance is too large. Review these payments with the balance option turned off.</source>
+        <target>El saldo inicial ajustado es demasiado alto. Revisa estos pagos con la opción desmarcada.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import-errors.ts</context>
+          <context context-type="linenumber">40</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="keptImportStartingBalance" datatype="html">
+        <source><x id="account" equiv-text="name"/> · Starting balance <x id="before" equiv-text="previous"/> → <x id="after" equiv-text="proposed"/></source>
+        <target><x id="account" equiv-text="name"/> · Saldo inicial <x id="before" equiv-text="previous"/> → <x id="after" equiv-text="proposed"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/shared/kept-change-review/kept-change-review.ts</context>
+          <context context-type="linenumber">225</context>
+        </context-group>
       </trans-unit>
     </body>
   </file>

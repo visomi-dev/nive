@@ -96,7 +96,10 @@
     }
   }
 
-  <div class="personal-notices empty:hidden">
+  <div
+    class="personal-notices"
+    [class.hidden]="!keptChange.hasFeedback() && !store.upgradeRequired() && !displayedVaultNotice()"
+  >
     @let unknownBatch = conflict && workspace.privateResource.batchOutcomeUnknown();
     @let quotaRejected = conflict && workspace.privateResource.syncQuotaRejected();
     @if (conflict && workspace.privateResource.pinRecoveryConflict(); as operation) {
@@ -105,7 +108,7 @@
       }
     }
 
-    <app-kept-change-review />
+    <app-kept-change-review #keptChange />
 
     @if (store.upgradeRequired()) {
       <p appUI role="alert">{{ ledgerUpgradeMessage() }}</p>

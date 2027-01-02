@@ -185,9 +185,11 @@ it('shows a planned transfer in the opposite statement group and validates both 
 
   await fixture.whenStable();
 
-  expect((second.nativeElement as HTMLElement).querySelector('li')?.textContent).toContain(
-    'Nov 4, 2026 · Synthetic payment · Synthetic funding → Synthetic card',
-  );
+  const preview = (second.nativeElement as HTMLElement).querySelector('li')?.textContent;
+
+  expect(preview).toContain('Nov 5, 2026 · Synthetic funding → Synthetic card');
+  expect(preview).toContain('Matched to Synthetic payment, Nov 4, 2026');
+  expect(preview).not.toContain('Choose one');
 
   fixture.debugElement
     .queryAll(By.css('button'))
@@ -274,6 +276,7 @@ it('moves an already recorded invoice straight to the final review', async () =>
 
   expect(host.textContent).toContain('Already saved');
   expect(host.textContent).toContain('New expense');
+  expect(host.querySelector('#import-preserve-payments-help')).toBeNull();
   expect(host.querySelectorAll('button[aria-disabled]')).toHaveLength(0);
   expect([...host.querySelectorAll('button')].filter((button) => button.textContent?.trim() === 'Change')).toHaveLength(
     1,

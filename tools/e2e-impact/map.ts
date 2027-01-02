@@ -55,7 +55,7 @@ export const sourceTags = {
   ],
   'apps/cli/runtime/src/household{-*.ts,.spec.ts}': ['@household', '@runtime'],
   'apps/cli/runtime/src/vault-space-status.ts': ['@vault-status'],
-  'apps/cli/runtime/src/vault-protocol.ts': ['@household', '@runtime'],
+  'apps/cli/runtime/src/vault-{command,protocol}.ts': ['@household', '@runtime'],
   'apps/cli/runtime/src/vault-keychain.ts': ['@runtime'],
   'apps/cli/runtime/src/mcp-session.ts': ['@runtime'],
   'apps/cli/runtime/src/exported-plan.ts': ['@runtime'],
@@ -91,6 +91,9 @@ export const sourceTags = {
   'libs/shared/household/**': ['@household'],
   'apps/web/app/src/app/household/**': ['@household'],
   'apps/web/api/src/household/**': ['@household'],
+  '{apps/web/api/src/household/runtime-invites,libs/shared/household/src/lib/runtime-household-invites}.ts': [
+    '@runtime',
+  ],
 
   'apps/web/app/auth/src/app/auth/passkeys/enroll/**': ['@passkeys'],
   'apps/web/app/auth/src/app/auth/passkeys/sign-in/**': ['@sign-in'],
@@ -204,7 +207,9 @@ export const sourceTags = {
   'apps/web/app/vault/src/app/onboarding/**': ['@welcome', '@onboarding-agent'],
   'apps/web/app/vault/src/app/finance/personal/{personal-*,personal-index/**}': [...personalTags, '@welcome', '@sync'],
   'apps/web/app/vault/src/app/finance/personal/{goals,accounts,budgets,shopping}/**': ['@personal'],
+  'apps/web/app/vault/src/app/finance/personal/{local-import,import-account,import-review}/**': ['@personal-import'],
   'apps/web/app/vault/src/app/finance/personal/movements/**': [...personalTags, '@household'],
+  'apps/web/app/vault/src/app/finance/personal/ledger-view.ts': ['@household'],
   'apps/web/app/vault/src/app/finance/personal/positive-amount*.ts': ['@welcome', '@personal'],
   'apps/web/app/vault/src/app/finance/**': ['@personal', '@personal-import'],
   'apps/web/app/vault/src/app/db/deferred-recovery*.ts': ['@welcome', '@recovery', '@personal', '@personal-import'],
@@ -300,6 +305,7 @@ export const sourceTags = {
   'apps/web/api/tests/integration/replace-passkey.integration.spec.ts': ['@passkeys', '@household', '@vault-unlock'],
   'apps/web/api/tests/integration/household-blocks.integration.spec.ts': ['@household', '@sync'],
   'apps/web/api/tests/integration/household-recovery.integration.spec.ts': ['@household', '@recovery', '@runtime'],
+  'apps/web/api/tests/integration/household-runtime-invites.integration.spec.ts': ['@household', '@runtime'],
   'apps/web/api/tests/integration/vault-objects-compaction.integration.spec.ts': ['@sync', '@backup', '@household'],
   'apps/web/gateway/src/*': ['@gateway'],
   'apps/web/gateway/src/{document-paths,web-origins}.ts': [
