@@ -91,8 +91,10 @@ export class HouseholdStore {
     );
   });
   readonly canWrite = computed(() => this.writable() && !this.workspace.busy());
+
+  readonly volatileWrite = () => this.resource.volatileWrite?.() ?? false;
   // VaultWorkspace can queue a save behind background reconciliation and rechecks the revision before writing.
-  readonly canSave = computed(() => this.writable() && !this.workspace.interactiveBusy());
+  readonly canSave = computed(() => this.writable() && !this.workspace.interactiveBusy() && !this.volatileWrite());
 
   retainedChecklist(purchaseId: string | null): HouseholdLedger | null {
     if (!this.workspace.retainedHouseholdChecklist()) {

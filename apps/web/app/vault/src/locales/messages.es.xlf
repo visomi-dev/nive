@@ -5287,6 +5287,10 @@
           <context context-type="linenumber">78,83</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="vaultVolatileWrite" datatype="html">
+        <source>This change isn't saved yet. Keep Nive open until you're back online.</source>
+        <target>Este cambio aún no se guarda. No cierres Nive hasta que vuelva internet.</target>
+      </trans-unit>
       <trans-unit id="vaultDiscardAfterQuota" datatype="html">
         <source> You’ve reached your storage limit. Discard your pending changes to keep editing. </source>
         <target>Llegaste al límite de almacenamiento. Descarta tus cambios pendientes para seguir editando.</target>
@@ -13845,6 +13849,34 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
           <context context-type="linenumber">147,148</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultReturnMissingBrowserData" datatype="html">
+        <source> This browser doesn&apos;t have your data. Use your 12 words or link this device. </source>
+        <target state="translated">Este navegador no tiene tus datos. Usa tus 12 palabras o vincula este dispositivo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/vault/unlock/vault-return-screen.html</context>
+          <context context-type="linenumber">42,44</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRecoverySyncedData" datatype="html">
+        <source> Your synced data is ready. Some pending changes may be missing. </source>
+        <target state="translated">Ya puedes ver tus datos sincronizados. Es posible que falten cambios pendientes.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
+          <context context-type="linenumber">30,34</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryViewPersonal" datatype="html">
+        <source>View my Personal vault</source>
+        <target state="translated">Ver mi bóveda personal</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
+          <context context-type="linenumber">57,58</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
+          <context context-type="linenumber">199,201</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importNearestDate" datatype="html">

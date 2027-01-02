@@ -7,6 +7,7 @@ import {
 } from '@visomi-stack/shared-db';
 
 import type { WebCryptoCipher } from '../crypto/cipher';
+import type { EncryptionUsage } from '../db/replica-memory';
 
 import type { WriterReservations } from './writer-reservations';
 
@@ -40,6 +41,7 @@ export async function sealVaultUnit({
   persist,
   current,
   writer,
+  usage,
 }: {
   storage: VaultStorage;
   crypto: WebCryptoCipher;
@@ -50,13 +52,14 @@ export async function sealVaultUnit({
   persist: boolean;
   current: () => void;
   writer: WriterReservations;
+  usage?: EncryptionUsage;
 }): Promise<DataEnvelope> {
   const copy = Uint8Array.from(plaintext);
 
   try {
     const keyId = keyDomainId(ownerId, context.key);
     // The primary row accounts for all current-generation encryptions.
-    const checkReservation = await writer.reserve(keyId);
+    const checkReservation = await writer.reserve(keyId, usage);
 
     current();
     checkReservation?.();

@@ -1,6 +1,23 @@
 import { expect, it } from 'vitest';
 
+import { storageError } from '../src/lib/db/database';
+
 import { browser, prepare, vector as loadVector, type FixtureWindow } from './support/browser';
+
+it('preserves the native quota name through a transaction abort', () => {
+  const quota = new DOMException('Synthetic diagnostic', 'QuotaExceededError');
+
+  expect(storageError(quota)).toMatchObject({ name: 'QuotaExceededError', code: 'quota', message: 'quota' });
+  expect(storageError({ name: 'AbortError', inner: quota })).toMatchObject({
+    name: 'QuotaExceededError',
+    code: 'quota',
+    message: 'quota',
+  });
+  expect(storageError({ name: 'AbortError', inner: new DOMException('', 'InvalidStateError') })).toMatchObject({
+    name: 'VaultError',
+    code: 'unavailable',
+  });
+});
 
 it('opens native version-one ciphertext databases without upgrading or resetting pins, outboxes or encryption budgets', async () => {
   const page = await browser.newPage();

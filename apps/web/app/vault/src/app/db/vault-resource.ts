@@ -29,6 +29,7 @@ import { ActivatedRoute } from '@angular/router';
 import { DestroyRef, InjectionToken, Service, computed, effect, inject, signal } from '@angular/core';
 import {
   type SyncReplica,
+  deviceCustodyContext,
   replicaId,
   prepareSyncWrites,
   type DeviceCustody,
@@ -36,7 +37,9 @@ import {
 } from '@visomi-stack/web-frontend-db';
 import {
   VaultError,
+  keyDomainId,
   syncWriteMembers,
+  syncNonceBudgetExhausted,
   wrappingAad,
   type DataEnvelope,
   type VaultPasskeyUse,
@@ -224,6 +227,18 @@ export class VaultResource {
   readonly synchronized = this.synchronizedState.asReadonly();
   readonly verifiedCursor = this.verifiedCursorState.asReadonly();
   readonly membership = this.membershipState.asReadonly();
+
+  readonly volatileWrite = () => {
+    const id = this.activeReplicaId();
+
+    return id !== undefined && this.database.volatileWrite?.(id) === true;
+  };
+
+  readonly volatileRetryBlocked = () => {
+    const id = this.activeReplicaId();
+
+    return id !== undefined && this.database.volatileRetryBlocked?.(id) === true;
+  };
 
   async enrollWithMethod(
     target: VaultTarget,
@@ -698,7 +713,13 @@ export class VaultResource {
 
     const { registry } = await (openingRegistry
       ? { registry: openingRegistry }
-      : this.refreshMembership(target, undefined, allowPasskey));
+      : this.refreshMembership(target, undefined, allowPasskey).catch((error: unknown) => {
+          if (flush) {
+            this.noteVolatileSendFailure(error, abortSignal, false);
+          }
+
+          throw error;
+        }));
 
     try {
       const membership = this.membershipState();
@@ -712,17 +733,14 @@ export class VaultResource {
       if (!abortSignal.aborted) {
         this.noteUnsupportedLedger(target, error);
         this.noteHouseholdReadFailure(target, error);
-      }
-
-      if (!abortSignal.aborted) {
-        this.rejectRollbackDenial(error, target.product);
-      }
-
-      if (error instanceof HttpErrorResponse && error.status === 403 && this.offlinePersonal) {
-        throw this.lockRevokedPersonal();
+        this.rejectDeniedSync(error, target.product);
       }
 
       if (!(error instanceof VaultError) || error.code !== 'nonce-budget-exhausted') {
+        if (flush) {
+          this.noteVolatileSendFailure(error, abortSignal);
+        }
+
         throw error;
       }
 
@@ -1197,6 +1215,7 @@ export class VaultResource {
     }).catch((error: unknown) => {
       this.current(access.signal);
       this.rejectRollbackDenial(error, target.product);
+      this.noteVolatileSendFailure(error, access.signal);
 
       throw error;
     });
@@ -1396,6 +1415,7 @@ export class VaultResource {
       return new PersonalVaultDraft(storage, custody, id, binding, {
         crypto: view.crypto,
         current: () => this.current(abortSignal),
+        usage: storage.encryptionUsage?.(keyDomainId(binding.ownerId, deviceCustodyContext(binding).key)),
       });
     }
 
@@ -1628,16 +1648,85 @@ export class VaultResource {
     return prepared;
   }
 
-  private lockRevokedPersonal(): Error {
-    const hadDraft = this.localDraftId !== undefined;
+  private activeReplicaId(): string | undefined {
+    const binding = this.binding;
+
+    return binding && replicaId(binding.ownerId, binding.key, binding.key.scope);
+  }
+
+  private discardActiveReplica(): void {
+    const binding = this.binding;
+
+    if (!binding) {
+      return;
+    }
+
+    if (this.volatileWrite()) {
+      this.localDraftId = undefined;
+    }
+
+    this.database.discardReplica?.(binding.ownerId, binding.key);
+  }
+
+  private noteVolatileSendFailure(error: unknown, abortSignal: AbortSignal, signedSync = true): void {
+    const id = this.activeReplicaId();
+
+    const sameSession = this.session.operationVersion() === this.version;
+
+    if (!id || abortSignal.aborted || !sameSession || error instanceof VaultUnlockPaused) {
+      return;
+    }
+
+    if (this.lostVolatileAccess(error, signedSync) && this.database.volatileWrite?.(id)) {
+      if (this.offlinePersonal) {
+        this.lockRevokedPersonal();
+      } else {
+        this.discardActiveReplica();
+        this.lockScope();
+      }
+
+      return;
+    }
+
+    this.database.volatileSendFailed?.(id, shouldRetryVolatileSend(error));
+  }
+
+  private lostVolatileAccess(error: unknown, signedSync: boolean): boolean {
+    if (error instanceof VaultError) {
+      return error.code === 'stale-operation';
+    }
+
+    const product = this.binding?.key.product;
+
+    if (
+      !product ||
+      !(error instanceof HttpErrorResponse) ||
+      error.status !== 403 ||
+      rollbackVaultDenial(error, product)
+    ) {
+      return false;
+    }
+
+    const code = error.error?.error;
+
+    // Only signed sync distinguishes a missing current device from missing device authorization.
+    return code === 'scope_access_denied' || (signedSync && code === 'device_approval_required');
+  }
+
+  private lockRevokedPersonal(discardReplica = true): Error {
+    const hadStoredDraft = this.localDraftId !== undefined && !this.volatileWrite();
 
     if (this.binding) {
+      if (discardReplica) {
+        this.discardActiveReplica();
+      }
+
       rememberRevokedDevice(this.document.defaultView, this.binding);
       this.session.forgetOfflineEligibility?.();
       this.lockScope();
     }
 
-    if (hadDraft) {
+    if (hadStoredDraft) {
       this.draftAuthorizationLostState.set(true);
     }
 
@@ -1652,6 +1741,30 @@ export class VaultResource {
     this.lockScope();
 
     throw new VaultError('unsupported-version');
+  }
+
+  private rejectDeniedSync(error: unknown, product: VaultTarget['product']): void {
+    this.rejectRollbackDenial(error, product);
+
+    if (error instanceof HttpErrorResponse && error.status === 403) {
+      this.lockDeniedScope(error, true);
+    }
+  }
+
+  private lockDeniedScope(error: HttpErrorResponse, signedSync: boolean): void {
+    const lostAccess = this.lostVolatileAccess(error, signedSync);
+
+    if (this.offlinePersonal) {
+      throw this.lockRevokedPersonal(lostAccess);
+    }
+
+    if (lostAccess) {
+      this.discardActiveReplica();
+    }
+
+    if (lostAccess || !signedSync) {
+      this.lockScope();
+    }
   }
 
   private async open(
@@ -1794,6 +1907,13 @@ export class VaultResource {
     if (!this.backupPage) {
       await this.synchronize(target, false);
     }
+
+    const currentBinding = this.binding ?? binding;
+
+    await this.database.enableReplicaMemory?.(storage, currentBinding, abortSignal);
+
+    this.current(abortSignal);
+    this.vault.writer().attachUsage?.(storage.encryptionUsage?.(keyDomainId(ownerId, currentBinding.key)));
   }
 
   private async openRetainedResource(
@@ -1998,11 +2118,7 @@ export class VaultResource {
         error instanceof HttpErrorResponse &&
         error.status === 403
       ) {
-        if (this.offlinePersonal) {
-          throw this.lockRevokedPersonal();
-        }
-
-        this.lockScope();
+        this.lockDeniedScope(error, false);
 
         throw error;
       }
@@ -2040,6 +2156,7 @@ export class VaultResource {
         throw this.lockRevokedPersonal();
       }
 
+      this.discardActiveReplica();
       this.vault.lockContext(binding);
       this.close();
 
@@ -2093,6 +2210,7 @@ export class VaultResource {
     } = await openLocalVault({
       vault: this.vault,
       database: this.database,
+      memory: true,
       key: vaultLocalKey(target),
       rpId,
       view: this.document.defaultView,
@@ -2196,7 +2314,14 @@ export class VaultResource {
     this.storage = storage;
     storage.fenceWrites?.((work) => custody.withCurrentBinding(work));
     this.replica?.stop();
-    this.vault.writer().begin(binding);
+    const usage = storage.encryptionUsage?.(keyDomainId(binding.ownerId, binding.key));
+
+    if (usage) {
+      this.vault.writer().begin(binding, usage);
+    } else {
+      this.vault.writer().begin(binding);
+    }
+
     this.draftAuthorizationLostState.set(false);
     this.replica = vaultReplica({
       api: this.api,
@@ -2215,6 +2340,8 @@ export class VaultResource {
       registry: () => this.membershipState()?.registry,
       membership: () => this.membershipState()?.verified,
       minimumEpoch,
+      memoryCancellation: () => storage.memoryCancellation?.(),
+      onPushFailure: (error) => this.noteVolatileSendFailure(error, abortSignal),
       verifyState: household
         ? async (unit) => {
             const root = await unit(householdLedgerObjectId);
@@ -2427,6 +2554,18 @@ export class VaultResource {
       this.close();
     }
   });
+}
+
+function shouldRetryVolatileSend(error: unknown): boolean {
+  if (error instanceof HttpErrorResponse) {
+    return (
+      [401, 408, 425].includes(error.status) ||
+      error.error?.error === syncNonceBudgetExhausted ||
+      isTransientVaultFailure(error)
+    );
+  }
+
+  return error instanceof VaultError && ['nonce-budget-exhausted', 'unlock-to-update'].includes(error.code);
 }
 
 function requireWritableObject(legacyHousehold: boolean, householdBatch: boolean, root: boolean, kind?: 'tombstone') {

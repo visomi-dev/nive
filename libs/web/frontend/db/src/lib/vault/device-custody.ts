@@ -17,6 +17,7 @@ import {
 import type { BrowserVaultUnlock, VaultWrappingSecret } from '../crypto/cipher';
 import { WebCryptoCipher } from '../crypto/cipher';
 import { WebCryptoDevices, type DeviceIdentity } from '../crypto/devices';
+import type { EncryptionUsage } from '../db/replica-memory';
 
 import { provisionDeviceIdentity, restoreDeviceIdentity } from './identity-custody';
 import { BrowserVault } from './browser-vault';
@@ -275,9 +276,9 @@ export class DeviceCustody {
     }
   }
 
-  async encryptLocalDraft(objectId: string, bytes: Uint8Array): Promise<DataEnvelope> {
+  async encryptLocalDraft(objectId: string, bytes: Uint8Array, usage?: EncryptionUsage): Promise<DataEnvelope> {
     const { epoch } = this.active();
-    const envelope = await this.vault.encrypt(this.draftContext(objectId), bytes);
+    const envelope = await this.vault.encrypt(this.draftContext(objectId), bytes, usage);
 
     this.current(epoch);
 

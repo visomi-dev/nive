@@ -401,7 +401,7 @@ export function revokePinDevice(reason: 'I no longer use it' | 'It was lost or s
 
       await waitForRequestWindow(18);
 
-      await recovered.getByRole('link', { name: 'Unlock your vault', exact: true }).click();
+      await recovered.getByRole('link', { name: 'View my Personal vault', exact: true }).click();
 
       await expectLedgerAccount(recovered, oldNote);
 
