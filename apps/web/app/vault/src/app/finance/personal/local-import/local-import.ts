@@ -76,6 +76,7 @@ export class LocalImport {
   protected readonly skipped = signal(false);
   protected readonly rfcStatus = signal<'saved' | 'invalid' | 'error' | null>(null);
   protected readonly proposal = signal<Proposal | null>(null);
+  protected readonly filePicker = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly duplicate = signal(false);
   protected readonly saved = signal(false);
@@ -106,14 +107,18 @@ export class LocalImport {
   readonly busy = signal(false);
   readonly savingRfc = signal(false);
 
+  protected readonly savedRfc = () => this.store.ledger()?.ownerRfc ?? '';
+
+  readonly reviewVisible = computed(() =>
+    Boolean(this.proposal() && !this.filePicker() && (!this.invoiceSelected() || this.savedRfc())),
+  );
+
   constructor() {
     this.destroyRef.onDestroy(() => {
       this.invoice.set(null);
       this.queuedFile = undefined;
     });
   }
-
-  protected readonly savedRfc = () => this.store.ledger()?.ownerRfc ?? '';
 
   protected toggle(open: boolean): void {
     this.expanded.set(open);
@@ -200,6 +205,7 @@ export class LocalImport {
   }
 
   protected clear(): void {
+    this.filePicker.set(false);
     this.proposal.set(null);
     this.invoice.set(null);
     this.queuedFile = undefined;

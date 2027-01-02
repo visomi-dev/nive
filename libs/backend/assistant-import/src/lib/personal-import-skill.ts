@@ -44,7 +44,9 @@ Use the invoice total, currency, date and stamped UUID for CFDI 4.0 and 3.3. Use
 RFC to determine whether they issued or received an invoice. Leave direction unresolved and request
 review if the RFC is missing or matches neither party. PPD invoices stay pending and create no cash
 movement. Posting a standalone invoice requires settlement confirmation. A standalone invoice may link
-across dates, including to a bank payment in the same batch.
+across dates, including to a bank payment in the same batch. If more than ten existing movements
+qualify, keep candidates dated from 35 days before through 7 days after the invoice date, inclusive.
+If that leaves zero or more than ten candidates, offer only skip.
 
 A Tipo P complement can contain at most 50 allocations. Each Pago settles referenced pending invoices up
 to their remaining balances. Allocations must add up to Monto, and the payment, invoices and destination
@@ -99,7 +101,7 @@ direction, reference, amount and date. Other rows with that reference require a 
 link requires an active movement on the destination account with matching currency, direction, amount,
 date, and compatible category and reference. A reference found only on voided movements requires a post
 or skip choice. Each target can receive one income or expense link per batch. Offer only skip when a row
-has more than ten possible matches.
+still has more than ten possible matches after applying its matching rules.
 
 ## Review and replay in the signed local runtime
 
