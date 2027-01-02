@@ -44,7 +44,7 @@
           [appHeadingFocus]="true"
         >
           @if (action() === 'import') {
-            <ng-container i18n="@@personalImportStatement">Import bank statement</ng-container>
+            <ng-container i18n="@@personalImportStatement">Import files</ng-container>
           } @else if (id() === 'add') {
             @switch (addKind()) {
               @case ('expense') {
@@ -177,7 +177,7 @@
                 queryParamsHandling="preserve"
                 i18n="@@personalImportStatement"
               >
-                Import bank statement
+                Import files
               </a>
             </li>
           </ul>
