@@ -18,8 +18,6 @@ env:
   NX_DAEMON: 'false'
   ASTRO_TELEMETRY_DISABLED: '1'
   TEST_COMPOSE_CLI: docker
-  E2E_HOUSEHOLD_BLOCKS: 'on'
-  E2E_HOUSEHOLD_ACCOUNTS: 'on'
   DEV_PORT_BASE: legacy
   NX_TASK_COMMAND: ${{ github.event_name == 'workflow_dispatch' && 'run-many' || 'affected' }}
 

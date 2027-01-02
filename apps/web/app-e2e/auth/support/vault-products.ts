@@ -42,7 +42,7 @@ export async function reserveNiveVault(email: string, kind: VaultWorkspaceKind =
       throw new Error('synthetic_full_session_required');
     }
 
-    const workspace = await Access.vault(database.db, true, true).startVault(
+    const workspace = await Access.vault(database.db).startVault(
       { sessionId: session.sid, principal, productAware: true },
       { kind },
       niveVaultProduct,

@@ -41,8 +41,6 @@ import { vaultSpaceWarningEnabled } from './db/vault-space-switch';
 import { documentApiContracts, documentsPath } from './documents/contract';
 import { createDocumentRouter } from './documents/router';
 import { createObservabilityRouter, observabilityPath, privateObservability } from './observability/router';
-import { householdAccountsEnabled } from './household/accounts-switch';
-import { householdBlocksEnabled } from './household/blocks-switch';
 import { createRuntimeIntake } from './observability/runtime-intake';
 import { pushContracts } from './notifications/contract';
 import { paymentContracts } from './notifications/payment-contract';
@@ -72,11 +70,9 @@ export type AppOptions = {
   documentObjects?: PrivateObjects;
   webPush?: WebPushConfig;
   pushSender?: PushSender;
-  paymentReminders?: boolean;
 };
 
 type ApiFeatures = {
-  household: { blocks: boolean; accounts: boolean };
   documentStorage: boolean;
   assistantJobs: boolean;
   vaultSpaceWarning: boolean;
@@ -86,7 +82,6 @@ type ApiFeatures = {
 export function createApp(options: AppOptions = {}) {
   const app = express();
   const features: ApiFeatures = {
-    household: { blocks: householdBlocksEnabled(), accounts: householdAccountsEnabled() },
     documentStorage: documentStorageEnabled(process.env),
     assistantJobs: assistantJobsEnabled(process.env),
     vaultSpaceWarning: vaultSpaceWarningEnabled(),
@@ -176,7 +171,7 @@ function passkeyRoutes() {
 function registerSurface(
   app: ReturnType<typeof express>,
   options: AppOptions,
-  { household, documentStorage, assistantJobs, vaultSpaceWarning, vaultHistoryCleanup }: ApiFeatures,
+  { documentStorage, assistantJobs, vaultSpaceWarning, vaultHistoryCleanup }: ApiFeatures,
   observability?: Observability,
 ): void {
   app.use(createRuntimeIntake(observability));
@@ -194,9 +189,9 @@ function registerSurface(
     app.use('/vault/agent', localAgentRouter(options.auth), authErrorHandler);
     const push = new PushNotifications(options.auth.database, options.webPush, options.pushSender);
 
-    const paymentsEnabled = Boolean(options.paymentReminders && options.webPush);
+    const paymentsConfigured = options.webPush !== undefined;
 
-    app.use(createPushRouter(options.auth, push, paymentsEnabled));
+    app.use(createPushRouter(options.auth, push, paymentsConfigured));
 
     if (documentStorage) {
       app.use(
@@ -213,7 +208,7 @@ function registerSurface(
       vaultPath,
       createVaultRouter(
         options.auth,
-        { household, paymentsEnabled, vaultSpaceWarning, vaultHistoryCleanup },
+        { paymentsConfigured, vaultSpaceWarning, vaultHistoryCleanup },
         options.backupObjects,
       ),
     );
