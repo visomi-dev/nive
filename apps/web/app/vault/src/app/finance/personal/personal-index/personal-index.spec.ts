@@ -289,7 +289,7 @@ it('puts shortcuts in the title menu and keeps empty movement history reachable'
 
   expect(menu.querySelector('button')?.getAttribute('aria-label')).toBe('Personal shortcuts');
   expect([...menu.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual(
-    ['budget', 'goals', 'debts', 'charts', 'shopping'].map((topic) => `/personal/${topic}`),
+    ['budget', 'goals', 'debts', 'charts', 'shopping', 'merchants'].map((topic) => `/personal/${topic}`),
   );
 
   expect(page.querySelector('a[href="/personal/movements"]')?.textContent?.trim()).toBe('View all');

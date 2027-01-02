@@ -1,20 +1,13 @@
 import { DOMParser, onErrorStopParsing } from '@xmldom/xmldom';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { sha256 } from './digest';
 import { readImportCfdi } from './import-file-cfdi';
 import { classifyImportReconciliation, validateImportReconciliation } from './import-reconciliation';
 import { applyImportReconciliation } from './import-reconciliation-apply';
 import { addAccount, emptyLedger } from './ledger';
-import type * as merchants from './merchants';
 import { merchantExpenseMatch, merchantMatcher } from './merchants';
 import { changePersonalMerchants } from './personal-merchants';
-
-vi.mock('./merchants', async (load) => {
-  const actual = await load<typeof merchants>();
-
-  return { ...actual, merchantWritesEnabled: true };
-});
 
 const id = () => crypto.randomUUID();
 

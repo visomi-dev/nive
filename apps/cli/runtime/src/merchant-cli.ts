@@ -1,10 +1,14 @@
 import { parseArgs } from 'node:util';
 
-import { merchantWritesEnabled, requireMerchantWrites } from '@nive/finance';
 import { z } from 'zod';
 
 import { financeFailure, financeInput, InvalidFinanceInput } from './finance-errors';
-import { readMerchantCommand, writeMerchantCommand, type MerchantCommand } from './merchant-protocol';
+import {
+  readMerchantCommand,
+  requireMerchantLinkLimit,
+  writeMerchantCommand,
+  type MerchantCommand,
+} from './merchant-protocol';
 import { reviewLinesInTerminal, reviewTerminal } from './terminal';
 import { reportCliBatchNotice } from './vault-cli';
 import type { OnNotice } from './vault-review';
@@ -14,9 +18,7 @@ import { merchantCopy } from './merchant-copy';
 export const merchantUsage = [
   'nive merchant list|show|review [--scope <Household ID>] [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>] [--currency <code>]',
   'nive merchant show --id <merchant ID> [--show-identification]',
-  ...(merchantWritesEnabled
-    ? ['nive merchant add|edit|archive|restore|merge|link|unlink|apply --request-id <UUID> [--scope <Household ID>]']
-    : []),
+  'nive merchant add|edit|archive|restore|merge|link|unlink|apply --request-id <UUID> [--scope <Household ID>]',
 ].join('\n');
 
 const options = {
@@ -75,10 +77,6 @@ export function parseMerchantArgs(args: string[]): { scopeId?: string; command: 
   const [action = 'list', ...rest] = args;
   const read = action === 'list' || action === 'show' || action === 'review';
 
-  if (!read) {
-    requireMerchantWrites();
-  }
-
   let values: Values;
 
   try {
@@ -120,9 +118,13 @@ function parseWrite(action: string, values: Values) {
         links: [{ expenseId: values.expense, merchantId: action === 'link' ? merchantId : null }],
       };
       break;
-    case 'apply':
-      change = { kind: 'link', links: jsonData(values.data) };
+    case 'apply': {
+      const links = jsonData(values.data);
+
+      requireMerchantLinkLimit(links);
+      change = { kind: 'link', links };
       break;
+    }
     default:
       throw new InvalidFinanceInput('command');
   }

@@ -2,11 +2,9 @@ import { movementKind } from './household-movements';
 import { ledgerMovement, parseLedger, reviseMovement, type Ledger } from './ledger';
 import {
   changeMerchants,
-  merchantWritesEnabled,
   merchantExpenseMatch,
   merchantMatcher,
   type MerchantIssuer,
-  requireMerchantWrites,
   requireMerchant,
   type MerchantChange,
   type MerchantExpense,
@@ -96,27 +94,6 @@ export function personalMerchantExpenses(ledger: Ledger): MerchantExpense[] {
   });
 }
 
-export function requirePersonalMerchantWrite(before: Ledger | undefined, after: Ledger) {
-  if (merchantWritesEnabled) {
-    return;
-  }
-
-  const fields = (ledger: Ledger | undefined) => [
-    ledger?.merchants ?? [],
-    ledger?.merchantRequests ?? [],
-    ledger?.pendingCfdi?.flatMap(({ uuid, merchantIssuer }) => (merchantIssuer ? [[uuid, merchantIssuer]] : [])) ?? [],
-    ledger?.movements.flatMap(({ id, movement, merchantIssuer }) =>
-      movement.kind === 'expense' && (movement.merchantId || merchantIssuer)
-        ? [[id, movement.merchantId, merchantIssuer]]
-        : [],
-    ) ?? [],
-  ];
-
-  if (JSON.stringify(fields(before)) !== JSON.stringify(fields(after))) {
-    requireMerchantWrites();
-  }
-}
-
 export function retainPersonalMerchantIssuer(
   ledger: Ledger,
   expenseId: string,
@@ -149,7 +126,7 @@ export function retainSettledMerchantIssuer(
   movementId: string | undefined,
   issuer: MerchantIssuer | undefined,
 ): Ledger {
-  if (!movementId || !issuer || !merchantWritesEnabled || !ledger.merchants?.length) {
+  if (!movementId || !issuer || !ledger.merchants?.length) {
     return ledger;
   }
 

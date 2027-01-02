@@ -197,6 +197,8 @@ export class LedgerChanges {
     }
   }
 
+  readonly volatileWrite = () => this.resource.volatileWrite?.() ?? false;
+
   private async commit(
     ledger: Ledger,
     operation: FinanceOperation,

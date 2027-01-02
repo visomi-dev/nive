@@ -119,7 +119,7 @@ it('rejects invitations and approvals beyond the existing signed history limit',
   await expect(owner.call(`${beforeLimit!.path}/approve`, 'POST', lastApproval)).resolves.toMatchObject(capped);
 }, 60_000);
 
-it('rejects sharing of legacy scopes with another object and bounds pending invitations', async () => {
+it('bounds pending invitations and rejects invitations outside a Household', async () => {
   const room = await household();
   const { access, owner, target } = room;
   const personal = await owner.call('/vault/workspaces/setup', 'POST', {});
@@ -146,23 +146,5 @@ it('rejects sharing of legacy scopes with another object and bounds pending invi
   await expect(owner.call(`${access}/invites`, 'POST', { email: inviteEmail })).resolves.toMatchObject({
     status: 429,
     body: { error: 'household_invite_quota' },
-  });
-
-  // Slice 1's generic scope accepted other object IDs. Even a tombstone keeps that identity in history.
-  await resource.db.insert(vaultSchema.opaqueUnits).values({
-    ...target,
-    domain: 'private-resources',
-    id: randomUUID(),
-    revision: 1,
-    generation: 1,
-    cursor: 1,
-    checkpoint: digest('synthetic legacy object'),
-    bytes: 0,
-    tombstone: true,
-  });
-
-  await expect(owner.call(`${access}/invites`, 'POST', { email: inviteEmail })).resolves.toMatchObject({
-    status: 409,
-    body: { error: 'household_history_unshareable' },
   });
 });

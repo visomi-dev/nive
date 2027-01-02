@@ -123,7 +123,9 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
             !/^nive_(set_account_balance|set_account_profile|rename_account|archive_account|void_transaction)$/.test(
               name,
             ) &&
-            !/^nive_(list_merchants|get_merchant|review_merchant_matches)$/.test(name) &&
+            !/^nive_(list_merchants|get_merchant|review_merchant_matches|create_merchant|edit_merchant|archive_merchant|restore_merchant|merge_merchants|link_expense_merchant|unlink_expense_merchant|apply_merchant_matches)$/.test(
+              name,
+            ) &&
             name !== 'nive_item_history' &&
             name !== 'nive_household_item_history' &&
             !/^nive_(spending|list_months|transaction_source|transaction_history|household_spending|household_months|household_members|(?:household_)?shopping_comparison)$/.test(

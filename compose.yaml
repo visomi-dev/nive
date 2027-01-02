@@ -100,7 +100,6 @@ services:
       - AUTH_ORIGIN
       - WEB_PUSH_PUBLIC_KEY=${WEB_PUSH_PUBLIC_KEY:-}
       - WEB_PUSH_PRIVATE_KEY=${WEB_PUSH_PRIVATE_KEY:-}
-      - PAYMENT_REMINDERS=${PAYMENT_REMINDERS:-off}
       - VAULT_SPACE_WARNING=${VAULT_SPACE_WARNING-off}
       - VAULT_HISTORY_CLEANUP=${VAULT_HISTORY_CLEANUP-off}
       - SESSION_SECRET=${SESSION_SECRET:?Set a high-entropy SESSION_SECRET of at least 32 bytes}
@@ -156,7 +155,6 @@ services:
       args:
         APP_NAME: jobs-worker
     environment:
-      PAYMENT_REMINDERS: ${PAYMENT_REMINDERS:-off}
       WEB_PUSH_PUBLIC_KEY: ${WEB_PUSH_PUBLIC_KEY:-}
       WEB_PUSH_PRIVATE_KEY: ${WEB_PUSH_PRIVATE_KEY:-}
       DATABASE_URL: ${APP_DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-local-development-only}@postgres:5432/${POSTGRES_DB:-visomi}}

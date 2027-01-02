@@ -1,5 +1,6 @@
 import {
   currency,
+  maxMerchantLinks,
   merchant,
   merchantChange,
   merchantMatchReason,
@@ -40,6 +41,12 @@ export const writeMerchantCommand = z.strictObject({
 });
 export type MerchantCommand = z.infer<typeof readMerchantCommand | typeof writeMerchantCommand>;
 export type MerchantRead = z.infer<typeof merchantRead>;
+
+export function requireMerchantLinkLimit(links: unknown) {
+  if (Array.isArray(links) && links.length > maxMerchantLinks) {
+    throw new Error('merchant_link_limit');
+  }
+}
 
 const summary = merchantReportTotals.omit({ months: true, items: true });
 const publicMerchant = merchant.omit({ identifications: true }).extend({

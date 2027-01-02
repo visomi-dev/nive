@@ -1,4 +1,3 @@
-import { merchantShortcut } from './support/merchant-options';
 import { openOverviewShortcuts } from './support/more-options';
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import { createLedgerAccount, seedLedgerMovement, setupPersonalVault, vaultSync } from './support/ledger';
@@ -84,7 +83,7 @@ test('opens Personal charts, selects a month and reopens the chart', { tag: '@pe
 
   const shortcuts = overviewMenu.getByRole('link');
 
-  const labels = ['Budget', 'Goals', 'Debts', 'Charts', 'Shopping', ...merchantShortcut.labels];
+  const labels = ['Budget', 'Goals', 'Debts', 'Charts', 'Shopping', 'Merchants'];
 
   await expect(shortcuts).toHaveText(labels);
 

@@ -2,7 +2,6 @@ import { randomBytes, randomUUID } from 'node:crypto';
 
 import {
   householdDirectorySchema,
-  householdLedgerObjectId,
   householdParticipantsBody,
   householdParticipantsSchema,
   householdSelfSchema,
@@ -35,7 +34,7 @@ import { householdDomain, type HouseholdEnrollmentStep } from './contracts';
 import { removeHouseholdMember, reviewHouseholdRemoval, setHouseholdRole } from './members';
 import { deny, scopeInvites, verifiedEmail } from './scope';
 
-const { householdInvites: invites, opaqueUnits } = vaultSchema;
+const { householdInvites: invites } = vaultSchema;
 const { memberships, grants, scopes } = persistenceSchema;
 const changed = { changed: true } as const;
 const now = sql`clock_timestamp()`;
@@ -67,33 +66,6 @@ function requireProof(row: Invite): DeviceProof {
   }
 
   return proof;
-}
-
-async function allowNewEnrollment(context: InviteScope, key: KeyDomain, householdBlocks: boolean) {
-  await requireHouseholdHistoryCapacity(context, key);
-
-  if (householdBlocks) {
-    return;
-  }
-
-  const { target, tx } = context;
-  const [otherUnit] = await tx
-    .select({ id: opaqueUnits.id })
-    .from(opaqueUnits)
-    .where(
-      and(
-        eq(opaqueUnits.tenantId, target.tenantId),
-        eq(opaqueUnits.scopeId, target.scopeId),
-        eq(opaqueUnits.domain, householdDomain),
-        ne(opaqueUnits.id, householdLedgerObjectId),
-      ),
-    )
-    .limit(1);
-
-  // Existing authenticated cursor chains must replay intact. Their scope key covers every object.
-  if (otherUnit) {
-    throw new HttpError(409, 'household_history_unshareable');
-  }
 }
 
 async function relay(tx: Transaction, row: Invite, message?: PairingCodeMessage) {
@@ -229,7 +201,7 @@ export class HouseholdVault {
     return this.admin(actor, target, async (context) => {
       const { key, registry } = await this.registry(context);
 
-      await allowNewEnrollment(context, key, this.access.householdBlocks);
+      await requireHouseholdHistoryCapacity(context, key);
 
       this.requireReady(registry.phase);
 
@@ -318,7 +290,7 @@ export class HouseholdVault {
       const context = { tx, target, tenant, scope, ancestry: [scope] };
       const { key, registry } = await this.registry(context);
 
-      await allowNewEnrollment(context, key, this.access.householdBlocks);
+      await requireHouseholdHistoryCapacity(context, key);
 
       this.requireReady(registry.phase);
 
@@ -507,7 +479,7 @@ export class HouseholdVault {
     const { tx, target } = context;
     const { key, registry } = await this.registry(context);
 
-    await allowNewEnrollment(context, key, this.access.householdBlocks);
+    await requireHouseholdHistoryCapacity(context, key);
 
     this.requireReady(registry.phase);
     const [row] = await tx

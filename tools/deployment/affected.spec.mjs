@@ -39,12 +39,10 @@ test('declares a private reminder worker sharing the gateway source and Web Push
     sleepApplication: false,
   });
   assert.deepEqual(gateway.deploy.preDeployCommand, ['node libs/backend/db/tools/migrate.mjs']);
-  assert.deepEqual(gateway.variables.PAYMENT_REMINDERS, { type: 'literal', value: 'on' });
   assert.deepEqual(gateway.variables.WEB_PUSH_PUBLIC_KEY, { type: 'preserve' });
   assert.deepEqual(gateway.variables.WEB_PUSH_PRIVATE_KEY, { type: 'preserve' });
   assert.deepEqual(worker.variables, {
     APP_NAME: { type: 'literal', value: 'jobs-worker' },
-    PAYMENT_REMINDERS: { type: 'literal', value: 'on' },
     DATABASE_URL: { type: 'reference', resource: 'service.Postgres', output: 'DATABASE_URL' },
     WEB_PUSH_PUBLIC_KEY: { type: 'reference', resource: 'service.web-gateway', output: 'WEB_PUSH_PUBLIC_KEY' },
     WEB_PUSH_PRIVATE_KEY: { type: 'reference', resource: 'service.web-gateway', output: 'WEB_PUSH_PRIVATE_KEY' },

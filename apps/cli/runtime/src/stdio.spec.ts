@@ -10,6 +10,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { expect, it, vi } from 'vitest';
 
+import { merchantToolDefinitions } from './merchant-mcp';
 import { VaultAgent } from './vault-agent';
 import { vaultCommand } from './vault-protocol';
 import { startVaultSocket } from './vault-socket';
@@ -60,7 +61,8 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       expect(copy.normalize('NFKD').replaceAll(/\p{M}/gu, ''), surface).not.toMatch(/synthetic|sintetic/i);
     }
 
-    expect(available.tools.map((tool) => tool.name).sort()).toEqual([
+    const names = [
+      ...merchantToolDefinitions.map((tool) => tool.name),
       'nive_add_account',
       'nive_add_goal',
       'nive_add_transaction',
@@ -72,7 +74,6 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_daily_summary',
       'nive_discard_pending_changes',
       'nive_edit_transaction',
-      'nive_get_merchant',
       'nive_household_account_add',
       'nive_household_account_archive',
       'nive_household_account_edit',
@@ -123,7 +124,6 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_list_budgets',
       'nive_list_debts',
       'nive_list_goals',
-      'nive_list_merchants',
       'nive_list_months',
       'nive_list_payment_reminders',
       'nive_list_shopping',
@@ -142,7 +142,6 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_record_valuation',
       'nive_remove_payment_reminder',
       'nive_rename_account',
-      'nive_review_merchant_matches',
       'nive_sat_import',
       'nive_save_payment_reminder',
       'nive_set_account_balance',
@@ -159,7 +158,9 @@ it('serves signed-vault tools and MCP App resources over official stdio', async 
       'nive_update_shopping_list',
       'nive_vault_status',
       'nive_void_transaction',
-    ]);
+    ];
+
+    expect(available.tools.map((tool) => tool.name).sort()).toEqual(names.sort());
 
     for (const name of [
       'nive_household_members',

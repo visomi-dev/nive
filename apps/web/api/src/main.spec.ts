@@ -69,7 +69,6 @@ beforeEach(() => {
   vi.stubEnv('DATABASE_URL', '');
   vi.stubEnv('REALTIME_REDIS_URL', '');
   vi.stubEnv('AUTH_TRUST_PROXY', '');
-  vi.stubEnv('PAYMENT_REMINDERS', '');
   vi.stubEnv('SITE_ORIGIN', undefined);
   boundary.webPushConfig.mockReset().mockReturnValue(undefined);
   boundary.createBackupObjects.mockReturnValue(undefined);
@@ -108,21 +107,6 @@ afterEach(() => {
 });
 
 describe('API executable lifecycle', () => {
-  it('passes payment reminder availability to the application', async () => {
-    const webPush = { subject: 'https://example.test', publicKey: 'synthetic-public', privateKey: 'synthetic-private' };
-
-    vi.stubEnv('PAYMENT_REMINDERS', 'on');
-    boundary.webPushConfig.mockReturnValue(webPush);
-
-    await import('./main');
-
-    expect(boundary.createApp).toHaveBeenCalledExactlyOnceWith({
-      observability: boundary.observability,
-      paymentReminders: true,
-      webPush,
-    });
-  });
-
   it('passes private backup storage to the application and closes it on shutdown', async () => {
     const backupObjects = { close: vi.fn() };
 
@@ -247,7 +231,7 @@ describe('API executable lifecycle', () => {
     );
     expect(boundary.webPushConfig).toHaveBeenCalledExactlyOnceWith(process.env, undefined);
     expect(boundary.createApp.mock.calls).toStrictEqual([
-      [{ observability: boundary.observability, webPush: undefined, paymentReminders: false }],
+      [{ observability: boundary.observability, webPush: undefined }],
     ]);
     expect(boundary.createServer).toHaveBeenCalledWith('synthetic-app');
     expect(boundary.server.listen).toHaveBeenCalledWith(3456, '127.0.0.1', expect.any(Function));
@@ -270,7 +254,6 @@ describe('API executable lifecycle', () => {
     expect(boundary.createApp).toHaveBeenCalledExactlyOnceWith({
       observability: boundary.observability,
       webPush,
-      paymentReminders: false,
     });
   });
 

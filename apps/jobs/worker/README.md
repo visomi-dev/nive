@@ -6,6 +6,13 @@ process per claimed lease to run the scripted agent. Assistant jobs remain opt-i
 in development and test. The worker build emits `assistant-child.js` beside
 `main.js`, and the runtime image copies the whole build directory.
 
+## Payment reminders
+
+Supply the same Web Push key pair as the gateway or standalone API, along with
+the worker's PostgreSQL connection. The worker checks the database connection
+before starting delivery. Without keys it runs any configured assistant or
+document jobs and exits cleanly if it has no work.
+
 ## Assistant process
 
 The child has an empty environment and one private IPC socket. Its standard

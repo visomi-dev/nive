@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-import { localCalendarDate, merchantWritesEnabled } from '@nive/finance';
+import { localCalendarDate } from '@nive/finance';
 import type { BrowserContext, Locator, Page } from '@playwright/test';
 
 import { authClientHeaders, expect, signup, test, waitForRequestWindow } from './support/fixtures';
@@ -20,7 +20,6 @@ const locale = captureDir ? 'es' : 'en';
 const pin = householdPin;
 const first = 'Mercado Aurora';
 const next = 'Pan del Cometa';
-const unlinked = 'Taller Rueda Nube';
 const copyNote = 'Despensa de prueba';
 const word = (en: string, es: string) => (locale === 'es' ? es : en);
 const merchants = word('Merchants', 'Comercios');
@@ -75,6 +74,12 @@ async function capture(
   await waitForRequestWindow(16);
 }
 
+async function capturePhone(page: Page, scene: string) {
+  await capture(page, scene);
+
+  await capture(page, scene, 390, 'dark');
+}
+
 async function personalSetup(page: Page) {
   const account = await signup(page);
 
@@ -106,7 +111,7 @@ async function enterSpace(page: Page, space: 'personal' | 'household', reload = 
     await primary.getByRole('link', exact(label)).click();
   }
 
-  const key = page.getByLabel(word('Your PIN', 'Tu PIN'), { exact: true });
+  const key = page.getByLabel(word('Your PIN', 'Tu PIN'), { exact: true }).and(page.locator('input:enabled'));
 
   await expect(ready.or(key).filter({ visible: true })).toBeVisible();
 
@@ -132,10 +137,18 @@ async function openDirectory(page: Page, space: 'personal' | 'household', menuCa
   await expect(directory(page).getByRole('heading', exact(merchants))).toBeVisible();
 }
 
-async function addMerchant(page: Page, name: string, alias?: string) {
+async function addMerchant(page: Page, name: string, alias?: string, space?: 'personal' | 'household') {
   await directory(page).getByRole('link', exact(add)).click();
 
-  await directory(page).getByLabel(word('Name', 'Nombre'), { exact: true }).fill(name);
+  const nameField = directory(page).getByLabel(word('Name', 'Nombre'), { exact: true });
+
+  if (space) {
+    await expect(nameField).toBeVisible();
+
+    await capturePhone(page, `${space}-create`);
+  }
+
+  await nameField.fill(name);
 
   if (alias) {
     await page.getByRole('button', exact(word('Add another name', 'Agregar otro nombre'))).click();
@@ -146,6 +159,10 @@ async function addMerchant(page: Page, name: string, alias?: string) {
   await page.getByRole('button', exact(saveMerchant)).click();
 
   await expect(directory(page).getByRole('heading', exact(name))).toBeVisible();
+
+  if (space) {
+    await capturePhone(page, `${space}-detail`);
+  }
 
   expect(new URL(page.url()).pathname).toMatch(/\/merchants\/detail$/);
   expect(new URL(page.url()).search).toBe('');
@@ -303,283 +320,255 @@ async function householdSetup(page: Page) {
   }
 }
 
-async function expectDirectoryHidden(page: Page, space: 'personal' | 'household') {
-  const menu = await openOverviewShortcuts(page, space);
+test('opens and maintains Personal merchants', { tag: '@personal' }, async ({ page }) => {
+  await personalSetup(page);
 
-  await expect(menu.getByRole('link', exact(merchants))).toHaveCount(0);
+  await addSecondCurrency(page);
 
-  await page.keyboard.press('Escape');
+  await enterSpace(page, 'personal', locale === 'es');
 
-  await navigateWithinVault(page, url(`${space}/merchants`));
+  await openDirectory(page, 'personal', '01-menu-personal');
 
-  await expect(page).toHaveURL(url(space));
-}
+  await capturePhone(page, 'personal-empty');
 
-if (merchantWritesEnabled) {
-  test('opens and maintains Personal merchants', { tag: '@personal' }, async ({ page }) => {
-    await personalSetup(page);
+  await addMerchant(page, first, 'Aurora abarrotes', 'personal');
 
-    await addSecondCurrency(page);
+  await directory(page)
+    .getByRole('link', exact(word('Edit', 'Editar')))
+    .click();
 
-    await enterSpace(page, 'personal', locale === 'es');
+  await directory(page).locator('app-merchant-editor summary').click();
 
-    await openDirectory(page, 'personal', '01-menu-personal');
+  await page.getByRole('button', exact(word('Add identification', 'Agregar identificación'))).click();
 
-    await addMerchant(page, first, 'Aurora abarrotes');
+  await page.getByLabel(word('Number', 'Número'), { exact: true }).fill('ABC010101AB1');
 
-    await directory(page)
-      .getByRole('link', exact(word('Edit', 'Editar')))
-      .click();
+  await capture(page, '05-editar');
 
-    await directory(page).locator('app-merchant-editor summary').click();
+  await page.getByRole('button', exact(saveMerchant)).click();
 
-    await page.getByRole('button', exact(word('Add identification', 'Agregar identificación'))).click();
+  await expect(directory(page).getByRole('heading', exact(first))).toBeVisible();
 
-    await page.getByLabel(word('Number', 'Número'), { exact: true }).fill('ABC010101AB1');
+  await enterSpace(page, 'personal', true);
 
-    await capture(page, '05-editar');
+  await openDirectory(page, 'personal');
 
-    await page.getByRole('button', exact(saveMerchant)).click();
+  await expect(merchantRow(page, first)).toBeVisible();
 
-    await expect(directory(page).getByRole('heading', exact(first))).toBeVisible();
+  const form = await personalExpense(page, copyNote);
 
-    await enterSpace(page, 'personal', true);
+  await expect(expenseMerchant(page).getByRole('button', { name: new RegExp(add) })).toBeVisible();
 
+  await form.getByText(word('Change note, account or date', 'Cambiar nota, cuenta o fecha'), { exact: true }).click();
+
+  await capture(page, '06-agregar-gasto');
+
+  const dialog = await picker(page, 'Aurora abarrotes', true);
+
+  await capturePhone(page, 'personal-link');
+
+  await dialog.getByRole('button', exact(first)).press('Enter');
+
+  const items = form.locator('app-expense-items-editor');
+
+  await items
+    .locator('summary')
+    .filter({ hasText: word('Break down expense', 'Desglosar gasto') })
+    .click();
+
+  await items.getByRole('button', exact(word('Add item', 'Agregar artículo'))).click();
+
+  await items.getByLabel(word('Item name', 'Nombre del artículo'), { exact: true }).fill('Café molido');
+
+  await items.getByLabel(word('Item amount', 'Monto del artículo'), { exact: true }).fill('12.50');
+
+  await savePersonal(page, form);
+
+  await page.getByRole('link', { name: new RegExp(copyNote) }).click();
+
+  const edit = await openMoreOptions(page);
+
+  await edit.getByRole('button', exact(word('Edit', 'Editar'))).click();
+
+  await expect(expenseMerchant(page)).toContainText(first);
+
+  const adding = await picker(page, next);
+
+  await capture(page, '07-elegir');
+
+  await adding.getByRole('button', { name: new RegExp(next) }).press('Enter');
+
+  await form.getByRole('button', exact(word('Save changes', 'Guardar cambios'))).click();
+
+  await expect(page).toHaveURL(/\/personal\/movements\/detail#/);
+
+  await personalExpense(page, first);
+
+  await expect(expenseMerchant(page)).toContainText(word(`Is this from ${first}?`, `¿Es de ${first}?`));
+
+  await expenseMerchant(page)
+    .getByRole('button', exact(word('Not now', 'Ahora no')))
+    .click();
+
+  await savePersonal(page, form);
+
+  await enterSpace(page, 'personal');
+
+  await openDirectory(page, 'personal');
+
+  await selectCurrency(page, 'USD');
+
+  await expect(merchantRow(page, next)).toContainText(word('0 purchases', '0 compras'));
+
+  await selectCurrency(page, 'MXN');
+
+  await expect(merchantRow(page, next)).toContainText(word('1 purchase', '1 compra'));
+
+  await seedMerchantCapture(page, 'personal');
+
+  await merchantRow(page, next).click();
+
+  await archive(page, next);
+
+  await directory(page).getByRole('link', exact(merchants)).click();
+
+  await expect(merchantRow(page, next)).toContainText(word('Archived', 'Archivado'));
+
+  await stepCapturePeriod(page, 'previous');
+
+  await capture(page, '03-lista');
+
+  await capture(page, '03-lista', 320);
+
+  await capture(page, '03-lista', 1280);
+
+  await capture(page, '03-lista', 390, 'dark');
+
+  await merchantRow(page, next).click();
+
+  await expect(directory(page).getByText('Café molido', { exact: true })).toBeVisible();
+
+  await capture(page, '04-detalle');
+
+  await capture(page, '04-detalle', 1280);
+
+  await capture(page, '04-detalle', 390, 'dark');
+
+  await stepCapturePeriod(page, 'next');
+
+  await directory(page)
+    .locator('summary')
+    .filter({ hasText: word('Merge merchants', 'Unir comercios') })
+    .click();
+
+  await page.getByLabel(word('Keep this merchant', 'Conservar este comercio')).selectOption({ label: first });
+
+  await page.getByRole('button', exact(word('Review merge', 'Revisar unión'))).click();
+
+  const confirmation = page.getByRole('dialog', exact(word(`Merge into ${first}?`, `¿Unir con ${first}?`)));
+
+  await expect(confirmation).toBeVisible();
+
+  await capture(page, '12-unir');
+
+  await confirmation.getByRole('button', exact(word('Merge merchants', 'Unir comercios'))).click();
+
+  await expect(directory(page).getByRole('heading', exact(first))).toBeVisible();
+
+  await enterSpace(page, 'personal');
+
+  await page.context().setOffline(true);
+
+  try {
     await openDirectory(page, 'personal');
 
-    await expect(merchantRow(page, first)).toBeVisible();
+    await expect(merchantRow(page, first)).toContainText(word('1 purchase', '1 compra'));
+  } finally {
+    await page.context().setOffline(false);
+  }
+});
 
-    const form = await personalExpense(page, copyNote);
+test('opens and maintains Household merchants', { tag: ['@household', '@personal'] }, async ({ page }) => {
+  await householdSetup(page);
 
-    await expect(expenseMerchant(page).getByRole('button', { name: new RegExp(add) })).toBeVisible();
+  await openDirectory(page, 'household', '02-menu-hogar');
 
-    await form.getByText(word('Change note, account or date', 'Cambiar nota, cuenta o fecha'), { exact: true }).click();
+  await capturePhone(page, 'household-empty');
 
-    await capture(page, '06-agregar-gasto');
+  const save = page.getByRole('button', exact(word('Save transaction', 'Guardar movimiento')));
 
-    const dialog = await picker(page, 'Aurora abarrotes', true);
+  await householdExpense(page, first);
 
-    await dialog.getByRole('button', exact(first)).press('Enter');
+  await saveHousehold(page, save);
 
-    const items = form.locator('app-expense-items-editor');
+  await enterSpace(page, 'household');
 
-    await items
-      .locator('summary')
-      .filter({ hasText: word('Break down expense', 'Desglosar gasto') })
-      .click();
+  await openDirectory(page, 'household');
 
-    await items.getByRole('button', exact(word('Add item', 'Agregar artículo'))).click();
+  await addMerchant(page, first, 'Compra familiar', 'household');
 
-    await items.getByLabel(word('Item name', 'Nombre del artículo'), { exact: true }).fill('Café molido');
+  await householdExpense(page, 'Compra familiar');
 
-    await items.getByLabel(word('Item amount', 'Monto del artículo'), { exact: true }).fill('12.50');
+  await expect(expenseMerchant(page)).toContainText(word(`Is this from ${first}?`, `¿Es de ${first}?`));
 
-    await savePersonal(page, form);
+  await capture(page, '09-sugerencia', 390, 'light', expenseMerchant(page).getByRole('region'));
 
-    await page.getByRole('link', { name: new RegExp(copyNote) }).click();
+  const pickFirst = await picker(page, 'Compra familiar', true);
 
-    const edit = await openMoreOptions(page);
+  await capturePhone(page, 'household-link');
 
-    await edit.getByRole('button', exact(word('Edit', 'Editar'))).click();
+  await pickFirst.getByRole('button', exact(first)).press('Enter');
 
-    await expect(expenseMerchant(page)).toContainText(first);
+  await saveHousehold(page, save);
 
-    const adding = await picker(page, next);
+  const expense = page.getByRole('link', { name: /^Compra familiar/ });
 
-    await capture(page, '07-elegir');
+  await expense.click();
 
-    await adding.getByRole('button', { name: new RegExp(next) }).press('Enter');
+  const editOptions = await openMoreOptions(page);
 
-    await form.getByRole('button', exact(word('Save changes', 'Guardar cambios'))).click();
+  await editOptions.getByRole('link', exact(word('Edit', 'Editar'))).click();
 
-    await expect(page).toHaveURL(/\/personal\/movements\/detail#/);
+  await expect(expenseMerchant(page)).toContainText(first);
 
-    await personalExpense(page, first);
+  const remove = await picker(page, first);
 
-    await expect(expenseMerchant(page)).toContainText(word(`Is this from ${first}?`, `¿Es de ${first}?`));
+  await remove.getByRole('button', exact(word('Remove merchant', 'Quitar comercio'))).click();
 
-    await expenseMerchant(page)
-      .getByRole('button', exact(word('Not now', 'Ahora no')))
-      .click();
+  await saveHousehold(page, save);
 
-    await savePersonal(page, form);
+  await enterSpace(page, 'household');
 
-    await enterSpace(page, 'personal');
+  await openDirectory(page, 'household');
 
-    await openDirectory(page, 'personal');
+  await seedMerchantCapture(page, 'household');
 
-    await selectCurrency(page, 'USD');
+  await reviewUnlinked(page, first, word('2 purchases', '2 compras'));
 
-    await expect(merchantRow(page, next)).toContainText(word('0 purchases', '0 compras'));
+  await directory(page).getByRole('link', exact(merchants)).click();
 
-    await selectCurrency(page, 'MXN');
+  await expect(merchantRow(page, first)).toContainText(word('2 purchases', '2 compras'));
 
-    await expect(merchantRow(page, next)).toContainText(word('1 purchase', '1 compra'));
+  await stepCapturePeriod(page, 'previous');
 
-    await seedMerchantCapture(page, 'personal');
+  await capture(page, '14-comercios-hogar');
 
-    await merchantRow(page, next).click();
+  await stepCapturePeriod(page, 'next');
 
-    await archive(page, next);
+  await page.context().setOffline(true);
 
-    await directory(page).getByRole('link', exact(merchants)).click();
+  try {
+    await expect(directory(page)).toBeHidden();
+  } finally {
+    await page.context().setOffline(false);
+  }
 
-    await expect(merchantRow(page, next)).toContainText(word('Archived', 'Archivado'));
+  await enterSpace(page, 'household', true);
 
-    await stepCapturePeriod(page, 'previous');
+  await openDirectory(page, 'household');
 
-    await capture(page, '03-lista');
-
-    await capture(page, '03-lista', 320);
-
-    await capture(page, '03-lista', 1280);
-
-    await capture(page, '03-lista', 390, 'dark');
-
-    await merchantRow(page, next).click();
-
-    await expect(directory(page).getByText('Café molido', { exact: true })).toBeVisible();
-
-    await capture(page, '04-detalle');
-
-    await capture(page, '04-detalle', 1280);
-
-    await capture(page, '04-detalle', 390, 'dark');
-
-    await stepCapturePeriod(page, 'next');
-
-    await directory(page)
-      .locator('summary')
-      .filter({ hasText: word('Merge merchants', 'Unir comercios') })
-      .click();
-
-    await page.getByLabel(word('Keep this merchant', 'Conservar este comercio')).selectOption({ label: first });
-
-    await page.getByRole('button', exact(word('Review merge', 'Revisar unión'))).click();
-
-    const confirmation = page.getByRole('dialog', exact(word(`Merge into ${first}?`, `¿Unir con ${first}?`)));
-
-    await expect(confirmation).toBeVisible();
-
-    await capture(page, '12-unir');
-
-    await confirmation.getByRole('button', exact(word('Merge merchants', 'Unir comercios'))).click();
-
-    await expect(directory(page).getByRole('heading', exact(first))).toBeVisible();
-
-    await enterSpace(page, 'personal');
-
-    await page.context().setOffline(true);
-
-    try {
-      await openDirectory(page, 'personal');
-
-      await expect(merchantRow(page, first)).toContainText(word('1 purchase', '1 compra'));
-    } finally {
-      await page.context().setOffline(false);
-    }
-  });
-
-  test('opens and maintains Household merchants', { tag: ['@household', '@personal'] }, async ({ page }) => {
-    await householdSetup(page);
-
-    await openDirectory(page, 'household', '02-menu-hogar');
-
-    const save = page.getByRole('button', exact(word('Save transaction', 'Guardar movimiento')));
-
-    await householdExpense(page, first);
-
-    await saveHousehold(page, save);
-
-    await enterSpace(page, 'household');
-
-    await openDirectory(page, 'household');
-
-    await addMerchant(page, first, 'Compra familiar');
-
-    await householdExpense(page, 'Compra familiar');
-
-    await expect(expenseMerchant(page)).toContainText(word(`Is this from ${first}?`, `¿Es de ${first}?`));
-
-    await capture(page, '09-sugerencia', 390, 'light', expenseMerchant(page).getByRole('region'));
-
-    const pickFirst = await picker(page, 'Compra familiar', true);
-
-    await pickFirst.getByRole('button', exact(first)).press('Enter');
-
-    await saveHousehold(page, save);
-
-    const expense = page.getByRole('link', { name: /^Compra familiar/ });
-
-    await expense.click();
-
-    const editOptions = await openMoreOptions(page);
-
-    await editOptions.getByRole('link', exact(word('Edit', 'Editar'))).click();
-
-    await expect(expenseMerchant(page)).toContainText(first);
-
-    const remove = await picker(page, first);
-
-    await remove.getByRole('button', exact(word('Remove merchant', 'Quitar comercio'))).click();
-
-    await saveHousehold(page, save);
-
-    await enterSpace(page, 'household');
-
-    await openDirectory(page, 'household');
-
-    await seedMerchantCapture(page, 'household');
-
-    await reviewUnlinked(page, first, word('2 purchases', '2 compras'));
-
-    await directory(page).getByRole('link', exact(merchants)).click();
-
-    await expect(merchantRow(page, first)).toContainText(word('2 purchases', '2 compras'));
-
-    await stepCapturePeriod(page, 'previous');
-
-    await capture(page, '14-comercios-hogar');
-
-    await stepCapturePeriod(page, 'next');
-
-    await page.context().setOffline(true);
-
-    try {
-      await expect(directory(page)).toBeHidden();
-    } finally {
-      await page.context().setOffline(false);
-    }
-
-    await enterSpace(page, 'household', true);
-
-    await openDirectory(page, 'household');
-
-    await expect(merchantRow(page, first)).toContainText(word('2 purchases', '2 compras'));
-  });
-} else {
-  test('hides Personal merchants when writes are disabled', { tag: '@personal' }, async ({ page }) => {
-    await personalSetup(page);
-
-    await enterSpace(page, 'personal');
-
-    await expectDirectoryHidden(page, 'personal');
-
-    await personalExpense(page, copyNote);
-
-    await expect(expenseMerchant(page)).toHaveCount(0);
-  });
-
-  test('hides Household merchants when writes are disabled', { tag: ['@household', '@personal'] }, async ({ page }) => {
-    await householdSetup(page);
-
-    await expectDirectoryHidden(page, 'household');
-
-    await householdExpense(page, unlinked);
-
-    await expect(expenseMerchant(page)).toHaveCount(0);
-  });
-}
+  await expect(merchantRow(page, first)).toContainText(word('2 purchases', '2 compras'));
+});
 
 async function linkCopySource(editor: Locator) {
   await editor
@@ -606,7 +595,7 @@ async function prepareCopy(page: Page) {
       amountMinor: '4250',
       date: localCalendarDate(),
     },
-    merchantWritesEnabled ? linkCopySource : undefined,
+    linkCopySource,
   );
 
   await householdHome(page);
@@ -617,11 +606,9 @@ async function prepareCopy(page: Page) {
     await enterSpace(page, 'household', true);
   }
 
-  if (merchantWritesEnabled) {
-    await openDirectory(page, 'household');
+  await openDirectory(page, 'household');
 
-    await addMerchant(page, first);
-  }
+  await addMerchant(page, first);
 
   return account;
 }
@@ -683,76 +670,52 @@ test.describe('copying a Personal expense', () => {
       await page.getByRole('link', { name: new RegExp(copyNote) }).click();
     });
 
-    if (merchantWritesEnabled) {
-      test(
-        'copies an expense with an explicit choice from Household merchants',
-        { tag: ['@household', '@personal'] },
-        async () => {
-          await openCopy(page);
+    test(
+      'copies an expense with an explicit choice from Household merchants',
+      { tag: ['@household', '@personal'] },
+      async () => {
+        await openCopy(page);
 
-          const choice = page.getByRole('combobox', exact(word('Household merchant', 'Comercio del Hogar')));
-          const submit = page.getByRole('button', exact(word('Share this expense', 'Compartir este gasto')));
+        const choice = page.getByRole('combobox', exact(word('Household merchant', 'Comercio del Hogar')));
+        const submit = page.getByRole('button', exact(word('Share this expense', 'Compartir este gasto')));
 
-          await expect(choice).toHaveValue('');
+        await expect(choice).toHaveValue('');
 
-          await expect(choice.getByRole('option', exact('Tienda Lucero'))).toHaveCount(0);
+        await expect(choice.getByRole('option', exact('Tienda Lucero'))).toHaveCount(0);
 
-          await expect(
-            page.getByText(
-              word(
-                'Merchant identification stays in Personal.',
-                'La identificación del comercio se queda en Personal.',
-              ),
-              { exact: true },
-            ),
-          ).toBeVisible();
+        await expect(
+          page.getByText(
+            word('Merchant identification stays in Personal.', 'La identificación del comercio se queda en Personal.'),
+            { exact: true },
+          ),
+        ).toBeVisible();
 
-          await expect(submit).toBeDisabled();
+        await expect(submit).toBeDisabled();
 
-          await choice.selectOption('new');
+        await choice.selectOption('new');
 
-          const name = page.getByRole('textbox', exact(word('Merchant name', 'Nombre del comercio')));
+        const name = page.getByRole('textbox', exact(word('Merchant name', 'Nombre del comercio')));
 
-          await expect(name).toHaveValue('');
+        await expect(name).toHaveValue('');
 
-          await expect(submit).toBeDisabled();
+        await expect(submit).toBeDisabled();
 
-          await choice.selectOption({ label: first });
+        await choice.selectOption({ label: first });
 
-          await capture(page, '13-compartir', 390, 'light', choice);
+        await capture(page, '13-compartir', 390, 'light', choice);
 
-          await expect(submit).toBeEnabled();
+        await expect(submit).toBeEnabled();
 
-          await submit.click();
+        await submit.click();
 
-          await page.waitForURL(/\/personal\/movements\/detail#/);
+        await page.waitForURL(/\/personal\/movements\/detail#/);
 
-          await enterSpace(page, 'household');
+        await enterSpace(page, 'household');
 
-          await openDirectory(page, 'household');
+        await openDirectory(page, 'household');
 
-          await expect(merchantRow(page, first)).toContainText(word('1 purchase', '1 compra'));
-        },
-      );
-    } else {
-      test(
-        'copies an expense without merchant controls when writes are disabled',
-        { tag: ['@household', '@personal'] },
-        async () => {
-          await openCopy(page);
-
-          const choice = page.getByRole('combobox', exact(word('Household merchant', 'Comercio del Hogar')));
-          const submit = page.getByRole('button', exact(word('Share this expense', 'Compartir este gasto')));
-
-          await expect(choice).toHaveCount(0);
-
-          await expect(submit).toBeEnabled();
-
-          await submit.click();
-
-          await page.waitForURL(/\/personal\/movements\/detail#/);
-        },
-      );
-    }
+        await expect(merchantRow(page, first)).toContainText(word('1 purchase', '1 compra'));
+      },
+    );
   });
 });

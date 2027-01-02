@@ -71,6 +71,7 @@ export class VaultPinResetAccess {
           const committed = await result.commit(pin);
 
           if (committed.status === 'committed') {
+            this.database.discardReplica?.(ownerId, committed.recipient.key);
             this.vault.dropWaitingFor(committed.recipient);
           }
 

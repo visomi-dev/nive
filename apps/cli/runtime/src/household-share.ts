@@ -1,11 +1,4 @@
-import {
-  canonicalFinanceInput,
-  ledgerAccount,
-  requireMerchantWrites,
-  safeTerminalText,
-  sha256,
-  type Ledger,
-} from '@nive/finance';
+import { canonicalFinanceInput, ledgerAccount, safeTerminalText, sha256, type Ledger } from '@nive/finance';
 import {
   checkHouseholdCopyCapacity,
   copyHouseholdEntries,
@@ -142,10 +135,6 @@ function prepareShare(
   }
 
   const { account, accountId, merchant } = input;
-
-  if (merchant) {
-    requireMerchantWrites();
-  }
 
   const merchantChoices = merchant ? new Map(input.movementIds.map((id) => [id, merchant])) : undefined;
   const labels = account ? new Map(input.movementIds.map((id) => [id, account])) : undefined;

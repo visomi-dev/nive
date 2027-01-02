@@ -36,6 +36,7 @@ import {
   removeHouseholdMember,
 } from './support/household';
 import { householdRemovalEvidence } from './support/household-removal-evidence';
+import { holdRotationKeyWrite } from './support/vault-recovery';
 
 const ownerPersonal = 'Synthetic owner’s personal cash';
 const memberPersonal = 'Synthetic member’s personal cash';
@@ -59,33 +60,6 @@ function deferred<T>() {
   });
 
   return { promise, resolve };
-}
-
-async function holdRotationKeyWrite(page: Page) {
-  await page.evaluate(() => {
-    const add = IDBObjectStore.prototype.add;
-
-    IDBObjectStore.prototype.add = function (this: IDBObjectStore, ...args: Parameters<typeof add>) {
-      const request = add.apply(this, args);
-
-      if (this.name === 'keys') {
-        IDBObjectStore.prototype.add = add;
-
-        const transaction = this.transaction;
-        const complete = transaction.oncomplete;
-
-        transaction.oncomplete = (event) => {
-          // The real transaction committed. Hold its notification to the tab's vault.
-          window.addEventListener('test-complete-rotation-key-write', () => complete?.call(transaction, event), {
-            once: true,
-          });
-          document.documentElement.dataset['rotationKeyStored'] = 'true';
-        };
-      }
-
-      return request;
-    };
-  });
 }
 
 async function leaveMembersDuringRotation(owner: Page, completeDuringClick: boolean) {
@@ -147,7 +121,7 @@ async function recoverPersonalWhenHouseholdNeedsAFile(
 
   await expect(page.getByText('Needs a recovery file or has no backup.', { exact: true })).toBeVisible();
 
-  await page.getByRole('link', { name: 'Unlock your vault', exact: true }).click();
+  await page.getByRole('link', { name: 'View my Personal vault', exact: true }).click();
 
   await expect(page.getByRole('link', { name: 'Open personal finances', exact: true })).toBeVisible();
 

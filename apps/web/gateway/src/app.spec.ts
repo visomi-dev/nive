@@ -57,15 +57,13 @@ function apiFixture(handler: RequestHandler = (request, response) => response.js
 }
 
 describe('gateway composition', () => {
-  it.each([false, true])('passes Web Push configuration and paymentReminders=%s to the compiled API', (optIn) => {
+  it('passes Web Push configuration to the compiled API', () => {
     const api = apiFixture();
     const webPush = { subject: 'https://example.test', publicKey: 'synthetic-public', privateKey: 'synthetic-private' };
 
-    createGatewayApp({ api, webPush, paymentReminders: optIn });
+    createGatewayApp({ api, webPush });
 
-    expect(api.createApp).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ webPush, paymentReminders: optIn }),
-    );
+    expect(api.createApp).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ webPush }));
   });
 
   it('serves disabled visitor configuration and mounts its optional gateway router', async () => {

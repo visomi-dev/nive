@@ -100,7 +100,8 @@ function spanishUrl(url: string) {
 }
 
 async function unlockSpanishComparison(page: Page) {
-  const pin = page.getByLabel('Tu PIN', { exact: true });
+  // The field is disabled while the vault opens, and may go away without asking for the PIN.
+  const pin = page.getByLabel('Tu PIN', { exact: true }).and(page.locator('input:enabled'));
   const heading = page.getByRole('heading', { name: '¿Qué cambió en esta compra?', exact: true });
 
   await expect(pin.or(heading).first()).toBeVisible(householdSync);
