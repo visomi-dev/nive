@@ -1,6 +1,8 @@
-import { Inflate, zipSync } from 'fflate';
+import { zipSync } from 'fflate';
 // @ts-expect-error saxen does not ship TypeScript declarations.
 import { Parser } from 'saxen';
+
+import { readZipDirectory } from './import-zip';
 
 export const maxWorkbookColumns = 64;
 const maxWorkbookCells = 256_000;
@@ -10,47 +12,6 @@ const maxExpandedBytes = 20 * 1024 * 1024;
 
 function invalid(): never {
   throw new Error('file_table_invalid');
-}
-
-function endOfDirectory(view: DataView) {
-  // A ZIP may end with a comment of up to 65,535 bytes.
-  for (let at = view.byteLength - 22; at >= Math.max(0, view.byteLength - 65_557); at--) {
-    if (view.getUint32(at, true) === 0x06054b50 && at + 22 + view.getUint16(at + 20, true) === view.byteLength) {
-      return at;
-    }
-  }
-
-  return invalid();
-}
-
-function extractEntry(data: Uint8Array, size: number, compression: number) {
-  if (compression === 0 && data.length === size) {
-    return data;
-  }
-
-  if (compression !== 8 || !data.length) {
-    return invalid();
-  }
-
-  let written = 0;
-  const output = new Uint8Array(size);
-  const inflater = new Inflate((chunk) => {
-    if (written + chunk.length > output.length) {
-      invalid();
-    }
-
-    output.set(chunk, written);
-    written += chunk.length;
-  });
-
-  // Bound the output produced between callbacks, even with a false size in the directory.
-  const chunkSize = 1024;
-
-  for (let offset = 0; offset < data.length; offset += chunkSize) {
-    inflater.push(data.subarray(offset, offset + chunkSize), offset + chunkSize >= data.length);
-  }
-
-  return written === size ? output : invalid();
 }
 
 function cellAddress(address: string, maxRows: number) {
@@ -213,68 +174,28 @@ function checkWorkbookXml(text: string, workbook: boolean, maxRows: number) {
   return { cells, gridCells: lastRow * lastColumn };
 }
 
-function readDirectory(view: DataView) {
-  const end = endOfDirectory(view);
-  const entries = view.getUint16(end + 10, true);
-  const directory = view.getUint32(end + 16, true);
-
-  if (
-    view.getUint32(end + 4, true) !== 0 ||
-    view.getUint16(end + 8, true) !== entries ||
-    entries > 256 ||
-    directory + view.getUint32(end + 12, true) !== end
-  ) {
-    return invalid();
-  }
-
-  return { end, entries, directory };
-}
-
 export function checkedWorkbookArchive(bytes: ArrayBuffer, maxRows: number): Uint8Array {
-  const view = new DataView(bytes);
-  const { end, entries, directory } = readDirectory(view);
   const decoder = new TextDecoder('utf-8', { fatal: true });
-  const files = new Map<string, Uint8Array>();
-  let expanded = 0;
-  let at = directory;
+  const names = new Set<string>();
+  const xmlFiles: [string, Uint8Array][] = [];
 
-  for (let index = 0; index < entries; index++) {
-    if (at + 46 > end || view.getUint32(at, true) !== 0x02014b50) {
-      return invalid();
+  try {
+    for (const entry of readZipDirectory(bytes, { entries: 256, expandedBytes: maxExpandedBytes })) {
+      if (names.has(entry.name)) {
+        return invalid();
+      }
+
+      names.add(entry.name);
+
+      const data = entry.read();
+
+      if (entry.name.endsWith('.xml') || entry.name.endsWith('.xml.rels')) {
+        xmlFiles.push([entry.name, data]);
+      }
     }
-
-    const compression = view.getUint16(at + 10, true);
-    const compressed = view.getUint32(at + 20, true);
-    const size = view.getUint32(at + 24, true);
-    const nameLength = view.getUint16(at + 28, true);
-    const local = view.getUint32(at + 42, true);
-    const nameStart = at + 46;
-    const nameEnd = nameStart + nameLength;
-
-    at = nameEnd + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
-
-    if (at > end || local + 30 > directory || view.getUint32(local, true) !== 0x04034b50) {
-      return invalid();
-    }
-
-    const name = decoder.decode(new Uint8Array(bytes, nameStart, nameLength));
-    const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
-
-    if (files.has(name) || start + compressed > directory || size > maxExpandedBytes - expanded) {
-      return invalid();
-    }
-
-    const data = extractEntry(new Uint8Array(bytes, start, compressed), size, compression);
-
-    expanded += data.byteLength;
-    files.set(name, data);
-  }
-
-  if (at !== end) {
+  } catch {
     return invalid();
   }
-
-  const xmlFiles = [...files].filter(([name]) => name.endsWith('.xml') || name.endsWith('.xml.rels'));
 
   let totalCells = 0;
   let totalGridCells = 0;

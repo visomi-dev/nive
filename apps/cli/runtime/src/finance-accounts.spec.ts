@@ -106,7 +106,13 @@ function fixture(currency: Currency = 'MXN') {
     put(parseLedger(next));
   });
 
-  const session: VaultLedgerSession = { api, custody, signal, load: async () => ({ membership, replica: vault }) };
+  const session: VaultLedgerSession = {
+    api,
+    custody,
+    signal,
+    intent: undefined,
+    load: async () => ({ membership, replica: vault }),
+  };
   const apply = (plan: ChangePlan, approve?: Approve) =>
     applyReviewedVaultPlan({ kind: 'apply-plan', plan }, session, approve);
   const invoke: CallPersonalVault = async (_directory, command, lifetime, onNotice) => {

@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { applyFinanceCommand, prepareImportCommand, writeFinanceCommand } from './finance-protocol';
 import { importHouseholdCommand, writeHouseholdCommand } from './household-protocol';
+import { linkInvoicesCommand } from './invoice-link-protocol';
 import { writeMerchantCommand } from './merchant-protocol';
 
 export const retainedCommand = z.discriminatedUnion('kind', [
@@ -13,6 +14,7 @@ export const retainedCommand = z.discriminatedUnion('kind', [
   writeHouseholdCommand,
   importHouseholdCommand,
   writeMerchantCommand,
+  linkInvoicesCommand,
 ]);
 
 export const changeCommands = [

@@ -9,21 +9,44 @@ import {
   type RuntimeImportBatch,
   type RuntimeImportPlan,
 } from './import-plan';
-import { importAccountReview, prepareVaultImport, reconcileVaultImport } from './vault-import';
+import { importAccountReview, prepareVaultImport, reconcileVaultImport, type ImportSnapshot } from './vault-import';
 import type { VaultLedger } from './vault-ledger';
+import { findInvoiceFolios } from './vault-ledger-queries';
 
 export async function prepareLedgerImport(
-  vault: VaultLedger,
+  vault: Pick<VaultLedger, 'readPersonalSnapshot' | 'writeObject'>,
   head: MembershipHead,
   batch: RuntimeImportBatch,
-  readOnly = false,
-  expectedOwnerRfc?: string | null,
+  {
+    readOnly,
+    expectedOwnerRfc,
+    rejectRecordedCfdi,
+    validate,
+  }: {
+    readOnly: boolean;
+    expectedOwnerRfc?: string | null;
+    rejectRecordedCfdi: boolean;
+    validate?: (snapshot: ImportSnapshot) => Promise<void>;
+  },
 ) {
   const snapshot = await vault.readPersonalSnapshot();
 
   if (expectedOwnerRfc !== undefined && expectedOwnerRfc !== (snapshot.ledger.ownerRfc ?? null)) {
     throw new Error('plan_changed');
   }
+
+  if (rejectRecordedCfdi) {
+    const folios = batch.groups.flatMap(({ rows }) =>
+      rows.flatMap(({ source }) => (source.format === 'cfdi' && source.reference ? [source.reference] : [])),
+    );
+
+    // The draft binds this snapshot's revision through to publication.
+    if (findInvoiceFolios(snapshot.ledger, folios).length) {
+      throw new Error('plan_changed');
+    }
+  }
+
+  await validate?.(snapshot);
 
   const prepared = await prepareVaultImport(snapshot, batch).catch(importAccountReview);
 

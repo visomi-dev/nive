@@ -249,8 +249,14 @@ export class VaultLedger {
     });
   }
 
-  prepareImport(head: MembershipHead, batch: RuntimeImportBatch, readOnly = false, expectedOwnerRfc?: string | null) {
-    return prepareLedgerImport(this, head, batch, readOnly, expectedOwnerRfc);
+  prepareImport(
+    head: MembershipHead,
+    batch: RuntimeImportBatch,
+    readOnly = false,
+    expectedOwnerRfc?: string | null,
+    rejectRecordedCfdi = false,
+  ) {
+    return prepareLedgerImport(this, head, batch, { readOnly, expectedOwnerRfc, rejectRecordedCfdi });
   }
 
   applyImport(head: MembershipHead, plan: RuntimeImportPlan, digest: string, selections?: ImportSelections) {

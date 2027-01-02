@@ -187,6 +187,7 @@ export async function openQueuedChange(space: 'Personal' | 'Household') {
       api: api as VaultHttp,
       custody,
       signal,
+      intent: change,
       load: async () => ({ membership, replica: newLedger(change) }),
     });
 

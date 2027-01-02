@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 
 import { readHouseholdSession, runHouseholdLedger } from './household-ledger';
+import { runInvoiceLinkCommand } from './vault-invoice-links';
 import { runMerchantLedger } from './merchant-ledger';
 import type { RetainedCommand } from './vault-change-protocol';
 import { applyReviewedVaultPlan, runFinanceLedgerCommand, type VaultLedgerSession } from './vault-ledger-session';
@@ -21,6 +22,7 @@ export function retentionIntent(value: Command) {
     case 'household-write':
     case 'household-import':
     case 'merchant-write':
+    case 'link-invoices':
       return { command: value satisfies RetainedCommand };
     default:
       return undefined;
@@ -35,6 +37,14 @@ export async function runVaultRuntimeCommand(
   approve?: Approve,
 ) {
   const { signal } = session;
+
+  if (value.kind === 'link-invoices') {
+    if (household) {
+      throw new Error('invalid');
+    }
+
+    return runInvoiceLinkCommand(value, session, approve);
+  }
 
   if (household && (value.kind === 'merchant-read' || value.kind === 'merchant-write')) {
     const snapshot = await readHouseholdSession(session);

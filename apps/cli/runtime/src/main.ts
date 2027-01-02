@@ -18,6 +18,7 @@ import {
   type McpRequest,
 } from './bootstrap-mcp';
 import { fileImportToolDefinitions, importMcpFiles, previewMcpFile, setMcpOwnerRfc } from './file-import-mcp';
+import { importMcpInvoices, invoiceBatchTool } from './invoice-batch-mcp';
 import {
   financeToolDefinitions,
   isFinanceTool,
@@ -42,6 +43,7 @@ const tools = [
   ...paymentReminderTools,
   ...financeToolDefinitions,
   ...fileImportToolDefinitions,
+  invoiceBatchTool,
   ...householdToolDefinitions,
   ...merchantToolDefinitions,
   {
@@ -147,6 +149,10 @@ function dispatchTool(
 ) {
   if (isChangeTool(params.name)) {
     return runChangesTool(params.name, params.arguments, server, directory, request);
+  }
+
+  if (params.name === invoiceBatchTool.name) {
+    return importMcpInvoices(params.arguments, server, directory, request);
   }
 
   const handle = isMerchantTool(params.name) ? runMerchantTool : runTool;

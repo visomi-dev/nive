@@ -12,6 +12,7 @@ import { AccountCredentials } from './account-credential';
 import { privatePathTimeoutMessage, runtimeDirectory } from './private-path';
 import { retireAgent } from './start-agent';
 import { financeCommands, financeUsage, runFinanceCommand } from './finance-cli';
+import { invoiceBatchUsage, runInvoiceBatchCommand } from './invoice-batch-cli';
 import { merchantUsage, runMerchantCommand } from './merchant-cli';
 import { changesUsage, runChangesCli } from './changes-client';
 import { changeErrors } from './vault-change-protocol';
@@ -33,6 +34,7 @@ const usage = [
   householdUsage,
   changesUsage,
   financeUsage,
+  invoiceBatchUsage,
   merchantUsage,
   paymentReminderUsage,
   'nive telemetry enable|disable|status',
@@ -228,6 +230,10 @@ function localCommand(args: string[], directory: string, signal: AbortSignal) {
 
   if (args[0] === 'household' && args[1] === 'merchant') {
     return runMerchantCommand(args.slice(2), directory, signal, true);
+  }
+
+  if (args[0] === 'sat') {
+    return runInvoiceBatchCommand(args.slice(1), directory, signal);
   }
 
   if (args[0] === 'telemetry') {

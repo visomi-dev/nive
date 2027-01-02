@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { changeChunkBytes, maxSavedChanges, type SavedChange } from './vault-change-file';
 import { retainedCommand, type RetainedCommand } from './vault-change-protocol';
+import { invoiceLinkDescription } from './invoice-link-protocol';
 import type { RuntimeCustody } from './vault-custody';
 import type { BatchNotice } from './vault-outbox';
 import type { FileVaultStorage } from './vault-storage';
@@ -15,6 +16,7 @@ const headerSchema = z.strictObject({
   state: z.enum(['to_review', 'unknown']),
   count: z.int().positive(),
   operations: z.array(z.uuid()),
+  invoiceParts: z.strictObject({ next: z.int().nonnegative(), total: z.int().positive() }).optional(),
   publish: z
     .strictObject({
       objectId: z.uuid(),
@@ -38,6 +40,7 @@ const payloadSchema = z.strictObject({
   guards: z.array(entryGuard),
   description: z.string(),
   generatedIds: z.array(z.uuid()),
+  invoiceTargets: z.record(z.uuid(), z.hash('sha256')).optional(),
 });
 
 export type ChangePayload = z.output<typeof payloadSchema>;
@@ -90,7 +93,14 @@ export class VaultChanges {
 
     const row = { id, parts, header: parts[0] };
 
-    await this.saveHeader(row, { state: 'to_review', count: parts.length, operations: [] });
+    await this.saveHeader(row, {
+      state: 'to_review',
+      count: parts.length,
+      operations: [],
+      ...(payload.command.kind === 'link-invoices' && {
+        invoiceParts: { next: 0, total: payload.command.parts.length },
+      }),
+    });
 
     await this.storage.changeFile.write([...rows.map(({ row: saved }) => saved), row]);
 
@@ -138,13 +148,24 @@ export class VaultChanges {
     const rows = await this.rows().catch(() => undefined);
     const entry = rows?.find(({ header }) => header?.operations.at(-1) === operationId);
 
-    if (!entry?.header || !rows || outcome === 'unknown') {
+    if (entry?.header?.state !== 'unknown' || !rows || outcome === 'unknown') {
       return;
     }
 
-    if (outcome === 'saved' && entry.header.publish) {
+    const { invoiceParts, publish } = entry.header;
+
+    if (outcome === 'saved' && publish && invoiceParts && invoiceParts.next + 1 < invoiceParts.total) {
+      await this.saveHeader(entry.row, {
+        ...entry.header,
+        state: 'to_review',
+        publish: undefined,
+        invoiceParts: { ...invoiceParts, next: invoiceParts.next + 1 },
+      });
+
+      await this.storage.changeFile.write(rows.map(({ row }) => row));
+    } else if (outcome === 'saved' && publish) {
       await this.storage.changeFile.write(rows.filter((value) => value !== entry).map(({ row }) => row));
-    } else if (entry.header.state !== 'to_review') {
+    } else {
       await this.saveHeader(entry.row, { ...entry.header, state: 'to_review', publish: undefined });
 
       await this.storage.changeFile.write(rows.map(({ row }) => row));
@@ -210,7 +231,7 @@ export class VaultChanges {
         }
 
         const description = await this.openPayload(entry.row)
-          .then((payload) => payload.description)
+          .then((payload) => this.description(payload, entry.header))
           .catch(() => undefined);
         const rejection = description ? `Not saved: ${description}. Another change was saved first.` : generic;
         const message =
@@ -249,6 +270,12 @@ export class VaultChanges {
     }
   }
 
+  description(payload: ChangePayload, header?: ChangeHeader) {
+    return payload.command.kind === 'link-invoices'
+      ? invoiceLinkDescription(payload.command, header?.invoiceParts?.next)
+      : payload.description;
+  }
+
   private async listedChange(row: SavedChange, header?: ChangeHeader) {
     const { id } = row;
 
@@ -264,7 +291,7 @@ export class VaultChanges {
       const payload = await this.openPayload(row).catch(() => undefined);
 
       if (payload) {
-        return { id, state: header.state, description: payload.description };
+        return { id, state: header.state, description: this.description(payload, header) };
       }
     }
 

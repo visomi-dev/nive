@@ -127,7 +127,7 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
             ),
         )
         .sort(),
-    ).toEqual([...runtimeTools].sort());
+    ).toEqual([...runtimeTools, 'nive_sat_import'].sort());
 
     await Promise.all([
       expect(cli(['telemetry', 'status'])).resolves.toMatchObject({ stdout: 'Runtime telemetry is off.\n' }),

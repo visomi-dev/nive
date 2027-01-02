@@ -24,6 +24,7 @@ export function vaultLedgerSession(
     api,
     custody,
     signal,
+    intent,
     load: async (lifetime = signal) => {
       const membership = await refresh(lifetime);
       const replica = new VaultLedger(storage, custody, membership, api, { signal: lifetime, intent });
@@ -105,6 +106,6 @@ export function runFinanceLedgerCommand(
         value.requireApproval,
       );
     case 'prepare-import':
-      return ledger.prepareImport(head, value.batch, value.readOnly, value.expectedOwnerRfc);
+      return ledger.prepareImport(head, value.batch, value.readOnly, value.expectedOwnerRfc, value.rejectRecordedCfdi);
   }
 }

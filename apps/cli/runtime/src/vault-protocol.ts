@@ -24,6 +24,7 @@ import {
   type HouseholdReview,
 } from './household-protocol';
 import { merchantReply, readMerchantCommand, writeMerchantCommand } from './merchant-protocol';
+import { linkInvoicesCommand } from './invoice-link-protocol';
 import type { PairingNotice } from './vault-membership';
 import { paymentReminderCommand, paymentReminderReply } from './payment-reminder-protocol';
 import { reportedBatchNotices, maxBatchNotices } from './vault-outbox';
@@ -99,6 +100,7 @@ export const householdActions = [
 ] as const;
 
 export const vaultCommand = z.discriminatedUnion('kind', [
+  linkInvoicesCommand,
   z.strictObject({ kind: z.literal('check-init') }),
   z.strictObject({ kind: z.literal('init'), pin: pinSchema }),
   joinCommand,

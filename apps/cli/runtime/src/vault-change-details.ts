@@ -12,6 +12,7 @@ import type { PendingWrite } from '@visomi-stack/web-frontend-db';
 import { z } from 'zod';
 
 import type { RetainedCommand } from './vault-change-protocol';
+import { invoiceLinkDescription } from './invoice-link-protocol';
 import type { ChangeGuard, ChangeIntent, VaultChanges } from './vault-changes';
 
 type Entry = ChangeGuard['before'];
@@ -118,6 +119,8 @@ export function describeChange(
   householdCurrency?: Currency,
 ): string {
   switch (command.kind) {
+    case 'link-invoices':
+      return invoiceLinkDescription(command);
     case 'finance-write':
       return describePersonalChange(command, personalAccounts);
     case 'apply-plan':

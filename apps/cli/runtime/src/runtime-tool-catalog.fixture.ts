@@ -80,6 +80,7 @@ export const runtimeToolCatalog = [
   'nive_remove_payment_reminder',
   'nive_rename_account',
   'nive_review_merchant_matches',
+  'nive_sat_import',
   'nive_save_payment_reminder',
   'nive_set_account_balance',
   'nive_set_account_profile',

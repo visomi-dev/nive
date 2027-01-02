@@ -2,6 +2,7 @@ import { bootstrapListing, changePlanListing, reviewLine } from '@nive/finance';
 
 import { importReview, selectImportDecisions } from './import-plan';
 import { changedEntryReview } from './vault-change-details';
+import { invoiceLinkReviewLines } from './vault-invoice-links';
 import { isReappliedChangeStatus, type ChangeCommand, type RetainedCommand } from './vault-change-protocol';
 import { changeApprovalDigest, VaultChanges, type ChangeIntent } from './vault-changes';
 import { runVaultRuntimeCommand } from './vault-command';
@@ -24,7 +25,11 @@ function prepareReplay(command: RetainedCommand, revision: number): RetainedComm
   }
 }
 
-function reviewLines(command: RetainedCommand): string[] {
+function reviewLines(command: RetainedCommand, invoiceNext?: number): string[] {
+  if (command.kind === 'link-invoices') {
+    return invoiceLinkReviewLines(command, invoiceNext);
+  }
+
   if (command.kind === 'bootstrap') {
     return bootstrapListing(command.plan);
   }
@@ -48,6 +53,12 @@ function reviewLines(command: RetainedCommand): string[] {
   }
 
   return [];
+}
+
+function requireCompleteInvoiceReplay(result: Awaited<ReturnType<typeof runVaultRuntimeCommand>>) {
+  if (result.status === 'partially_applied' && 'errorCode' in result && typeof result.errorCode === 'string') {
+    throw new Error(result.errorCode);
+  }
 }
 
 export async function discardRetainedChange(
@@ -74,8 +85,12 @@ export async function discardRetainedChange(
   }
 
   const saved = await (selected.state === 'unavailable' ? undefined : changes.get(id));
+  const nextInvoicePart = saved?.header.invoiceParts?.next;
   const lines = saved
-    ? [`Discard this change: ${saved.payload.description}`, ...reviewLines(prepareReplay(saved.payload.command, 0))]
+    ? [
+        `Discard this change: ${selected.description ?? saved.payload.description}`,
+        ...reviewLines(prepareReplay(saved.payload.command, 0), nextInvoicePart),
+      ]
     : ['Discard this encrypted change. This device can no longer open its contents.'];
 
   if (saved?.header.state === 'unknown') {
@@ -158,7 +173,8 @@ export async function runRetainedChange(
   const command = prepareReplay(payload.command, revision);
   const intent = { ...payload, id };
   const replaySession = load(intent);
-  const heading = `Apply this change again: ${payload.description}`;
+  const description = replica.changes.description(payload, header);
+  const heading = `Apply this change again: ${description}`;
   let showedReview = false;
   const confirm: Approve = (digest, lifetime, householdReview, financeReview) => {
     showedReview = true;
@@ -189,6 +205,8 @@ export async function runRetainedChange(
   }
 
   const result = await runVaultRuntimeCommand(command, replaySession, household, undefined, confirm);
+
+  requireCompleteInvoiceReplay(result);
 
   if (isReappliedChangeStatus(result.status)) {
     if (!showedReview) {
