@@ -22,7 +22,6 @@ import { PeriodControl } from '../../../shared/period-control/period-control';
 import { spendingComparisonText } from '../../../shared/spending-charts/spending-presentation';
 import { ToPay, type ToPayGroup } from '../../../shared/to-pay/to-pay';
 import { LedgerDay } from '../ledger-day';
-import { merchantDirectoryVisible } from '../../merchants/merchant-view';
 import { LedgerStore } from '../ledger-store';
 import { formatLedgerDate, formatLedgerMoney, ledgerCurrencyDisplay, LedgerMoney } from '../ledger-view';
 import { MovementRow } from '../movements/movement-row/movement-row';
@@ -67,7 +66,6 @@ export class PersonalIndex {
 
   protected readonly month = linkedSignal(this.currentMonth);
 
-  protected readonly showMerchants = computed(() => merchantDirectoryVisible(this.ledger()?.merchants ?? []));
   protected readonly hasAccounts = computed(() => Boolean(this.ledger()?.accounts.length));
   protected readonly canAdd = computed(() => Boolean(this.workspace.canWriteObject()));
   protected readonly accounts = computed(

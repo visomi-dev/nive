@@ -521,17 +521,15 @@
           </a>
         }
 
-        @if (showMerchants()) {
-          <a
-            app-action-row
-            icon="shop"
-            routerLink="/household/merchants"
-            queryParamsHandling="preserve"
-            i18n="@@merchantList"
-          >
-            Merchants
-          </a>
-        }
+        <a
+          app-action-row
+          icon="shop"
+          routerLink="/household/merchants"
+          queryParamsHandling="preserve"
+          i18n="@@merchantList"
+        >
+          Merchants
+        </a>
       </app-more-options>
     }
 
@@ -823,15 +821,13 @@
         />
       }
 
-      @if (merchantWritesEnabled) {
-        <app-expense-merchant
-          prefix="household-expense"
-          [merchants]="ledger().merchants ?? []"
-          [(selection)]="merchantSelection"
-          [description]="merchantDescription()"
-          [disabled]="!store.canSave()"
-        />
-      }
+      <app-expense-merchant
+        prefix="household-expense"
+        [merchants]="ledger().merchants ?? []"
+        [(selection)]="merchantSelection"
+        [description]="merchantDescription()"
+        [disabled]="!store.canSave()"
+      />
 
       <app-expense-items-editor
         prefix="household-expense"
@@ -863,7 +859,7 @@
         uiBusyDelay="300"
         type="submit"
         class="workspace-primary sm:w-fit!"
-        [disabled]="!saveEntry.pending() && !canSave"
+        [disabled]="memoryWriteHeld() || (!saveEntry.pending() && !canSave)"
         i18n="@@householdSaveEntry"
       >
         Save transaction

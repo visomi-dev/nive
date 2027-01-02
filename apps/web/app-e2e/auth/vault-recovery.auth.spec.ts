@@ -160,9 +160,9 @@ test(
         }),
       ).toBeVisible({ timeout: 30_000 });
 
-      await expect(peer.getByRole('link', { name: 'Unlock your vault', exact: true })).toHaveCount(0, {
-        timeout: 30_000,
-      });
+      const prematureOpen = peer.getByRole('link', { name: /^(Unlock your vault|View my Personal vault)$/ });
+
+      await expect(prematureOpen).toHaveCount(0, { timeout: 30_000 });
 
       await waitForRequestWindow(28);
 
@@ -175,7 +175,7 @@ test(
 
         await retry.click();
 
-        const open = peer.getByRole('link', { name: 'Unlock your vault', exact: true });
+        const open = peer.getByRole('link', { name: 'View my Personal vault', exact: true });
 
         await expect(open).toBeVisible({ timeout: 30_000 });
 

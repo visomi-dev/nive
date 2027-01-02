@@ -2,23 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { addAccount, emptyLedger, postMovement, type Ledger } from '@nive/finance';
 import { createHouseholdLedger, type HouseholdLedger } from '@nive/household';
-import type * as finance from '@nive/finance';
 import { vi } from 'vitest';
 
 import { MerchantDirectory } from './merchant-directory/merchant-directory';
 import { householdMerchantDirectory, personalMerchantDirectory } from './merchant-adapters';
-import {
-  copyMerchantChoice,
-  copyMerchantOption,
-  merchantDirectoryVisible,
-  merchantDirectoryWritable,
-} from './merchant-view';
-
-vi.mock('@nive/finance', async (load) => {
-  const actual = await load<typeof finance>();
-
-  return { ...actual, merchantWritesEnabled: false };
-});
+import { copyMerchantChoice, copyMerchantOption } from './merchant-view';
 
 const merchant = { id: '10000000-0000-4000-8000-000000000001', name: 'Synthetic shop' };
 const amountMinor = '1234';
@@ -66,7 +54,7 @@ it('keeps each adapter’s currency and uses the existing expense records', () =
 });
 
 it.each(['personal', 'household'])(
-  'redirects a space without merchants and shows existing merchants read-only in %s',
+  'shows an empty directory and keeps existing merchants read-only without write access in %s',
   async (space) => {
     TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
@@ -82,19 +70,14 @@ it.each(['personal', 'household'])(
 
     fixture.componentRef.setInput('space', space);
     fixture.componentRef.setInput('save', save);
-    fixture.componentRef.setInput('editable', merchantDirectoryWritable(true));
-    fixture.componentRef.setInput('visible', merchantDirectoryVisible([]));
+    fixture.componentRef.setInput('editable', false);
     fixture.componentRef.setInput('directory', data);
 
     await fixture.whenStable();
 
-    expect(merchantDirectoryVisible([])).toBe(false);
-    expect(merchantDirectoryWritable(true)).toBe(false);
-    expect(navigate).toHaveBeenCalledWith(['/', space], { replaceUrl: true, queryParamsHandling: 'preserve' });
-    expect(host.querySelector('h1')).toBeNull();
+    expect(host.querySelector('h1')?.textContent?.trim()).toBe('Merchants');
+    expect(host.textContent).not.toContain('Add merchant');
 
-    navigate.mockClear();
-    fixture.componentRef.setInput('visible', merchantDirectoryVisible([merchant]));
     const personal: Ledger = { ...emptyLedger(), merchants: [merchant] };
 
     fixture.componentRef.setInput(

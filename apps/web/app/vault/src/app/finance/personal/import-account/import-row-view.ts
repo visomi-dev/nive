@@ -1,6 +1,5 @@
 import {
   isCfdiPaymentGroup,
-  merchantWritesEnabled,
   type Currency,
   type ImportGroup,
   type ImportReconciliationDecision,
@@ -272,7 +271,7 @@ export function invoiceMerchant(
   row: ImportRow,
   decision: ImportReconciliationDecision,
 ): string {
-  if (!merchantWritesEnabled || !row.merchantIssuer) {
+  if (!row.merchantIssuer) {
     return '';
   }
 

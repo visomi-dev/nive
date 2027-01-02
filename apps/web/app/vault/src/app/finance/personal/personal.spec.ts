@@ -121,7 +121,7 @@ it('explains why adding a transaction failed at capacity', () => {
   );
 });
 
-it('opens the index with the month control and five menu links', async () => {
+it('opens the index with the month control and shortcuts including Merchants', async () => {
   const { fixture, host, ready } = await personal(emptyLedger(), '/personal', false);
   const shortcuts = () => [...host.querySelectorAll('app-personal-index app-more-options a')];
 
@@ -133,7 +133,7 @@ it('opens the index with the month control and five menu links', async () => {
   await fixture.whenStable();
 
   expect(shortcuts().map((shortcut) => shortcut.getAttribute('href'))).toEqual(
-    ['budget', 'goals', 'debts', 'charts', 'shopping'].map((topic) => `/personal/${topic}`),
+    ['budget', 'goals', 'debts', 'charts', 'shopping', 'merchants'].map((topic) => `/personal/${topic}`),
   );
 
   expect(shortcuts().map((shortcut) => shortcut.textContent?.trim())).toEqual([
@@ -142,6 +142,7 @@ it('opens the index with the month control and five menu links', async () => {
     'Debts',
     'Charts',
     'Shopping',
+    'Merchants',
   ]);
 
   expect(host.querySelector('#personal-overview-months-toggle')).not.toBeNull();

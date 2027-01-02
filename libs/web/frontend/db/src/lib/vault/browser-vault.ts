@@ -28,6 +28,7 @@ import type { AssistantJobVaultCoordinates } from '@nive/assistant-job-format';
 
 import type { BrowserVaultUnlock, PreparedKeyWrap, WebCryptoCipher } from '../crypto/cipher';
 import type { WebCryptoDevices } from '../crypto/devices';
+import type { EncryptionUsage } from '../db/replica-memory';
 
 import {
   assertRecoveryPolicy,
@@ -266,8 +267,8 @@ export class BrowserVault implements VaultPort {
   }
 
   /** Prepare a unit for an independently atomic sync outbox; plaintext never enters that outbox. */
-  async encrypt(context: DataContext, plaintext: Uint8Array): Promise<DataEnvelope> {
-    return this.sealUnit(context, plaintext, false);
+  async encrypt(context: DataContext, plaintext: Uint8Array, usage?: EncryptionUsage): Promise<DataEnvelope> {
+    return this.sealUnit(context, plaintext, false, usage);
   }
 
   async open(context: DataContext): Promise<Uint8Array> {
@@ -507,7 +508,12 @@ export class BrowserVault implements VaultPort {
     }
   }
 
-  private async sealUnit(context: DataContext, plaintext: Uint8Array, persist: boolean): Promise<DataEnvelope> {
+  private async sealUnit(
+    context: DataContext,
+    plaintext: Uint8Array,
+    persist: boolean,
+    usage?: EncryptionUsage,
+  ): Promise<DataEnvelope> {
     const epoch = this.epoch;
     const parsed = dataContextSchema.safeParse(context);
 
@@ -534,6 +540,7 @@ export class BrowserVault implements VaultPort {
         persist,
         current: () => this.current(epoch),
         writer: this.writer,
+        usage,
       });
 
       return envelope;

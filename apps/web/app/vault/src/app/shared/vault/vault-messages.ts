@@ -28,6 +28,7 @@ const vaultReady = () => $localize`:@@vaultReady:Unlocked on this device.`;
 const vaultCorrupt = () =>
   $localize`:@@vaultCorrupt:We couldn’t verify the encrypted data. Keep the encrypted copy and restore from a trusted backup.`;
 const vaultQuota = () => $localize`:@@vaultQuota:You’ve reached a storage or encryption limit.`;
+
 const vaultRecovery = () => $localize`:@@vaultRecovery:Recover your vault with your words or link this device.`;
 const vaultUnlockToUpdate = () =>
   $localize`:@@vaultUnlockToUpdate:Open your vault with your passkey to update this device.`;

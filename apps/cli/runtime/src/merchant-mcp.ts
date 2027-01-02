@@ -1,4 +1,4 @@
-import { merchantChange, merchantWritesEnabled } from '@nive/finance';
+import { merchantChange } from '@nive/finance';
 import type { CallToolRequest } from '@modelcontextprotocol/sdk/types.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
@@ -8,6 +8,7 @@ import { financeFailure, financeInput } from './finance-errors';
 import {
   getMerchantSelection,
   listMerchantSelection,
+  requireMerchantLinkLimit,
   reviewMerchantSelection,
   type MerchantCommand,
 } from './merchant-protocol';
@@ -131,9 +132,7 @@ const definitions = new Map(
   }),
 );
 
-export const merchantToolDefinitions = [...definitions]
-  .filter(([, { definition }]) => merchantWritesEnabled || definition.annotations.readOnlyHint)
-  .map(([name, { definition }]) => ({ name, ...definition }));
+export const merchantToolDefinitions = [...definitions].map(([name, { definition }]) => ({ name, ...definition }));
 
 export const isMerchantTool = (name: string) => definitions.has(name);
 
@@ -149,11 +148,11 @@ export async function runMerchantTool(
     return { error: 'invalid' };
   }
 
-  if (!merchantWritesEnabled && !selected.definition.annotations.readOnlyHint) {
-    return financeFailure(new Error('merchant_write_unavailable'));
-  }
-
   try {
+    if (name === 'nive_apply_merchant_matches') {
+      requireMerchantLinkLimit(raw?.['links']);
+    }
+
     const { scopeId, command } = selected.select(raw);
 
     if (command.kind === 'merchant-write' && request.requiresApproval) {

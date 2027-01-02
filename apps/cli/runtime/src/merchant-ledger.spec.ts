@@ -1,26 +1,17 @@
-import type * as finance from '@nive/finance';
-import { addAccount, changePersonalMerchants, emptyLedger, maxMerchantRequests, postMovement } from '@nive/finance';
+import {
+  addAccount,
+  changePersonalMerchants,
+  emptyLedger,
+  maxMerchantLinks,
+  maxMerchantRequests,
+  postMovement,
+} from '@nive/finance';
 import { changeHouseholdLedger, changeHouseholdMerchants, createHouseholdLedger } from '@nive/household';
 import { expect, it, vi } from 'vitest';
 
 import { parseMerchantArgs } from './merchant-cli';
 import { runMerchantLedger } from './merchant-ledger';
-import { merchantToolDefinitions } from './merchant-mcp';
-
-const { enabled } = vi.hoisted(() => ({ enabled: { value: false } }));
-
-vi.mock('@nive/finance', async (load) => {
-  const actual = await load<typeof finance>();
-
-  return {
-    ...actual,
-    requireMerchantWrites: () => {
-      if (!enabled.value) {
-        actual.requireMerchantWrites();
-      }
-    },
-  };
-});
+import { runMerchantTool } from './merchant-mcp';
 
 const id = () => crypto.randomUUID();
 const signal = new AbortController().signal;
@@ -100,108 +91,88 @@ it.each([personal, household])('shares redacted read behavior across spaces', as
   expect(save).not.toHaveBeenCalled();
 });
 
-it('keeps the runtime and command-line writers closed for the reader release', async () => {
-  expect(merchantToolDefinitions.map((tool) => tool.name)).toEqual([
-    'nive_list_merchants',
-    'nive_get_merchant',
-    'nive_review_merchant_matches',
-  ]);
+it('reads identification details only when explicitly requested by the CLI', () => {
   expect(parseMerchantArgs(['show', '--id', merchantId, '--show-identification']).command).toMatchObject({
     kind: 'merchant-read',
     read: { merchantId, includeIdentificationNumbers: true },
   });
-  expect(() => parseMerchantArgs(['archive', '--id', merchantId])).toThrow('merchant_write_unavailable');
-  const save = vi.fn<(updated: typeof personal | typeof household) => Promise<void>>();
+});
+
+it('rejects an oversized link batch before preparing a command', async () => {
+  const links = Array.from({ length: maxMerchantLinks + 1 }, () => ({ expenseId: id(), merchantId }));
+  const parse = () => parseMerchantArgs(['apply', '--request-id', id(), '--data', JSON.stringify(links)]);
+  const client = { getClientCapabilities: vi.fn(), elicitInput: vi.fn() };
+
+  expect(parse).toThrow('merchant_link_limit');
 
   await expect(
-    runMerchantLedger(
-      {
-        kind: 'merchant-write',
-        requestId: id(),
-        change: { kind: 'archive', merchantId },
-      },
-      { ledger: personal, revision: 1, save },
+    runMerchantTool({ name: 'nive_apply_merchant_matches', arguments: { requestId: id(), links } }, client, '', {
+      requestId: id(),
       signal,
-    ),
-  ).rejects.toThrow('merchant_write_unavailable');
+    }),
+  ).resolves.toEqual({ error: 'merchant_link_limit', message: 'Choose up to 100 expenses at a time.' });
 
-  expect(save).not.toHaveBeenCalled();
+  links.pop();
+  expect(parse().command).toMatchObject({ kind: 'merchant-write', change: { kind: 'link', links } });
 });
 
 it.each([personal, household])(
   'checks approval, revision-bound review and idempotency before persisting',
   async (ledger) => {
-    enabled.value = true;
+    const command = { kind: 'merchant-write', requestId: id(), change: { kind: 'archive', merchantId } } as const;
+    const save = vi.fn<(updated: typeof personal | typeof household) => Promise<void>>();
+    const deny = vi.fn(async () => undefined);
 
-    try {
-      const command = { kind: 'merchant-write', requestId: id(), change: { kind: 'archive', merchantId } } as const;
-      const save = vi.fn<(updated: typeof personal | typeof household) => Promise<void>>();
-      const deny = vi.fn(async () => undefined);
+    const declined = await runMerchantLedger(command, { ledger, revision: 1, save }, signal, deny);
 
-      const declined = await runMerchantLedger(command, { ledger, revision: 1, save }, signal, deny);
+    expect(declined).toEqual({ status: 'merchant_declined' });
+    expect(save).not.toHaveBeenCalled();
 
-      expect(declined).toEqual({ status: 'merchant_declined' });
-      expect(save).not.toHaveBeenCalled();
+    const approve = vi.fn(async (digest: string) => digest);
+    const applied = await runMerchantLedger(command, { ledger, revision: 1, save }, signal, approve);
 
-      const approve = vi.fn(async (digest: string) => digest);
-      const applied = await runMerchantLedger(command, { ledger, revision: 1, save }, signal, approve);
+    expect(applied).toEqual({ status: 'merchant_saved', merchantId });
+    expect(approve).toHaveBeenCalledWith(expect.stringMatching(/^[a-f0-9]{64}$/), signal, undefined, expect.any(Array));
+    expect(JSON.stringify(approve.mock.calls)).not.toContain(number);
+    expect(save).toHaveBeenCalledTimes(1);
+    const saved = save.mock.calls[0][0];
 
-      expect(applied).toEqual({ status: 'merchant_saved', merchantId });
-      expect(approve).toHaveBeenCalledWith(
-        expect.stringMatching(/^[a-f0-9]{64}$/),
+    const replay = await runMerchantLedger(command, { ledger: saved, revision: 2, save }, signal, approve);
+
+    expect(replay).toMatchObject({
+      status: 'merchant_already_applied',
+    });
+
+    await expect(
+      runMerchantLedger(
+        { ...command, change: { kind: 'restore', merchantId } },
+        { ledger: saved, revision: 2, save },
         signal,
-        undefined,
-        expect.any(Array),
-      );
-      expect(JSON.stringify(approve.mock.calls)).not.toContain(number);
-      expect(save).toHaveBeenCalledTimes(1);
-      const saved = save.mock.calls[0][0];
+      ),
+    ).rejects.toThrow('merchant_conflict');
 
-      const replay = await runMerchantLedger(command, { ledger: saved, revision: 2, save }, signal, approve);
-
-      expect(replay).toMatchObject({
-        status: 'merchant_already_applied',
-      });
-
-      await expect(
-        runMerchantLedger(
-          { ...command, change: { kind: 'restore', merchantId } },
-          { ledger: saved, revision: 2, save },
-          signal,
-        ),
-      ).rejects.toThrow('merchant_conflict');
-
-      expect(save).toHaveBeenCalledTimes(1);
-    } finally {
-      enabled.value = false;
-    }
+    expect(save).toHaveBeenCalledTimes(1);
   },
 );
 
 it.each([personal, household])('keeps accepting changes after the retry history is full', async (ledger) => {
-  enabled.value = true;
+  const merchantRequests = Array.from({ length: maxMerchantRequests }, () => ({
+    requestId: id(),
+    digest: 'a'.repeat(64),
+  }));
+  const requestId = id();
+  const save = vi.fn<(updated: typeof personal | typeof household) => Promise<void>>();
 
-  try {
-    const merchantRequests = Array.from({ length: maxMerchantRequests }, () => ({
-      requestId: id(),
-      digest: 'a'.repeat(64),
-    }));
-    const requestId = id();
-    const save = vi.fn<(updated: typeof personal | typeof household) => Promise<void>>();
+  const applied = await runMerchantLedger(
+    { kind: 'merchant-write', requestId, change: { kind: 'edit', merchantId, changes: { name: 'Renamed' } } },
+    { ledger: { ...ledger, merchantRequests }, revision: 1, save },
+    signal,
+  );
 
-    const applied = await runMerchantLedger(
-      { kind: 'merchant-write', requestId, change: { kind: 'edit', merchantId, changes: { name: 'Renamed' } } },
-      { ledger: { ...ledger, merchantRequests }, revision: 1, save },
-      signal,
-    );
+  expect(applied).toEqual({ status: 'merchant_saved', merchantId });
+  const saved = save.mock.calls[0][0].merchantRequests;
 
-    expect(applied).toEqual({ status: 'merchant_saved', merchantId });
-    const saved = save.mock.calls[0][0].merchantRequests;
-
-    expect(saved).toHaveLength(maxMerchantRequests);
-    expect(saved?.at(-1)?.requestId).toBe(requestId);
-    expect(saved?.at(0)).toEqual(merchantRequests[1]);
-  } finally {
-    enabled.value = false;
-  }
+  expect(saved).toHaveLength(maxMerchantRequests);
+  expect(saved?.at(-1)?.requestId).toBe(requestId);
+  expect(saved?.at(0)).toEqual(merchantRequests[1]);
 });

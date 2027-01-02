@@ -5,7 +5,6 @@ import { pendingCfdiInvoice } from './cfdi-evidence';
 import { invoiceHasCfdiPayment, invoiceOnActiveMovement } from './import-evidence';
 import type { FinalizedImportReconciliationPlan, ImportReconciliationRow } from './import-reconciliation';
 import type { ImportRow } from './imports';
-import { merchantWritesEnabled } from './merchants';
 import { retainSettledMerchantIssuer } from './personal-merchants';
 import { ledgerAccount, ledgerMovement, type Ledger } from './ledger';
 
@@ -465,8 +464,7 @@ export function recordPendingInvoice(ledger: Ledger, row: ImportRow, accountId: 
     throw new Error('import_decision_invalid');
   }
 
-  const issuer =
-    merchantWritesEnabled && ledger.merchants?.length && invoice.kind === 'expense' ? row.merchantIssuer : undefined;
+  const issuer = ledger.merchants?.length && invoice.kind === 'expense' ? row.merchantIssuer : undefined;
 
   return {
     ...ledger,

@@ -134,6 +134,8 @@ function fixture(
     householdUnreadable: signal(false),
     object: signal<VaultObject>({ text: null, revision: 0 }),
     pending: signal(false),
+    volatileWrite: signal(false),
+    volatileRetryBlocked: signal(false),
     draftAuthorizationLost: signal(false),
     synchronized: signal(false),
     ready,
@@ -312,6 +314,42 @@ async function navigateBacked(harness: RouterTestingHarness, address = url(a)) {
 
   return page;
 }
+
+it('stops automatically retrying a held edit after a permanent rejection', async () => {
+  const f = fixture();
+  const harness = await RouterTestingHarness.create();
+  const page = await navigateBacked(harness);
+
+  await page.unlock();
+
+  f.privateResource.synchronize.mockClear();
+  f.privateResource.synchronize.mockImplementation(async () => {
+    f.privateResource.volatileRetryBlocked.set(true);
+
+    throw new VaultError('unsupported-version');
+  });
+
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+  try {
+    f.privateResource.pending.set(true);
+    f.privateResource.volatileWrite.set(true);
+    TestBed.tick();
+
+    await vi.advanceTimersByTimeAsync(3_000);
+
+    TestBed.tick();
+
+    await vi.advanceTimersByTimeAsync(12_000);
+
+    TestBed.tick();
+
+    expect(f.privateResource.synchronize).toHaveBeenCalledTimes(1);
+    expect(f.privateResource.pending()).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 it.each([true, false])(
   'returns from an explicit Household backup to the default selection (same: %s)',

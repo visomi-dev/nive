@@ -99,7 +99,7 @@ export function setup(component: typeof Accounts | typeof Movements, date: strin
 
   fixture.detectChanges();
 
-  const modal = host.querySelector<HTMLDialogElement>('dialog')!;
+  const modal = host.querySelector<HTMLDialogElement>('app-ledger-confirmation dialog')!;
 
   modal.showModal = () => modal.setAttribute('open', '');
   modal.close = () => {

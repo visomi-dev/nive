@@ -13,14 +13,14 @@ import {
   voidMovement,
 } from './ledger';
 import { maxLedgerMovements } from './ledger-capacity';
-import { merchantInput, merchantMatcher, merchantReports } from './merchants';
+import { maxMerchants, merchantInput, merchantMatcher, merchantReports } from './merchants';
 import {
   joinPersonalLedger,
   parsePersonalLedgerIndex,
   readPersonalLedgerBlock,
   splitPersonalLedger,
 } from './personal-ledger-codec';
-import { changePersonalMerchants, personalMerchantExpenses, requirePersonalMerchantWrite } from './personal-merchants';
+import { changePersonalMerchants, personalMerchantExpenses } from './personal-merchants';
 
 const id = () => crypto.randomUUID();
 const accountId = id();
@@ -50,6 +50,19 @@ const add = (ledger = base()) =>
     },
     merchantId,
   );
+
+it('keeps a full archived directory readable at the merchant version and still enforces capacity', () => {
+  const merchants = Array.from({ length: maxMerchants }, () => ({ id: id(), name, archived: true as const }));
+  const ledger = parseLedger({ ...base(), merchants });
+  const { index } = splitPersonalLedger(ledger, id);
+
+  expect(index.version).toBe(6);
+  expect(joinPersonalLedger(index, []).merchants).toEqual(merchants);
+  expect(() => add(ledger)).toThrow('merchant_limit');
+  expect(() =>
+    editMovement(postMovement(ledger, expenseId, expense), expenseId, { note: 'Renamed expense' }),
+  ).not.toThrow();
+});
 
 it('validates supported countries, RFCs and bounds, and preserves foreign identifier spelling', () => {
   const parsed = merchantInput.parse({
@@ -137,8 +150,6 @@ it('archives and restores suggestions, merges current and voided links, and reco
     { merchantId: otherId },
   ]);
   expect(unlinked.movements[0].movement).not.toHaveProperty('merchantId', otherId);
-  expect(() => requirePersonalMerchantWrite(base(), merged)).toThrow('merchant_write_unavailable');
-  expect(() => requirePersonalMerchantWrite(merged, merged)).not.toThrow();
 });
 
 it('preserves existing index and block bytes and round trips merchant links across index versions', () => {

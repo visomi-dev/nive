@@ -1,5 +1,5 @@
 import { retainPersonalMerchantIssuer } from './personal-merchants';
-import { merchantExpenseMatch, merchantMatcher, merchantWritesEnabled } from './merchants';
+import { merchantExpenseMatch, merchantMatcher } from './merchants';
 import { applyCfdiPayment, recordPendingInvoice } from './import-cfdi-settlement';
 import { requireLedgerMovementCapacity } from './ledger-capacity';
 import { canonicalFinanceInput, sha256 } from './digest';
@@ -184,7 +184,7 @@ function postImportRows(
   }
 
   const posted: Ledger['movements'] = [];
-  const match = merchantWritesEnabled && ledger.merchants?.length ? merchantMatcher(ledger.merchants) : undefined;
+  const match = ledger.merchants?.length ? merchantMatcher(ledger.merchants) : undefined;
   const ids = new Set(next.movements.map(({ id }) => id));
   const movementIds = new Map(
     rowOptions.map(({ position, movementId }) => [`${position.group}:${position.row}`, movementId]),
@@ -274,7 +274,7 @@ function attachReviewedSources(
   rowOutcomes: ImportRowOutcome[],
 ) {
   let next = ledger;
-  const match = merchantWritesEnabled && ledger.merchants?.length ? merchantMatcher(ledger.merchants) : undefined;
+  const match = ledger.merchants?.length ? merchantMatcher(ledger.merchants) : undefined;
 
   for (const [
     index,

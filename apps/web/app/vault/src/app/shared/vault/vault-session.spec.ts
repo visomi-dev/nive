@@ -12,7 +12,7 @@ import {
   WebCryptoCipher,
   type BrowserVaultUnlock,
 } from '@visomi-stack/web-frontend-db';
-import { VaultError, vaultLocalKey, type WrappingContext } from '@visomi-stack/shared-db';
+import { keyDomainId, VaultError, vaultLocalKey, type WrappedKey, type WrappingContext } from '@visomi-stack/shared-db';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { onTestFinished } from 'vitest';
 import { Subject } from 'rxjs';
@@ -802,6 +802,80 @@ it('retains fully opened custody across view release without a second PRF ceremo
   await f.vault.connect(binding, 'synthetic.example.test');
 
   expect(secret).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  { exit: 'navigation', product: 'personal' },
+  { exit: 'navigation', product: 'household' },
+  { exit: 'lock', product: 'personal' },
+] as const)('handles a pending $product generation write during $exit', async ({ exit, product }) => {
+  const { vault, openStorage } = fixture();
+  const primary = product === 'personal' ? { ...peerPin, key: binding.key } : householdPin;
+  const next = { ...primary, key: { ...primary.key, generation: 2 } };
+  const keyId = keyDomainId(primary.ownerId, primary.key);
+  const pin = new TextEncoder().encode('048261');
+  let finish!: () => void;
+  let started!: () => void;
+  const write = new Promise<void>((resolve) => (finish = resolve));
+  const writing = new Promise<void>((resolve) => (started = resolve));
+  let latest = { context: primary };
+
+  vi.spyOn(PinUnlock.prototype, 'secret').mockImplementation(async () => new Uint8Array(32));
+  vi.spyOn(DeviceCustody.prototype, 'unlock').mockResolvedValue(undefined);
+  vi.spyOn(DeviceCustody.prototype, 'ready', 'get').mockReturnValue(true);
+
+  vi.spyOn(WebCryptoCipher.prototype, 'wrap').mockImplementation(
+    async (_secret, _raw, wrapping) =>
+      ({
+        context: wrapping,
+      }) as WrappedKey,
+  );
+
+  openStorage.mockResolvedValue({
+    getKey: async (id: string) => (id === keyId ? { context: primary } : undefined),
+    getLatestKey: async () => latest,
+    putKey: async (_id: string, wrapped: WrappedKey) => {
+      latest = wrapped;
+      started();
+
+      await write;
+    },
+    close: vi.fn(),
+  } as unknown as IndexedDbVaultStorage);
+
+  await vault.connect(primary, 'synthetic.example.test', false, { pin });
+
+  await vault.device(primary, 'synthetic.example.test', false, pin);
+
+  const advance = vault.advanceGeneration(primary, next, new Uint8Array(32));
+  const outcome = advance.catch((error: unknown) => error);
+
+  await Promise.race([writing, advance]);
+
+  if (exit === 'lock') {
+    vault.lockExplicitly(false);
+    finish();
+
+    await expect(outcome).resolves.toMatchObject({ code: 'stale-operation' });
+
+    expect(vault.canResume(next)).toBe(false);
+
+    return;
+  }
+
+  vault.release();
+
+  const incomingBinding = vault.localLatestBinding(primary.key);
+
+  finish();
+
+  await expect(outcome).resolves.toMatchObject({ code: 'stale-operation' });
+
+  await expect(incomingBinding).resolves.toEqual(next);
+
+  expect(vault.canResume(next)).toBe(true);
+  expect(vault.resume(next)).toBe(true);
+  expect(vault.isOpen(primary)).toBe(false);
 });
 
 it('synchronously cancels a pending ceremony on release instead of treating its late result as an opened vault', async () => {

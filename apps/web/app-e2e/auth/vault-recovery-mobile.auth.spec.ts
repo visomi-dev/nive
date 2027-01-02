@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
 import { expectLedgerAccount, publishLedgerAccount } from './support/ledger';
+import { expectVaultCopyFits } from './support/site-data-eviction';
 import {
   authClientHeaders,
   expect,
@@ -168,7 +169,16 @@ test(
 
       await peer.getByRole('button', { name: 'Recover with a PIN', exact: true }).click();
 
-      await peer.getByRole('link', { name: 'Unlock your vault', exact: true }).click();
+      const open = peer.getByRole('link', { name: 'View my Personal vault', exact: true });
+      const resultCopy = peer.getByText('Your synced data is ready. Some pending changes may be missing.', {
+        exact: true,
+      });
+
+      await expectVaultCopyFits(peer, resultCopy);
+
+      await expectVaultCopyFits(peer, open);
+
+      await open.click();
 
       await expectLedgerAccount(peer, note);
     } finally {

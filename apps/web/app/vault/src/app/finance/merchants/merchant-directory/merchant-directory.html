@@ -1,109 +1,184 @@
-@if (visible()) {
-  <div class="merchant-page">
-    <ng-content />
-    <a
-      appUI
-      app-workspace-back-link
-      underline="none"
-      queryParamsHandling="preserve"
-      [routerLink]="list() ? '/' + space() : base()"
-    >
-      @if (!list()) {
-        {{ listLabel }}
-      } @else if (space() === 'personal') {
-        <ng-container i18n="@@personalPageTitle">Personal</ng-container>
-      } @else {
-        <ng-container i18n="@@householdTitle">Household</ng-container>
-      }
-    </a>
-
-    @if (editorOpened()) {
-      <h1 appUI appNavigationHeading [appHeadingFocus]="true" class="workspace-title">
-        @if (screen() === 'edit') {
-          <ng-container i18n="@@merchantEditTitle">Edit merchant</ng-container>
-        } @else {
-          <ng-container i18n="@@merchantAdd">Add merchant</ng-container>
-        }
-      </h1>
-
-      @for (key of [pageKey()]; track key) {
-        <app-merchant-editor
-          [merchant]="editOriginal()"
-          [busy]="busy()"
-          [disabled]="!editable()"
-          [cancel-path]="screen() === 'edit' ? base() + '/detail' : base()"
-          [cancel-fragment]="selected()?.id ?? ''"
-          (changed)="change($event)"
-        />
-      }
+<div class="merchant-page">
+  <ng-content />
+  <a
+    appUI
+    app-workspace-back-link
+    underline="none"
+    queryParamsHandling="preserve"
+    [routerLink]="list() ? '/' + space() : base()"
+  >
+    @if (!list()) {
+      {{ listLabel }}
+    } @else if (space() === 'personal') {
+      <ng-container i18n="@@personalPageTitle">Personal</ng-container>
     } @else {
-      <header class="merchant-title">
-        <div class="min-w-0">
-          @for (key of [pageKey()]; track key) {
-            <h1 appUI appNavigationHeading [appHeadingFocus]="true" class="workspace-title">
-              {{ title() }}
-            </h1>
-          }
+      <ng-container i18n="@@householdTitle">Household</ng-container>
+    }
+  </a>
 
-          @if (selected()?.archived && !list()) {
-            <p class="text-sm text-muted" i18n="@@merchantArchived">Archived</p>
-          }
-        </div>
+  @if (editorOpened()) {
+    <h1 appUI appNavigationHeading [appHeadingFocus]="true" class="workspace-title">
+      @if (screen() === 'edit') {
+        <ng-container i18n="@@merchantEditTitle">Edit merchant</ng-container>
+      } @else {
+        <ng-container i18n="@@merchantAdd">Add merchant</ng-container>
+      }
+    </h1>
 
-        @if (editable()) {
-          @if (list()) {
-            <a appUI="button" queryParamsHandling="preserve" [routerLink]="[base(), 'add']" i18n="@@merchantAdd">
-              Add merchant
-            </a>
-          } @else if (selected(); as merchant) {
-            <a
-              appUI="button"
-              variant="secondary"
-              queryParamsHandling="preserve"
-              [routerLink]="[base(), 'edit']"
-              [fragment]="merchant.id"
-              i18n="@@householdEdit"
-            >
-              Edit
-            </a>
-          }
+    @for (key of [pageKey()]; track key) {
+      <app-merchant-editor
+        [merchant]="editOriginal()"
+        [busy]="busy()"
+        [disabled]="!editable()"
+        [cancel-path]="screen() === 'edit' ? base() + '/detail' : base()"
+        [cancel-fragment]="selected()?.id ?? ''"
+        (changed)="change($event)"
+      />
+    }
+  } @else {
+    <header class="merchant-title">
+      <div class="min-w-0">
+        @for (key of [pageKey()]; track key) {
+          <h1 appUI appNavigationHeading [appHeadingFocus]="true" class="workspace-title">
+            {{ title() }}
+          </h1>
         }
-      </header>
 
-      <div class="merchant-filters">
-        <app-period-control
-          class="min-w-0"
-          control-id="merchant-period"
-          [label]="periodLabel()"
-          [value]="quarter()"
-          [choices]="periodChoices()"
-          [previous-disabled]="!previous()"
-          [next-disabled]="!next()"
-          previous-label="Earlier period"
-          next-label="Later period"
-          i18n-previous-label="@@merchantEarlier"
-          i18n-next-label="@@merchantLater"
-          (stepPeriod)="step($event)"
-          (periodSelected)="quarter.set($event)"
-        />
-
-        @if (directory().currencies.length > 1) {
-          <label class="merchant-currency">
-            <span i18n="@@merchantCurrency">Currency</span>
-
-            <select appUI #code [value]="currency()" (change)="selectCurrency(code.value)">
-              @for (option of directory().currencies; track option) {
-                <option [value]="option">{{ option }}</option>
-              }
-            </select>
-          </label>
+        @if (selected()?.archived && !list()) {
+          <p class="text-sm text-muted" i18n="@@merchantArchived">Archived</p>
         }
       </div>
 
-      @if (list()) {
-        @if (active().length) {
-          <ul class="workspace-list-card" [attr.aria-label]="listLabel">
-            @for (row of active(); track row.merchant.id) {
+      @if (editable()) {
+        @if (list()) {
+          <a appUI="button" queryParamsHandling="preserve" [routerLink]="[base(), 'add']" i18n="@@merchantAdd">
+            Add merchant
+          </a>
+        } @else if (selected(); as merchant) {
+          <a
+            appUI="button"
+            variant="secondary"
+            queryParamsHandling="preserve"
+            [routerLink]="[base(), 'edit']"
+            [fragment]="merchant.id"
+            i18n="@@householdEdit"
+          >
+            Edit
+          </a>
+        }
+      }
+    </header>
+
+    <div class="merchant-filters">
+      <app-period-control
+        class="min-w-0"
+        control-id="merchant-period"
+        [label]="periodLabel()"
+        [value]="quarter()"
+        [choices]="periodChoices()"
+        [previous-disabled]="!previous()"
+        [next-disabled]="!next()"
+        previous-label="Earlier period"
+        next-label="Later period"
+        i18n-previous-label="@@merchantEarlier"
+        i18n-next-label="@@merchantLater"
+        (stepPeriod)="step($event)"
+        (periodSelected)="quarter.set($event)"
+      />
+
+      @if (directory().currencies.length > 1) {
+        <label class="merchant-currency">
+          <span i18n="@@merchantCurrency">Currency</span>
+
+          <select appUI #code [value]="currency()" (change)="selectCurrency(code.value)">
+            @for (option of directory().currencies; track option) {
+              <option [value]="option">{{ option }}</option>
+            }
+          </select>
+        </label>
+      }
+    </div>
+
+    @if (list()) {
+      @if (active().length) {
+        <ul class="workspace-list-card" [attr.aria-label]="listLabel">
+          @for (row of active(); track row.merchant.id) {
+            <li>
+              <a
+                class="workspace-entry-row merchant-row ui-focus-ring"
+                queryParamsHandling="preserve"
+                [routerLink]="[base(), 'detail']"
+                [fragment]="row.merchant.id"
+              >
+                <span class="merchant-start">
+                  <span class="merchant-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                      <path [attr.d]="shopIcon" />
+                    </svg>
+                  </span>
+
+                  <span>
+                    <strong>{{ row.merchant.name }}</strong>
+
+                    <small>
+                      {{ purchases(row.total?.purchases) }}
+                      @if (row.merchant.archived) {
+                        ·
+                        <ng-container i18n="@@merchantArchived">Archived</ng-container>
+                      }
+                    </small>
+                  </span>
+                </span>
+
+                <span class="merchant-end">
+                  <strong>{{ money(row.total?.amountMinor) }}</strong>
+
+                  <span aria-hidden="true">›</span>
+                </span>
+              </a>
+            </li>
+          }
+        </ul>
+      } @else if (!directory().merchants.length) {
+        <p class="workspace-list-card" i18n="@@merchantEmpty">
+          No merchants yet. Add one here or when you record an expense.
+        </p>
+      }
+
+      <div class="workspace-list-card">
+        <a
+          class="workspace-entry-row merchant-row ui-focus-ring"
+          queryParamsHandling="preserve"
+          [routerLink]="[base(), 'unlinked']"
+        >
+          <span class="merchant-start">
+            <span class="merchant-mark merchant-mark-muted" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M7 4h10v16l-2-1.5-1.5 1.5-1.5-1.5-1.5 1.5L9 18.5 7 20zm2 5h6m-6 4h6" />
+              </svg>
+            </span>
+
+            <span>
+              <strong>{{ unlinkedLabel }}</strong>
+
+              <small>{{ purchases(noMerchant()?.purchases) }}</small>
+            </span>
+          </span>
+
+          <span class="merchant-end">
+            <strong>{{ money(noMerchant()?.amountMinor) }}</strong>
+
+            <span aria-hidden="true">›</span>
+          </span>
+        </a>
+      </div>
+
+      @if (archived().length) {
+        <details class="workspace-list-card">
+          <summary class="cursor-pointer py-3 ui-focus-ring" i18n="@@merchantArchivedList">Archived merchants</summary>
+
+          <ul>
+            @for (row of archived(); track row.merchant.id) {
               <li>
                 <a
                   class="workspace-entry-row merchant-row ui-focus-ring"
@@ -111,309 +186,230 @@
                   [routerLink]="[base(), 'detail']"
                   [fragment]="row.merchant.id"
                 >
-                  <span class="merchant-start">
-                    <span class="merchant-mark" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                        <path [attr.d]="shopIcon" />
-                      </svg>
-                    </span>
+                  <strong>{{ row.merchant.name }}</strong>
 
-                    <span>
-                      <strong>{{ row.merchant.name }}</strong>
-
-                      <small>
-                        {{ purchases(row.total?.purchases) }}
-                        @if (row.merchant.archived) {
-                          ·
-                          <ng-container i18n="@@merchantArchived">Archived</ng-container>
-                        }
-                      </small>
-                    </span>
-                  </span>
-
-                  <span class="merchant-end">
-                    <strong>{{ money(row.total?.amountMinor) }}</strong>
-
-                    <span aria-hidden="true">›</span>
-                  </span>
+                  <span aria-hidden="true">›</span>
                 </a>
               </li>
             }
           </ul>
-        } @else if (!directory().merchants.length) {
-          <p class="workspace-list-card" i18n="@@merchantEmpty">
-            No merchants yet. Add one here or when you record an expense.
-          </p>
+        </details>
+      }
+    } @else if (selected() || unlinked()) {
+      <section class="merchant-total" aria-labelledby="merchant-total">
+        <h2 appUI uiSize="sm" id="merchant-total" i18n="@@merchantPeriodTotal">Period total</h2>
+
+        <p class="workspace-summary-amount">{{ money(detail()?.amountMinor) }}</p>
+      </section>
+
+      @if (unlinked() && editable()) {
+        <button
+          appUI
+          type="button"
+          variant="secondary"
+          [attr.aria-expanded]="reviewing()"
+          (click)="reviewing.set(!reviewing())"
+          i18n="@@merchantReview"
+        >
+          Review past expenses
+        </button>
+
+        @if (reviewing()) {
+          <section class="workspace-list-card merchant-section space-y-3" aria-labelledby="merchant-review">
+            <h2 appUI uiSize="sm" id="merchant-review" i18n="@@merchantReviewHeading">Suggested merchants</h2>
+
+            @for (group of suggestions(); track group.expenses[0].id) {
+              <div class="grid gap-2 border-t border-current/15 py-3">
+                <strong>{{ group.merchant.name }}</strong>
+
+                <p>{{ purchases(group.purchases) }} · {{ money(group.amountMinor) }}</p>
+
+                <button
+                  appUI
+                  type="button"
+                  variant="secondary"
+                  class="justify-self-start"
+                  [disabled]="busy()"
+                  (click)="linkGroup(group)"
+                  i18n="@@merchantLinkGroup"
+                >
+                  Link expenses
+                </button>
+              </div>
+            } @empty {
+              <p i18n="@@merchantNoSuggestions">No suggestions for this period.</p>
+            }
+          </section>
         }
+      }
 
-        <div class="workspace-list-card">
-          <a
-            class="workspace-entry-row merchant-row ui-focus-ring"
-            queryParamsHandling="preserve"
-            [routerLink]="[base(), 'unlinked']"
-          >
-            <span class="merchant-start">
-              <span class="merchant-mark merchant-mark-muted" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                  <path d="M7 4h10v16l-2-1.5-1.5 1.5-1.5-1.5-1.5 1.5L9 18.5 7 20zm2 5h6m-6 4h6" />
-                </svg>
-              </span>
+      <div class="merchant-breakdown">
+        <div class="min-w-0 space-y-4">
+          <section class="workspace-list-card merchant-section space-y-3" aria-labelledby="merchant-months">
+            <h2 appUI uiSize="sm" id="merchant-months" i18n="@@merchantMonthly">By month</h2>
 
-              <span>
-                <strong>{{ unlinkedLabel }}</strong>
+            <ul class="month-list">
+              @for (row of monthly(); track row.month) {
+                <li>
+                  <span>{{ row.label }}</span>
 
-                <small>{{ purchases(noMerchant()?.purchases) }}</small>
-              </span>
-            </span>
+                  <strong>{{ money(row.amountMinor) }}</strong>
 
-            <span class="merchant-end">
-              <strong>{{ money(noMerchant()?.amountMinor) }}</strong>
+                  <progress class="month-track" aria-hidden="true" max="100" [value]="row.percent"></progress>
+                </li>
+              }
+            </ul>
+          </section>
 
-              <span aria-hidden="true">›</span>
-            </span>
-          </a>
+          <section class="space-y-2" aria-labelledby="merchant-items">
+            <h2 appUI uiSize="sm" id="merchant-items" i18n="@@merchantItems">What you bought</h2>
+
+            @if (detail()?.items?.length) {
+              <ul class="workspace-list-card">
+                @for (item of detail()?.items; track item.name) {
+                  <li class="workspace-entry-row merchant-row">
+                    <span>
+                      <strong>{{ item.name }}</strong>
+
+                      <small>× {{ itemQuantity(item.quantityThousandths) }}</small>
+                    </span>
+
+                    <strong class="text-end">{{ money(item.amountMinor) }}</strong>
+                  </li>
+                }
+              </ul>
+            }
+
+            <p class="text-sm text-muted" i18n="@@merchantWithoutItems">
+              {{ money(detail()?.withoutItemsMinor) }} without item details.
+            </p>
+          </section>
         </div>
 
-        @if (archived().length) {
+        <section class="min-w-0 space-y-2" aria-labelledby="merchant-expenses">
+          <h2 appUI uiSize="sm" id="merchant-expenses" i18n="@@merchantExpenses">Expenses</h2>
+
+          <ul class="workspace-list-card">
+            @for (expense of expenses(); track expense.id) {
+              <li>
+                <a
+                  class="workspace-entry-row merchant-row ui-focus-ring"
+                  queryParamsHandling="preserve"
+                  [routerLink]="space() === 'personal' ? '/personal/movements/detail' : '/household/expenses/detail'"
+                  [fragment]="expenseFragment(expense.id)"
+                >
+                  <span>
+                    <strong [class.line-through]="expense.voided">{{ expense.label || expenseLabel }}</strong>
+
+                    <small>
+                      {{ expense.date | ledgerDate }}
+                      @if (expense.voided) {
+                        ·
+                        <ng-container i18n="@@merchantVoided">Voided</ng-container>
+                      }
+                    </small>
+                  </span>
+
+                  <strong class="text-end" [class.line-through]="expense.voided">
+                    {{ money(expense.amountMinor) }}
+                    <span aria-hidden="true">›</span>
+                  </strong>
+                </a>
+              </li>
+            } @empty {
+              <li i18n="@@merchantNoExpenses">No expenses this period.</li>
+            }
+          </ul>
+        </section>
+      </div>
+
+      @if (selected(); as merchant) {
+        @if (merchant.aliases?.length || merchant.identifications?.length) {
           <details class="workspace-list-card">
-            <summary class="cursor-pointer py-3 ui-focus-ring" i18n="@@merchantArchivedList">
-              Archived merchants
+            <summary class="cursor-pointer py-3 ui-focus-ring" i18n="@@merchantSavedDetails">
+              Names and identification
             </summary>
 
-            <ul>
-              @for (row of archived(); track row.merchant.id) {
-                <li>
-                  <a
-                    class="workspace-entry-row merchant-row ui-focus-ring"
-                    queryParamsHandling="preserve"
-                    [routerLink]="[base(), 'detail']"
-                    [fragment]="row.merchant.id"
-                  >
-                    <strong>{{ row.merchant.name }}</strong>
+            <ul class="grid gap-2">
+              @for (alias of merchant.aliases; track $index) {
+                <li>{{ alias }}</li>
+              }
 
-                    <span aria-hidden="true">›</span>
-                  </a>
-                </li>
+              @for (id of merchant.identifications; track $index) {
+                <li>{{ id.country }} · {{ id.type }} · {{ id.number }}</li>
               }
             </ul>
           </details>
         }
-      } @else if (selected() || unlinked()) {
-        <section class="merchant-total" aria-labelledby="merchant-total">
-          <h2 appUI uiSize="sm" id="merchant-total" i18n="@@merchantPeriodTotal">Period total</h2>
 
-          <p class="workspace-summary-amount">{{ money(detail()?.amountMinor) }}</p>
-        </section>
-
-        @if (unlinked() && editable()) {
-          <button
-            appUI
-            type="button"
-            variant="secondary"
-            [attr.aria-expanded]="reviewing()"
-            (click)="reviewing.set(!reviewing())"
-            i18n="@@merchantReview"
-          >
-            Review past expenses
-          </button>
-
-          @if (reviewing()) {
-            <section class="workspace-list-card merchant-section space-y-3" aria-labelledby="merchant-review">
-              <h2 appUI uiSize="sm" id="merchant-review" i18n="@@merchantReviewHeading">Suggested merchants</h2>
-
-              @for (group of suggestions(); track group.expenses[0].id) {
-                <div class="grid gap-2 border-t border-current/15 py-3">
-                  <strong>{{ group.merchant.name }}</strong>
-
-                  <p>{{ purchases(group.purchases) }} · {{ money(group.amountMinor) }}</p>
-
-                  <button
-                    appUI
-                    type="button"
-                    variant="secondary"
-                    class="justify-self-start"
-                    [disabled]="busy()"
-                    (click)="linkGroup(group)"
-                    i18n="@@merchantLinkGroup"
-                  >
-                    Link expenses
-                  </button>
-                </div>
-              } @empty {
-                <p i18n="@@merchantNoSuggestions">No suggestions for this period.</p>
-              }
-            </section>
-          }
-        }
-
-        <div class="merchant-breakdown">
-          <div class="min-w-0 space-y-4">
-            <section class="workspace-list-card merchant-section space-y-3" aria-labelledby="merchant-months">
-              <h2 appUI uiSize="sm" id="merchant-months" i18n="@@merchantMonthly">By month</h2>
-
-              <ul class="month-list">
-                @for (row of monthly(); track row.month) {
-                  <li>
-                    <span>{{ row.label }}</span>
-
-                    <strong>{{ money(row.amountMinor) }}</strong>
-
-                    <progress class="month-track" aria-hidden="true" max="100" [value]="row.percent"></progress>
-                  </li>
-                }
-              </ul>
-            </section>
-
-            <section class="space-y-2" aria-labelledby="merchant-items">
-              <h2 appUI uiSize="sm" id="merchant-items" i18n="@@merchantItems">What you bought</h2>
-
-              @if (detail()?.items?.length) {
-                <ul class="workspace-list-card">
-                  @for (item of detail()?.items; track item.name) {
-                    <li class="workspace-entry-row merchant-row">
-                      <span>
-                        <strong>{{ item.name }}</strong>
-
-                        <small>× {{ itemQuantity(item.quantityThousandths) }}</small>
-                      </span>
-
-                      <strong class="text-end">{{ money(item.amountMinor) }}</strong>
-                    </li>
-                  }
-                </ul>
-              }
-
-              <p class="text-sm text-muted" i18n="@@merchantWithoutItems">
-                {{ money(detail()?.withoutItemsMinor) }} without item details.
-              </p>
-            </section>
+        @if (editable()) {
+          <div class="flex flex-wrap items-end gap-3">
+            @if (merchant.archived) {
+              <button
+                appUI
+                type="button"
+                variant="secondary"
+                [disabled]="busy()"
+                (click)="change({ kind: 'restore', merchantId: merchant.id })"
+                i18n="@@merchantRestore"
+              >
+                Restore merchant
+              </button>
+            } @else {
+              <button
+                appUI
+                type="button"
+                variant="secondary"
+                [disabled]="busy()"
+                (click)="change({ kind: 'archive', merchantId: merchant.id })"
+                i18n="@@merchantArchive"
+              >
+                Archive merchant
+              </button>
+            }
           </div>
 
-          <section class="min-w-0 space-y-2" aria-labelledby="merchant-expenses">
-            <h2 appUI uiSize="sm" id="merchant-expenses" i18n="@@merchantExpenses">Expenses</h2>
-
-            <ul class="workspace-list-card">
-              @for (expense of expenses(); track expense.id) {
-                <li>
-                  <a
-                    class="workspace-entry-row merchant-row ui-focus-ring"
-                    queryParamsHandling="preserve"
-                    [routerLink]="space() === 'personal' ? '/personal/movements/detail' : '/household/expenses/detail'"
-                    [fragment]="expenseFragment(expense.id)"
-                  >
-                    <span>
-                      <strong [class.line-through]="expense.voided">{{ expense.label || expenseLabel }}</strong>
-
-                      <small>
-                        {{ expense.date | ledgerDate }}
-                        @if (expense.voided) {
-                          ·
-                          <ng-container i18n="@@merchantVoided">Voided</ng-container>
-                        }
-                      </small>
-                    </span>
-
-                    <strong class="text-end" [class.line-through]="expense.voided">
-                      {{ money(expense.amountMinor) }}
-                      <span aria-hidden="true">›</span>
-                    </strong>
-                  </a>
-                </li>
-              } @empty {
-                <li i18n="@@merchantNoExpenses">No expenses this period.</li>
-              }
-            </ul>
-          </section>
-        </div>
-
-        @if (selected(); as merchant) {
-          @if (merchant.aliases?.length || merchant.identifications?.length) {
+          @if (destinations().length) {
             <details class="workspace-list-card">
-              <summary class="cursor-pointer py-3 ui-focus-ring" i18n="@@merchantSavedDetails">
-                Names and identification
-              </summary>
+              <summary class="cursor-pointer py-3 ui-focus-ring" i18n="@@merchantMerge">Merge merchants</summary>
 
-              <ul class="grid gap-2">
-                @for (alias of merchant.aliases; track $index) {
-                  <li>{{ alias }}</li>
-                }
+              <div class="grid gap-3">
+                <label class="grid gap-1">
+                  <span i18n="@@merchantMergeDestination">Keep this merchant</span>
 
-                @for (id of merchant.identifications; track $index) {
-                  <li>{{ id.country }} · {{ id.type }} · {{ id.number }}</li>
-                }
-              </ul>
+                  <select appUI #target [value]="destination()" (change)="destination.set(target.value)">
+                    <option value="" i18n="@@merchantChoose">Choose a merchant</option>
+
+                    @for (option of destinations(); track option.id) {
+                      <option [value]="option.id">{{ option.name }}</option>
+                    }
+                  </select>
+                </label>
+
+                <button
+                  appUI
+                  type="button"
+                  variant="secondary"
+                  class="justify-self-start"
+                  [disabled]="busy() || !destination()"
+                  (click)="change({ kind: 'merge', merchantId: merchant.id, intoMerchantId: destination() })"
+                  i18n="@@merchantMergeReview"
+                >
+                  Review merge
+                </button>
+              </div>
             </details>
-          }
-
-          @if (editable()) {
-            <div class="flex flex-wrap items-end gap-3">
-              @if (merchant.archived) {
-                <button
-                  appUI
-                  type="button"
-                  variant="secondary"
-                  [disabled]="busy()"
-                  (click)="change({ kind: 'restore', merchantId: merchant.id })"
-                  i18n="@@merchantRestore"
-                >
-                  Restore merchant
-                </button>
-              } @else {
-                <button
-                  appUI
-                  type="button"
-                  variant="secondary"
-                  [disabled]="busy()"
-                  (click)="change({ kind: 'archive', merchantId: merchant.id })"
-                  i18n="@@merchantArchive"
-                >
-                  Archive merchant
-                </button>
-              }
-            </div>
-
-            @if (destinations().length) {
-              <details class="workspace-list-card">
-                <summary class="cursor-pointer py-3 ui-focus-ring" i18n="@@merchantMerge">Merge merchants</summary>
-
-                <div class="grid gap-3">
-                  <label class="grid gap-1">
-                    <span i18n="@@merchantMergeDestination">Keep this merchant</span>
-
-                    <select appUI #target [value]="destination()" (change)="destination.set(target.value)">
-                      <option value="" i18n="@@merchantChoose">Choose a merchant</option>
-
-                      @for (option of destinations(); track option.id) {
-                        <option [value]="option.id">{{ option.name }}</option>
-                      }
-                    </select>
-                  </label>
-
-                  <button
-                    appUI
-                    type="button"
-                    variant="secondary"
-                    class="justify-self-start"
-                    [disabled]="busy() || !destination()"
-                    (click)="change({ kind: 'merge', merchantId: merchant.id, intoMerchantId: destination() })"
-                    i18n="@@merchantMergeReview"
-                  >
-                    Review merge
-                  </button>
-                </div>
-              </details>
-            }
           }
         }
       }
     }
+  }
 
-    @if (error()) {
-      <p role="alert">{{ error() }}</p>
-    }
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
 
-    <p role="status" [class.sr-only]="!saved()">{{ saved() }}</p>
+  <p role="status" [class.sr-only]="!saved()">{{ saved() }}</p>
 
-    <app-ledger-confirmation />
-  </div>
-}
+  <app-ledger-confirmation />
+</div>

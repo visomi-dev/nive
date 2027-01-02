@@ -4,7 +4,6 @@ import {
   merchantMatcher,
   merchantName,
   merchantReports,
-  merchantWritesEnabled,
   type Currency,
   type Merchant,
   type MerchantChange,
@@ -75,14 +74,6 @@ export function quarterEnd(quarter: string): string {
   const endMonth = Number(quarter.slice(5)) + 2;
 
   return `${quarter.slice(0, 4)}-${String(endMonth).padStart(2, '0')}-${endMonth === 6 || endMonth === 9 ? 30 : 31}`;
-}
-
-export function merchantDirectoryVisible(merchants: readonly Merchant[]): boolean {
-  return merchantWritesEnabled || merchants.length > 0;
-}
-
-export function merchantDirectoryWritable(canSave: boolean): boolean {
-  return merchantWritesEnabled && canSave;
 }
 
 export function merchantExpenseSuggestion(

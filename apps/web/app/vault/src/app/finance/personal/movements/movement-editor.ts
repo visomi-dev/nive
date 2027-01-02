@@ -22,7 +22,6 @@ import {
   ledgerLabel,
   movementInput,
   movementKind,
-  merchantWritesEnabled,
   parseMoney,
   positiveMinor,
   type FinanceOperation,
@@ -135,7 +134,7 @@ export class MovementEditor {
   protected readonly merchantEligible = computed(() => {
     const original = this.original();
 
-    if (!merchantWritesEnabled || !this.expense()) {
+    if (!this.expense()) {
       return false;
     }
 
@@ -491,7 +490,7 @@ export class MovementEditor {
       return {};
     }
 
-    const merchantChanged = merchantWritesEnabled && next.merchantId !== movement.merchantId;
+    const merchantChanged = next.merchantId !== movement.merchantId;
 
     return {
       ...(JSON.stringify(next.items) !== JSON.stringify(movement.items) && { items: next.items ?? null }),
