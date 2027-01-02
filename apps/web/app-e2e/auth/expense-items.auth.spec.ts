@@ -153,7 +153,7 @@ test(
     await importer.getByRole('button', { name: 'Guardar RFC', exact: true }).click();
 
     const review = importer.locator('app-import-review');
-    const count = review.getByText('Artículos en la factura · 2', { exact: true });
+    const count = review.getByText('2 artículos', { exact: true });
     const destination = review.getByRole('combobox', { name: 'Cuenta', exact: true });
 
     await expect(count).toBeVisible();
@@ -162,13 +162,17 @@ test(
 
     await expect(destination).toHaveValue(/^[a-f0-9-]{36}$/);
 
-    await review.getByRole('radio', { name: 'Confirmar pago y agregar movimiento', exact: true }).check();
+    await review.getByRole('radio', { name: /^Agregar como gasto nuevo/ }).check();
 
     await capture(page, 'import-review', count);
 
-    await review.getByRole('button', { name: 'Revisar valores exactos', exact: true }).click();
+    await review.getByRole('button', { name: 'Revisar', exact: true }).click();
 
-    await review.getByRole('button', { name: 'Aprobar y guardar importación', exact: true }).click();
+    await expect(
+      review.getByText('Actualiza tus asistentes de IA conectados antes de guardar artículos.'),
+    ).toBeVisible();
+
+    await review.getByRole('button', { name: 'Guardar importación', exact: true }).click();
 
     const movements = page.getByRole('link', { name: 'Ver movimientos', exact: true });
 
@@ -364,15 +368,19 @@ test(
 
     await input.setInputFiles(longFile);
 
-    await expect(review.getByText('Artículos en la factura · 40', { exact: true })).toBeVisible();
+    await expect(review.getByText('40 artículos', { exact: true })).toBeVisible();
 
     await destination.selectOption({ label: `${accountName} (MXN)` });
 
-    await review.getByRole('radio', { name: 'Confirmar pago y agregar movimiento', exact: true }).check();
+    await review.getByRole('radio', { name: /^Agregar como gasto nuevo/ }).check();
 
-    await review.getByRole('button', { name: 'Revisar valores exactos', exact: true }).click();
+    await review.getByRole('button', { name: 'Revisar', exact: true }).click();
 
-    await review.getByRole('button', { name: 'Aprobar y guardar importación', exact: true }).click();
+    await expect(
+      review.getByText('Actualiza tus asistentes de IA conectados antes de guardar artículos.'),
+    ).toBeVisible();
+
+    await review.getByRole('button', { name: 'Guardar importación', exact: true }).click();
 
     await expect(movements).toBeVisible(householdSync);
 

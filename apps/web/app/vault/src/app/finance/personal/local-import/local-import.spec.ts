@@ -361,6 +361,9 @@ it('rebuilds review for the retained invoice after each RFC save and preserves i
 
   const before = f.review()?.batch();
 
+  f.review()?.importFiles.emit();
+  f.fixture.detectChanges();
+
   expect(before?.groups[0].rows[0].kind).toBe('income');
   expect(f.fixture.nativeElement.textContent).toContain('Your RFC was saved.');
 

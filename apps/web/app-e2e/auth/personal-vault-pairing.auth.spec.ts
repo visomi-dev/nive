@@ -13,7 +13,7 @@ import {
   test,
   waitForRequestWindow,
 } from './support/fixtures';
-import { openLocalImporter } from './support/import';
+import { openLocalImporter, openStatementDetails } from './support/import';
 import {
   completeVaultPull,
   openPersonal,
@@ -47,25 +47,27 @@ async function importMovement(page: Page) {
 
   await review.getByRole('textbox', { name: 'Opening amount', exact: true }).fill('100');
 
+  await openStatementDetails(review);
+
   await review.getByRole('textbox', { name: 'Budget category' }).first().fill('Supplies');
 
   await expect(
-    review.getByRole('group', { name: /CSV · Row 2/ }).getByRole('radio', { name: 'Add movement' }),
+    review.getByRole('group', { name: /CSV · Position 2/ }).getByRole('radio', { name: 'Add movement' }),
   ).toBeChecked();
 
   await review
-    .getByRole('group', { name: /CSV · Row 3/ })
-    .getByRole('radio', { name: 'Skip row' })
+    .getByRole('group', { name: /CSV · Position 3/ })
+    .getByRole('radio', { name: 'Skip' })
     .check();
 
   await review
-    .getByRole('group', { name: /CSV · Row 4/ })
-    .getByRole('radio', { name: 'Skip row' })
+    .getByRole('group', { name: /CSV · Position 4/ })
+    .getByRole('radio', { name: 'Skip' })
     .check();
 
-  await review.getByRole('button', { name: 'Review exact values' }).click();
+  await review.getByRole('button', { name: 'Review all' }).click();
 
-  await completeVaultPull(page, () => review.getByRole('button', { name: 'Approve and save import' }).click());
+  await completeVaultPull(page, () => review.getByRole('button', { name: 'Save import' }).click());
 
   await expect(
     page.locator('app-personal-movements').getByRole('link', { name: 'Accounts', exact: true }),
