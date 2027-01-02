@@ -1,5 +1,4 @@
 import { TestBed } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
 import {
   addAccount,
   applyImportReconciliation,
@@ -39,6 +38,9 @@ function setup(ledger: Ledger, rows: ImportRow[], rowOptions: ImportReconciliati
   const reviewed = vi.fn<(event: ReviewedImportAccount | null) => void>();
 
   fixture.componentRef.setInput('group', group);
+  const invoice = rows.findIndex(({ source }) => source.format === 'cfdi');
+
+  fixture.componentRef.setInput('invoice-row', invoice < 0 ? null : invoice);
   fixture.componentRef.setInput('before', ledger);
   fixture.componentRef.setInput('request', requestId);
   fixture.componentRef.setInput('options', rowOptions);
@@ -106,9 +108,7 @@ it('reviews a deferred USD invoice for a new USD account', async () => {
     .querySelector('input')!
     .click();
 
-  fixture.debugElement
-    .query(By.css('form'))
-    .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+  await fixture.componentInstance.review({ isTrusted: true, preventDefault: vi.fn() } as unknown as Event);
 
   await vi.waitFor(() =>
     expect(reviewed).toHaveBeenLastCalledWith({
@@ -134,33 +134,56 @@ it('reports how many new rows fit and previews the import after skipping an exce
     [1, 2].map((row) => ({ position: { group: 1, row }, movementId: crypto.randomUUID() })),
   );
   const review = () =>
-    fixture.debugElement
-      .query(By.css('form'))
-      .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+    fixture.componentInstance.review({ isTrusted: true, preventDefault: vi.fn() } as unknown as Event);
 
   await fixture.whenStable();
 
-  review();
+  await review();
 
   await vi.waitFor(() => {
     fixture.detectChanges();
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain('You can add at most 1 of these rows.');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('You can add up to 1 of these transactions.');
   });
 
   expect(reviewed).not.toHaveBeenCalled();
 
   labels()
-    .find((label) => label.textContent?.includes('Skip row'))!
+    .find((label) => label.textContent?.includes('Skip'))!
     .querySelector('input')!
     .click();
 
-  review();
+  await review();
 
   await vi.waitFor(() => expect(reviewed).toHaveBeenCalledOnce());
 
   await fixture.whenStable();
 
   expect(host.querySelector('[role="alert"]')).toBeNull();
+});
+
+it('keeps the currency code for a skipped transaction in a different currency', async () => {
+  const usd: ImportRow = { ...bank, currency: 'USD', source: { format: 'csv', row: 3 } };
+  const { fixture, host, labels } = setup(
+    accountLedger(),
+    [bank, usd],
+    [{ position: { group: 1, row: 1 }, movementId: bankId }],
+  );
+
+  await fixture.whenStable();
+
+  labels()
+    .filter((label) => label.textContent?.trim() === 'Skip')
+    .at(-1)!
+    .querySelector('input')!
+    .click();
+
+  await fixture.componentInstance.review({ isTrusted: true, preventDefault: vi.fn() } as unknown as Event);
+
+  await fixture.whenStable();
+
+  const amounts = [...host.querySelectorAll('li .workspace-entry-value')].map((amount) => amount.textContent?.trim());
+
+  expect(amounts).toEqual(['$24.50', 'USD\u00a024.50']);
 });
 
 it('disambiguates same-name counterparties in the picker and in the reviewed transfer', async () => {
@@ -177,9 +200,7 @@ it('disambiguates same-name counterparties in the picker and in the reviewed tra
     'Synthetic card (000005) (MXN)',
   ]);
 
-  fixture.debugElement
-    .query(By.css('form'))
-    .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+  await fixture.componentInstance.review({ isTrusted: true, preventDefault: vi.fn() } as unknown as Event);
 
   await vi.waitFor(() => expect(reviewed).toHaveBeenCalledOnce());
 
@@ -213,13 +234,11 @@ it('labels the statement and movement dates when previewing a link to an archive
 
   expect(labels().map((label) => label.textContent?.trim())).not.toContain('Add movement');
   labels()
-    .find((label) => label.textContent?.includes('Link to transaction'))!
+    .find((label) => label.textContent?.includes('Match to an existing transaction'))!
     .querySelector('input')!
     .click();
 
-  fixture.debugElement
-    .query(By.css('form'))
-    .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+  await fixture.componentInstance.review({ isTrusted: true, preventDefault: vi.fn() } as unknown as Event);
 
   await vi.waitFor(() => expect(reviewed).toHaveBeenCalledOnce());
 
@@ -247,15 +266,13 @@ it('offers a CFDI link to a planned bank post with its date and note, even when 
 
   await fixture.whenStable();
 
-  const link = labels().find((label) => label.textContent?.includes('Link to transaction'));
+  const link = labels().find((label) => label.textContent?.includes('Match to an existing expense'));
 
-  expect(link?.textContent).toContain('Nov 4, 2026 · Synthetic purchase');
+  expect(link?.textContent).toContain('Synthetic purchase · Nov 4, 2026');
   expect(link?.querySelector('input')?.checked).toBe(false);
   link!.querySelector('input')!.click();
 
-  fixture.debugElement
-    .query(By.css('form'))
-    .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+  await fixture.componentInstance.review({ isTrusted: true, preventDefault: vi.fn() } as unknown as Event);
 
   await vi.waitFor(() =>
     expect(reviewed).toHaveBeenCalledWith(
@@ -302,21 +319,22 @@ it.each([false, true])('shows the expense settlement with link confirmation = %s
     labels()
       .find((item) => item.textContent?.includes(label))!
       .querySelector('input')!;
-  const link = radio('Link to transaction');
+  const link = radio('Match to an existing transaction');
 
   expect(link.labels?.[0].textContent).toContain('$25.50');
   expect(link.checked).toBe(false);
-  expect(radio('Save payment without a link').checked).toBe(true);
+  expect(radio('Save the payment on its own').checked).toBe(false);
   expect(host.textContent).not.toContain('Add invoice payment as a transaction');
 
-  if (confirmLink) {
-    link.click();
-  }
+  (confirmLink ? link : radio('Save the payment on its own')).click();
+
+  fixture.componentRef.setInput('invoice-row', 1);
+
+  await fixture.whenStable();
 
   radio('Save pending invoice').click();
-  fixture.debugElement
-    .query(By.css('form'))
-    .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+
+  await fixture.componentInstance.review({ isTrusted: true, preventDefault: vi.fn() } as unknown as Event);
 
   await vi.waitFor(() => expect(reviewed).toHaveBeenCalledOnce());
 
@@ -347,17 +365,17 @@ it('names each link radio with its bank and CFDI references and shows the select
   await fixture.whenStable();
 
   const radios = [...host.querySelectorAll<HTMLInputElement>('input[type=radio]')].slice(-2);
-  const name = (radio: HTMLInputElement) => radio.labels?.[0].textContent?.replaceAll(/\s+/g, ' ').trim();
+  const name = (radio: HTMLInputElement) =>
+    [...radio.labels![0].querySelectorAll('span.block')].map((span) => span.textContent?.trim()).join(' ');
 
   expect(radios.map(name)).toEqual([
-    'Link to transaction 1 · Nov 4, 2026 · Synthetic purchase · Bank reference TEST-1 · CFDI UUID SYNTHETIC-CFDI',
-    'Link to transaction 2 · Nov 4, 2026 · Synthetic purchase · Bank reference TEST-2',
+    'Match to an existing transaction Nov 4, 2026 · Synthetic purchase · Bank reference TEST-1 · CFDI UUID SYNTHETIC-CFDI',
+    'Match to an existing transaction Nov 4, 2026 · Synthetic purchase · Bank reference TEST-2',
   ]);
 
   radios[1].click();
-  fixture.debugElement
-    .query(By.css('form'))
-    .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+
+  await fixture.componentInstance.review({ isTrusted: true, preventDefault: vi.fn() } as unknown as Event);
 
   await vi.waitFor(() => {
     fixture.detectChanges();
@@ -376,9 +394,7 @@ it('prefills Add movement for complete CSV values with an empty category', async
 
   expect(host.querySelector('input:checked')?.parentElement?.textContent?.trim()).toBe('Add movement');
 
-  fixture.debugElement
-    .query(By.css('form'))
-    .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+  await fixture.componentInstance.review({ isTrusted: true, preventDefault: vi.fn() } as unknown as Event);
 
   await vi.waitFor(() =>
     expect(reviewed).toHaveBeenCalledWith(
@@ -401,9 +417,7 @@ it.each([bank, debit])('announces which $kind rows share a reference without exp
     ],
   );
   const submit = () =>
-    fixture.debugElement
-      .query(By.css('form'))
-      .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+    fixture.componentInstance.review({ isTrusted: true, preventDefault: vi.fn() } as unknown as Event);
 
   await fixture.whenStable();
 
@@ -411,15 +425,13 @@ it.each([bank, debit])('announces which $kind rows share a reference without exp
     label.querySelector('input')!.click();
   }
 
-  submit();
+  await submit();
 
   await vi.waitFor(() => {
     fixture.detectChanges();
     const diagnostic = host.querySelector('[role=alert]')?.textContent;
 
-    expect(diagnostic).toContain(
-      'Rows 2 and 5 share the same reference. Choose Skip row for one of them, then review again.',
-    );
+    expect(diagnostic).toContain('Transactions at positions 2 and 5 share a reference. Skip one and review again.');
 
     expect(diagnostic).not.toMatch(/2026-11-(04|06)/);
   });
@@ -427,7 +439,8 @@ it.each([bank, debit])('announces which $kind rows share a reference without exp
   expect(reviewed).not.toHaveBeenCalled();
 
   labels().at(-1)!.querySelector('input')!.click();
-  submit();
+
+  await submit();
 
   await vi.waitFor(() => expect(reviewed).toHaveBeenCalledOnce());
 
@@ -461,14 +474,13 @@ it('requires explicit settlement confirmation for a CFDI reference found on a vo
   expect(host.textContent).toContain('This invoice reference appears only on voided movements');
   expect(host.querySelector('input:checked')).toBeNull();
   expect(labels().map((label) => label.textContent?.trim())).toEqual([
-    'Confirm payment and add transaction',
-    'Skip row',
+    'Add as a new expenseSaved with the date Nov 4, 2026',
+    'SkipNothing from this invoice is saved',
   ]);
 
   labels()[0].querySelector('input')!.click();
-  fixture.debugElement
-    .query(By.css('form'))
-    .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+
+  await fixture.componentInstance.review({ isTrusted: true, preventDefault: vi.fn() } as unknown as Event);
 
   await vi.waitFor(() =>
     expect(reviewed).toHaveBeenCalledWith(
@@ -523,17 +535,20 @@ it('shows the amount to settle out of the full payment before and after reviewin
 
   await fixture.whenStable();
 
-  expect(host.querySelector('fieldset')?.textContent).toContain(amount);
+  expect(host.textContent).toContain(amount);
 
-  fixture.debugElement
-    .query(By.css('form'))
-    .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+  [...host.querySelectorAll('label')]
+    .find((label) => label.textContent?.includes('Save the payment on its own'))!
+    .querySelector('input')!
+    .click();
+
+  await fixture.componentInstance.review({ isTrusted: true, preventDefault: vi.fn() } as unknown as Event);
 
   await vi.waitFor(() => expect(reviewed).toHaveBeenCalledOnce());
 
   await fixture.whenStable();
 
-  expect(host.querySelector('li')?.textContent).toContain('Settle MXN\u00a012.50 of MXN\u00a024.50');
+  expect(host.querySelector('li .workspace-entry-value')?.textContent?.trim()).toBe(amount);
 });
 
 it('locks a saved file outcome when the same batch arrives without file metadata', async () => {
@@ -578,7 +593,7 @@ it('offers only explicit post or skip for a voided reference and locks a saved s
 
   expect(host.textContent).toContain('appears only on voided movements');
   expect(host.textContent).toContain('Already imported');
-  expect(labels().map((label) => label.textContent?.trim())).toEqual(['Add movement', 'Skip row']);
+  expect(labels().map((label) => label.textContent?.trim())).toEqual(['Add movement', 'Skip']);
   expect(host.querySelectorAll('input[type=radio]:checked')).toHaveLength(0);
   expect(host.querySelectorAll('input[type=date]')).toHaveLength(1);
 });

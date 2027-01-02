@@ -72,7 +72,7 @@ async function render(role: HouseholdDirectory['role'], section = 'people') {
           vaultReady: () => true,
           target: () => ({ tenantId: ownerId, scopeId: memberId }),
           busy: workspaceBusy,
-          interactiveBusy: () => false,
+          interactiveBusy: workspaceBusy,
           unlockMethod: () => 'passkey-prf',
           vault: { cancellation: () => vault.signal },
           privateResource: { membership: () => ({ registry: { phase: 'ready', devices: [] }, verified: { head } }) },
@@ -133,11 +133,8 @@ it('discloses retained copies before removal and passes the scoped server decisi
   const { fixture, api, changeMembership, workspaceBusy, refresh, host, button } = await render('owner');
 
   api.mockResolvedValue({ ids: [memberId], checkpoint: 'synthetic-checkpoint' });
-  workspaceBusy.set(true);
-
-  await fixture.whenStable();
-
   button('Remove member')!.click();
+  workspaceBusy.set(true);
 
   await fixture.whenStable();
 

@@ -56,6 +56,20 @@ function testLedger(reference?: string): Ledger {
   return ledger;
 }
 
+function ledgerWithExpenseDates(dates: string[]): Ledger {
+  return dates.reduce(
+    (ledger, date) =>
+      postMovement(ledger, randomUUID(), {
+        accountId,
+        kind: 'expense',
+        amountMinor: bank.amountMinor!,
+        date,
+        note: 'Synthetic subscription',
+      }),
+    addAccount(emptyLedger(), accountId, account),
+  );
+}
+
 function decide(plan: ImportReconciliationPlan, ...decisions: (ImportReconciliationDecision | undefined)[]) {
   return {
     ...plan,
@@ -275,6 +289,74 @@ describe('import reconciliation', () => {
     forged.rows[1].allowedChoices = ['post', 'skip', 'link'];
 
     await expect(validateImportReconciliation(ledger, forged)).rejects.toThrow('import_decision_invalid');
+  });
+
+  it('offers only the nearby monthly subscription charge and applies a confirmed CFDI link', async () => {
+    const dates = Array.from({ length: 12 }, (_, index) => `2025-${String(index + 1).padStart(2, '0')}-02`);
+    const ledger = ledgerWithExpenseDates(dates);
+    const targetId = ledger.movements[11].id;
+    const plan = await classifyImportReconciliation(ledger, batch({ ...invoice, date: '2026-01-01' }));
+
+    expect(plan.rows[0]).toMatchObject({
+      reason: 'cfdi_evidence',
+      allowedChoices: ['post', 'skip', 'link'],
+      candidateIds: [targetId],
+    });
+    expect(plan.rows[0].decision).toBeUndefined();
+
+    const approved = await validateImportReconciliation(ledger, decide(plan, { action: 'link', targetId }));
+    const updated = await applyImportReconciliation(ledger, approved, [accountId]);
+
+    expect(updated.movements).toHaveLength(12);
+    expect(updated.movements.find(({ id }) => id === targetId)?.sources).toEqual([invoice.source]);
+    expect(updated.imports[0].rowOutcomes).toMatchObject([{ outcome: 'link', movementId: targetId }]);
+  });
+
+  it('includes both CFDI date window endpoints and excludes dates just outside them', async () => {
+    const ledger = ledgerWithExpenseDates([
+      '2026-08-27',
+      '2026-10-08',
+      '2026-08-26',
+      '2026-10-09',
+      ...Array<string>(8).fill('2026-07-01'),
+    ]);
+    const [earliest, latest] = ledger.movements;
+    const plan = await classifyImportReconciliation(ledger, batch(invoice));
+
+    expect(plan.rows[0].candidateIds).toEqual([earliest.id, latest.id]);
+  });
+
+  it('keeps distant CFDI candidates when exactly ten matches qualify', async () => {
+    const ledger = ledgerWithExpenseDates(['2026-10-02', ...Array<string>(9).fill('2026-07-01')]);
+    const plan = await classifyImportReconciliation(ledger, batch(invoice));
+
+    expect(plan.rows[0]).toMatchObject({
+      reason: 'cfdi_evidence',
+      allowedChoices: ['post', 'skip', 'link'],
+      candidateIds: ledger.movements.map(({ id }) => id),
+    });
+  });
+
+  it.each([
+    ['more than ten', '2026-10-02'],
+    ['no', '2026-07-01'],
+  ])('requires skip when the CFDI date window leaves %s candidates', async (_, date) => {
+    const ledger = ledgerWithExpenseDates(Array<string>(11).fill(date));
+    const plan = await classifyImportReconciliation(ledger, batch(invoice));
+
+    expect(plan.rows[0]).toMatchObject({ reason: 'too_many_matches', allowedChoices: ['skip'], candidateIds: [] });
+    expect(plan.rows[0].decision).toBeUndefined();
+  });
+
+  it('keeps bank candidates restricted to the booking date', async () => {
+    const ledger = ledgerWithExpenseDates(['2026-10-02', ...Array<string>(11).fill('2026-09-30')]);
+    const plan = await classifyImportReconciliation(ledger, batch(bank));
+
+    expect(plan.rows[0]).toMatchObject({
+      reason: 'possible_match',
+      allowedChoices: ['post', 'skip', 'link'],
+      candidateIds: [ledger.movements[0].id],
+    });
   });
 
   it('lets an invoice link to a proposed bank post only when that post is approved', async () => {

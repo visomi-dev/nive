@@ -4,7 +4,7 @@ import type { Page, TestInfo } from '@playwright/test';
 
 import { expectCenteredActionRow } from './support/action-layout';
 import { expect, test } from './support/fixtures';
-import { openLocalImporter } from './support/import';
+import { openLocalImporter, openStatementDetails } from './support/import';
 import { personalTopic, setLedgerDay } from './support/ledger';
 import {
   button,
@@ -110,7 +110,7 @@ test(
 
       await button(page, 'Review assigned rows').click();
     };
-    const approve = button(page, 'Approve and save import');
+    const approve = button(page, 'Save import');
     const writes: string[] = [];
 
     page.on('request', (request) => {
@@ -121,9 +121,11 @@ test(
 
     await loadCsv();
 
-    await expect(approve).toBeDisabled();
+    await expect(approve).toHaveCount(0);
 
     await newStatementAccount(page, 'Synthetic checking');
+
+    await openStatementDetails(review);
 
     const categories = await review.getByRole('textbox', { name: 'Budget category' }).all();
 
@@ -131,11 +133,14 @@ test(
       await category.fill('My spending');
     }
 
-    await button(page, 'Review exact values').click();
+    await button(page, 'Review all').click();
 
-    await expect(review.getByText(/24\.50.*Synthetic notebook/)).toBeVisible();
+    const notebook = review.getByRole('listitem').filter({ hasText: 'Synthetic notebook' });
+    const pen = review.getByRole('listitem').filter({ hasText: 'Synthetic pen' });
 
-    await expect(review.getByText(/MXN\s2 · Synthetic pen/)).toBeVisible();
+    await expect(notebook.getByText('$24.50', { exact: true })).toBeVisible();
+
+    await expect(pen.getByText('$2', { exact: true })).toBeVisible();
 
     expect(writes).toHaveLength(0);
 
@@ -200,7 +205,11 @@ test(
 
     await expect(review.getByText('Already imported', { exact: true })).toHaveCount(2);
 
+    await review.getByRole('button', { name: 'Review all', exact: true }).click();
+
     await expect(approve).toBeDisabled();
+
+    await review.getByRole('link', { name: 'Import', exact: true }).click();
 
     await personalTopic(page, 'movements');
 
@@ -260,13 +269,13 @@ test(
       button(page, 'Save RFC').click(),
     ]);
 
+    await expect(heading(page, 'Review the invoice')).toBeFocused();
+
+    await expect(button(page, 'Choose an option')).toBeDisabled();
+
+    await page.getByRole('link', { name: 'Import', exact: true }).click();
+
     await expect(page.getByRole('status').filter({ hasText: 'Your RFC was saved.' })).toBeVisible();
-
-    await expect(page.locator('app-import-review')).toBeVisible();
-
-    await expect(button(page, 'Approve and save import')).toBeDisabled();
-
-    await button(page, 'Reject plan').click();
 
     const abandoned = await writeImportFixture(
       info,
@@ -280,7 +289,7 @@ test(
 
     await button(page, 'Review assigned rows').click();
 
-    await expect(heading(page, 'Review import and budget')).toBeVisible();
+    await expect(heading(page, 'Review the bank statement')).toBeVisible();
 
     await reloadGuidedVault(page);
 
@@ -294,22 +303,28 @@ test(
 
     await fileInput.setInputFiles(file);
 
+    await page.getByRole('link', { name: 'Import', exact: true }).click();
+
     await expect(rfc).toHaveValue('ZZZ010101Z90');
 
+    await button(page, 'Return to review').click();
+
     const review = page.locator('app-import-review');
-    const approve = button(page, 'Approve and save import');
+    const approve = button(page, 'Save import');
 
     await newStatementAccount(page, 'Synthetic statement');
 
-    const settlement = radio(page, 'Confirm payment and add transaction');
+    const settlement = review.getByRole('radio', { name: /^Add as new income/ });
 
     await expect(settlement).not.toBeChecked();
 
-    await expect(approve).toBeDisabled();
+    await expect(button(page, 'Choose an option')).toBeDisabled();
 
     await settlement.check();
 
-    await button(page, 'Review exact values').click();
+    await button(page, 'Review').click();
+
+    await review.getByText('View details', { exact: true }).click();
 
     await expect(review.getByText(/Confirm payment and add transaction.*Synthetic settled invoice/)).toBeVisible();
 
@@ -373,7 +388,7 @@ test('asks for the file again on reload and can skip the import', { tag: '@welco
 
   await button(page, 'Review assigned rows').click();
 
-  await expect(heading(page, 'Review import and budget')).toBeVisible();
+  await expect(heading(page, 'Review the bank statement')).toBeVisible();
 
   await reloadGuidedVault(page);
 
@@ -383,7 +398,7 @@ test('asks for the file again on reload and can skip the import', { tag: '@welco
 
   await expect(input).toHaveValue('');
 
-  await expect(heading(page, 'Review import and budget')).toHaveCount(0);
+  await expect(heading(page, 'Review the bank statement')).toHaveCount(0);
 
   const skipImport = button(page, 'Skip import for now');
 

@@ -9,7 +9,7 @@
 }
 
 <ng-template #importer>
-  <div class="grid gap-3" [class.workspace-form-card]="standalone()">
+  <div class="grid gap-3" [class.workspace-form-card]="standalone() && !reviewVisible()">
     @if (skipped()) {
       <p role="status" i18n="@@importSkippedTransferInvoice">This transfer invoice has no movement to add.</p>
     }
@@ -22,59 +22,75 @@
       <p role="status" i18n="@@personalSaved">Saved to your data.</p>
     }
 
-    @if (rfcStatus() === 'saved') {
+    @if (rfcStatus() === 'saved' && !reviewVisible()) {
       <p role="status" i18n="@@importRfcSaved">Your RFC was saved.</p>
     }
 
-    @if (request()) {
-      <p appUI tone="muted" i18n="@@importLocalHelp">
-        Review up to 2,000 rows before saving. The file is processed on this device.
-      </p>
-    } @else {
-      <details>
-        <summary app-action-row icon="settings" i18n="@@personalImportHelp">File help</summary>
-
+    @if (!reviewVisible()) {
+      @if (request()) {
         <p appUI tone="muted" i18n="@@importLocalHelp">
           Review up to 2,000 rows before saving. The file is processed on this device.
         </p>
-      </details>
-    }
+      } @else {
+        <details>
+          <summary app-action-row icon="settings" i18n="@@personalImportHelp">File help</summary>
 
-    @if (ready() && invoiceSelected()) {
-      <form #profile (submit)="saveRfc($event, profile)" class="grid gap-2 sm:max-w-sm">
-        <app-field
-          control-id="personal-import-rfc"
-          label="Your RFC"
-          i18n-label="@@importOwnerRfc"
-          description="Save your RFC to identify invoices you issued or received."
-          i18n-description="@@importOwnerRfcHelp"
-          #rfcField="appField"
-        >
-          <input
-            appUI
-            id="personal-import-rfc"
-            name="rfc"
-            [value]="savedRfc()"
-            maxlength="13"
-            autocomplete="off"
-            spellcheck="false"
-            [attr.aria-describedby]="rfcField.describedBy()"
-            [disabled]="busy()"
-          />
-        </app-field>
+          <p appUI tone="muted" i18n="@@importLocalHelp">
+            Review up to 2,000 rows before saving. The file is processed on this device.
+          </p>
+        </details>
+      }
 
-        <button appUI type="submit" class="w-full sm:w-fit" [disabled]="busy()" i18n="@@importSaveRfc">Save RFC</button>
+      @if (ready() && invoiceSelected()) {
+        <form #profile (submit)="saveRfc($event, profile)" class="grid gap-2 sm:max-w-sm">
+          <app-field
+            control-id="personal-import-rfc"
+            label="Your RFC"
+            i18n-label="@@importOwnerRfc"
+            description="Save your RFC to identify invoices you issued or received."
+            i18n-description="@@importOwnerRfcHelp"
+            #rfcField="appField"
+          >
+            <input
+              appUI
+              id="personal-import-rfc"
+              name="rfc"
+              [value]="savedRfc()"
+              maxlength="13"
+              autocomplete="off"
+              spellcheck="false"
+              [attr.aria-describedby]="rfcField.describedBy()"
+              [disabled]="busy()"
+            />
+          </app-field>
 
-        @if (rfcStatus() === 'invalid') {
-          <p role="alert" i18n="@@importRfcInvalid">Check that your RFC has 12 or 13 characters.</p>
-        } @else if (rfcStatus() === 'error') {
-          <p role="alert" i18n="@@importRfcError">We couldn’t save your RFC. Try again.</p>
-        }
-      </form>
+          <button appUI type="submit" class="w-full sm:w-fit" [disabled]="busy()" i18n="@@importSaveRfc">
+            Save RFC
+          </button>
+
+          @if (rfcStatus() === 'invalid') {
+            <p role="alert" i18n="@@importRfcInvalid">Check that your RFC has 12 or 13 characters.</p>
+          } @else if (rfcStatus() === 'error') {
+            <p role="alert" i18n="@@importRfcError">We couldn’t save your RFC. Try again.</p>
+          }
+        </form>
+      }
+
+      @if (proposal() && !savingRfc() && (!invoiceSelected() || savedRfc())) {
+        <button appUI type="button" class="workspace-primary" (click)="filePicker.set(false)" i18n="@@importResume">
+          Return to review
+        </button>
+      }
     }
 
     @if (proposal(); as value) {
       <app-import-review
+        [class.hidden]="!reviewVisible()"
+        [class.block]="reviewVisible()"
+        [visible]="reviewVisible()"
+        [standalone]="standalone()"
+        [file-name]="fileName()"
+        (importFiles)="filePicker.set(true)"
         [batch]="value.batch"
         [options]="value.rowOptions"
         [before]="value.before"
@@ -84,7 +100,7 @@
       />
     }
 
-    @if (!proposal() || savingRfc()) {
+    @if (!reviewVisible() || savingRfc()) {
       <app-field
         control-id="personal-import-file"
         label="Local file"

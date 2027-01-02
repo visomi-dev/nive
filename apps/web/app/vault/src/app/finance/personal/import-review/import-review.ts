@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   DestroyRef,
@@ -20,93 +21,117 @@ import {
   type ImportReconciliationRowOptions,
   type Ledger,
 } from '@nive/finance';
-import { Button, Heading } from '@nive/web-angular/ui';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { Button, Link } from '@nive/web-angular/ui';
 
+import { WorkspaceBackLink } from '../../../shared/workspace-back-link';
 import { injectFinanceSaveFeedback } from '../../finance-save-notice';
 import { ImportAccount, type ReviewedImportAccount } from '../import-account/import-account';
 import { importAccountRetryMessage, importCapacityMessage } from '../ledger-changes';
 
 export type ApprovedImport = { plan: FinalizedImportReconciliationPlan; accountIds: (string | null)[] };
+type InvoicePosition = { group: number; row: number };
 
 @Component({
   selector: 'app-import-review',
-  imports: [ImportAccount, Button, Heading],
-  template: `
-    <section class="space-y-4">
-      <h2 appUI uiSize="md" i18n="@@importHeading">Review import and budget</h2>
-
-      @for (group of batch().groups; track group; let i = $index) {
-        <app-import-account
-          class="block"
-          [group]="group"
-          [request]="batch().requestId"
-          [options]="optionsByGroup()[i]"
-          [before]="before()"
-          [batch]="batchContexts()[i]"
-          [busy]="busy() || validating()"
-          (reviewed)="record(i, $event)"
-        />
-      }
-
-      @if (reviewError(); as message) {
-        <p role="alert">{{ message }}</p>
-      } @else if (invalid() === 'payment') {
-        <p role="alert" i18n="@@importPaymentSelectionInvalid">
-          Select the matching invoices and keep payments within each invoice balance.
-        </p>
-      } @else if (invalid()) {
-        <p role="alert" i18n="@@importBatchInvalid">
-          Check the row choices across the batch. Use one group per statement account and one link per movement or
-          transfer side.
-        </p>
-      }
-
-      <div class="flex flex-wrap gap-2 max-sm:ui-stacked-actions">
-        <button
-          appUI
-          uiBusyDelay="300"
-          [uiBusy]="validating() || busy()"
-          type="button"
-          [disabled]="!(validating() || busy()) && (busy() || validating() || !complete())"
-          (click)="approve($event)"
-          i18n="@@importApprove"
-        >
-          Approve and save import
-        </button>
-
-        <button
-          appUI
-          variant="secondary"
-          type="button"
-          [disabled]="busy() || validating()"
-          (click)="reject($event)"
-          i18n="@@personalReject"
-        >
-          Reject plan
-        </button>
-      </div>
-    </section>
-  `,
+  imports: [ImportAccount, Button, Link, NavigationHeading, NgTemplateOutlet, WorkspaceBackLink],
+  templateUrl: './import-review.html',
 })
 export class ImportReview {
   private readonly destroy = inject(DestroyRef);
 
   private readonly accounts = viewChildren(ImportAccount);
 
+  readonly batch = input.required<ImportBatch>();
+
+  private readonly step = linkedSignal((): InvoicePosition | 'statements' | 'final' | null => {
+    this.batch();
+
+    return null;
+  });
+
   private readonly saveFeedback = injectFinanceSaveFeedback('personal');
 
-  readonly batch = input.required<ImportBatch>();
   protected readonly plans = linkedSignal(() => this.batch().groups.map((): ReviewedImportAccount | null => null));
   protected readonly invalid = signal<false | 'payment' | 'general'>(false);
   protected readonly reviewError = signal('');
   protected readonly validating = signal(false);
+  protected readonly preparing = signal(false);
+  protected readonly returnToFinal = signal(false);
+
+  protected readonly invoices = computed(() => {
+    const editors = this.accounts();
+
+    return this.batch().groups.flatMap(({ rows }, group) => {
+      const editor = editors[group];
+      const invoices = editor?.initialized()
+        ? editor.invoices()
+        : rows.flatMap(({ source }, row) => (source.format === 'cfdi' ? [row] : []));
+
+      return invoices.map((row) => ({ group, row }));
+    });
+  });
+  protected readonly statementRows = computed(() =>
+    this.batch().groups.reduce(
+      (count, { rows }) => count + rows.filter(({ source }) => source.format !== 'cfdi').length,
+      0,
+    ),
+  );
+  protected readonly ready = computed(() => {
+    const accounts = this.accounts();
+
+    return accounts.length > 0 && accounts.every((account) => account.initialized() && account.classified());
+  });
+  protected readonly needsAccountSetup = computed(() =>
+    this.accounts().some((account) => account.initialized() && account.needsAccountSetup()),
+  );
+  protected readonly hasListStep = computed(() => this.statementRows() > 0 || this.needsAccountSetup());
+  protected readonly activeInvoice = computed(() => {
+    const step = this.step();
+
+    if (step === 'final' || step === 'statements') {
+      return -1;
+    }
+
+    if (step) {
+      const index = this.invoices().findIndex(({ group, row }) => group === step.group && row === step.row);
+
+      if (index !== -1) {
+        return index;
+      }
+    }
+
+    return this.invoices().length ? 0 : -1;
+  });
+  protected readonly page = computed(() => {
+    if (this.step() === 'final' || (!this.invoices().length && !this.hasListStep() && this.ready())) {
+      return 'final';
+    }
+
+    return this.activeInvoice() >= 0 ? 'invoices' : 'statements';
+  });
+  protected readonly headingKey = computed(() => {
+    const invoice = this.invoices()[this.activeInvoice()];
+
+    return invoice ? `${invoice.group}-${invoice.row}` : this.page();
+  });
+  protected readonly invoiceChosen = computed(() => {
+    const invoice = this.invoices()[this.activeInvoice()];
+
+    const editor = invoice && this.accounts()[invoice.group];
+
+    return invoice && editor?.initialized() && editor.canAdvance(invoice.row);
+  });
+  protected readonly savingItems = computed(() => this.accounts().some((account) => account.savingItems()));
 
   protected readonly classification = resource({
     params: () => {
       const batch = this.batch();
       const accounts = this.accounts();
 
-      if (batch.groups.length < 2 || accounts.length !== batch.groups.length) {
+      const initialized = accounts.length === batch.groups.length && accounts.every((account) => account.initialized());
+
+      if (batch.groups.length < 2 || !initialized) {
         return undefined;
       }
 
@@ -143,10 +168,133 @@ export class ImportReview {
     () => this.plans().every((plan) => plan !== null) && this.plans().some((plan) => Boolean(plan?.accountId)),
   );
 
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly fileName = input('', { alias: 'file-name' });
+  readonly visible = input(true);
+  readonly standalone = input(false);
+  readonly importFiles = output<void>();
   readonly before = input.required<Ledger>();
   readonly busy = input(false);
   readonly approved = output<ApprovedImport>();
   readonly rejected = output<void>();
+
+  protected stepLabel(index: number, total: number): string {
+    return $localize`:@@importInvoiceProgress:Invoice ${index}:INDEX: of ${total}:TOTAL:`;
+  }
+
+  protected statementCount(count: number): string {
+    return count === 1
+      ? $localize`:@@importStatementOne:1 transaction`
+      : $localize`:@@importStatementRows:${count}:COUNT: transactions`;
+  }
+
+  protected groupNeedsAccountSetup(group: number): boolean {
+    const account = this.accounts()[group];
+
+    return Boolean(account?.initialized() && account.needsAccountSetup());
+  }
+
+  protected invoiceForGroup(group: number): number | null {
+    const invoice = this.invoices()[this.activeInvoice()];
+
+    return invoice?.group === group ? invoice.row : null;
+  }
+
+  protected showGroup(group: number): boolean {
+    switch (this.page()) {
+      case 'invoices':
+        return this.invoiceForGroup(group) !== null;
+      case 'statements':
+        return (
+          this.batch().groups[group].rows.some(({ source }) => source.format !== 'cfdi') ||
+          this.groupNeedsAccountSetup(group)
+        );
+      default:
+        return true;
+    }
+  }
+
+  protected showFiles(event: Event): void {
+    event.preventDefault();
+
+    if (!this.validating() && !this.preparing()) {
+      this.importFiles.emit();
+    }
+  }
+
+  protected previousInvoice(): void {
+    const index = this.activeInvoice();
+
+    this.step.set(this.invoices()[index < 0 ? this.invoices().length - 1 : index - 1]);
+  }
+
+  protected change(group: number, row: number): void {
+    this.accounts()[group].edit();
+    this.returnToFinal.set(row >= 0);
+    this.step.set(row >= 0 ? { group, row } : 'statements');
+  }
+
+  protected async advance(event: Event): Promise<void> {
+    const index = this.activeInvoice();
+    const invoice = this.invoices()[index];
+
+    if (
+      !event.isTrusted ||
+      !invoice ||
+      this.busy() ||
+      this.preparing() ||
+      !this.invoiceChosen() ||
+      !this.accounts()[invoice.group].checkEditor()
+    ) {
+      return;
+    }
+
+    const next = this.invoices()[index + 1];
+
+    if (this.returnToFinal() || (!next && !this.hasListStep())) {
+      await this.reviewAll(event);
+    } else {
+      this.step.set(next ?? 'statements');
+    }
+  }
+
+  protected async reviewAll(event: Event): Promise<void> {
+    if (!event.isTrusted || this.busy() || this.preparing() || !this.ready()) {
+      return;
+    }
+
+    const editors = this.accounts();
+    const missing = this.invoices().find(({ group, row }) => !editors[group].canAdvance(row));
+
+    if (missing) {
+      this.step.set(missing);
+
+      return;
+    }
+
+    this.preparing.set(true);
+
+    try {
+      for (const [group, account] of editors.entries()) {
+        const reviewed = await account.review(event);
+
+        if (reviewed) {
+          continue;
+        }
+
+        if (!this.showGroup(group)) {
+          this.step.set(this.invoices().find((position) => position.group === group) ?? 'statements');
+        }
+
+        return;
+      }
+
+      this.returnToFinal.set(false);
+      this.step.set('final');
+    } finally {
+      this.preparing.set(false);
+    }
+  }
 
   protected record(index: number, plan: ReviewedImportAccount | null): void {
     this.plans.update((plans) => plans.map((item, i) => (i === index ? plan : item)));
