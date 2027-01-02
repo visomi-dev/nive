@@ -13875,6 +13875,18 @@
           <context context-type="linenumber">35</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="vaultSpaceNoticeFull" datatype="html">
+        <source>Your vault is <x id="INTERPOLATION" equiv-text="{{ percent }}"/>% full.</source>
+        <target>Has usado el <x id="INTERPOLATION" equiv-text="{{ percent }}"/> % del espacio.</target>
+      </trans-unit>
+      <trans-unit id="vaultSpaceNoticeLimit" datatype="html">
+        <source>You can still see your data. Changes that need more space than you have left won’t save.</source>
+        <target>Puedes seguir viendo tus datos. Si un cambio no cabe en el espacio que queda, no podrás guardarlo.</target>
+      </trans-unit>
+      <trans-unit id="vaultSpaceNoticeDismiss" datatype="html">
+        <source>Dismiss for this session</source>
+        <target>Ocultar durante esta sesión</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

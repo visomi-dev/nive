@@ -499,3 +499,39 @@ it('caps an active runtime session at one hour even with continued vault use', a
     cleanup();
   }
 });
+
+it.each([false, true])(
+  'reads space only when status opts in and custody is unlocked (Household=%s)',
+  async (household) => {
+    const { api, cleanup, custody, unlock, invoke, head, storage } = setup(household);
+    const request = vi.fn().mockResolvedValue({ usedBytes: 840, limitBytes: 1000, historyCleanupEnabled: true });
+
+    Object.assign(api, { request });
+    Object.assign(storage.enrollment!, { anchor: head.pin });
+    vi.mocked(custody.device.sign).mockResolvedValue({} as Awaited<ReturnType<typeof custody.device.sign>>);
+    vi.spyOn(VaultLedger.prototype, 'counts').mockResolvedValue({ accounts: 0, transactions: 0, budgets: 0 });
+    vi.spyOn(VaultLedger.prototype, 'readHousehold').mockResolvedValue(undefined);
+
+    try {
+      await expect(invoke({ kind: 'vault-status', space: 'only' })).resolves.toEqual({ status: 'locked' });
+
+      expect(request).not.toHaveBeenCalled();
+
+      await unlock();
+
+      await expect(invoke({ kind: 'vault-status' })).resolves.toMatchObject({ status: 'unlocked' });
+
+      expect(request).not.toHaveBeenCalled();
+
+      await expect(invoke({ kind: 'vault-status', space: 'only' })).resolves.toMatchObject({
+        status: 'unlocked',
+        space: { usedBytes: 840, limitBytes: 1000 },
+        spaceWarning: expect.stringContaining('84%'),
+      });
+
+      expect(request).toHaveBeenCalledOnce();
+    } finally {
+      cleanup();
+    }
+  },
+);

@@ -1,0 +1,25 @@
+<div
+  class="col-span-full grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-1 rounded-xl border border-amber-500/45 bg-amber-50 py-2 ps-3 pe-1 text-sm text-amber-950 has-[p:empty]:contents max-lg:ms-[max(1.5rem,env(safe-area-inset-left))] max-lg:me-[max(1.5rem,env(safe-area-inset-right))] max-lg:mt-[max(0.75rem,env(safe-area-inset-top))] dark:bg-amber-950/40 dark:text-amber-100"
+>
+  <p role="status" class="min-w-0 py-1 wrap-anywhere empty:sr-only">
+    @if (percent(); as percent) {
+      <strong class="block font-semibold" i18n="@@vaultSpaceNoticeFull">Your vault is {{ percent }}% full.</strong>
+
+      <span class="block" i18n="@@vaultSpaceNoticeLimit">
+        You can still see your data. Changes that need more space than you have left won’t save.
+      </span>
+    }
+  </p>
+
+  @if (percent()) {
+    <button
+      class="grid size-11 place-items-center rounded-lg text-xl leading-none ui-focus-ring hover:bg-amber-500/15"
+      type="button"
+      aria-label="Dismiss for this session"
+      i18n-aria-label="@@vaultSpaceNoticeDismiss"
+      (click)="dismiss()"
+    >
+      <span aria-hidden="true">×</span>
+    </button>
+  }
+</div>
