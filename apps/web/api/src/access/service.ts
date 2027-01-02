@@ -91,8 +91,6 @@ export class Access {
   constructor(
     private readonly database: Database,
     policy: ProductPolicy,
-    readonly householdBlocks = false,
-    readonly householdAccounts = false,
     private readonly policies = [
       { product: vaultProductSchema.parse(policy.product), hash: productPolicyHash(policy) },
     ],
@@ -100,14 +98,8 @@ export class Access {
     this.manifest = parseProductPolicy(policy);
   }
 
-  static vault(database: Database, householdBlocks = false, householdAccounts = false) {
-    return new Access(
-      database,
-      validatePersistenceComposition(vaultPolicy(newVaultProduct)),
-      householdBlocks,
-      householdAccounts,
-      vaultPolicies,
-    );
+  static vault(database: Database) {
+    return new Access(database, validatePersistenceComposition(vaultPolicy(newVaultProduct)), vaultPolicies);
   }
 
   get policy(): ProductPolicy {

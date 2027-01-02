@@ -67,7 +67,7 @@ vi.mock('./config', () => ({
   workerConfig: () => ({
     databaseUrl: 'synthetic',
     assistant: process.env.ASSISTANT_JOBS === 'on' ? { redisUrl: 'redis://127.0.0.1:6379', concurrency: 1 } : undefined,
-    payments: process.env.PAYMENT_REMINDERS === 'on' ? payments : undefined,
+    payments: process.env.WEB_PUSH_PUBLIC_KEY ? payments : undefined,
     documents: process.env.DOCUMENT_STORAGE === 'on',
   }),
 }));
@@ -77,7 +77,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers();
   vi.stubEnv('ASSISTANT_JOBS', '');
-  vi.stubEnv('PAYMENT_REMINDERS', 'on');
+  vi.stubEnv('WEB_PUSH_PUBLIC_KEY', payments.publicKey);
   vi.stubEnv('DOCUMENT_STORAGE', '');
   boundary.signals.clear();
   boundary.query.mockReset().mockResolvedValue(undefined);
@@ -193,8 +193,8 @@ it('does not start payment delivery after a stop during database readiness', asy
   expect(boundary.exit).toHaveBeenCalledExactlyOnceWith(0);
 });
 
-it('runs document cleanup with both reminder delivery and the assistant consumer off', async () => {
-  vi.stubEnv('PAYMENT_REMINDERS', '');
+it('runs document cleanup without Web Push keys or the assistant consumer', async () => {
+  vi.stubEnv('WEB_PUSH_PUBLIC_KEY', undefined);
   vi.stubEnv('DOCUMENT_STORAGE', 'on');
   boundary.cleanDocuments.mockResolvedValue('none');
 

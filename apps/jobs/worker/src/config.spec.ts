@@ -17,15 +17,14 @@ const assistant = {
 };
 const { publicKey, privateKey } = generateVAPIDKeys();
 const payments = {
-  PAYMENT_REMINDERS: 'on',
   DATABASE_URL: databaseUrl,
   WEB_PUSH_PUBLIC_KEY: publicKey,
   WEB_PUSH_PRIVATE_KEY: privateKey,
 };
 
-it('requires an explicit opt-in for each mode', () => {
+it('preserves the assistant opt-in and recognizes the Web Push keys', () => {
   expect(workerConfig({ NODE_ENV: 'production' })).toBeUndefined();
-  expect(workerConfig({ ...assistant, ASSISTANT_JOBS: 'true', PAYMENT_REMINDERS: 'true' })).toBeUndefined();
+  expect(workerConfig({ ...assistant, ASSISTANT_JOBS: 'true' })).toBeUndefined();
   expect(workerConfig(assistant)).toEqual({
     databaseUrl,
     assistant: { redisUrl, concurrency: 2, budget: inventedBudget },
@@ -83,12 +82,14 @@ it.each([
 });
 
 it('rejects a missing or invalid worker database or VAPID pair', () => {
-  expect(() => workerConfig({ PAYMENT_REMINDERS: 'on' })).toThrow('worker_database_configuration_invalid');
+  expect(() => workerConfig({ WEB_PUSH_PUBLIC_KEY: publicKey, WEB_PUSH_PRIVATE_KEY: privateKey })).toThrow(
+    'worker_database_configuration_invalid',
+  );
   expect(() => workerConfig({ ...assistant, DATABASE_URL: 'postgresql:///bad' })).toThrow(
     'worker_database_configuration_invalid',
   );
-  expect(() => workerConfig({ PAYMENT_REMINDERS: 'on', DATABASE_URL: databaseUrl })).toThrow(
-    'payment_reminders_configuration_invalid',
+  expect(() => workerConfig({ DATABASE_URL: databaseUrl, WEB_PUSH_PUBLIC_KEY: publicKey })).toThrow(
+    'web_push_configuration_invalid',
   );
   expect(() => workerConfig({ ...payments, WEB_PUSH_PRIVATE_KEY: 'invalid' })).toThrow(
     'web_push_configuration_invalid',

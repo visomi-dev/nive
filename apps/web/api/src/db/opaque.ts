@@ -124,7 +124,6 @@ export class OpaqueSync {
         for (const { envelope } of members) {
           requireWritableLedger(
             context,
-            this.access.householdBlocks,
             householdBatch,
             envelope.context.objectId,
             envelope.context.kind === 'tombstone' ? 'delete' : 'write',
@@ -378,18 +377,13 @@ export class OpaqueSync {
 
 function requireWritableLedger(
   context: ScopeAccess,
-  blocks: boolean,
   householdBatch: boolean,
   objectId: string,
   action: 'write' | 'delete',
 ) {
   const household = context.tenant.vaultKind === 'family';
 
-  if (householdBatch && (!blocks || !household)) {
-    throw new HttpError(403, 'scope_access_denied');
-  }
-
-  if (household && (objectId === householdLedgerObjectId ? action === 'delete' : !blocks)) {
+  if ((householdBatch && !household) || (household && objectId === householdLedgerObjectId && action === 'delete')) {
     throw new HttpError(403, 'scope_access_denied');
   }
 }

@@ -354,7 +354,7 @@ it('permits signed rotation when a batch needs more invocations than remain', as
   ]);
 });
 
-it('requires delete access and enforces the Household rule on every batch member', async () => {
+it('requires delete access when any batch member is a tombstone', async () => {
   const f = await fixture();
   const device = identity();
   const proof = await boot(f, device);
@@ -371,38 +371,37 @@ it('requires delete access and enforces the Household rule on every batch member
   await expect(persisted(f.target.scopeId)).resolves.toEqual([[], [], []]);
 
   await expect(f.owner.call(path, 'POST', value)).resolves.toMatchObject({ status: 200 });
-
-  const room = await household();
-  const roomBatch = batch(room.signer, room.first, [{ id: householdLedgerObjectId }, {}]);
-
-  await expect(room.owner.call(`${room.path}/sync/push`, 'POST', roomBatch)).resolves.toMatchObject({
-    status: 403,
-    body: { error: 'scope_access_denied' },
-  });
-
-  await expect(persisted(room.target.scopeId)).resolves.toEqual([[], [], []]);
 });
 
-it('refuses Household block saves, including index-only writes, while the switch is off', async () => {
-  const { owner, path, target, signer, first } = await household();
-  const value = batch(signer, first, [{ id: householdLedgerObjectId }]);
-  const { authorization: _authorization, ...single } = value;
+it('rejects Household batch markers outside a Household', async () => {
+  const f = await fixture();
+  const device = identity();
+  const proof = await boot(f, device);
+  const { authorization: _authorization, ...single } = batch(device, proof, [{}]);
   const body = { ...single, householdBlocks: true as const };
-  const authorization = authorize(signer, first.key, 1, 'sync', {
+  const authorization = authorize(device, proof.key, 1, 'sync', {
     body: syncBatchBody(body),
     operationId: body.operationId,
   });
 
-  await expect(owner.call(`${path}/sync/push`, 'POST', { ...body, authorization })).resolves.toMatchObject({
+  await expect(
+    f.owner.call(`${vaultBase(f.target)}/sync/push`, 'POST', { ...body, authorization }),
+  ).resolves.toMatchObject({
     status: 403,
     body: { error: 'scope_access_denied' },
   });
 
-  for (const id of [householdLedgerObjectId, crypto.randomUUID()]) {
-    const tombstone = batch(signer, first, [{ id, kind: 'tombstone' }]);
+  await expect(persisted(f.target.scopeId)).resolves.toEqual([[], [], []]);
+});
 
-    await expect(owner.call(`${path}/sync/push`, 'POST', tombstone)).resolves.toMatchObject({ status: 403 });
-  }
+it('rejects an entire batch that would tombstone the Household ledger root', async () => {
+  const { owner, path, target, signer, first } = await household();
+  const tombstone = batch(signer, first, [{}, { id: householdLedgerObjectId, kind: 'tombstone' }]);
+
+  await expect(owner.call(`${path}/sync/push`, 'POST', tombstone)).resolves.toMatchObject({
+    status: 403,
+    body: { error: 'scope_access_denied' },
+  });
 
   await expect(persisted(target.scopeId)).resolves.toEqual([[], [], []]);
 });
