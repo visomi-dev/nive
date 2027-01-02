@@ -296,3 +296,34 @@ describe('Nive auth suite inputs', () => {
     expect([...plan.tags]).toEqual(tags);
   });
 });
+
+describe('vault space and history', () => {
+  test.each([
+    ['apps/web/app/vault/src/app/db/vault-space-notices.ts', ['@vault-space']],
+    ['apps/web/app/vault/src/app/db/vault-space-usage-request.ts', ['@vault-space']],
+    ['apps/web/app/vault/src/app/shared/vault/space-notice/space-notice.ts', ['@vault-space']],
+    ['apps/web/app/vault/src/app/shared/vault/space-notice/space-notice.html', ['@vault-space']],
+    ['apps/cli/runtime/src/vault-space-status.ts', ['@vault-status']],
+    ['apps/web/api/src/db/vault-space-switch.ts', ['@vault-space', '@vault-status']],
+    ['apps/web/api/src/db/vault-space-usage.ts', ['@vault-space', '@vault-status']],
+    ['libs/shared/db/src/lib/vault-space-usage.ts', ['@vault-space', '@vault-status']],
+  ] as const)('limits %s to the usage and status journeys that exercise it', (file, tags) => {
+    const plan = planSelection([file]);
+
+    expect(plan.full).toBe(false);
+    expect([...plan.tags]).toEqual(tags);
+  });
+
+  test.each([
+    'apps/web/api/src/db/vault-history-cleanup.ts',
+    'apps/web/api/src/db/vault-history-switch.ts',
+    'apps/web/gateway/src/history-cleanup.ts',
+  ])('leaves background cleanup at %s to its integration and lifecycle tests', (file) => {
+    const plan = planSelection([file]);
+
+    expect(plan.full).toBe(false);
+    expect([...plan.tags]).toEqual([]);
+    expect([...plan.specs]).toEqual([]);
+    expect(plan.reasons).toEqual([expect.stringContaining('no E2E:')]);
+  });
+});

@@ -91,6 +91,18 @@ inputs. Railway supplies `RAILWAY_PRIVATE_DOMAIN` for the private service URLs.
 The [Jaeger configuration](../.railway/jaeger.yaml) reads `JAEGER_HTPASSWD`,
 which Railway maps from the shared `JAEGER_HTPASSWD_LINE`.
 
+### Vault space and history
+
+The gateway and standalone API read `VAULT_SPACE_WARNING` when composing the API.
+It accepts `off` or `on` and defaults to `off` when unset. An invalid value prevents
+startup. With separate approval, `on` makes space usage available to enrolled
+devices via a signed read. The warning threshold is 80% of the 64 MiB quota.
+
+`VAULT_HISTORY_CLEANUP` accepts `off` or `on` and defaults to `off` when unset.
+Invalid values prevent startup. The gateway owns the runner. Review the
+[release gate](architecture/contracts/persistence-retention.md#automatic-cleanup-release-gate)
+before the owner approves enabling it.
+
 ### Encrypted document storage
 
 The API accepts opaque ciphertext with the encrypted name inside it. Clients

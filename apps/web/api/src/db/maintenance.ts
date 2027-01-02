@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { input, type Access, type ScopeAccess, type SessionActor } from '../access/service';
 import { requireFullBrowser } from '../auth/shared/identity';
 
-import { BackupPayloads } from './backup-payload';
+import { BackupPayloads, historyReclamationDomain } from './backup-payload';
 import { scopeId, VaultAccess } from './vault-access';
 import { opaqueRetentionCutoff, syncStreamPosition, SyncStateCheckpoints } from './sync-state';
 
@@ -16,7 +16,10 @@ export const maintenanceSchema = z.strictObject({ limit: z.number().int().min(1)
 const { records, commands } = persistenceSchema;
 const { opaqueEvents: events, opaqueStreams: streams, opaqueUnits: units, keyChallenges } = vaultSchema;
 
-/** Explicit owner operation; no scheduler, import-time work, client-supplied clock or retention override. */
+type HistoryScope = Pick<ScopeAccess, 'tx' | 'target' | 'tenant' | 'scope' | 'ancestry'>;
+type WithHistoryScope = <T>(work: (context: HistoryScope) => Promise<T>) => Promise<T | undefined>;
+
+/** Bounded maintenance operations. The executable owns scheduling. */
 export class PersistenceMaintenance {
   private readonly backups: BackupPayloads;
   private readonly checkpoints: SyncStateCheckpoints;
@@ -139,8 +142,9 @@ export class PersistenceMaintenance {
         return { counts: { receipts, ...retained, events: 0, tombstones: 0, challenges: 0 } };
       }
 
-      const compacted = await this.opaque(context, policy, limit, now);
-      const counts = { receipts, ...compacted, scrubbed: 0, purged: 0 };
+      const challenges = await this.expireChallenges(context, policy, limit, now);
+      const compacted = await this.compactHistory(context, policy, limit, now, false);
+      const counts = { receipts, events: 0, tombstones: 0, ...compacted, challenges, scrubbed: 0, purged: 0 };
 
       if (!context.scope.objectBackup) {
         return { counts };
@@ -179,9 +183,43 @@ export class PersistenceMaintenance {
     return { ...result.counts, ...counts };
   }
 
+  async runHistory(withScope: WithHistoryScope, batchSize: number, signal: AbortSignal) {
+    const { limit } = input(maintenanceSchema, { limit: batchSize });
+    const policy = new VaultAccess(this.access).policy('private-resources');
+    const result = await withScope(async (context) => {
+      const compacted = await this.compactHistory(context, policy, limit, Date.now(), true);
+
+      if (!compacted) {
+        return;
+      }
+
+      const ids = await this.backups.reclaimable(context, historyReclamationDomain, limit);
+
+      signal.throwIfAborted();
+
+      return { ...compacted, scope: context.scope.id, ids };
+    });
+
+    if (!result) {
+      return;
+    }
+
+    signal.throwIfAborted();
+    // Only this queue can be drained by the runner. Abandoned uploads use the manual queue.
+    const { events: compactedEvents, tombstones, scope, ids } = result;
+    const outcomes = await Promise.allSettled(ids.map((id) => this.backups.deleteObject(scope, id, signal)));
+    const deleted = ids.filter((_, index) => outcomes[index].status === 'fulfilled');
+    const failed = ids.length - deleted.length;
+    const objects = await (deleted.length && !signal.aborted
+      ? withScope((context) => this.backups.acknowledge(context, historyReclamationDomain, deleted))
+      : 0);
+
+    return { events: compactedEvents, tombstones, objects: objects ?? 0, failed };
+  }
+
   private predicate(
     table: { tenantId: AnyPgColumn; scopeId: AnyPgColumn; domain: AnyPgColumn },
-    context: ScopeAccess,
+    context: Pick<ScopeAccess, 'target' | 'scope'>,
     domain: string,
   ) {
     return and(
@@ -264,7 +302,7 @@ export class PersistenceMaintenance {
     return { scrubbed, purged: expired.length };
   }
 
-  private async opaque(
+  private async expireChallenges(
     context: ScopeAccess,
     policy: Extract<DomainPolicy, { readers: 'client-keys-only' }>,
     limit: number,
@@ -299,15 +337,31 @@ export class PersistenceMaintenance {
       );
     }
 
+    return challenges.length;
+  }
+
+  private async compactHistory(
+    context: HistoryScope,
+    policy: Extract<DomainPolicy, { readers: 'client-keys-only' }>,
+    limit: number,
+    now: number,
+    automatic: boolean,
+  ) {
     const predicate = this.predicate(streams, context, policy.domain);
     const [stream] = await context.tx.select(syncStreamPosition).from(streams).where(predicate);
 
     if (!stream) {
-      return { events: 0, tombstones: 0, challenges: challenges.length };
+      return;
     }
 
     const cutoff = opaqueRetentionCutoff(policy, now);
-    const ceiling = await this.checkpoints.compactionHead(context, policy, stream);
+    const ceiling = await this.checkpoints.compactionHead(context, policy, stream, automatic);
+
+    if (ceiling === undefined) {
+      return;
+    }
+
+    const reclaimQueue = automatic ? historyReclamationDomain : policy.domain;
     const candidates = await context.tx
       .select({
         cursor: events.cursor,
@@ -346,7 +400,7 @@ export class PersistenceMaintenance {
 
     if (compacted) {
       if (context.scope.objectBackup) {
-        await this.backups.rememberCompacted(context, policy.domain, candidates.slice(0, compacted));
+        await this.backups.rememberCompacted(context, reclaimQueue, candidates.slice(0, compacted));
       }
 
       await context.tx.update(streams).set({ floorCursor: cursor, floorCheckpoint: checkpoint }).where(predicate);
@@ -363,7 +417,7 @@ export class PersistenceMaintenance {
     }
 
     const tombstones = await context.tx
-      .select({ id: units.id })
+      .select({ id: units.id, envelope: units.envelope })
       .from(units)
       .where(
         and(
@@ -378,6 +432,16 @@ export class PersistenceMaintenance {
       .limit(limit);
 
     if (tombstones.length) {
+      if (automatic) {
+        await this.backups.rememberCompacted(
+          context,
+          historyReclamationDomain,
+          tombstones.map(({ envelope }) => ({
+            envelope: envelope!,
+          })),
+        );
+      }
+
       // Keep minimal revision gravestones. Removing them would permit stale ciphertext to resurrect a deleted object.
       await context.tx
         .update(units)
@@ -393,6 +457,6 @@ export class PersistenceMaintenance {
         );
     }
 
-    return { events: compacted, tombstones: tombstones.length, challenges: challenges.length };
+    return { events: compacted, tombstones: tombstones.length };
   }
 }

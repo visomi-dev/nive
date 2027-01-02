@@ -118,6 +118,7 @@ export const httpOperations = {
   vault_workspace_product: 'vault.workspaces.product',
   vault_start_setup: 'vault.workspaces.setup',
   vault_delete: 'vault.workspaces.delete',
+  vault_spaceUsage: 'vault.space_usage.read',
   household_participants: 'household.participants.list',
   household_directory: 'household.directory.read',
   household_self: 'household.self.read',

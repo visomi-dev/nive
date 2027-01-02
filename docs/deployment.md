@@ -407,6 +407,17 @@ block format. Existing legacy Households keep their format and limits. When off,
 clients can still read block-format Households.
 Production sets it to `on` in [`.railway/railway.ts`](../.railway/railway.ts).
 
+Leave `VAULT_SPACE_WARNING` unset or `off` until separate approval. The
+gateway and standalone API accept only `off` or `on`. The setting controls
+the signed space-usage route and its 80% warning threshold.
+
+Leave `VAULT_HISTORY_CLEANUP` unset or `off` until the owner approves enabling
+the gateway runner. The
+[release gate](architecture/contracts/persistence-retention.md#automatic-cleanup-release-gate)
+covers unfinished key changes and loss of every up-to-date device. Compaction
+has no undo. People lose old activity authorship, and provider backups can
+retain deleted history for up to 27 additional days.
+
 Angular SSR validates the shared origin in production. HTTPS app document requests must carry exactly one matching `Host`,
 `X-Forwarded-Host` and HTTPS `X-Forwarded-Proto`. Duplicates, comma lists, foreign
 hosts/ports and insecure protocols are rejected before rendering. Development,
