@@ -97,7 +97,7 @@ export function captureChangeGuards(command: RetainedCommand, current: unknown, 
 
 export function changedEntryReview(guards: ChangeGuard[], ledger: unknown) {
   return guards.flatMap(({ collection, id, before, proposed }) => {
-    const current = entries(ledger, collection).find((row) => row['id'] === id);
+    const current = guardedEntry(ledger, { collection, id });
 
     return canonicalFinanceInput(current ?? null) === canonicalFinanceInput(before)
       ? []
@@ -107,6 +107,10 @@ export function changedEntryReview(guards: ChangeGuard[], ledger: unknown) {
           `Your proposed entry: ${proposed ? reviewLine(proposed) : 'Remove the entry'}`,
         ];
   });
+}
+
+export function guardedEntry(ledger: unknown, { collection, id }: Pick<ChangeGuard, 'collection' | 'id'>) {
+  return entries(ledger, collection).find((row) => row['id'] === id);
 }
 
 function transaction(kind: string, amountMinor: string, currency: Currency, label?: string | null) {

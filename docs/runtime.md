@@ -326,6 +326,7 @@ you tried to save. Locked notices only tell you that a change needs review.
 ```sh
 nive changes list
 nive changes reapply --id <change-id>
+nive changes reapply --id <change-id> --use-mine
 nive changes discard --id <change-id>
 nive changes list --scope <household-id> --json
 ```
@@ -340,6 +341,12 @@ Reapply and discard ask you to approve. If your assistant cannot ask for approva
 use a terminal. Reapply checks the latest data and keeps the original request and
 entry IDs. If an account was archived or the entry changed since you edited it,
 the copy stays available. For a changed entry you see the current and proposed values.
+
+To replace a supported changed entry with your version, use `--use-mine` or
+pass `useMine: true` to `nive_reapply_change`. Review **Now** and **Your change**
+before approving. If the entry changes again, review its new values and approve
+again. Entries with details this review cannot replace, missing accounts or
+members, and entries already removed stay available in your copy.
 
 If Nive cannot confirm whether the change was saved, it keeps the copy and
 blocks reapply. A gap in the available history can leave the outcome unknown.

@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { VaultError } from '@visomi-stack/shared-db';
 import { addAccount, emptyLedger, postMovement } from '@nive/finance';
 import { changeHouseholdLedger, createHouseholdLedger } from '@nive/household';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -65,7 +66,7 @@ async function setup(space: 'Personal' | 'Household', entryCount = 1) {
   const competingSave = signal(true);
   const pending = signal(true);
   const reviewConflict = vi.fn(async () => reviewKeptLedger(copy, copy.base, [memberId]));
-  const reapplyConflict = vi.fn(async () => {
+  const reapplyConflict = vi.fn(async (): Promise<void> => {
     throw new Error('Synthetic network failure');
   });
   const discardConflict = vi.fn(async () => {
@@ -126,6 +127,7 @@ async function setup(space: 'Personal' | 'Household', entryCount = 1) {
     dialog,
     reviewConflict,
     reapplyConflict,
+    competingSave,
     discardConflict,
     click,
     fixture,
@@ -227,5 +229,90 @@ describe.each(['Personal', 'Household'] as const)('%s kept-change notice', (spac
     expect(view.discardConflict).not.toHaveBeenCalled();
     expect(view.host.querySelector('[role=status]')?.textContent).toContain('waiting to sync');
     expect(view.host.textContent).not.toContain('Reviewed changes saved');
+  });
+});
+
+describe.each(['Personal', 'Household'] as const)('%s overwrite confirmation', (space) => {
+  async function conflictReview(several = false) {
+    const view = await setup(space, several ? 2 : 1);
+    const original = await view.reviewConflict();
+    const review = {
+      ...original,
+      useMine: true,
+      rows: original.rows.map((row) => ({
+        ...row,
+        kind: 'edit' as const,
+        issue: 'changed' as const,
+        current: row.proposed && { ...row.proposed, amount: '28000' },
+      })),
+    };
+
+    view.reviewConflict.mockResolvedValue(review);
+
+    return { ...view, review };
+  }
+
+  it.each(['stale review', 'rejected write'] as const)(
+    'refreshes the same dialog after a %s and waits for approval',
+    async (failure) => {
+      const view = await conflictReview();
+      const newer = {
+        ...view.review,
+        rows: view.review.rows.map((row) => ({
+          ...row,
+          current: row.current && { ...row.current, amount: '30000' },
+        })),
+      };
+
+      await view.click('Review change');
+
+      expect(view.dialog.textContent).toContain('$280.00');
+
+      view.reviewConflict.mockResolvedValue(newer);
+      view.reapplyConflict.mockImplementationOnce(async () => {
+        if (failure === 'stale review') {
+          throw new VaultError('revision-conflict');
+        }
+      });
+
+      await view.click('Use my change', true);
+
+      expect(view.dialog.open).toBe(true);
+      expect(view.dialog.querySelector('[role=status]')?.textContent).toContain('It changed again. Review it again.');
+      expect(view.dialog.textContent).toContain('$300.00');
+      expect(view.reapplyConflict).toHaveBeenCalledOnce();
+
+      await view.click('Close review', true);
+
+      expect(view.dialog.open).toBe(false);
+      expect(view.keptLedgerCopy()).toBeDefined();
+    },
+  );
+
+  it('asks once for several entries and queues only one write despite two clicks offline', async () => {
+    const view = await conflictReview(true);
+    let release!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    view.reapplyConflict.mockImplementationOnce(async () => {
+      await ready;
+
+      throw new Error('Synthetic network failure');
+    });
+
+    await view.click('Review changes');
+
+    const save = button(view.dialog, 'Use my changes');
+
+    save.click();
+    save.click();
+    release();
+
+    await view.fixture.whenStable();
+
+    expect(view.reapplyConflict).toHaveBeenCalledOnce();
+    expect(view.keptLedgerCopy()).toBeDefined();
   });
 });

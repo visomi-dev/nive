@@ -63,3 +63,36 @@ it('names the private files and the recovery step when the sidecar is unreadable
     message: expect.stringMatching(/vault\.json\.changes.*household-<scope-id>\.json\.changes.*backup name.*retry/),
   });
 });
+
+it('passes the overwrite flag only when requested, and refuses without elicitation', async () => {
+  vi.mocked(callVault).mockClear();
+  vi.mocked(callVault).mockResolvedValue({ status: 'applied' });
+  vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+
+  await runChangesCli(['changes', 'reapply', '--id', id, '--use-mine'], '/synthetic', signal);
+
+  await runChangesTool('nive_reapply_change', { id }, client, '/synthetic', { signal, requestId: 1 });
+
+  await runChangesTool('nive_reapply_change', { id, useMine: true }, client, '/synthetic', { signal, requestId: 2 });
+
+  expect(vi.mocked(callVault).mock.calls.map((args) => args[1])).toEqual([
+    { kind: 'changes-reapply', id, useMine: true },
+    { kind: 'changes-reapply', id },
+    { kind: 'changes-reapply', id, useMine: true },
+  ]);
+
+  await expect(
+    runChangesTool(
+      'nive_reapply_change',
+      { id, useMine: true },
+      {
+        ...client,
+        getClientCapabilities: () => ({}),
+      },
+      '/synthetic',
+      { signal, requestId: 3 },
+    ),
+  ).resolves.toMatchObject({ error: 'change_approval_required' });
+
+  expect(callVault).toHaveBeenCalledTimes(3);
+});

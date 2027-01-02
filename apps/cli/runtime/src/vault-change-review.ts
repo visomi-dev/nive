@@ -6,6 +6,7 @@ import { invoiceLinkReviewLines } from './vault-invoice-links';
 import { isReappliedChangeStatus, type ChangeCommand, type RetainedCommand } from './vault-change-protocol';
 import { changeApprovalDigest, VaultChanges, type ChangeIntent } from './vault-changes';
 import { runVaultRuntimeCommand } from './vault-command';
+import { runUseMine } from './vault-use-mine';
 import type { VaultLedgerSession } from './vault-ledger-session';
 import type { Approve } from './vault-protocol';
 import type { RuntimeCustody } from './vault-custody';
@@ -59,6 +60,14 @@ function requireCompleteInvoiceReplay(result: Awaited<ReturnType<typeof runVault
   if (result.status === 'partially_applied' && 'errorCode' in result && typeof result.errorCode === 'string') {
     throw new Error(result.errorCode);
   }
+}
+
+function acceptedApproval(accepted: string | undefined, digest: string) {
+  if (accepted && accepted !== digest) {
+    throw new Error('plan_changed');
+  }
+
+  return accepted === digest;
 }
 
 export async function discardRetainedChange(
@@ -122,7 +131,7 @@ export async function discardRetainedChange(
 }
 
 export async function runRetainedChange(
-  { id }: Extract<ChangeCommand, { kind: 'changes-reapply' }>,
+  { id, useMine }: Extract<ChangeCommand, { kind: 'changes-reapply' }>,
   load: (intent?: ChangeIntent) => VaultLedgerSession,
   household: boolean,
   approve?: Approve,
@@ -165,12 +174,20 @@ export async function runRetainedChange(
 
   const revision = snapshot.revision;
   const review = changedEntryReview(payload.guards, 'ledger' in snapshot ? snapshot.ledger : snapshot.value);
+  const command = prepareReplay(payload.command, revision);
 
   if (review.length) {
-    return { status: 'change_conflict' as const, review };
+    return useMine
+      ? runUseMine(id, { payload, command, household }, load, approve, reviewLines(command))
+      : {
+          status: 'change_conflict' as const,
+          review: [
+            ...review,
+            'To review replacing the entry, run reapply with --use-mine or call nive_reapply_change with useMine: true.',
+          ],
+        };
   }
 
-  const command = prepareReplay(payload.command, revision);
   const intent = { ...payload, id };
   const replaySession = load(intent);
   const description = replica.changes.description(payload, header);
@@ -195,12 +212,8 @@ export async function runRetainedChange(
 
     signal.throwIfAborted();
 
-    if (!accepted) {
+    if (!acceptedApproval(accepted, digest)) {
       return { status: 'declined' };
-    }
-
-    if (accepted !== digest) {
-      throw new Error('plan_changed');
     }
   }
 
@@ -216,12 +229,8 @@ export async function runRetainedChange(
 
       signal.throwIfAborted();
 
-      if (!accepted) {
+      if (!acceptedApproval(accepted, digest)) {
         return { status: 'declined' };
-      }
-
-      if (accepted !== digest) {
-        throw new Error('plan_changed');
       }
     }
 

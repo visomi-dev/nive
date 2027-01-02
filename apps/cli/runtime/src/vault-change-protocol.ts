@@ -19,7 +19,7 @@ export const retainedCommand = z.discriminatedUnion('kind', [
 
 export const changeCommands = [
   z.strictObject({ kind: z.literal('changes-list') }),
-  z.strictObject({ kind: z.literal('changes-reapply'), id: z.uuid() }),
+  z.strictObject({ kind: z.literal('changes-reapply'), id: z.uuid(), useMine: z.literal(true).optional() }),
   z.strictObject({ kind: z.literal('changes-discard'), id: z.uuid() }),
 ] as const;
 

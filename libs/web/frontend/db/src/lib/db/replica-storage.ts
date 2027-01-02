@@ -364,6 +364,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
       replaceDraft,
       replaceRejected,
       localDraft,
+      keptDraft,
       localDraftId,
       editable,
     }: {
@@ -371,6 +372,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
       replaceDraft?: string;
       replaceRejected?: string;
       localDraft?: { key: string; envelope: StoredDraft };
+      keptDraft?: { key: string; envelope: StoredDraft };
       localDraftId?: string;
       editable?: true;
     } = {},
@@ -420,6 +422,13 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
         await this.database.outbox.put({ version: outboxVersion, value, seen: false, draft: editable === true }, id);
 
         await setOutboxDraft(this.database, id, value.operationId, localDraftId);
+      }
+
+      if (keptDraft) {
+        // The review copy must follow its write even if the tab closes immediately after enqueueing.
+        const kept = localDraftSchema.parse(keptDraft.envelope);
+
+        await this.database.table<StoredDraft, string>('outbox').put(kept, draftKey(keptDraft.key));
       }
 
       authorize?.();

@@ -47,7 +47,7 @@ describe('Personal review', () => {
     expect(result.next).toEqual(proposal);
   });
 
-  it('blocks an edit to an entry changed elsewhere or voided there', () => {
+  it('replaces the reviewed version of an edited entry and blocks a voided one', () => {
     const base = post();
     const proposal = editMovement(base, entryId, { amountMinor: '29000' });
     const latest = editMovement(base, entryId, { amountMinor: '23000' });
@@ -57,8 +57,39 @@ describe('Personal review', () => {
       { issue: 'changed', current: { amount: '23000' }, proposed: { amount: '29000' } },
     ]);
 
-    expect(result.next).toBeUndefined();
-    expect(reviewKeptLedger({ base, proposal }, voidMovement(base, entryId)).next).toBeUndefined();
+    expect(result.useMine).toBe(true);
+    expect(result.next).toMatchObject({ movements: [{ movement: { amountMinor: '29000' }, revision: 2 }] });
+    expect(reviewKeptLedger({ base, proposal }, voidMovement(base, entryId)).rows[0].overwriteBlocked).toBe('missing');
+  });
+
+  it('replaces a conflicting removal together with another entry and keeps unrelated movements', () => {
+    const base = post();
+    const proposal = postMovement(voidMovement(base, entryId), otherId, expenses);
+    const unrelated = id();
+    const latest = postMovement(editMovement(base, entryId, { amountMinor: '23000' }), unrelated, expenses);
+    const review = reviewKeptLedger({ base, proposal }, latest);
+
+    expect(review.rows).toMatchObject([{ kind: 'remove', current: { amount: '23000' } }, { kind: 'add' }]);
+    expect(review.next).toMatchObject({
+      movements: [{ id: entryId, voided: true }, { id: unrelated }, { id: otherId }],
+    });
+  });
+
+  it('blocks review when newer data includes a hidden source or an archived account', () => {
+    const base = post();
+    const proposal = editMovement(base, entryId, { amountMinor: '29000' });
+    const latest = editMovement(base, entryId, { amountMinor: '23000' });
+    const sourced = {
+      ...latest,
+      movements: [{ ...latest.movements[0], sources: [{ format: 'csv' as const, row: 1 }] }],
+    };
+    const hidden = reviewKeptLedger({ base, proposal }, sourced);
+    const archived = reviewKeptLedger({ base, proposal }, archiveAccount(latest, accountId));
+
+    expect(hidden.rows[0].overwriteBlocked).toBe('details');
+    expect(hidden.next).toBeUndefined();
+    expect(archived.rows[0].overwriteBlocked).toBe('reference');
+    expect(archived.next).toBeUndefined();
   });
 
   it('skips an existing identical transaction and blocks posting to an archived account', () => {
@@ -92,7 +123,7 @@ describe('Household review', () => {
     expect(result.next).toEqual(proposal);
   });
 
-  it('blocks an expense changed elsewhere or voided there', () => {
+  it('replaces the reviewed version of an edited expense and blocks voided and missing participants', () => {
     const base = add(household);
     const proposal = changeHouseholdLedger(base, {
       kind: 'edit-expense',
@@ -106,8 +137,22 @@ describe('Household review', () => {
       { issue: 'changed', current: { amount: '23000' }, proposed: { amount: '29000' } },
     ]);
 
-    expect(result.next).toBeUndefined();
-    expect(reviewKeptLedger({ base, proposal }, voided, members).next).toBeUndefined();
+    expect(result.useMine).toBe(true);
+    expect(result.next).toEqual(proposal);
+    expect(reviewKeptLedger({ base, proposal }, voided, members).rows[0].overwriteBlocked).toBe('missing');
+    expect(reviewKeptLedger({ base, proposal }, latest, []).rows[0].overwriteBlocked).toBe('reference');
+  });
+
+  it('reviews removing a conflicting expense together with an addition and blocks hidden links', () => {
+    const base = add(household);
+    const proposal = add(changeHouseholdLedger(base, { kind: 'void-expense', id: entryId }), otherId);
+    const latest = changeHouseholdLedger(base, { kind: 'edit-expense', value: { ...expense(), amountMinor: '23000' } });
+    const result = reviewKeptLedger({ base, proposal }, latest, members);
+    const linked = { ...latest, expenses: [{ ...latest.expenses[0], recurringId: id() }] };
+
+    expect(result.rows).toMatchObject([{ kind: 'remove', current: { amount: '23000' } }, { kind: 'add' }]);
+    expect(result.next).toMatchObject({ expenses: [{ id: entryId, voided: true }, { id: otherId }] });
+    expect(reviewKeptLedger({ base, proposal }, linked, members).rows[0].overwriteBlocked).toBe('details');
   });
 
   it('skips an identical expense and blocks a missing participant', () => {

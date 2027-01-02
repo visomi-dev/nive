@@ -13,7 +13,13 @@ import {
   test,
   waitForRequestWindow,
 } from './support/fixtures';
-import { captureKeptChange, discardKeptChange, keptChangeDialog, keptChangeNotice } from './support/kept-change';
+import {
+  captureKeptChange,
+  discardKeptChange,
+  keptChangeDialog,
+  keptChangeNotice,
+  useMineReview,
+} from './support/kept-change';
 import { openLocalImporter } from './support/import';
 import {
   beginMovement,
@@ -113,7 +119,7 @@ test(
   'pairing restores the ledger and a conflicting offline edit survives an unverifiable backup',
   { tag: ['@pairing', '@sync', '@backup'] },
   async ({ page, browser }, info) => {
-    test.setTimeout(240_000);
+    test.setTimeout(360_000);
 
     await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
@@ -295,6 +301,8 @@ test(
       await expect(vaultSync(page)).toHaveText('Your data is synced');
 
       await reviewOfflineExpense(page, peer, latestName);
+
+      await reviewConflictingExpense(page, peer);
     } finally {
       await device.close();
     }
@@ -355,7 +363,9 @@ async function reviewOfflineExpense(page: Page, peer: Page, accountName: string)
 
   await expect(notice).toContainText(note);
 
-  await applyAndCapturePersonalChange(page);
+  await open.click();
+
+  await dialog.getByRole('button', { name: 'Save change', exact: true }).click();
 
   await expect(notice).toHaveCount(0);
 
@@ -366,19 +376,34 @@ async function reviewOfflineExpense(page: Page, peer: Page, accountName: string)
   await expect(page.locator('[data-movement-row]').filter({ hasText: note })).toHaveCount(1);
 }
 
-async function applyAndCapturePersonalChange(page: Page) {
-  const notice = keptChangeNotice(page);
-  const dialog = keptChangeDialog(page);
+async function editPersonalAmount(page: Page, amount: string) {
+  await personalTopic(page, 'movements');
+
+  const movements = page.locator('app-personal-movements');
+  const row = movements.locator('[data-movement-row]').filter({ hasText: 'Demo Pharmacy' });
+
+  await row.getByRole('link').click();
+
+  const menu = await openMoreOptions(movements);
+
+  await menu.getByRole('button', { name: /^(Edit|Editar)$/ }).click();
+
+  await movements.getByLabel(/^(Amount|Monto)$/).fill(amount);
+
+  await movements.getByRole('button', { name: /^(Save changes|Guardar cambios)$/ }).click();
+}
+
+async function reviewConflictingExpense(page: Page, peer: Page) {
+  await waitForRequestWindow(27);
 
   if (process.env['VIS745_SCREENSHOTS_DIR']) {
-    await waitForRequestWindow(22);
-
     await page.goto(page.url().replace('/app/en/', '/app/es/'));
 
-    const review = notice.getByRole('button', { name: 'Revisar cambio', exact: true });
+    const timeout = 45_000;
+    const row = page.locator('[data-movement-row]').filter({ hasText: 'Demo Pharmacy' });
     const pin = page.getByLabel('Tu PIN', { exact: true }).and(page.locator('input:enabled'));
 
-    await expect(pin.or(review).filter({ visible: true }).first()).toBeVisible({ timeout: 45_000 });
+    await expect(pin.or(row).filter({ visible: true }).first()).toBeVisible({ timeout });
 
     const needsPin = await pin.isVisible();
 
@@ -386,22 +411,36 @@ async function applyAndCapturePersonalChange(page: Page) {
       await pin.fill('048261');
     }
 
-    await expect(review).toBeVisible({ timeout: 45_000 });
-
-    await captureKeptChange(page, 'personal-message-es');
-
-    await review.click();
-
-    await expect(dialog.getByText(/Agregar gasto: \$250\.00/)).toBeVisible();
-
-    await captureKeptChange(page, 'personal-review-es');
-
-    await dialog.getByRole('button', { name: 'Guardar cambio', exact: true }).click();
-
-    return;
+    await expect(row).toBeVisible({ timeout });
   }
 
-  await notice.getByRole('button', { name: 'Review change', exact: true }).click();
+  await page.context().setOffline(true);
 
-  await dialog.getByRole('button', { name: 'Save change', exact: true }).click();
+  try {
+    await editPersonalAmount(page, '260');
+
+    await expect(vaultSync(page)).toHaveAttribute('aria-label', /^(Waiting for backup|En espera del respaldo)$/);
+
+    await editPersonalAmount(peer, '280');
+
+    await expect(vaultSync(peer)).toHaveText('Your data is synced');
+  } finally {
+    await page.context().setOffline(false);
+  }
+
+  await page.bringToFront();
+
+  await expect(keptChangeNotice(page)).toContainText('Demo Pharmacy', { timeout: 45_000 });
+
+  await waitForRequestWindow(26);
+
+  await useMineReview(page, 'personal', '048261', async () => {
+    await editPersonalAmount(peer, '300');
+
+    await expect(vaultSync(peer)).toHaveText('Your data is synced');
+  });
+
+  await personalTopic(page, 'movements');
+
+  await expect(page.locator('[data-movement-row]').filter({ hasText: 'Demo Pharmacy' })).toContainText('260');
 }

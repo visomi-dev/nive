@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  type ElementRef,
   afterRenderEffect,
   inject,
   signal,
@@ -12,8 +13,10 @@ import { Button, Dialog, Heading, Text } from '@nive/web-angular/ui';
 type Confirmation = {
   title: string;
   description?: string;
+  status?: string;
   lines: readonly string[];
   action: string;
+  cancelAction?: string;
   destructive?: boolean;
   readOnly?: boolean;
   touchTargets?: boolean;
@@ -34,6 +37,10 @@ type Confirmation = {
       @if (pending(); as request) {
         <div class="grid gap-4 wrap-anywhere">
           <h2 appUI uiSize="md">{{ request.title }}</h2>
+
+          @if (request.status) {
+            <p #status appUI role="status" tabindex="-1">{{ request.status }}</p>
+          }
 
           @if (request.description) {
             <p appUI>{{ request.description }}</p>
@@ -71,9 +78,12 @@ type Confirmation = {
                 [class.min-h-11]="request.touchTargets"
                 (click)="dialog.close()"
                 (keydown.tab)="wrapFocus($event, confirm)"
-                i18n="@@personalCancel"
               >
-                Cancel
+                @if (request.cancelAction) {
+                  {{ request.cancelAction }}
+                } @else {
+                  <ng-container i18n="@@personalCancel">Cancel</ng-container>
+                }
               </button>
             } @else {
               <button
@@ -98,6 +108,8 @@ export class LedgerConfirmation {
 
   private readonly dialog = viewChild.required(Dialog);
 
+  private readonly status = viewChild<ElementRef<HTMLElement>>('status');
+
   private cancel?: () => void;
   private readonly cancelOnDestroy = this.destroyRef.onDestroy(() => this.cancel?.());
 
@@ -115,10 +127,14 @@ export class LedgerConfirmation {
     return new Promise((resolve, reject) => {
       this.cancel = () => resolve(null);
       this.commit = async () => {
+        const submitting = this.pending();
+
         try {
           const result = await commit();
 
-          resolve(result);
+          if (submitting === this.pending()) {
+            resolve(result);
+          }
         } catch (error) {
           reject(error);
         }
@@ -128,12 +144,20 @@ export class LedgerConfirmation {
     });
   }
 
+  refresh(confirmation: Confirmation) {
+    this.pending.set(confirmation);
+  }
+
   protected async accept(dialog: Dialog): Promise<void> {
     if (this.committing() || !this.commit) {
       return;
     }
 
+    const submitting = this.pending();
+    const cancel = this.cancel;
+
     this.cancel = undefined;
+
     this.committing.set(true);
 
     try {
@@ -141,7 +165,12 @@ export class LedgerConfirmation {
     } finally {
       if (!this.destroyRef.destroyed) {
         this.committing.set(false);
-        dialog.close();
+
+        if (submitting === this.pending()) {
+          dialog.close();
+        } else {
+          this.cancel = cancel;
+        }
       }
     }
   }
@@ -170,9 +199,12 @@ export class LedgerConfirmation {
 
   private readonly show = afterRenderEffect({
     write: () => {
-      if (this.pending()) {
-        this.dialog().showModal();
+      if (!this.pending()) {
+        return;
       }
+
+      this.dialog().showModal();
+      this.status()?.nativeElement.focus();
     },
   });
 }

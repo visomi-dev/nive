@@ -15,6 +15,7 @@ import { callVault, type ReportBatch } from './vault-socket';
 
 const selectSpace = householdScopeSelection.safeExtend({ household: z.boolean().optional() });
 const selectChange = selectSpace.safeExtend({ id: z.uuid() });
+const selectReapply = selectChange.safeExtend({ useMine: z.literal(true).optional() });
 
 async function invoke(
   directory: string,
@@ -57,7 +58,8 @@ function changeFailure<T extends { status: string }>(result: T) {
   }
 }
 
-export const changesUsage = 'nive changes list|reapply|discard [--id <id>] [--json] [--household] [--scope <id>]';
+export const changesUsage =
+  'nive changes list|reapply|discard [--id <id>] [--use-mine] [--json] [--household] [--scope <id>]';
 
 function parseChangesCli(args: string[]) {
   const {
@@ -70,11 +72,12 @@ function parseChangesCli(args: string[]) {
       json: { type: 'boolean' },
       scope: { type: 'string' },
       household: { type: 'boolean' },
+      'use-mine': { type: 'boolean' },
     },
     allowPositionals: true,
   });
 
-  if (extra.length) {
+  if (extra.length || (values['use-mine'] && action !== 'reapply')) {
     throw new Error('usage');
   }
 
@@ -95,7 +98,7 @@ function parseChangesCli(args: string[]) {
 
     const kind = action === 'reapply' ? 'changes-reapply' : 'changes-discard';
 
-    command = { kind, id: id.toLowerCase() };
+    command = { kind, id: id.toLowerCase(), ...(values['use-mine'] && { useMine: true as const }) };
   } else {
     throw new Error('usage');
   }
@@ -185,9 +188,9 @@ const definitions = {
   },
   nive_reapply_change: {
     kind: 'changes-reapply',
-    schema: selectChange,
+    schema: selectReapply,
     description:
-      'Review and approve applying a saved change again against the latest data. Use the ID from nive_list_unsaved_changes.',
+      'Review applying a saved change again. Set useMine to true to request approval to replace a conflicting entry.',
   },
   nive_discard_change: {
     kind: 'changes-discard',
@@ -244,9 +247,17 @@ export async function runChangesTool(
   try {
     const { kind } = definitions[name];
     const selection =
-      kind === 'changes-list' ? financeInput(selectSpace, input ?? {}) : financeInput(selectChange, input);
+      kind === 'changes-list'
+        ? financeInput(selectSpace, input ?? {})
+        : financeInput(kind === 'changes-reapply' ? selectReapply : selectChange, input);
     const command: ChangeCommand =
-      kind === 'changes-list' ? { kind } : { kind, id: z.uuid().parse(Reflect.get(selection, 'id')).toLowerCase() };
+      kind === 'changes-list'
+        ? { kind }
+        : {
+            kind,
+            id: z.uuid().parse(Reflect.get(selection, 'id')).toLowerCase(),
+            ...('useMine' in selection && selection.useMine === true && { useMine: true as const }),
+          };
 
     if (kind !== 'changes-list' && !client.getClientCapabilities()?.elicitation?.form) {
       throw new Error('change_approval_required');

@@ -13,9 +13,12 @@ import {
 import { Button, Card, Heading, Text } from '@nive/web-angular/ui';
 
 import { isPersonal, reviewKeptLedger, type ReviewRow, type ReviewValue } from '../../db/kept-ledger-changes';
+import { isSyncConflict } from '../../db/vault-sync-conflict';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { LedgerConfirmation } from '../../finance/personal/ledger-confirmation';
 import { formatLedgerDate, formatLedgerMoney, ledgerCurrencyDisplay } from '../../finance/personal/ledger-view';
+
+type ChangeReview = NonNullable<Awaited<ReturnType<VaultWorkspace['reviewConflict']>>>;
 
 @Component({
   selector: 'app-kept-change-review',
@@ -93,30 +96,7 @@ export class KeptChangeReview {
 
       this.opening.set(false);
 
-      await this.confirmation().request(
-        {
-          title: $localize`:@@keptChangeReviewTitle:Review your change`,
-          description: this.reviewDescription(Boolean(review.next), Boolean(review.oversized)),
-          lines: this.reviewLines(review.rows),
-          action:
-            review.rows.length > 1
-              ? $localize`:@@keptChangeSaveSeveral:Save changes`
-              : $localize`:@@keptChangeSaveOne:Save change`,
-          readOnly: !review.next,
-          touchTargets: true,
-        },
-        async () => {
-          const reviewedMembers = await this.currentMembers();
-
-          await this.workspace.reapplyConflict(review, reviewedMembers);
-
-          this.status.set(
-            this.resource.synchronized()
-              ? $localize`:@@keptChangeSaved:Reviewed changes saved.`
-              : $localize`:@@keptChangeWaiting:Your change is still on this device, waiting to sync.`,
-          );
-        },
-      );
+      await this.reviewAndSave(review);
     } catch {
       this.status.set(
         this.resource.pending() && !this.conflict()
@@ -151,6 +131,71 @@ export class KeptChangeReview {
     if (result) {
       this.status.set($localize`:@@keptChangeDiscarded:Local copy discarded.`);
     }
+  }
+
+  private async reviewAndSave(initial: ChangeReview) {
+    let review = initial;
+    const confirmation = this.confirmation();
+
+    await confirmation.request(this.reviewPrompt(review), async () => {
+      const memberIds = await this.currentMembers();
+
+      try {
+        await this.workspace.reapplyConflict(review, memberIds);
+      } catch (error) {
+        if (!review.useMine || !isSyncConflict(error)) {
+          throw error;
+        }
+
+        const fresh = await this.workspace.reviewConflict(memberIds);
+
+        review = fresh ?? { ...review, next: undefined };
+        confirmation.refresh(this.reviewPrompt(review, true));
+
+        return;
+      }
+
+      if (review.useMine && this.conflict() && this.competingSave()) {
+        const fresh = await this.workspace.reviewConflict(memberIds);
+
+        review = fresh ?? { ...review, next: undefined };
+        confirmation.refresh(this.reviewPrompt(review, true));
+
+        return;
+      }
+
+      this.status.set(
+        this.resource.synchronized()
+          ? $localize`:@@keptChangeSaved:Reviewed changes saved.`
+          : $localize`:@@keptChangeWaiting:Your change is still on this device, waiting to sync.`,
+      );
+    });
+  }
+
+  private reviewPrompt(review: ChangeReview, refreshed = false) {
+    const several = review.rows.filter(({ issue }) => issue !== 'present').length > 1;
+    const useMine = review.useMine && Boolean(review.next);
+
+    return {
+      title: $localize`:@@keptChangeReviewTitle:Review your change`,
+      description: this.reviewDescription(Boolean(review.next), Boolean(review.oversized), useMine),
+      status: refreshed ? $localize`:@@keptChangeChangedAgain:It changed again. Review it again.` : undefined,
+      lines: this.reviewLines(review.rows),
+      action: this.saveLabel(useMine, several),
+      cancelAction: useMine ? $localize`:@@keptChangeCloseReview:Close review` : undefined,
+      readOnly: !review.next,
+      touchTargets: true,
+    };
+  }
+
+  private saveLabel(useMine: boolean, several: boolean) {
+    if (useMine) {
+      return several
+        ? $localize`:@@keptChangeUseMineSeveral:Use my changes`
+        : $localize`:@@keptChangeUseMineOne:Use my change`;
+    }
+
+    return several ? $localize`:@@keptChangeSaveSeveral:Save changes` : $localize`:@@keptChangeSaveOne:Save change`;
   }
 
   private money(value: ReviewValue): string {
@@ -202,7 +247,11 @@ export class KeptChangeReview {
     const date = formatLedgerDate(value.date, this.locale);
     const accounts = value.destination ? [value.account, value.destination].filter(Boolean).join(' → ') : value.account;
 
-    return [amount, date, value.label, accounts, value.member, value.category].filter(Boolean).join(' · ');
+    const account = accounts && $localize`:@@keptChangeReviewAccount:Account: ${accounts}:name:`;
+    const member = value.member && $localize`:@@keptChangeReviewMember:Member: ${value.member}:name:`;
+    const category = value.category && $localize`:@@keptChangeReviewCategory:Category: ${value.category}:name:`;
+
+    return [amount, date, value.label, account, member, category].filter(Boolean).join(' · ');
   }
 
   private reviewLines(rows: readonly ReviewRow[]): string[] {
@@ -219,11 +268,17 @@ export class KeptChangeReview {
             ? $localize`:@@keptChangeSinceEdit:Changed since you edited it`
             : $localize`:@@keptChangeReferenceMissing:This entry can’t be applied again`;
         const current = this.details(row.current);
+        const now = row.current && !row.current.voided ? `${this.entryName(row.current.kind)} · ${current}` : current;
+        const proposal =
+          row.proposed && !row.proposed.voided ? `${this.entryName(row.proposed.kind)} · ${proposed}` : proposed;
 
         return [
           heading,
-          $localize`:@@keptChangeCurrent:Now: ${current}:entry:`,
-          $localize`:@@keptChangeProposed:Your change: ${proposed}:entry:`,
+          $localize`:@@keptChangeCurrent:Now: ${now}:entry:`,
+          row.kind === 'remove' && row.current
+            ? $localize`:@@keptChangeProposedRemoval:Your change: ${this.operationLabel('remove', row.current, current)}:entry:`
+            : $localize`:@@keptChangeProposed:Your change: ${proposal}:entry:`,
+          ...this.overwriteExplanation(row),
         ];
       }
 
@@ -242,7 +297,24 @@ export class KeptChangeReview {
     });
   }
 
-  private reviewDescription(canApply: boolean, oversized: boolean) {
+  private overwriteExplanation(row: ReviewRow) {
+    switch (row.overwriteBlocked) {
+      case 'missing':
+        return [$localize`:@@keptChangeOverwriteMissing:This entry was removed or is unavailable.`];
+      case 'reference':
+        return [$localize`:@@keptChangeOverwriteReference:An account or member needed by this entry is unavailable.`];
+      case 'details':
+        return [$localize`:@@keptChangeOverwriteDetails:This entry has details that can’t be replaced here.`];
+      default:
+        return [];
+    }
+  }
+
+  private reviewDescription(canApply: boolean, oversized: boolean, useMine: boolean) {
+    if (useMine) {
+      return $localize`:@@keptChangeOverwriteHelp:Save your version of each pending change shown here.`;
+    }
+
     if (canApply) {
       return $localize`:@@keptChangeReviewHelp:Check what will change before saving.`;
     }

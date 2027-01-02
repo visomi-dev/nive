@@ -1,7 +1,10 @@
 import {
   canonicalFinanceInput,
+  distinctLedgerLabel,
+  entryWithoutRevision,
   editMovement,
   postMovement,
+  reviewableEntryOverwrite,
   voidMovement,
   type Currency,
   type Ledger,
@@ -42,6 +45,7 @@ export type ReviewRow = {
   proposed?: ReviewValue;
   current?: ReviewValue;
   issue?: 'changed' | 'unavailable' | 'present';
+  overwriteBlocked?: 'missing' | 'reference' | 'details';
 };
 
 const equal = (left: unknown, right: unknown) =>
@@ -116,13 +120,13 @@ function personalReviewValue({ movement, category, voided }: Movement, ledger: L
   return {
     kind: movement.kind,
     currency: account?.currency,
-    account: account?.name,
+    account: account && distinctLedgerLabel(ledger.accounts, account),
     amount: movement.amountMinor,
     label: movement.note,
     date: movement.date,
     category,
     voided,
-    ...(destination && { destination: destination.name }),
+    ...(destination && { destination: distinctLedgerLabel(ledger.accounts, destination) }),
   };
 }
 
@@ -135,14 +139,14 @@ function householdReviewValue(entry: Expense | Contribution | Transfer, ledger: 
       date: entry.date,
       label: entry.note,
       voided: entry.voided,
-      account: ledger.accounts?.find(({ id }) => id === entry.fromAccountId)?.name,
-      destination: ledger.accounts?.find(({ id }) => id === entry.toAccountId)?.name,
+      account: referenceLabel(ledger.accounts, entry.fromAccountId),
+      destination: referenceLabel(ledger.accounts, entry.toAccountId),
     };
   }
 
   const expense = 'payerId' in entry;
-  const member = ledger.members.find(({ id }) => id === (expense ? entry.payerId : entry.memberId));
-  const account = ledger.accounts?.find(({ id }) => id === entry.accountId)?.name;
+  const member = referenceLabel(ledger.members, expense ? entry.payerId : entry.memberId);
+  const account = referenceLabel(ledger.accounts, entry.accountId);
 
   return {
     kind: expense ? 'expense' : 'contribution',
@@ -150,11 +154,17 @@ function householdReviewValue(entry: Expense | Contribution | Transfer, ledger: 
     currency: ledger.currency,
     label: expense ? entry.description : entry.note,
     date: entry.date,
-    member: member?.name,
+    member,
     account: account ?? (expense && entry.account ? entry.account : undefined),
     voided: entry.voided,
     category: expense ? entry.group : undefined,
   };
+}
+
+function referenceLabel(entries: readonly { id: string; name: string }[] = [], id?: string) {
+  const entry = entries.find((value) => value.id === id);
+
+  return entry && distinctLedgerLabel(entries, entry);
 }
 
 function entryKind({ before, after }: Delta<Row>): ReviewRow['kind'] {
@@ -239,6 +249,7 @@ function applyExpense(ledger: HouseholdLedger, { before, after, id }: Delta<Expe
       ...after,
       ...(before.accountId && !after.accountId && { accountId: null }),
       ...(before.account && !after.account && { account: null }),
+      ...(before.group && !after.group && { group: null }),
     },
   });
 }
@@ -331,20 +342,54 @@ function withoutReviewedEntries(ledger: LedgerValue) {
   return rest;
 }
 
-function reviewSideEffects(latest: LedgerValue, next: LedgerValue, changes: readonly EntryChange[]) {
+function reviewSideEffects(latest: LedgerValue, next: LedgerValue, changes: readonly EntryChange[], useMine: boolean) {
   if (!equal(withoutReviewedEntries(latest), withoutReviewedEntries(next))) {
     return true;
   }
 
-  const expected = changes.filter((change) => !equal(currentEntry(latest, change), change.delta.after));
+  const expected = changes.flatMap((change) => {
+    const before = currentEntry(latest, change);
+    const after = useMine && before && change.delta.after?.voided ? { ...before, voided: true } : change.delta.after;
+
+    return equal(before, after) ? [] : [{ ...change, delta: { ...change.delta, before, after } }];
+  });
   const applied = differences(latest, next);
-  const key = ({ type, delta }: EntryChange) => `${type}:${delta.id}`;
+  const key = ({ type, delta }: { type: EntryChange['type']; delta: Delta<Row> }) => `${type}:${delta.id}`;
   const byId = new Map(expected.map((change) => [key(change), change]));
 
-  return applied.length !== expected.length || applied.some((change) => !equal(change, byId.get(key(change))));
+  return (
+    applied.length !== expected.length ||
+    applied.some((change) => {
+      const reviewed = byId.get(key(change));
+
+      return useMine
+        ? !equal(change.delta.before, reviewed?.delta.before) ||
+            !equal(entryWithoutRevision(change.delta.after), entryWithoutRevision(reviewed?.delta.after))
+        : !equal(change, reviewed);
+    })
+  );
 }
 
 export type KeptChange = { base: LedgerValue; proposal: LedgerValue };
+
+function blockedOverwrite(
+  { before, after }: Delta<Row>,
+  current: Row | undefined,
+  references: boolean,
+  supported: boolean,
+): ReviewRow['overwriteBlocked'] {
+  if (!before || !current || current.voided) {
+    return 'missing';
+  }
+
+  if (!references) {
+    return 'reference';
+  }
+
+  return supported && [before, current, after].every((entry) => !entry || reviewableEntryOverwrite(entry))
+    ? undefined
+    : 'details';
+}
 
 function originalLedger(base: LedgerValue, proposal: LedgerValue): LedgerValue {
   if (isPersonal(base) || isPersonal(proposal) || equal(base.members, proposal.members)) {
@@ -368,9 +413,10 @@ export function reviewKeptLedger({ base, proposal }: KeptChange, latest: LedgerV
   }
 
   let next = latest;
-  const rows = changes.map((change): ReviewRow => {
+  const entries = changes.map((change) => currentEntry(latest, change));
+  const rows = changes.map((change, index): ReviewRow => {
     const { before, after } = change.delta;
-    const entry = currentEntry(latest, change);
+    const entry = entries[index];
     const targetAvailable = available(after, latest, memberIds);
     const row = {
       kind: entryKind(change.delta),
@@ -382,37 +428,48 @@ export function reviewKeptLedger({ base, proposal }: KeptChange, latest: LedgerV
       return { ...row, issue: 'present' };
     }
 
-    if (!equal(entry, before)) {
-      return { ...row, current: reviewValue(entry, latest), issue: 'changed' };
-    }
+    const changed = !equal(entry, before);
+    const reason = changed
+      ? blockedOverwrite(change.delta, entry, targetAvailable && available(entry, latest, memberIds), supported)
+      : undefined;
+    const conflict = { ...row, current: reviewValue(entry, latest), issue: 'changed' as const };
 
-    if (!supported || !targetAvailable) {
-      return { ...row, current: reviewValue(entry, latest), issue: 'unavailable' };
+    if (reason || !supported || !targetAvailable) {
+      return changed
+        ? { ...conflict, overwriteBlocked: reason ?? 'details' }
+        : { ...row, current: reviewValue(entry, latest), issue: 'unavailable' };
     }
 
     try {
-      next = applyChange(next, change);
+      // The entry was looked up in the same collection as this difference.
+      next = applyChange(
+        next,
+        changed ? ({ ...change, delta: { ...change.delta, before: entry } } as EntryChange) : change,
+      );
 
-      return row;
+      return changed ? conflict : row;
     } catch {
-      return { ...row, current: reviewValue(entry, latest), issue: 'unavailable' };
+      return changed
+        ? { ...conflict, overwriteBlocked: 'details' }
+        : { ...row, current: reviewValue(entry, latest), issue: 'unavailable' };
     }
   });
-  const blocked = rows.some(({ issue }) => issue === 'changed' || issue === 'unavailable');
+  const useMine = rows.some(({ issue }) => issue === 'changed');
+  const blocked = rows.some(({ issue, overwriteBlocked }) => issue === 'unavailable' || overwriteBlocked);
 
-  if (supported && !blocked && reviewSideEffects(latest, next, changes)) {
+  if (supported && !blocked && reviewSideEffects(latest, next, changes, useMine)) {
     const blockedRows = rows.map((row, index): ReviewRow =>
       row.issue === 'present'
         ? row
         : {
             ...row,
-            issue: 'unavailable',
+            ...(row.issue === 'changed' ? { overwriteBlocked: 'details' } : { issue: 'unavailable' }),
             current: reviewValue(currentEntry(latest, changes[index]), latest),
           },
     );
 
-    return { rows: blockedRows, supported, next: undefined };
+    return { rows: blockedRows, entries, useMine, supported, next: undefined };
   }
 
-  return { rows, supported, next: supported && !blocked ? next : undefined };
+  return { rows, entries, useMine, supported, next: supported && !blocked ? next : undefined };
 }

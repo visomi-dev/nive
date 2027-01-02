@@ -121,6 +121,12 @@ export class LedgerCopyStorage {
     );
   }
 
+  async prepare(copy: LedgerCopy) {
+    const { envelope } = await this.local.prepare(JSON.stringify(copy), 0);
+
+    return { key: this.local.key, envelope };
+  }
+
   async clear(id: string) {
     const previous = await this.local.read();
 

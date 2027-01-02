@@ -92,7 +92,27 @@ export class PersonalVaultDraft {
     authorize = this.lifetime.current,
     options?: (() => void) | { operationId: string },
   ): Promise<Draft> {
-    const draft = { id: this.lifetime.crypto.randomUUID(), baseRevision: previous?.baseRevision ?? revision, text };
+    const draft = await this.prepare(text, previous?.baseRevision ?? revision, authorize);
+
+    await this.storage.saveLocalDraft(
+      this.key,
+      previous?.envelope,
+      draft.envelope,
+      () => {
+        authorize();
+
+        if (typeof options === 'function') {
+          options();
+        }
+      },
+      typeof options === 'object' ? { replicaId: this.replicaId, operationId: options.operationId } : this.replicaId,
+    );
+
+    return draft;
+  }
+
+  async prepare(text: string, baseRevision: number, authorize = this.lifetime.current): Promise<Draft> {
+    const draft = { id: this.lifetime.crypto.randomUUID(), baseRevision, text };
     const count = Math.ceil(text.length / maxPartCharacters);
     let envelope: Draft['envelope'];
 
@@ -120,20 +140,6 @@ export class PersonalVaultDraft {
       envelope = parts;
     }
 
-    await this.storage.saveLocalDraft(
-      this.key,
-      previous?.envelope,
-      envelope,
-      () => {
-        authorize();
-
-        if (typeof options === 'function') {
-          options();
-        }
-      },
-      typeof options === 'object' ? { replicaId: this.replicaId, operationId: options.operationId } : this.replicaId,
-    );
-
     return { ...draft, envelope };
   }
 
@@ -141,17 +147,22 @@ export class PersonalVaultDraft {
     draft: Draft,
     replica: Pick<SyncReplica, 'requireWriter'>,
     prepare: (draft: Draft) => Promise<PendingWrite>,
-  ): Promise<void> {
+    retain?: (id: string) => Promise<{ key: string; envelope: Draft['envelope'] }>,
+  ): Promise<string> {
     await replica.requireWriter();
 
     const text = JSON.stringify(parseLedger(JSON.parse(draft.text)));
     const write = await prepare({ ...draft, text });
+    const keptDraft = await retain?.(write.operationId);
     const pin = await replica.requireWriter();
 
     await this.storage.enqueue(this.replicaId, write, pin, {
       current: this.lifetime.current,
       localDraft: { key: this.key, envelope: draft.envelope },
+      ...(keptDraft && { keptDraft }),
     });
+
+    return write.operationId;
   }
 
   async discard(draft: Draft): Promise<void> {

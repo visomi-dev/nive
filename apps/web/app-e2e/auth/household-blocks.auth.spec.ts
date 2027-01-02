@@ -12,7 +12,7 @@ import {
   joinHousehold,
   openHousehold,
 } from './support/household';
-import { captureKeptChange, discardKeptChange, keptChangeDialog, keptChangeNotice } from './support/kept-change';
+import { captureKeptChange, keptChangeDialog, keptChangeNotice, useMineReview } from './support/kept-change';
 import { setupPersonalVault, vaultSync } from './support/ledger';
 import { openMoreOptions } from './support/more-options';
 import { encryptedLedger } from './support/sync-retry';
@@ -282,11 +282,19 @@ test(
 
       await captureKeptChange(owner, 'household-changed-en');
 
-      await dialog.getByRole('button', { name: 'Close review' }).click();
+      await dialog.getByRole('button', { name: 'Close review', exact: true }).click();
 
       await expect(owner.getByLabel('Amount', { exact: true })).toHaveValue(/^260(?:\.00)?$/);
 
-      await discardHouseholdConflict(owner);
+      await waitForRequestWindow(30);
+
+      await useMineReview(owner, 'household', householdPin, async () => {
+        await editHouseholdAmount(member, description, '300');
+
+        await member.getByRole('button', { name: 'Save transaction' }).click();
+
+        await expect(vaultSync(member)).toHaveText('Your data is synced', householdSync);
+      });
 
       await expect(notice).toHaveCount(0);
     } finally {
@@ -334,43 +342,4 @@ async function editHouseholdAmount(page: Page, description: string, amount: stri
   await menu.getByRole('link', { name: 'Edit', exact: true }).click();
 
   await page.getByLabel('Amount', { exact: true }).fill(amount);
-}
-
-async function discardHouseholdConflict(page: Page) {
-  if (!process.env['VIS745_SCREENSHOTS_DIR']) {
-    await discardKeptChange(page);
-
-    return;
-  }
-
-  await page.goto(page.url().replace('/app/en/', '/app/es/'));
-
-  const review = keptChangeNotice(page).getByRole('button', { name: 'Revisar cambio' });
-  const pin = page.getByLabel('Tu PIN', { exact: true }).and(page.locator('input:enabled'));
-
-  await expect(pin.or(review).filter({ visible: true }).first()).toBeVisible(householdSync);
-
-  const needsPin = await pin.isVisible();
-
-  if (needsPin) {
-    await pin.fill(householdPin);
-  }
-
-  await expect(review).toBeVisible(householdSync);
-
-  await captureKeptChange(page, 'household-message-es');
-
-  await review.click();
-
-  const dialog = keptChangeDialog(page);
-
-  await expect(dialog.getByText('Cambió desde que lo editaste')).toBeVisible();
-
-  await captureKeptChange(page, 'household-changed-es');
-
-  await dialog.getByRole('button', { name: 'Cerrar revisión' }).click();
-
-  await keptChangeNotice(page).getByRole('button', { name: 'Descartar', exact: true }).click();
-
-  await dialog.getByRole('button', { name: 'Descartar', exact: true }).click();
 }
