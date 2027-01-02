@@ -9,6 +9,7 @@ import { readMailCode } from '@visomi-stack/dev-testing';
 
 import { captureBrowserFailures, remainingVaultCooldown } from './capture-browser-failures';
 import { authFixtureSessionSecret } from './auth-fixture-config';
+import { startRequestWindowWait } from './request-window-evidence';
 import type { RuntimeFactory } from './runtime';
 
 import { browserConsentKey, type BrowserActivity } from '@visomi-stack/web-shared-observability';
@@ -420,6 +421,8 @@ export async function waitForRequestWindow(vaultRequests?: number, fixtureAccoun
     throw new Error('invalid_request_window_budget');
   }
 
+  const wait = startRequestWindowWait(info, requests);
+
   // Limit the lookup to the synthetic addresses and accounts created by this test.
   const addresses = vaultRequests === undefined ? (clientsByTest.get(info) ?? []) : [];
   const keys = addresses.flatMap((clientAddress) =>
@@ -453,16 +456,24 @@ export async function waitForRequestWindow(vaultRequests?: number, fixtureAccoun
            AND expires_at BETWEEN now() AND now() + interval '1 minute'`,
         [keys, requests],
       );
-      const remaining = Math.max(result.rows[0].remaining, remainingVaultCooldown(info));
+      const databaseMs = result.rows[0].remaining;
+      const cooldownMs = remainingVaultCooldown(info);
+      const remaining = Math.max(databaseMs, cooldownMs);
 
       if (remaining === 0) {
         break;
       }
 
+      const finishSleep = wait?.startSleep(databaseMs, cooldownMs);
+
       await delay(remaining);
+
+      finishSleep?.();
     }
   } finally {
     await pool.end();
+
+    wait?.finish();
   }
 }
 

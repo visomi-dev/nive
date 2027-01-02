@@ -1262,6 +1262,74 @@ async function openHouseholdMembershipSettings(section: 'people' | 'backup') {
   return { ...f, resource, target, memberId, checkpoint, review, request, refresh, page, harness, button, startPull };
 }
 
+it('honors the native Household removal click when a background pull starts during activation', async () => {
+  const { harness, button, startPull, page, resource, request, review, memberId, checkpoint, target, refresh } =
+    await openHouseholdMembershipSettings('people');
+  const notice = 'Household access updated. Check whether you need new recovery words.';
+  const decision = { ids: [b.objectId], checkpoint };
+
+  await page.changeMembership({ ids: [], checkpoint: '' }, notice);
+
+  resource.changeAccess.mockClear();
+
+  button('Remove member').click();
+
+  await harness.fixture.whenStable();
+
+  const confirm = button('Remove from Household');
+
+  expect(confirm.disabled).toBe(false);
+  expect(page.notice()).toBe(notice);
+
+  const finishPull = startPull();
+
+  try {
+    harness.detectChanges();
+
+    // Native activation is suppressed if the button became disabled during the press.
+    confirm.click();
+    review.resolve(decision);
+
+    expect(resource.changeAccess).not.toHaveBeenCalled();
+  } finally {
+    finishPull();
+  }
+
+  await vi.waitFor(() => expect(page.busy()).toBe(false));
+
+  await harness.fixture.whenStable();
+
+  const screen = harness.routeNativeElement!;
+
+  expect({
+    reviewRequests: request.mock.calls.length,
+    membershipWrites: resource.changeAccess.mock.calls.length,
+    directoryRefreshes: refresh.mock.calls.length,
+    memberRows: screen.querySelectorAll('app-household-members li').length,
+    confirmationOpen: Boolean(screen.querySelector('#household-remove-heading')),
+    confirmationDisabled: screen.contains(confirm) ? confirm.disabled : null,
+    alert: screen.querySelector('app-household-members [role="alert"]')?.textContent ?? null,
+    notice: page.notice(),
+    sync: TestBed.inject(VaultSyncStatus).displayPhase(),
+  }).toEqual({
+    reviewRequests: 1,
+    membershipWrites: 1,
+    directoryRefreshes: 1,
+    memberRows: 1,
+    confirmationOpen: false,
+    confirmationDisabled: null,
+    alert: null,
+    notice,
+    sync: 'synced',
+  });
+
+  expect(resource.changeAccess).toHaveBeenCalledExactlyOnceWith(target, {
+    ...decision,
+    householdMemberId: memberId,
+    retrySignal: expect.any(AbortSignal),
+  });
+});
+
 it.each(['current review', 'cancel', 'leave', 'new checkpoint'] as const)(
   'handles a confirmed Household removal during a background pull (%s)',
   async (outcome) => {

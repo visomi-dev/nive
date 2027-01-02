@@ -16,7 +16,7 @@ import {
   waitForRequestWindow,
 } from './support/fixtures';
 import { expectStackedActions } from './support/action-layout';
-import { openLocalImporter } from './support/import';
+import { openLocalImporter, openStatementDetails } from './support/import';
 import {
   completeVaultPull,
   holdVaultPull,
@@ -156,9 +156,9 @@ test(
 
     const review = importer.locator('app-import-review');
 
-    const reject = review.getByRole('button', { name: 'Reject plan' });
+    const reject = review.getByRole('button', { name: "Don't save anything" });
 
-    await expectStackedActions([review.getByRole('button', { name: 'Approve and save import' }), reject]);
+    await expectStackedActions([review.getByRole('button', { name: 'Review all' }), reject]);
 
     await reject.click();
 
@@ -174,6 +174,8 @@ test(
 
     await review.getByRole('textbox', { name: 'Opening amount', exact: true }).fill('0');
 
+    await openStatementDetails(review);
+
     const categories = await review.getByRole('textbox', { name: 'Budget category' }).all();
 
     for (const category of categories) {
@@ -182,14 +184,14 @@ test(
 
     await expect(review.getByRole('radio', { name: 'Add movement', checked: true })).toHaveCount(3);
 
-    await review.getByRole('button', { name: 'Review exact values' }).click();
+    await review.getByRole('button', { name: 'Review all' }).click();
 
     await expect(page.getByRole('heading', { name: 'Import complete' })).toHaveCount(0);
 
     const [backup] = await completeVaultPull(page, () =>
       Promise.all([
         page.waitForResponse((response) => response.url().endsWith('/sync/push')),
-        review.getByRole('button', { name: 'Approve and save import' }).click(),
+        review.getByRole('button', { name: 'Save import' }).click(),
       ]),
     );
 
@@ -275,9 +277,11 @@ test(
 
     await expect(review.getByRole('radio')).toHaveCount(0);
 
-    await expect(review.getByRole('button', { name: 'Approve and save import' })).toBeDisabled();
+    await review.getByRole('button', { name: 'Review all' }).click();
 
-    await review.getByRole('button', { name: 'Reject plan' }).click();
+    await expect(review.getByRole('button', { name: 'Save import' })).toBeDisabled();
+
+    await review.getByRole('button', { name: "Don't save anything" }).click();
 
     await personalTopic(page, 'movements');
 
@@ -310,32 +314,36 @@ test(
       .getByRole('combobox', { name: 'Account', exact: true })
       .selectOption({ label: 'Synthetic local account (MXN)' });
 
+    await openStatementDetails(review);
+
     const overlapCategories = await review.getByRole('textbox', { name: 'Budget category' }).all();
 
     for (const category of overlapCategories) {
       await category.fill('Supplies');
     }
 
-    const linkRow = review.getByRole('group', { name: /CSV · Row 2/ });
-    const refundRow = review.getByRole('group', { name: /CSV · Row 3/ });
-    const skipRow = review.getByRole('group', { name: /CSV · Row 4/ });
-    const postRow = review.getByRole('group', { name: /CSV · Row 5/ });
+    const linkRow = review.getByRole('group', { name: /CSV · Position 2/ });
+    const refundRow = review.getByRole('group', { name: /CSV · Position 3/ });
+    const skipRow = review.getByRole('group', { name: /CSV · Position 4/ });
+    const postRow = review.getByRole('group', { name: /CSV · Position 5/ });
 
     await expect(linkRow.getByRole('radio', { checked: true })).toHaveCount(0);
 
     await expect(refundRow.getByRole('radio', { name: 'Add movement' })).toBeChecked();
 
-    await expect(refundRow.getByRole('radio', { name: /Link to transaction/ })).toHaveCount(0);
+    await expect(refundRow.getByRole('radio', { name: /Match to an existing transaction/ })).toHaveCount(0);
 
     await expect(postRow.getByRole('radio', { checked: true })).toHaveCount(0);
 
-    await linkRow.getByRole('radio', { name: /Link to transaction 1 · Oct 6, 2026 · Edited synthetic pens/ }).check();
+    await linkRow
+      .getByRole('radio', { name: /Match to an existing transaction Oct 6, 2026 · Edited synthetic pens/ })
+      .check();
 
-    await skipRow.getByRole('radio', { name: 'Skip row' }).check();
+    await skipRow.getByRole('radio', { name: 'Skip' }).check();
 
     await postRow.getByRole('radio', { name: 'Add movement' }).check();
 
-    await review.getByRole('button', { name: 'Review exact values' }).click();
+    await review.getByRole('button', { name: 'Review all' }).click();
 
     await waitForRequestWindow();
 
@@ -346,14 +354,16 @@ test(
     try {
       await page.setViewportSize({ ...viewport, height: 680 });
 
-      await review.getByRole('button', { name: 'Approve and save import' }).click();
+      await review.getByRole('button', { name: 'Save import' }).click();
 
       await pull.requested;
 
-      // The completed review fits the pane and clamps this scroll position to zero.
+      // Verify that completing the write and leaving review resets the scroll position.
       await pane.evaluate((main) => (main.scrollTop = 32));
 
       await expect.poll(() => pane.evaluate((main) => main.scrollTop)).toBeGreaterThan(24);
+
+      await review.getByRole('link', { name: 'Import', exact: true }).click();
 
       await clickDuring(page.getByRole('link', { name: 'Back to Movements', exact: true }), async () => {
         pull.release();

@@ -38,8 +38,8 @@ export function importAccountRetryMessage(error: unknown): string {
   const accounts = error.accounts.join('”, “');
 
   return error.accounts.length === 1
-    ? $localize`:@@importAccountAlreadyCreated:You already created an account with this import. Choose “${accounts}:accountName:” and review the plan again.`
-    : $localize`:@@importAccountsAlreadyCreated:You already created accounts with this import. Choose the matching account from “${accounts}:accountNames:” and review the plan again.`;
+    ? $localize`:@@importAccountAlreadyCreated:You already created an account with this import. Choose “${accounts}:accountName:” and review again.`
+    : $localize`:@@importAccountsAlreadyCreated:You already created accounts with this import. Choose the matching account from “${accounts}:accountNames:” and review again.`;
 }
 
 export function personalConnectionError(error: unknown): string {
@@ -122,7 +122,7 @@ export function ledgerUpgradeMessage(): string {
 }
 
 export function importCapacityMessage(ledger: Ledger): string {
-  return $localize`:@@importMovementLimit:You can add at most ${remainingLedgerMovements(ledger)}:remaining: of these rows. Choose Skip row for the extras, then review again.`;
+  return $localize`:@@importMovementLimit:You can add up to ${remainingLedgerMovements(ledger)}:remaining: of these transactions. Skip the rest and review again.`;
 }
 
 type WriteReference = Awaited<ReturnType<typeof applyFinanceOperation>>['reference'];

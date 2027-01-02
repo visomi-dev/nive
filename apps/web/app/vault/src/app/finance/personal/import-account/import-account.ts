@@ -1,9 +1,25 @@
-import { Component, LOCALE_ID, computed, inject, input, linkedSignal, output, resource, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  Component,
+  type ElementRef,
+  type OnInit,
+  LOCALE_ID,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  output,
+  resource,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   accountInput,
   applyImportDecisions,
   budgetLinePeriod,
+  canPostImportMovement,
   categorySpending,
   notItemizedMinor,
   classifyImportReconciliation,
@@ -15,9 +31,7 @@ import {
   isCfdiPaymentGroup,
   LedgerMovementLimit,
   merchantMatcher,
-  merchantWritesEnabled,
   needsImportDestination,
-  parseMoney,
   positiveMinor,
   validateImportReconciliation,
   type Currency,
@@ -30,26 +44,22 @@ import {
   type ImportRow,
   type Ledger,
 } from '@nive/finance';
-import { Button, Card, Field, Input, Select } from '@nive/web-angular/ui';
+import { ActionRow } from '@nive/web-angular/shared/action-row/action-row';
+import { Button, Field, Input, Select } from '@nive/web-angular/ui';
 
-import { merchantExpenseSuggestion } from '../../merchants/merchant-view';
 import { importAccountRetryMessage, importCapacityMessage } from '../ledger-changes';
-import { formatLedgerDate, formatLedgerMoney, ledgerCurrencyDisplay, LedgerDate } from '../ledger-view';
+import { formatLedgerMoney, ledgerCurrencyDisplay, LedgerDate } from '../ledger-view';
 
-type DraftRow = {
-  id: string;
-  original: ImportRow;
-  amount: string;
-  code: Currency | '';
-  date: string;
-  kind: ImportRow['kind'];
-  side: NonNullable<ImportRow['transfer']>['side'] | '';
-  counterpartyAccountId: string;
-  category: string;
-  note: string;
-  confirmed: boolean;
-  choice: string;
-};
+import { ImportOption } from './import-option/import-option';
+import {
+  draftImportRow,
+  draftMinor,
+  importRowFromDraft,
+  incompleteDetails,
+  rowNeedsAttention,
+  type DraftRow,
+} from './import-row-draft';
+import * as rowView from './import-row-view';
 
 export type ReviewedImportAccount = {
   accountId: string | null;
@@ -62,17 +72,19 @@ type ImportBatchContext = { groupNumber: number; plan: ImportReconciliationPlan 
 
 @Component({
   selector: 'app-import-account',
-  imports: [LedgerDate, FormsModule, Button, Card, Field, Input, Select],
+  imports: [ActionRow, LedgerDate, FormsModule, Button, Field, ImportOption, Input, NgTemplateOutlet, Select],
   templateUrl: './import-account.html',
+  styleUrl: './import-account.css',
 })
-export class ImportAccount {
-  private readonly locale = inject(LOCALE_ID);
-
+export class ImportAccount implements OnInit {
   private readonly edits = signal(0);
+  private readonly choices = signal(0);
+
+  private readonly form = viewChild<ElementRef<HTMLFormElement>>('editor');
+
+  protected readonly locale = inject(LOCALE_ID);
 
   readonly before = input.required<Ledger>();
-  private readonly matchMerchant = computed(() => merchantMatcher(this.before().merchants));
-
   readonly group = input.required<ImportGroup>();
   protected readonly accounts = computed(() => {
     const settlementOnly = isCfdiPaymentGroup(this.group());
@@ -88,6 +100,17 @@ export class ImportAccount {
     }
 
     return proposed ? 'new' : '';
+  });
+
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly invoiceRow = input<number | null>(null, { alias: 'invoice-row' });
+
+  protected readonly invoiceAccountOpen = linkedSignal(() => {
+    this.invoiceRow();
+    this.group();
+    const account = untracked(this.account);
+
+    return !account || account === 'new';
   });
   protected readonly draft = linkedSignal(() => {
     const batch = this.group();
@@ -106,20 +129,7 @@ export class ImportAccount {
         include: true,
         months: line.basisMonths.join(', '),
       })),
-      rows: batch.rows.map((original): DraftRow => ({
-        id: crypto.randomUUID(),
-        original,
-        date: original.date ?? '',
-        code: original.currency ?? '',
-        amount: original.amountMinor && original.currency ? formatMoney(original.amountMinor, original.currency) : '',
-        category: original.category ?? '',
-        note: original.note,
-        kind: original.kind,
-        side: original.transfer?.side ?? '',
-        counterpartyAccountId: original.transfer?.counterpartyAccountId ?? '',
-        confirmed: false,
-        choice: '',
-      })),
+      rows: batch.rows.map(draftImportRow),
     };
   });
   protected readonly displayedRows = linkedSignal({
@@ -131,6 +141,22 @@ export class ImportAccount {
   protected readonly reviewError = signal<string | null>(null);
   protected readonly reviewing = signal(false);
 
+  protected readonly shownRows = computed(() =>
+    this.draft()
+      .rows.map((row, index) => ({ row, index }))
+      .filter(({ row, index }) =>
+        this.invoiceRow() === null ? row.original.source.format !== 'cfdi' : index === this.invoiceRow(),
+      ),
+  );
+  protected readonly matchMerchant = computed(() => merchantMatcher(this.before().merchants));
+  protected readonly currencyDisplay = computed(() => {
+    this.edits();
+
+    return ledgerCurrencyDisplay(this.before(), [
+      this.destinationCurrency(),
+      ...this.draft().rows.map(({ code }) => code || undefined),
+    ]);
+  });
   protected readonly previewAccount = computed(() => {
     const preview = this.preview();
 
@@ -187,81 +213,171 @@ export class ImportAccount {
       this.displayedRows().length > 0 &&
       this.displayedRows().every(({ recordedOutcome, allowedChoices }) => recordedOutcome && !allowedChoices.length),
   );
-  protected readonly warnItems = computed(() =>
-    this.before().movements.every(({ movement }) => !(movement.kind === 'expense' && movement.items !== undefined)),
-  );
+  protected readonly destinationLabel = computed(() => {
+    if (this.account() === 'new') {
+      this.edits();
 
+      return this.draft().name;
+    }
+
+    const account = this.accounts().find(({ id }) => id === this.account());
+
+    return account ? this.accountLabel(account) : '';
+  });
+
+  protected readonly incompleteDetails = incompleteDetails;
+  protected readonly rowNeedsAttention = rowNeedsAttention;
+  protected readonly rowView = rowView;
   protected readonly positive = positiveMinor;
   protected readonly currencies = currency.options;
-  protected readonly itemizationMessages = {
-    too_many_items: $localize`:@@importTooManyItems:This invoice has over 200 items. You can save the total.`,
-    invalid_items: $localize`:@@importInvalidItems:We couldn’t use the invoice’s items. Check the total before saving.`,
-    items_total: $localize`:@@importItemsTotal:The items don’t fit the expense total. Check the total before saving.`,
-  };
   protected readonly spending = categorySpending;
   protected readonly budgetPeriod = budgetLinePeriod;
-  protected readonly reasons: Record<ImportReconciliationRow['reason'], string> = {
-    new: $localize`:@@importReasonNew:New movement`,
-    recorded_bank_reference: $localize`:@@importReasonBankRecorded:Already in Nive.`,
-    voided_bank_reference: $localize`:@@importReasonVoided:This bank reference appears only on voided movements. Choose whether to add or skip this row.`,
-    cfdi_items_available: $localize`:@@importInvoiceItemsAvailable:Add items to the saved expense`,
-    recorded_cfdi_reference: $localize`:@@importReasonInvoiceRecorded:Invoice reference already recorded`,
-    voided_cfdi_reference: $localize`:@@importReasonInvoiceVoided:This invoice reference appears only on voided movements.`,
-    repeated_reference: $localize`:@@importReasonRepeated:Reference repeated in this batch`,
-    too_many_matches: $localize`:@@importReasonManyMatches:Too many transactions match. Skip this row and review the earlier transactions.`,
-    possible_match: $localize`:@@importReasonMatch:Possible match with an existing movement`,
-    historical_match: $localize`:@@importReasonHistory:Matches an earlier version of a movement`,
-    competing_match: $localize`:@@importReasonCompeting:Two rows look like the same movement. Pick one.`,
-    cfdi_owner_rfc_required: $localize`:@@importReasonOwnerRfcRequired:Check that your RFC matches the sender or recipient, then import the file again.`,
-    cfdi_pending: $localize`:@@importReasonPendingInvoice:This invoice is waiting for payment.`,
-    cfdi_invoice_posted: $localize`:@@importReasonInvoicePosted:An invoice is already recorded as a transaction.`,
-    cfdi_payment: $localize`:@@importReasonInvoicePayment:This payment updates your invoices.`,
-    cfdi_payment_exact: $localize`:@@importReasonPaymentExact:One transaction matches this payment.`,
-    cfdi_payment_proposals: $localize`:@@importReasonPaymentProposals:Choose a transaction to link, or save the payment on its own.`,
-    cfdi_payment_unmatched: $localize`:@@importReasonUnmatchedPayment:Import the matching invoices first. Check their currency, balance, and direction.`,
-    cfdi_payment_currency_mismatch: $localize`:@@importReasonPaymentCurrency:Skip this payment. The payment, invoices, and account must use the same supported currency.`,
-    cfdi_payment_total_mismatch: $localize`:@@importReasonPaymentTotal:The amounts applied to the invoices don’t add up to the payment total.`,
-    cfdi_evidence: $localize`:@@importReasonInvoice:Review the invoice and any matching payments.`,
-    legacy_transfer_match: $localize`:@@importReasonLegacyTransfer:This payment may already be recorded as income or expense. Check the earlier movement before adding a transfer.`,
-    transfer_account_invalid: $localize`:@@importReasonTransferAccount:Choose two different active accounts with the same currency.`,
-    account_unavailable: $localize`:@@importReasonAccount:Choose an active destination account or complete the new account details.`,
-    currency_mismatch: $localize`:@@importReasonCurrency:The row and destination account have different currencies.`,
-    incomplete: $localize`:@@importReasonIncomplete:Complete and confirm the source values before adding or linking.`,
-    replay: $localize`:@@importReasonReplay:Already imported`,
-  };
 
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly showPreview = input(true, { alias: 'show-preview' });
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly fileName = input('', { alias: 'file-name' });
+  readonly changeRow = output<number>();
   readonly options = input.required<ImportReconciliationRowOptions[]>();
   readonly request = input.required<string>();
   readonly busy = input(false);
   readonly reviewed = output<ReviewedImportAccount | null>();
 
+  readonly initialized = signal(false);
+
+  readonly invoices = computed(() =>
+    this.group().rows.flatMap((row, index) => {
+      const entry = this.displayedRows()[index];
+
+      return row.source.format === 'cfdi' && (!entry || !rowView.invoiceAlreadyRecorded(entry)) ? [index] : [];
+    }),
+  );
+  readonly hasStatementRows = computed(() => this.group().rows.some(({ source }) => source.format !== 'cfdi'));
+  readonly classified = computed(() => Boolean(this.matched()));
+  readonly needsAccountSetup = computed(() => {
+    const plan = this.matched();
+
+    return Boolean(
+      plan && !this.hasStatementRows() && !this.invoices().length && needsImportDestination(plan, this.groupNumber()),
+    );
+  });
+  readonly savingItems = computed(() => {
+    const preview = this.preview();
+
+    return (
+      preview?.plan.rows.some(({ decision }, index) => {
+        const row = preview.plan.group.rows[index];
+
+        if (!row.items?.length || !decision || !canPostImportMovement(row)) {
+          return false;
+        }
+
+        if (decision.action === 'post') {
+          return row.kind === 'expense';
+        }
+
+        if (decision.action === 'link') {
+          const target = this.before().movements.find(({ id }) => id === decision.targetId);
+
+          return target
+            ? target.movement.kind === 'expense' && target.movement.items === undefined
+            : row.kind === 'expense';
+        }
+
+        return false;
+      }) ?? false
+    );
+  });
   readonly statementGroup = computed(() => {
     this.edits();
 
     return this.groupValue();
   });
 
-  protected invoiceMerchant(row: ImportRow, decision: ImportReconciliationDecision): string {
-    if (!merchantWritesEnabled || !row.merchantIssuer) {
-      return '';
+  ngOnInit(): void {
+    this.initialized.set(true);
+  }
+
+  canAdvance(index: number): boolean {
+    const entry = this.displayedRows()[index];
+
+    return Boolean(
+      this.matched() && entry && entry.reason !== 'account_unavailable' && this.choice(this.draft().rows[index], entry),
+    );
+  }
+
+  checkEditor(): boolean {
+    if (this.form()?.nativeElement.checkValidity() === false) {
+      this.invalid.set('general');
+
+      return false;
     }
 
-    const ledger = this.before();
-    const movement =
-      decision.action === 'link' ? ledger.movements.find(({ id }) => id === decision.targetId)?.movement : undefined;
-    const linked = movement?.kind === 'expense' ? movement.merchantId : undefined;
-    const suggestion = linked
-      ? undefined
-      : merchantExpenseSuggestion(this.matchMerchant(), row.note, row.merchantIssuer);
-    const merchant = ledger.merchants?.find(({ id }) => id === (linked ?? suggestion?.merchantId));
+    this.invalid.set(false);
 
-    if (!merchant) {
-      return '';
+    return true;
+  }
+
+  async review(event: Event): Promise<boolean> {
+    event.preventDefault();
+    const plan = this.matched();
+
+    if (!event.isTrusted || !plan || this.reviewing() || this.busy()) {
+      return false;
     }
 
-    return linked || (suggestion?.reason === 'exact' && row.cfdi?.type === 'standalone')
-      ? $localize`:@@merchantInvoiceLinked:Merchant: ${merchant.name}:name:`
-      : $localize`:@@merchantInvoiceSuggested:Suggested merchant: ${merchant.name}:name:`;
+    if (!this.checkEditor()) {
+      return false;
+    }
+
+    this.invalid.set(false);
+    this.reviewError.set(null);
+    this.reviewing.set(true);
+
+    try {
+      const preview = await this.previewGroup(plan);
+
+      if (this.matched() === plan) {
+        this.preview.set(preview);
+        this.reviewed.emit(preview.plan);
+
+        return true;
+      }
+    } catch (error) {
+      if (error instanceof LedgerMovementLimit) {
+        this.reviewError.set(importCapacityMessage(this.before()));
+      } else if (error instanceof DuplicateImportReferenceError) {
+        const { rows } = this.draft();
+        const first = rows[error.first.row - 1];
+        const second = rows[error.second.row - 1];
+        const firstRow = first.original.source.row ?? error.first.row;
+        const secondRow = second.original.source.row ?? error.second.row;
+
+        this.reviewError.set(
+          $localize`:@@importRepeatedReferenceError:Transactions at positions ${firstRow}:firstRow: and ${secondRow}:secondRow: share a reference. Skip one and review again.`,
+        );
+      } else {
+        const message = importAccountRetryMessage(error);
+
+        if (message) {
+          this.reviewError.set(message);
+        } else {
+          this.invalid.set(
+            error instanceof Error && error.message === 'cfdi_payment_selection_invalid' ? 'payment' : 'general',
+          );
+        }
+      }
+    } finally {
+      this.reviewing.set(false);
+    }
+
+    return false;
+  }
+
+  edit(): void {
+    this.preview.set(null);
+    this.reviewError.set(null);
+    this.reviewed.emit(null);
   }
 
   protected itemRemainder(row: ImportRow): string | undefined {
@@ -275,37 +391,17 @@ export class ImportAccount {
   }
 
   protected format(amount: string, code: Currency): string {
-    const display = ledgerCurrencyDisplay(this.before(), [
-      code,
-      this.destinationCurrency(),
-      ...this.draft().rows.map((row) => row.code || undefined),
-    ]);
+    if (this.showPreview() && (this.preview() || this.replayOnly())) {
+      const accountCurrency = this.previewAccount()?.currency ?? this.destinationCurrency();
 
-    return formatLedgerMoney(amount, code, this.locale, this.preview() ? 'code' : display, true);
+      return formatLedgerMoney(amount, code, this.locale, code === accountCurrency ? 'own' : 'code', true);
+    }
+
+    return formatLedgerMoney(amount, code, this.locale, this.currencyDisplay(), true);
   }
 
   protected accountLabel(account: Ledger['accounts'][number]): string {
     return importAccountLabel(this.before().accounts, account);
-  }
-
-  protected sourceLabel(row: ImportRow): string {
-    const source = row.source;
-    const payment = row.cfdi?.type === 'payment' ? row.cfdi : undefined;
-
-    return [
-      source.format.toUpperCase(),
-      source.document,
-      source.sheet,
-      source.row ? `${$localize`:@@importRowLabel:Row`} ${source.row}` : '',
-      source.page ? `${$localize`:@@importPageLabel:Page`} ${source.page}` : '',
-      source.reference,
-      payment?.counterparty?.name,
-      payment?.counterparty?.rfc,
-      payment?.operationReference,
-      ...(payment?.allocations.map(({ invoice }) => invoice) ?? []),
-    ]
-      .filter(Boolean)
-      .join(' · ');
   }
 
   protected candidates(entry: ImportReconciliationRow, plan: ImportReconciliationPlan) {
@@ -329,40 +425,56 @@ export class ImportAccount {
     const targets = this.targets();
     const available = new Set([...posted, ...this.before().movements.map(({ id }) => id)]);
 
-    return entry.candidateIds.flatMap((id) => {
+    const candidates = entry.candidateIds.flatMap((id) => {
       const target = targets.get(id);
 
       return target && available.has(id) ? [target] : [];
     });
+    const row = pending[entry.position.row - 1];
+
+    if (row.original.source.format !== 'cfdi' || !row.date) {
+      return candidates;
+    }
+
+    const date = Date.parse(row.date);
+    const distance = (target: ImportReconciliationTarget) => Math.abs(Date.parse(target.date) - date);
+
+    return candidates.sort((a, b) => distance(a) - distance(b));
   }
 
-  protected targetLabel(
-    { date, amountMinor, note, bankReferences, cfdiReferences, transfer }: ImportReconciliationTarget,
-    labelDate = false,
-    showAmount = false,
-  ): string {
-    const bank = $localize`:@@importBankReference:Bank reference`;
-    const cfdi = $localize`:@@importCfdiUuid:CFDI UUID`;
-    const movementDate = formatLedgerDate(date, this.locale);
+  protected displayMinorForDraft(row: DraftRow): string {
+    const amount = draftMinor(row.amount, row.code);
 
-    return [
-      labelDate ? `${$localize`:@@importLinkMovementDate:Movement date`} ${movementDate}` : movementDate,
-      showAmount && amountMinor && this.displayMinor(amountMinor),
-      note,
-      transfer && `${transfer.from} → ${transfer.to}`,
-      ...(bankReferences ?? []).map((reference) => `${bank} ${reference}`),
-      ...(cfdiReferences ?? []).map((reference) => `${cfdi} ${reference}`),
-    ]
-      .filter(Boolean)
-      .join(' · ');
+    return amount !== null && row.code && positiveMinor.safeParse(amount).success ? this.format(amount, row.code) : '';
+  }
+
+  protected extraCandidateChosen(
+    matches: ImportReconciliationTarget[],
+    row: DraftRow,
+    entry: ImportReconciliationRow,
+  ): boolean {
+    const choice = this.choice(row, entry);
+
+    return matches.slice(3).some(({ id }) => id === choice);
+  }
+
+  protected choose(row: DraftRow, value: string): void {
+    row.choice = value;
+    this.choices.update((count) => count + 1);
   }
 
   protected choice(row: DraftRow, entry: ImportReconciliationRow): string {
+    this.choices();
+
     if (
       entry.allowedChoices.some((action) => action !== 'link' && action === row.choice) ||
       entry.candidateIds.includes(row.choice)
     ) {
       return row.choice;
+    }
+
+    if (row.original.source.format === 'cfdi') {
+      return entry.allowedChoices.includes('skip') && rowView.invoiceAlreadyRecorded(entry) ? 'skip' : '';
     }
 
     const decision = entry.decision;
@@ -371,75 +483,33 @@ export class ImportAccount {
       return decision.action === 'link' ? decision.targetId : decision.action;
     }
 
-    return entry.reason === 'cfdi_payment_proposals' ? 'settle' : '';
+    return '';
+  }
+
+  protected targetLabel(target: ImportReconciliationTarget, labelDate: boolean, showAmount: boolean): string {
+    const amount = showAmount && target.amountMinor ? this.displayMinor(target.amountMinor) : undefined;
+
+    return rowView.targetLabel(target, this.locale, labelDate, amount);
+  }
+
+  protected targetSummary(target: ImportReconciliationTarget, row: DraftRow): string {
+    const movement = this.before().movements.find(({ id }) => id === target.id)?.movement;
+    const minor = target.amountMinor ?? movement?.amountMinor ?? row.original.amountMinor;
+    const amount = minor ? this.displayMinor(minor) : undefined;
+
+    return rowView.targetSummary(target, amount, this.locale);
+  }
+
+  protected paymentAmount(total: string, settlementAmount?: string): string {
+    return rowView.paymentAmount(total, settlementAmount ? this.displayMinor(settlementAmount) : undefined);
   }
 
   protected displayMinor(amount: string, code = this.destinationCurrency()): string {
     return code ? this.format(amount, code) : amount;
   }
 
-  protected paymentAmount(total: string, settlementAmountMinor?: string): string {
-    return settlementAmountMinor
-      ? $localize`:@@importPaymentSettlementAmount:Settle ${this.displayMinor(settlementAmountMinor)}:SETTLEMENT_AMOUNT: of ${total}:PAYMENT_TOTAL:`
-      : total;
-  }
-
-  protected async review(event: Event): Promise<void> {
-    event.preventDefault();
-    const plan = this.matched();
-
-    if (!event.isTrusted || !plan || this.reviewing() || this.busy()) {
-      return;
-    }
-
-    this.invalid.set(false);
-    this.reviewError.set(null);
-    this.reviewing.set(true);
-
-    try {
-      const preview = await this.previewGroup(plan);
-
-      if (this.matched() === plan) {
-        this.preview.set(preview);
-        this.reviewed.emit(preview.plan);
-      }
-    } catch (error) {
-      if (error instanceof LedgerMovementLimit) {
-        this.reviewError.set(importCapacityMessage(this.before()));
-      } else if (error instanceof DuplicateImportReferenceError) {
-        const { rows } = this.draft();
-        const first = rows[error.first.row - 1];
-        const second = rows[error.second.row - 1];
-        const firstRow = first.original.source.row ?? error.first.row;
-        const secondRow = second.original.source.row ?? error.second.row;
-
-        this.reviewError.set(
-          $localize`:@@importRepeatedReferenceError:Rows ${firstRow}:firstRow: and ${secondRow}:secondRow: share the same reference. Choose Skip row for one of them, then review again.`,
-        );
-      } else {
-        const message = importAccountRetryMessage(error);
-
-        if (message) {
-          this.reviewError.set(message);
-        } else {
-          this.invalid.set(
-            error instanceof Error && error.message === 'cfdi_payment_selection_invalid' ? 'payment' : 'general',
-          );
-        }
-      }
-    } finally {
-      this.reviewing.set(false);
-    }
-  }
-
   protected basis(months: string): string[] {
     return months.trim() ? months.split(',').map((month) => month.trim()) : [];
-  }
-
-  protected edit(): void {
-    this.preview.set(null);
-    this.reviewError.set(null);
-    this.reviewed.emit(null);
   }
 
   protected reclassify(row?: DraftRow): void {
@@ -535,39 +605,10 @@ export class ImportAccount {
         accountInput.safeParse({
           name: draft.name,
           currency: draft.code,
-          openingMinor: this.minor(draft.opening, draft.code),
+          openingMinor: draftMinor(draft.opening, draft.code),
         }).data ?? null;
     }
 
-    return { account: destination, rows: draft.rows.map((row) => this.rowValue(row)), budgets: [] };
-  }
-
-  private minor(amount: string, code: Currency | ''): string | null {
-    try {
-      return code ? parseMoney(amount, code) : null;
-    } catch {
-      return null;
-    }
-  }
-
-  private rowValue(item: DraftRow): ImportRow {
-    if (item.original.cfdi) {
-      return item.original;
-    }
-
-    return {
-      ...item.original,
-      currency: item.code || null,
-      date: item.date || null,
-      kind: item.kind,
-      category: item.kind === 'transfer' ? null : item.category.trim() || null,
-      note: item.note,
-      amountMinor: positiveMinor.safeParse(this.minor(item.amount, item.code)).data ?? null,
-      needsReview: item.original.needsReview && !item.confirmed,
-      transfer:
-        item.kind === 'transfer' && item.side && item.counterpartyAccountId
-          ? { side: item.side, counterpartyAccountId: item.counterpartyAccountId }
-          : undefined,
-    };
+    return { account: destination, rows: draft.rows.map(importRowFromDraft), budgets: [] };
   }
 }
