@@ -17,7 +17,6 @@ import {
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
-  accountInput,
   applyImportDecisions,
   budgetLinePeriod,
   canPostImportMovement,
@@ -52,6 +51,12 @@ import { formatLedgerMoney, ledgerCurrencyDisplay, LedgerDate } from '../ledger-
 
 import { ImportOption } from './import-option/import-option';
 import {
+  previewAccount,
+  previewEntries,
+  type ImportAccountPreview,
+  type ReviewedImportAccount,
+} from './import-preview';
+import {
   draftAccount,
   draftImportRow,
   draftMinor,
@@ -62,15 +67,10 @@ import {
 } from './import-row-draft';
 import * as rowView from './import-row-view';
 
-export type ReviewedImportAccount = {
-  accountId: string | null;
-  group: ImportGroup;
-  rows: ImportReconciliationRow[];
-};
+export type { ReviewedImportAccount } from './import-preview';
 
 type ImportProposedAccount = NonNullable<ReturnType<typeof draftAccount>>;
 
-type ImportAccountPreview = { plan: ReviewedImportAccount; applyEffects: boolean; after?: Ledger };
 type ImportBatchContext = { groupNumber: number; plan: ImportReconciliationPlan | null; error: Error | undefined };
 
 @Component({
@@ -220,6 +220,22 @@ export class ImportAccount implements OnInit {
     return account ? this.accountLabel(account) : (this.sharedAccount()?.account.name ?? '');
   });
 
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly fileName = input('', { alias: 'file-name' });
+
+  readonly previewAccount = computed(() => previewAccount(this.preview(), this.accounts(), this.before()));
+  protected readonly previewEntries = computed(() =>
+    previewEntries(this.preview()?.plan, {
+      original: this.group(),
+      ledger: this.before(),
+      hasHeading: Boolean(this.previewAccount()),
+      targets: this.targets(),
+      locale: this.locale,
+      fileName: this.fileName(),
+      format: (minor, code) => this.format(minor, code),
+    }),
+  );
+
   protected readonly incompleteDetails = incompleteDetails;
   protected readonly rowNeedsAttention = rowNeedsAttention;
   protected readonly rowView = rowView;
@@ -230,8 +246,6 @@ export class ImportAccount implements OnInit {
 
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
   readonly previewMode = input<'edit' | 'inline' | 'grouped'>('inline', { alias: 'preview-mode' });
-  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
-  readonly fileName = input('', { alias: 'file-name' });
   readonly changeRow = output<number>();
   readonly options = input.required<ImportReconciliationRowOptions[]>();
   readonly request = input.required<string>();
@@ -295,23 +309,6 @@ export class ImportAccount implements OnInit {
     this.edits();
 
     return this.groupValue();
-  });
-  readonly previewAccount = computed(() => {
-    const preview = this.preview();
-
-    if (!preview?.plan.accountId) {
-      return undefined;
-    }
-
-    const { account } = preview.plan.group;
-
-    if (preview.applyEffects && account && 'name' in account) {
-      return accountInput.parse(account);
-    }
-
-    const existing = this.accounts().find(({ id }) => id === preview.plan.accountId);
-
-    return existing && { ...existing, name: this.accountLabel(existing) };
   });
 
   ngOnInit(): void {

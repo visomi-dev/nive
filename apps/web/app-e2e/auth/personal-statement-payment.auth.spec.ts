@@ -169,11 +169,17 @@ test(
           .getByRole('combobox', { name: 'Other account', exact: true })
           .selectOption({ label: `${other} (MXN)` });
       };
-      const save = async () => {
+      const reviewedPayment = async (note: string) => {
         await review.getByRole('button', { name: 'Review all' }).click();
 
-        await expect(review.locator('li').filter({ hasText: `${checking} → ${card}` })).toHaveCount(1);
+        const payment = review.getByRole('listitem').filter({ has: page.getByText(note, { exact: true }) });
 
+        await expect(payment).toContainText(`${checking} → ${card}`);
+
+        return payment;
+      };
+
+      const save = async () => {
         await waitForRequestWindow();
 
         await completeVaultPull(page, () => review.getByRole('button', { name: 'Save import' }).click());
@@ -199,6 +205,8 @@ test(
 
       await expect(review.getByRole('radio', { name: 'Add movement' })).toBeChecked();
 
+      await reviewedPayment(debit.note);
+
       await save();
 
       await upload(creditFile);
@@ -215,6 +223,10 @@ test(
 
       await link.check();
 
+      const matched = await reviewedPayment(credit.note);
+
+      await expect(matched).toContainText('Matched to Synthetic payment debit,');
+
       await save();
 
       for (const path of [debitFile, creditFile]) {
@@ -225,6 +237,8 @@ test(
         await expect(review.getByRole('radio')).toHaveCount(0);
 
         await review.getByRole('button', { name: 'Review all' }).click();
+
+        await expect(review.getByRole('listitem')).toContainText('Already imported');
 
         await expect(review.getByRole('button', { name: 'Save import' })).toBeDisabled();
 

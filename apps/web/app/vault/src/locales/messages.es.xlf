@@ -3939,14 +3939,6 @@
           <context context-type="linenumber">89,93</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="personalReject" datatype="html">
-        <source> Reject plan </source>
-        <target>Rechazar plan</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/import-review/import-review.ts</context>
-          <context context-type="linenumber">71,73</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="importAccountAlreadyCreated" datatype="html">
         <source>You already created an account with this import. Choose “<x id="accountName" equiv-text="accounts"/>” and review again.</source>
         <target>Ya creaste una cuenta con esta importación. Elige «<x id="accountName" equiv-text="accounts"/>» y vuelve a revisar.</target>
@@ -14518,6 +14510,46 @@
       <trans-unit id="vaultSpaceNoticeDismiss" datatype="html">
         <source>Dismiss for this session</source>
         <target>Ocultar durante esta sesión</target>
+      </trans-unit>
+      <trans-unit id="importPossibleDuplicate" datatype="html">
+        <source>Possible duplicate</source>
+        <target>Posible duplicado</target>
+      </trans-unit>
+      <trans-unit id="importViewStatementDetails" datatype="html">
+        <source>View details for <x id="NAME" equiv-text="title"/>, row <x id="POSITION" equiv-text="position"/></source>
+        <target>Ver detalle de <x id="NAME" equiv-text="title"/>, fila <x id="POSITION" equiv-text="position"/></target>
+      </trans-unit>
+      <trans-unit id="importOriginalEmpty" datatype="html">
+        <source>Empty</source>
+        <target>Sin dato</target>
+      </trans-unit>
+      <trans-unit id="importCategoryToAdd" datatype="html">
+        <source>Category to add</source>
+        <target>Categoría que se agrega</target>
+      </trans-unit>
+      <trans-unit id="importMatchedNote" datatype="html">
+        <source>Matched transaction note</source>
+        <target>Nota del movimiento vinculado</target>
+      </trans-unit>
+      <trans-unit id="importMatchedAccounts" datatype="html">
+        <source>Matched transaction accounts</source>
+        <target>Cuentas del movimiento vinculado</target>
+      </trans-unit>
+      <trans-unit id="importMatchedBankReference" datatype="html">
+        <source>Matched transaction reference</source>
+        <target>Referencia del movimiento vinculado</target>
+      </trans-unit>
+      <trans-unit id="importMatchReason" datatype="html">
+        <source>Reason for review</source>
+        <target>Motivo de revisión</target>
+      </trans-unit>
+      <trans-unit id="importUnitemizedAmount" datatype="html">
+        <source>Not itemized</source>
+        <target>Sin desglosar</target>
+      </trans-unit>
+      <trans-unit id="importOriginalValues" datatype="html">
+        <source>Original values</source>
+        <target>Datos del archivo</target>
       </trans-unit>
     </body>
   </file>
