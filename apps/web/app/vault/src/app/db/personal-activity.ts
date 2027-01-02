@@ -29,6 +29,7 @@ import { membershipCrypto } from '@visomi-stack/web-frontend-db';
 
 import { retryVaultRequest } from '../shared/db/vault-retry';
 
+import { ledgerEntryDifferences } from './kept-ledger-changes';
 import type { CheckedMembership } from './example-membership';
 import { sendSyncRequest, signedSyncAction, type TransportOptions } from './vault-transport';
 
@@ -385,7 +386,6 @@ class ActivityProjection {
 }
 
 function diffPublish(before: Ledger, after: Ledger): Changes {
-  const prior = new Map(before.movements.map((entry) => [entry.id, entry]));
   const changes: Changes = {
     added: [],
     edited: [],
@@ -393,14 +393,22 @@ function diffPublish(before: Ledger, after: Ledger): Changes {
     changed: JSON.stringify(publishedData(before)) !== JSON.stringify(publishedData(after)),
   };
 
-  for (const entry of after.movements) {
-    const previous = prior.get(entry.id);
+  const entries = ledgerEntryDifferences(
+    before.movements,
+    after.movements,
+    (a, b) => activityMovementKey(a.id, a) === activityMovementKey(b.id, b),
+  );
+
+  for (const { before: previous, after: entry } of entries) {
+    if (!entry) {
+      continue;
+    }
 
     if (!previous) {
       changes.added.push(entry);
     } else if (entry.voided && !previous.voided) {
       changes.voided.push(entry);
-    } else if (activityMovementKey(entry.id, entry) !== activityMovementKey(previous.id, previous)) {
+    } else {
       changes.edited.push(entry);
     }
   }

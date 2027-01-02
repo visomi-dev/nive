@@ -6,6 +6,7 @@ import { merchantCopy } from './merchant-copy';
 import { householdCapacityErrorMessage } from './household-capacity-copy';
 import { householdImportByteLimit, HouseholdImportRowsError } from './household-protocol';
 import { importReviewCopy } from './import-review-copy';
+import { changeErrors } from './vault-change-protocol';
 import { remindersOffMessage } from './payment-reminder-protocol';
 
 const copy = importReviewCopy();
@@ -15,6 +16,7 @@ export const vaultRelinkMessage =
 export const ledgerUpgradeMessage = 'Update the Nive runtime to open your accounts.';
 
 export const financeErrors = new Map([
+  ...changeErrors,
   ['file_path_invalid', 'Use an absolute path to a local file.'],
   ['file_read_invalid', 'Choose a readable regular file up to 5 MB.'],
   ['file_approval_denied', 'Approve the file path to let Nive read the file.'],
@@ -71,6 +73,7 @@ export const financeErrors = new Map([
     'We couldn’t confirm whether your changes synced. Review your synced data before using nive discard-pending-batch or nive household discard-pending-batch.',
   ],
   ['sync_push_deferred', 'This device couldn’t sync your changes. It will retry any changes that are still pending.'],
+  ['sync_cleanup_pending', 'A saved change is still clearing old data. Sync this space before saving another change.'],
   ['sync_notices_full', 'Review the pending sync notices, then try again.'],
   ['account_duplicate', 'This accountId is already in use. Choose a new UUID.'],
   ['movement_conflict', 'This movementId is already in use. Choose a new UUID.'],
@@ -168,6 +171,23 @@ export const financeErrors = new Map([
 ]);
 
 export const householdOperationErrors = new Map([
+  ['household_invite_admin_required', 'Ask a Household owner or co-admin to manage invitations.'],
+  [
+    'household_invites_server_upgrade',
+    'This server does not support Household invitations from the runtime yet. Use the Nive app.',
+  ],
+  ['household_invite_unavailable', 'This invitation is no longer available. List pending invitations again.'],
+  ['household_invite_quota', 'This Household has 32 pending invitations. Cancel one before creating another.'],
+  [
+    'household_invite_change_unknown',
+    'We couldn’t confirm the invitation change. Check pending invitations in the Nive app before trying again.',
+  ],
+  [
+    'household_history_unshareable',
+    'This Household’s data can’t be shared with a new member. Open the Nive app to review it.',
+  ],
+  ['household_history_limit', 'This Household has reached its history limit for new members.'],
+  ['email_invalid', 'Enter a valid email address.'],
   ['household_storage_limit', 'This change would exceed your Household storage limit.'],
   ['household_locked', 'Household vault locked. Run nive household unlock in a terminal.'],
   ['household_not_enrolled', 'Link this Household with nive household link before sharing.'],

@@ -3,28 +3,19 @@ import { Component, DestroyRef, computed, inject, input, model, output, signal }
 import {
   applyImportReconciliation,
   canonicalFinanceInput,
-  csvDelimiter,
-  currency,
-  fileColumnMapping,
-  importDateFormat,
+  importInput,
+  importReconciliationPlanDigest,
+  sha256,
+  type ImportRow,
   importFileFormat,
-  importThousands,
-  mapImportTable,
   maxImportFileBytes,
   ownerRfc,
   readImportCfdi,
-  readImportCsv,
-  readImportWorkbook,
-  type ImportTable,
   importDigest,
-  importInput,
-  importReconciliationPlanDigest,
   LedgerMovementLimit,
   LedgerStorageLimit,
-  sha256,
   type ImportBatch,
   type ImportReconciliationRowOptions,
-  type ImportRow,
   type Ledger,
 } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
@@ -45,8 +36,8 @@ import {
   readInvoiceSelection,
   type InvoiceNotice,
 } from './local-invoices';
+import { LocalStatement } from './local-statement';
 
-const columns = ['date', 'kind', 'amount', 'debit', 'credit', 'currency', 'note', 'reference'] as const;
 const reviewChanged = $localize`:@@importReviewChanged:Your data changed. Review the rows again before saving.`;
 const readCfdiAgain = $localize`:@@importRereadCfdi:Your data changed. Select the XML file again to review it with your current RFC.`;
 const readInvoicesAgain = $localize`:@@importRereadInvoices:Your data changed. Select the invoices again to review them with your current RFC.`;
@@ -88,14 +79,9 @@ export class LocalImport {
 
   private readonly saveFeedback = injectFinanceSaveFeedback('personal', () => this.ready());
 
-  private fileDigest: string | null = null;
   private selection?: readonly File[];
   private queuedFiles?: readonly File[];
 
-  protected readonly csvText = signal<string | null>(null);
-  protected readonly ambiguousDelimiter = signal(false);
-  protected readonly tables = signal<ImportTable[] | null>(null);
-  protected readonly sheet = signal(0);
   protected readonly skipped = signal(false);
   protected readonly rfcStatus = signal<'saved' | 'invalid' | 'error' | null>(null);
   protected readonly proposal = signal<Proposal | null>(null);
@@ -110,19 +96,7 @@ export class LocalImport {
 
   protected readonly invoiceSelected = computed(() => this.invoices() !== null);
 
-  protected readonly dateFormats = importDateFormat.options;
-  protected readonly currencies = currency.options;
-  protected readonly fields = columns;
-  protected readonly fieldLabels = {
-    date: $localize`:@@personalMovementDate:Date`,
-    kind: $localize`:@@personalMovementKind:Movement type`,
-    debit: $localize`:@@importDebitColumn:Debit column`,
-    credit: $localize`:@@importCreditColumn:Credit column`,
-    amount: $localize`:@@personalMovementAmount:Amount`,
-    currency: $localize`:@@personalAccountCurrency:Currency`,
-    note: $localize`:@@personalMovementNote:Note`,
-    reference: $localize`:@@onboardingReference:Reference`,
-  };
+  protected readonly statement = new LocalStatement();
 
   readonly standalone = input(false);
   readonly expanded = model(false);
@@ -173,58 +147,21 @@ export class LocalImport {
     await this.readSelection(files);
   }
 
-  protected readCsv(value: string): void {
-    const text = this.csvText();
-
-    if (text === null) {
-      return;
-    }
-
-    this.tables.set(null);
-    this.ambiguousDelimiter.set(false);
-    this.error.set(null);
-
-    try {
-      this.tables.set([readImportCsv(text, csvDelimiter.safeParse(value).data)]);
-    } catch (error) {
-      if (error instanceof Error && error.message === 'file_delimiter_ambiguous') {
-        this.ambiguousDelimiter.set(true);
-      } else {
-        this.error.set(readImportError(error).message);
-      }
-    }
-  }
-
   protected async map(event: Event, form: HTMLFormElement): Promise<void> {
     event.preventDefault();
-    const table = this.tables()?.[this.sheet()];
-    const digest = this.fileDigest;
 
-    if (!table || !digest || !event.isTrusted || this.busy()) {
+    if (!event.isTrusted || this.busy()) {
       return;
     }
-
-    const data = new FormData(form);
-    const indices = Object.fromEntries(
-      columns.flatMap((field) => {
-        const selected = Number(data.get(field));
-
-        return selected >= 0 ? [[field, selected]] : [];
-      }),
-    );
-    const fixed = currency.safeParse(data.get('fixedCurrency')).data;
-    const mapping = {
-      ...indices,
-      ...(fixed && { currency: undefined, fixedCurrency: fixed }),
-      dateFormat: data.get('dateFormat'),
-      decimal: data.get('decimal'),
-      thousands: importThousands.safeParse(data.get('thousands')).data,
-    };
 
     this.busy.set(true);
 
     try {
-      await this.prepare([{ rows: mapImportTable(table, fileColumnMapping.parse(mapping)), digest }]);
+      const statement = this.statement.map(form);
+
+      if (statement) {
+        await this.prepare([statement]);
+      }
     } catch (error) {
       this.error.set(mapImportError(error));
     } finally {
@@ -240,12 +177,8 @@ export class LocalImport {
     this.queuedFiles = undefined;
     this.invoiceNotices.set([]);
     this.rfcStatus.set(null);
-    this.csvText.set(null);
-    this.ambiguousDelimiter.set(false);
-    this.sheet.set(0);
+    this.statement.clear();
     this.skipped.set(false);
-    this.tables.set(null);
-    this.fileDigest = null;
     this.error.set(null);
     this.mixedSelection.set(false);
     this.saved.set(false);
@@ -346,16 +279,7 @@ export class LocalImport {
     } catch (error) {
       feedback.reportFailure(() => {
         if (error instanceof VaultError && error.code === 'revision-conflict' && active.current()) {
-          const { batch, rowOptions } = active;
-
-          const invoices = this.invoices();
-
-          if (invoices) {
-            this.askToReselectInvoices(invoices);
-          } else {
-            this.setProposal({ ...batch, groups: batch.groups.map((group) => ({ ...group })) }, rowOptions);
-            this.error.set(reviewChanged);
-          }
+          this.handleRevisionConflict(active);
         } else if (error instanceof LedgerMovementLimit) {
           this.error.set(importCapacityMessage(active.before));
         } else if (error instanceof LedgerStorageLimit) {
@@ -367,6 +291,20 @@ export class LocalImport {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  private handleRevisionConflict(active: Proposal): void {
+    const { batch, rowOptions, invoiceFiles } = active;
+    const invoices = this.invoices();
+
+    if (invoices && (active.before.ownerRfc ?? '') !== this.savedRfc()) {
+      this.askToReselectInvoices(invoices);
+
+      return;
+    }
+
+    this.setProposal(batch, rowOptions, invoiceFiles);
+    this.error.set(reviewChanged);
   }
 
   private async refreshInvoices(files: readonly File[]): Promise<void> {
@@ -415,8 +353,14 @@ export class LocalImport {
           this.invoices.set(files);
 
           await this.readInvoices(files);
-        } else {
-          await this.readStatement(files, format);
+
+          return;
+        }
+
+        const error = await this.statement.read(file, format, () => this.isCurrent(files));
+
+        if (error && this.isCurrent(files)) {
+          this.error.set(error);
         }
       }
     } catch (error) {
@@ -434,36 +378,6 @@ export class LocalImport {
       this.fileReading.set(false);
       this.busy.set(false);
     }
-  }
-
-  private async readStatement(files: readonly File[], format: 'csv' | 'xlsx'): Promise<void> {
-    const buffer = await files[0].arrayBuffer();
-    const digest = await sha256(buffer);
-
-    if (!this.isCurrent(files)) {
-      return;
-    }
-
-    if (format === 'csv') {
-      this.fileDigest = digest;
-      this.csvText.set(new TextDecoder('utf-8', { fatal: true }).decode(buffer));
-      this.readCsv('');
-
-      return;
-    }
-
-    const tables = await readImportWorkbook(buffer);
-
-    if (!tables.length) {
-      throw new Error('file_table_invalid');
-    }
-
-    if (!this.isCurrent(files)) {
-      return;
-    }
-
-    this.fileDigest = digest;
-    this.tables.set(tables);
   }
 
   private async readInvoices(files: readonly File[]): Promise<void> {
@@ -538,9 +452,7 @@ export class LocalImport {
       return;
     }
 
-    this.tables.set(null);
-    this.csvText.set(null);
-    this.fileDigest = null;
+    this.statement.clear();
 
     if (this.store.ledger()?.imports.some((entry) => entry.digest === digest && !entry.rowOutcomes)) {
       this.duplicate.set(true);
@@ -563,7 +475,7 @@ export class LocalImport {
   private setProposal(
     batch: ImportBatch,
     rowOptions: ImportReconciliationRowOptions[],
-    invoiceFiles: readonly string[] = [],
+    invoiceFiles: readonly string[],
   ): void {
     const before = this.store.ledger();
     const revision = this.store.revision();

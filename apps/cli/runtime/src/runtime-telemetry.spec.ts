@@ -29,6 +29,9 @@ it.each([
   [['accounts', 'add', '--name', marker], 'accounts add'],
   [['household', 'expense', 'edit', '--id', marker], 'household expense edit'],
   [['household', 'status', '--scope', marker], 'household status'],
+  [['household', 'invites', '--scope', marker], 'household invites'],
+  [['household', 'invite', '--email', marker], 'household invite'],
+  [['household', 'invite', 'cancel', '--id', marker], 'household invite cancel'],
   [['summary', '--month', marker], 'summary'],
   [['spending', '--month', marker], undefined],
   [['months'], undefined],
@@ -73,7 +76,7 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
 
     response.writeHead(503).end();
 
-    if (requests.length === 2) {
+    if (requests.length === 3) {
       reports.emit('received');
     }
   }
@@ -98,6 +101,14 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
       }),
     );
   const privateTool = { name: 'nive_add_account', arguments: { account: { name: marker }, prompt: marker } };
+  const invite = {
+    name: 'nive_household_invite',
+    arguments: {
+      email: 'invitee@example.test',
+      name: marker,
+      scopeId: crypto.randomUUID(),
+    },
+  };
   const active = new Client({ name: 'synthetic-runtime', version: '1.0.0' });
   const blocked = new Client({ name: 'synthetic-runtime-dnt', version: '1.0.0' });
 
@@ -155,7 +166,7 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
 
     expect(requests).toEqual([]);
 
-    await Promise.all([active.callTool(privateTool), cli(['status'])]);
+    await Promise.all([active.callTool(privateTool), active.callTool(invite), cli(['status'])]);
 
     await active.callTool({ name: marker, arguments: privateTool.arguments });
 
@@ -185,14 +196,15 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
       await active.callTool({ name });
     }
 
-    if (requests.length < 2) {
+    if (requests.length < 3) {
       await once(reports, 'received', { signal: AbortSignal.timeout(processTimeoutMs) });
     }
 
-    expect(requests).toHaveLength(2);
+    expect(requests).toHaveLength(3);
     expect(requests.map(({ body }) => body)).toEqual(
       expect.arrayContaining([
         { name: 'nive_add_account', outcome: 'rejected', durationMs: expect.any(Number) },
+        { name: 'nive_household_invite', outcome: 'rejected', durationMs: expect.any(Number) },
         { name: 'status', outcome: 'success', durationMs: expect.any(Number) },
       ]),
     );
@@ -214,8 +226,12 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
     // Check for late sends from detached CLI processes and from failed deliveries.
     await delay(200);
 
-    expect(requests).toHaveLength(2);
-    expect(JSON.stringify(requests)).not.toContain(marker);
+    expect(requests).toHaveLength(3);
+    const captured = JSON.stringify(requests);
+
+    expect(captured).not.toContain(marker);
+    expect(captured).not.toContain(invite.arguments.email);
+    expect(captured).not.toContain(invite.arguments.scopeId);
   } finally {
     await Promise.all([active.close(), blocked.close()]);
 

@@ -25,7 +25,8 @@ const tools = new Map(
     },
     nive_discard_pending_changes: {
       kind: 'discard-pending-batch',
-      description: 'Discard pending Personal changes on this computer after the person approves in a form.',
+      description:
+        'Discard a pending Personal write after approval. If it has a kept copy, use nive_list_unsaved_changes and nive_discard_change to review and discard it.',
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
     },
   } as const),
@@ -170,6 +171,13 @@ async function discardPendingChanges(
 
   if (pending.status === 'no_pending_batch') {
     return { status: pending.status, message: 'No pending changes.' };
+  }
+
+  if (pending.status === 'kept_change_pending') {
+    return {
+      status: pending.status,
+      message: 'Review kept changes with nive_list_unsaved_changes before using nive_discard_change.',
+    };
   }
 
   const { operationId } = pendingBatchReply.parse(pending);

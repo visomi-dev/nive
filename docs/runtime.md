@@ -318,6 +318,11 @@ form is open, Nive discards nothing and asks you to review again. Changes alread
 locked or there is nothing pending, the tool tells you without opening the form. If your assistant cannot show
 the form, run `nive discard-pending-batch` in your terminal. This command needs an unlocked Personal vault.
 
+If a pending write has a kept copy, the pending-discard tool and command direct you to the kept change review.
+Use `nive_list_unsaved_changes` and `nive_discard_change`, or `nive changes list` and `nive changes discard`.
+That approval discards the copy and its matching pending write together. If the runtime stops during discard,
+it finishes the discard before it can retry the write.
+
 `nive vault-status` shows pending sync notices for your personal vault. For a
 household, use `nive household status --scope <id>`. Both commands can show
 pending notices even when the vault agent is stopped. In MCP, a notice stays
@@ -334,6 +339,83 @@ next sync it checks authenticated history and retries with the original operatio
 ID and signed bytes if the write still matches the vault head. The server returns
 the original receipt if it already accepted the change. The runtime confirms the
 save after verifying the change in history or a signed recovered snapshot.
+
+### Review changes that could not sync
+
+If a newer save prevents a queued Personal or Household change from syncing,
+Nive keeps the whole change encrypted on this computer. Unlock the space to see what
+you tried to save. Locked notices only tell you that a change needs review.
+
+Statement files can be reviewed and saved in parts. Nive keeps the approved part if it cannot sync.
+Earlier parts can already be saved, and later parts still need review. Invoice linking keeps the approved
+links that have yet to be saved, including when the links are saved in several groups.
+Household profile creation and owner-name changes use the normal pending sync retry.
+If a newer save prevents a profile change from syncing, review the current profile and enter the change again.
+Profile changes do not appear in the kept change list.
+
+```sh
+nive changes list
+nive changes reapply --id <change-id>
+nive changes reapply --id <change-id> --use-mine
+nive changes discard --id <change-id>
+nive changes list --scope <household-id> --json
+```
+
+Use `--household` to select the only linked Household. In MCP, use
+`nive_list_unsaved_changes`, `nive_reapply_change`, or
+`nive_discard_change`. Supply `id` to reapply or discard,
+and `scopeId` to select a Household. MCP marks review text that may
+come from a file or another person as untrusted.
+
+Reapply and discard ask you to approve. If your assistant cannot ask for approval,
+use a terminal. Reapply checks the latest data and keeps the original request and
+entry IDs. If an account was archived or the entry changed since you edited it,
+the copy stays available. For a changed entry you see the current and proposed values.
+
+To replace a supported changed entry with your version, use `--use-mine` or
+pass `useMine: true` to `nive_reapply_change`. Review **Now** and **Your change**
+before approving. If the entry changes again, review its new values and approve
+again. Entries with details this review cannot replace, missing accounts or
+members, and entries already removed stay available in your copy.
+
+If Nive cannot confirm whether the change was saved, it keeps the copy and
+blocks reapply. A gap in the available history can leave the outcome unknown.
+If you discard the copy, the change may already be in your synced data.
+A published ledger index confirms the change even if block cleanup is still
+pending. Blocks staged before the index publish do not make the change visible.
+If syncing recovers an interrupted staging batch, review the whole change
+before applying it again.
+
+Nive keeps approved SAT invoice links as one encrypted change, even if it saves
+several groups in order. If a save stops partway through, review the remaining
+links before saving them again. Groups confirmed in the ledger are skipped.
+The copy keeps the reviewed matches and their request IDs. You can review it
+without the original folder or ZIP.
+
+Each space can hold 16 copies. Review or discard one before starting another when
+the space is full. The private `.changes` file sits beside the vault snapshot.
+It uses the linked device’s existing local draft key. Large imports use multiple
+encrypted parts within the same copy and keep the existing runtime import limits.
+Older runtimes open the same vault snapshot and ignore the review file.
+
+Locking and signing out keep the encrypted copies. Rewrapping the same device’s
+local keys keeps access to its copies. Unlinking or replacing an enrollment, a
+PIN reset that removes the device key, and losing Household access can erase
+local keys. The encrypted file stays in place, as notices do. Copies whose key
+is gone are shown as unavailable. Your vault can still open if the changes file
+is unreadable or incomplete. To save new changes, move the unreadable file to a
+backup name in the same private runtime directory. For Personal, rename
+`vault.json.changes` to `vault.json.changes.quarantine`. For Household, rename
+`household-<scope-id>.json.changes` to `household-<scope-id>.json.changes.quarantine`.
+Choose an unused backup name and keep the file. Leave the vault snapshot and
+notices in place, then retry. The runtime treats an absent changes file as empty
+and creates a fresh one when it needs to keep a change.
+
+Personal-to-Household sharing keeps its reservation and link recovery. Run the
+same share with both spaces unlocked to finish an interrupted share. Its original
+entry IDs prevent duplicate Household entries. Payment reminders and membership
+actions use their own server requests and do not enter the ledger queue. The
+runtime has no separate command that queues an invitation label.
 
 If the runtime cannot read a notice file or reports it as corrupt, close your
 MCP client and stop the detached vault agent for that runtime directory. In the
@@ -390,6 +472,30 @@ than one Household snapshot exists locally. Each Household uses a private
 still use `vault.json`. `nive logout` locks all vaults in the runtime directory. If an administrator
 removes you from the Household, the runtime loses access and clears its local Household snapshot
 on reconciliation.
+
+### Manage Household invitations
+
+With a linked, unlocked Household, owners and co-admins can list, create, or cancel pending invitations.
+
+| CLI                                                                                    | MCP                                                                   |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `nive household invites`                                                               | `nive_household_invites`                                              |
+| `nive household invite --email person@example.test --name "Demo person" --language es` | `nive_household_invite` with `email`, `name`, and optional `language` |
+| `nive household invite cancel --id <invite-id>`                                        | `nive_household_invite_cancel` with `id` from the list                |
+
+Add `--scope <id>` to select a Household and `--json` for JSON output. MCP accepts `scopeId`.
+Creating and cancelling require approval in an interactive terminal or an MCP client with form approval.
+The list shows the saved name, expiry, and whether someone already asked to join.
+Choose the invitee’s language, or use the language of the conversation if you’re unsure.
+The invitation opens in English (`en`) by default. Choose `es` for Spanish. The approval shows the link language.
+
+Nive shows the invitation link once, in the result. Share it yourself with the invited person.
+The link lets that email address ask to join for seven days. Review and approve the request
+in the Nive app. Manage roles and remove members in the app.
+
+An MCP client receives the link in the tool result and may keep it in chat history, logs, or model
+context. Use the terminal if you want to keep the link out of your assistant. If Nive can’t confirm
+an invitation change or save the name, check pending invitations in the app before trying again.
 
 ### Set up your Household profile
 
@@ -1346,6 +1452,8 @@ before enabling merchant writes. Older Personal clients reject the newer index. 
 | `nive_link_expense_merchant`   | After rollout. `requestId`, `expenseId` and `merchantId`.                                                               |
 | `nive_unlink_expense_merchant` | After rollout. `requestId` and `expenseId`.                                                                             |
 | `nive_apply_merchant_matches`  | After rollout. `requestId` and up to 100 `links`. Each has `expenseId` and a `merchantId` or `null`. Requires approval. |
+
+See the Household invitation tools in [Manage Household invitations](#manage-household-invitations).
 
 ### MCP tool reference
 

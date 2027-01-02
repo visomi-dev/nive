@@ -1,3 +1,4 @@
+import { incompleteInvitation } from './household-invite-protocol';
 import { spawnRuntime } from './runtime-process';
 import { doNotTrack, runtimeTelemetryEnabled } from './telemetry-consent';
 import { sendRuntimeActivity } from './telemetry-transport';
@@ -12,12 +13,17 @@ import {
 
 const commands = new Set<string>(runtimeCommands);
 const tools = new Set<string>(runtimeTools);
-const financeGroups = new Set(['accounts', 'debt', 'goals', 'tx', 'budget', 'shopping', 'reminders']);
+const financeGroups = new Set(['accounts', 'debt', 'goals', 'tx', 'budget', 'shopping', 'reminders', 'changes']);
 const householdGroups = new Set(['expense', 'contribution', 'recurring']);
 
 export function runtimeCommandName([group, action, subcommand]: readonly string[]): string | undefined {
+  if (group === 'household' && action === 'changes') {
+    return runtimeCommandName([action, subcommand]);
+  }
+
   if (group === 'household') {
-    const name = householdGroups.has(action) ? `household ${action} ${subcommand}` : `household ${action}`;
+    const nested = householdGroups.has(action) || (action === 'invite' && subcommand === 'cancel');
+    const name = nested ? `household ${action} ${subcommand}` : `household ${action}`;
 
     return commands.has(name) ? name : undefined;
   }
@@ -110,6 +116,10 @@ export function runtimeResultOutcome(result: object, signal: AbortSignal): Runti
   }
 
   if ('status' in result && typeof result.status === 'string') {
+    if (incompleteInvitation(result.status)) {
+      return 'error';
+    }
+
     if (rejectedStatuses.has(result.status)) {
       return 'rejected';
     }

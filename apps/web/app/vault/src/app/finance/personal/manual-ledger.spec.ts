@@ -239,7 +239,7 @@ it.each([
   },
   { error: ledgerLabel.safeParse('').error, message: 'Check the details you entered and try again.' },
   { error: new Error('Synthetic save failure'), message: "We couldn't save this. Try again." },
-  { error: new VaultError('revision-conflict'), message: 'Your data changed on another device.' },
+  { error: new VaultError('revision-conflict'), message: 'Your data changed.' },
   { error: new PendingUploadError(), message: 'An earlier change is still syncing.' },
 ])('keeps the account draft and shows "$message" when a write is blocked', async ({ error, message }) => {
   const { fixture, host, fill, submit, ledger, update, value } = setup(Accounts, localDate());
@@ -516,7 +516,7 @@ it('keeps an old movement edit after cancel and rejects stale confirmation befor
 
   await fixture.whenStable();
 
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Your data changed on another device.');
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Your data changed.');
   expect(host.querySelector<HTMLInputElement>('#personal-edit-amount')?.value).toBe('15');
   expect(ledger().movements[0].movement.amountMinor).toBe('1300');
 
@@ -594,7 +594,7 @@ it('retains a new movement draft when the vault reports a revision conflict', as
 
   await fixture.whenStable();
 
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Your data changed on another device.');
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Your data changed.');
   expect(value('personal-add-note')).toBe('Unsaved note');
   expect(value('personal-add-amount')).toBe('8');
   expect(value('personal-add-account')).toBe(accountId);

@@ -39,6 +39,7 @@ export * from './lib/personal-ledger-codec';
 export * from './lib/personal-ledger-writes';
 export * from './lib/import-limits';
 export * from './lib/expense-items';
+export * from './lib/entry-overwrite';
 export * from './lib/spending-series';
 export * from './lib/personal-to-pay';
 export { suggestedPaymentDate } from './lib/payment-reminder-date';
