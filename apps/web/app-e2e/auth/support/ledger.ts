@@ -386,6 +386,7 @@ export async function expectLedgerAccount(page: Page, name: string, unlockOption
 
   await expect(ledgerAccount(page, name)).toBeVisible();
 
+  // Accounts can be reached through its add screen while the list loads, so return to the recorded entry.
   await page.evaluate((entry) => history.go(entry - navigation.currentEntry!.index), vaultEntry);
 
   try {
