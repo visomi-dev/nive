@@ -1,8 +1,29 @@
 import { constants, type BigIntStats } from 'node:fs';
-import { open, realpath, type FileHandle } from 'node:fs/promises';
+import { lstat, open, realpath, type FileHandle } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 
+import { maxImportFileBytes } from '@nive/finance';
+
 export type LocalImportFile = { path: string; before: BigIntStats };
+
+export async function inspectLocalImportFile(path: string): Promise<LocalImportFile> {
+  if (!isLocalImportPath(path)) {
+    throw new Error('file_path_invalid');
+  }
+
+  try {
+    const resolved = await realpath(path);
+    const before = await lstat(resolved, { bigint: true });
+
+    if (before.isFile() && before.size <= maxImportFileBytes) {
+      return { path: resolved, before };
+    }
+  } catch {
+    throw new Error('file_read_invalid');
+  }
+
+  throw new Error('file_read_invalid');
+}
 
 export async function readLocalFile({ path, before }: LocalImportFile, signal: AbortSignal): Promise<ArrayBuffer> {
   try {

@@ -114,10 +114,15 @@ function printInvoiceFailure(error: unknown, output: Output, json: boolean, sign
     return 130;
   }
 
+  const copy = invoiceBatchCopy();
   const failure =
     error instanceof Error && error.message === 'terminal_required'
-      ? { error: 'terminal_required', message: invoiceBatchCopy().terminalRequired }
+      ? { error: 'terminal_required', message: copy.terminalRequired }
       : invoiceBatchFailure(error);
+
+  if (failure.error === 'sat_owner_rfc_required') {
+    failure.message = copy.terminalOwnerRfcRequired;
+  }
 
   if (json) {
     output.stdout(`${JSON.stringify({ status: 'error', ...failure })}\n`);

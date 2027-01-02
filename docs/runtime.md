@@ -1167,9 +1167,12 @@ no amount to either half-month. A list includes an estimate only when all its pe
 
 ### CLI reference
 
-Use `--json` on any finance command. A successful read returns `{"status":"ok","data":{…}}`,
-and a successful write returns `{"status":"applied","data":{"results":[…]}}` with one account,
-movement or shopping list reference per operation. A declined terminal review returns `{"status":"declined"}`.
+Use `--json` on any finance command. Standard ledger reads return `{"status":"ok","data":{…}}`.
+Plan changes return `{"status":"applied","data":{"results":[…]}}` with one reference per
+operation. File previews return the format and either sample tables or XML row counts.
+`nive sat rfc --json` returns `{"status":"import_profile","ownerRfc":…}` when showing the
+saved RFC. A declined terminal review returns `{"status":"declined"}`. Long statement
+imports also report how many parts are complete.
 Errors return `{"status":"error","error":"…","message":"…"}` and a nonzero exit code.
 Schema errors also return `field`. Prompts and review text go to stderr when using JSON mode.
 
@@ -1197,7 +1200,10 @@ Schema errors also return `field`. Prompts and review text go to stderr when usi
 | `nive summary --today`      | Active account balances through today and current budget amounts by currency, pending carryover count, and up to five recent movements through today.                                                                                                                             |
 | `nive to-pay`               | `[--date YYYY-MM-DD]`. Pending Personal debt payments and shopping lists.                                                                                                                                                                                                         |
 | `nive import`               | `--batch <file.json>` with optional `--plan-out <file.json>`. See [Personal finance imports](personal-import.md).                                                                                                                                                                 |
+| `nive import preview`       | `<file> [--delimiter <separator>]`. Shows statement columns and sample rows, or CFDI XML row counts.                                                                                                                                                                              |
+| `nive import --file`        | `<path>` with `--account <id>` or `--new-account <name> --currency <code> [--opening-minor <amount>]`. Statements use `--mapping <file.json>` and accept `--sheet` or `--delimiter` as applicable. Supports `--plan-out <file>` and `--request-id <UUID>`.                        |
 | `nive apply`                | `--plan <file.json>`. Displays the ordered changes and digest, then asks `[y/N]` on the TTY. Redirected stdin cannot approve                                                                                                                                                      |
+| `nive sat rfc`              | Show your saved RFC, provide an RFC to save it, or use `--clear` to remove it. Changes require approval in an interactive terminal.                                                                                                                                               |
 
 Daily write commands accept `--request-id <UUID>`. The CLI generates one when omitted. For reliable automation retries,
 supply and persist a UUID before the first call, then repeat the same command and UUID. The signed
