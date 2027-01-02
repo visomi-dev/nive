@@ -86,6 +86,7 @@ import {
 } from './personal-ledger-replica';
 import { openHouseholdObject } from './household-ledger-replica';
 import { readPersonalActivity, readSyncActivityPage, type ActivityCheckpoint } from './personal-activity';
+import { readVaultSpaceUsage } from './vault-space-usage-request';
 import { isSyncConflict } from './vault-sync-conflict';
 import { PersonalVaultDraft } from './personal-vault-draft';
 import { resumePinRetirement, type PinRetirementDeferral, type RetirementDraftConsent } from './vault-pin-retirement';
@@ -364,6 +365,22 @@ export class VaultResource {
     const registry = this.membershipState()?.registry;
 
     return registry && watchBackup(this.session, this.active(target), registry);
+  }
+
+  async readSpaceUsage(target: VaultTarget) {
+    const registry = this.membershipState()?.registry;
+
+    if (registry && this.ready() && this.session.full()) {
+      return readVaultSpaceUsage(
+        this.active(target),
+        this.session,
+        registry,
+        vaultPrivatePath(target),
+        this.vault.cancellation(),
+      );
+    }
+
+    return undefined;
   }
 
   personalActivityAccess(target: VaultTarget) {

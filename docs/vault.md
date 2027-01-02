@@ -133,6 +133,10 @@ and is excluded from operational telemetry. [Persistence privacy limits](persist
 
 The browser verifies every page through one pinned head before committing it to IndexedDB. It waits and retries the current request on a rate limit, keeping verified pages in memory until the final transaction. A missing, truncated or corrupt object aborts the restore and keeps existing local data and the pending encrypted outbox. Existing PostgreSQL retention and replay fences still apply. Losing all usable keys can permanently lose access to the backup workspace.
 
+When the server offers space usage, the Personal and Household home screens show a notice at 80%.
+You can hide it for the current app session. You can still read your data when the vault is full.
+A save that would exceed the limit is rejected, even if the vault still has some room.
+
 After the first verified restore, an unlocked object-backed workspace can receive live updates through the existing realtime gateway. The socket subscription uses a device proof tied to the current account session and the exact private resource. Each delivery rechecks access, pairing, generation and revocation. A committed upload sends only a cursor to that resource’s approved subscribers. Each browser independently checks and restores the opaque history through its authorized HTTP pull. A pending upload defers incoming changes until the signed outbox is reconciled. After unlock or network reconnection the browser retries the existing signed outbox before pulling. Writes wait for the initial verified read and compare the revision again before enqueueing. Offline changes that have reached IndexedDB survive a reload. Unlocking or reconnecting checks for missed updates from the local pin. The header reflects the actual pull or upload, and offers a retry if it fails. Notifications are best effort. Progress and retry feedback use a compact header indicator and a polite status announcement that keeps focus on the current control. [W3C guidance on status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html).
 
 The API commits one staging reservation per workspace, then uploads and verifies

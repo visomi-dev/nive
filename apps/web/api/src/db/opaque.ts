@@ -30,6 +30,22 @@ import { readSyncActivity, storeSyncPublishProof } from './sync-activity';
 const { opaqueUnits: units, opaqueEvents: events, opaqueStreams: streams, opaqueCommands: commands } = vaultSchema;
 const generationInvocationLimit = 2 ** 30;
 
+export async function readOpaqueUsage(context: ScopeAccess, domain: string) {
+  const [usage] = await context.tx
+    .select({
+      bytes: sql<number>`coalesce(sum(${units.bytes}),0)::integer`,
+      count: sql<number>`count(*)::integer`,
+    })
+    .from(units)
+    .where(opaqueStreamPredicate(units, context, domain));
+  const [history] = await context.tx
+    .select({ bytes: sql<number>`coalesce(sum(${events.bytes}),0)::integer` })
+    .from(events)
+    .where(opaqueStreamPredicate(events, context, domain));
+
+  return { bytes: usage.bytes + history.bytes, count: usage.count };
+}
+
 /** Bounded ciphertext transport with append-only cursors and scope-selected private storage. */
 export class OpaqueSync {
   private readonly vault: VaultAccess;
@@ -340,22 +356,11 @@ export class OpaqueSync {
     current: { bytes: number }[],
     { count, bytes }: { count: number; bytes: number },
   ): Promise<void> {
-    const [usage] = await context.tx
-      .select({
-        bytes: sql<number>`coalesce(sum(${units.bytes}),0)::integer`,
-        count: sql<number>`count(*)::integer`,
-      })
-      .from(units)
-      .where(opaqueStreamPredicate(units, context, domain));
-    const [history] = await context.tx
-      .select({ bytes: sql<number>`coalesce(sum(${events.bytes}),0)::integer` })
-      .from(events)
-      .where(opaqueStreamPredicate(events, context, domain));
+    const usage = await readOpaqueUsage(context, domain);
 
     if (
       usage.count + count - current.length > policy.quotas.maxUnits ||
-      usage.bytes - current.reduce((total, unit) => total + unit.bytes, 0) + history.bytes + bytes * 2 >
-        policy.quotas.maxScopeBytes
+      usage.bytes - current.reduce((total, unit) => total + unit.bytes, 0) + bytes * 2 > policy.quotas.maxScopeBytes
     ) {
       throw new HttpError(413, 'quota_exceeded');
     }

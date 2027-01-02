@@ -53,6 +53,10 @@
     </header>
   }
 
+  @if (showIndexCanvas && checkedVault() && store.ledger()) {
+    <app-vault-space-notice />
+  }
+
   <app-recovery-reminder class="contents" />
 
   @if (setup(); as step) {

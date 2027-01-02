@@ -57,6 +57,7 @@ import {
   type VaultWorkspacePage,
 } from './vault-contracts';
 import { isSyncConflict } from './vault-sync-conflict';
+import { VaultSpaceNotices } from './vault-space-notices';
 import { watchBackedVault } from './vault-transport';
 
 class VaultSyncFailure extends Error {
@@ -82,6 +83,7 @@ export class VaultWorkspace {
   private readonly destroyRef = inject(DestroyRef);
   private readonly documentWork = inject(DocumentWork);
   private readonly realtime = inject(BrowserRealtimeSession, { optional: true });
+  private readonly spaceNotices = inject(VaultSpaceNotices);
   private readonly syncStatus = inject(VaultSyncStatus);
   private readonly vaultView = inject(VaultNavigation);
   private readonly policy = inject(VaultProfile);
@@ -432,6 +434,12 @@ export class VaultWorkspace {
       },
       { propagate: true },
     );
+  }
+
+  checkSpaceUsage(target: VaultTarget): void {
+    if (this.vaultReady() && this.networkAuthorized() && this.privateResource.membership()) {
+      void this.spaceNotices.check(target, () => this.privateResource.readSpaceUsage(target));
+    }
   }
 
   saveObject(text: string, expectedRevision: number, authorize: () => void, beforeWrite?: () => void): Promise<void> {
@@ -926,6 +934,7 @@ export class VaultWorkspace {
           const saved = await this.enqueueWrites(target, objects, current, checklistQueued, beforeWrite);
 
           if (saved === 'synchronized') {
+            this.checkSpaceUsage(target);
             this.syncStatus.show('synced');
 
             return;
@@ -936,6 +945,10 @@ export class VaultWorkspace {
           }
 
           await this.trackSync(() => this.privateResource.synchronize(target), abortSignal);
+
+          if (this.privateResource.synchronized()) {
+            this.checkSpaceUsage(target);
+          }
         } catch (error) {
           const expectedRevision = 'ledger' in objects ? objects.expectedRevision : undefined;
 
@@ -1160,8 +1173,14 @@ export class VaultWorkspace {
   }
 
   private async synchronize(target: VaultTarget, flush: boolean): Promise<void> {
+    const confirmingWrite = flush && this.privateResource.pending();
+
     try {
       await this.privateResource.synchronize(target, flush);
+
+      if (confirmingWrite && this.privateResource.synchronized()) {
+        this.checkSpaceUsage(target);
+      }
     } catch (error) {
       throw new VaultSyncFailure(target, error);
     }
