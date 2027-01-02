@@ -100,7 +100,7 @@ it('keeps a signed operation through quota, an unanswered push and reopening the
       let replica = attach(connection);
 
       try {
-        await replica.enqueue(pending, undefined, undefined, undefined, true);
+        await replica.enqueue(pending, undefined, { editable: true });
 
         const before = await disk.pending(scope);
         const firstFlush = replica.flush(true);
