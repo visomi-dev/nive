@@ -386,6 +386,8 @@ async function setupHousehold(page: Page) {
 
   await backUpHousehold(page, email, words);
 
+  await waitForRequestWindow(24);
+
   await addExpense(page, synced);
 
   return { email, words };
