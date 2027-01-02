@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { McpRequest } from './bootstrap-mcp';
 import { financeInput, householdFailure, householdShareFailure } from './finance-errors';
 import { householdCapacityMessage } from './household-capacity-copy';
+import { householdInviteCancelInput, householdInviteInput } from './household-invite-protocol';
 import { createHouseholdProfileInput, renameHouseholdOwnerInput } from './household-profile-protocol';
 import {
   householdBatch,
@@ -144,6 +145,29 @@ const tools = new Map(
       householdScopeSelection,
       true,
       () => ({ kind: 'household-read', read: { query: 'members' } }),
+    ),
+    nive_household_invites: tool(
+      'List pending Household invitations and whether anyone has asked to join. Use scopeId when several Households are linked.',
+      householdScopeSelection,
+      true,
+      () => ({ kind: 'household-invites', command: { action: 'list' } }),
+    ),
+    nive_household_invite: tool(
+      'Create a Household invitation after human approval. Ask for the email and display name. Set language to en or es using the invitee’s language, or the conversation language if you don’t know the invitee’s. The link appears once in the result. A Household admin must still approve the request to join in the Nive app.',
+      householdScopeSelection.extend(householdInviteInput),
+      false,
+      ({ email, name, language }) => ({
+        kind: 'household-invites',
+        command: { action: 'create', email, name, language },
+      }),
+      { idempotentHint: false },
+    ),
+    nive_household_invite_cancel: tool(
+      'Cancel a pending Household invitation after human approval. Get the invitation ID from nive_household_invites.',
+      householdScopeSelection.extend(householdInviteCancelInput),
+      false,
+      ({ id }) => ({ kind: 'household-invites', command: { action: 'cancel', id } }),
+      { destructiveHint: true, idempotentHint: false },
     ),
     nive_household_to_pay: tool(
       'Read pending Household payments for the half-month containing date and the next half-month. Defaults to local today. Totals sum known amounts in minor units and each period reports how many payments have no amount.',
@@ -380,6 +404,24 @@ async function reviewHouseholdInMcp(client: ApprovalClient, request: McpRequest,
   return answer.action === 'accept' ? approvalDigest : undefined;
 }
 
+function prepareHouseholdApproval(
+  command: HouseholdCommand['command'],
+  client: ApprovalClient,
+  requiresApproval = false,
+) {
+  if (command.kind === 'household-write' && requiresApproval) {
+    command.requireApproval = true;
+  }
+
+  if (
+    command.kind === 'household-invites' &&
+    command.command.action !== 'list' &&
+    !client.getClientCapabilities()?.elicitation?.form
+  ) {
+    throw new Error('approval_required');
+  }
+}
+
 export async function runHouseholdTool(
   name: string,
   input: unknown,
@@ -396,8 +438,8 @@ export async function runHouseholdTool(
   try {
     const value = selected.command(input ?? {});
 
-    if (value.kind === 'household' && request.requiresApproval && value.command.kind === 'household-write') {
-      value.command.requireApproval = true;
+    if (value.kind === 'household') {
+      prepareHouseholdApproval(value.command, client, request.requiresApproval);
     }
 
     const approve = (notice: Notice, signal: AbortSignal) => reviewHouseholdInMcp(client, request, notice, signal);

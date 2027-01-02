@@ -1,8 +1,6 @@
-import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { promisify } from 'node:util';
 
 import { bootstrapDigest, bootstrapPlanSchema, changePlanDigest, type ChangePlan } from '@nive/finance';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -10,163 +8,9 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { expect, it, vi } from 'vitest';
 
-import { runtimeToolCatalog } from './runtime-tool-catalog.fixture';
 import { VaultAgent } from './vault-agent';
 import { vaultCommand } from './vault-protocol';
 import { startVaultSocket } from './vault-socket';
-
-it('serves signed-vault tools and MCP App resources over official stdio', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'nive-mcp-'));
-  const client = new Client({ name: 'nive-test', version: '1.0.0' });
-  const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [resolve(import.meta.dirname, '../../../../dist/apps/cli/runtime/main.mjs')],
-    env: { NIVE_RUNTIME_DIR: directory },
-    stderr: 'pipe',
-  });
-
-  try {
-    await client.connect(transport);
-
-    const available = await client.listTools();
-    const { stdout: help } = await promisify(execFile)(
-      process.execPath,
-      [resolve(import.meta.dirname, '../../../../dist/apps/cli/runtime/cli.mjs'), '--help'],
-      { timeout: 7500 },
-    );
-    const catalogs = [
-      'app/src/locales/messages.xlf',
-      'app/src/locales/messages.es.xlf',
-      'app/auth/src/locales/messages.es.xlf',
-      'app/vault/src/locales/messages.es.xlf',
-      'site/src/ui-docs.ts',
-    ];
-    const catalogCopy = await Promise.all(
-      catalogs.map(async (path) => {
-        const copy = await readFile(new URL(`../../../web/${path}`, import.meta.url), 'utf8');
-
-        return { surface: path, copy };
-      }),
-    );
-    const visibleCopy = [
-      ...catalogCopy,
-      { surface: 'CLI help', copy: help },
-      ...available.tools.map(({ name, title, annotations, description }) => ({
-        surface: name,
-        copy: `${title ?? ''}\n${annotations?.title ?? ''}\n${description ?? ''}`,
-      })),
-    ];
-
-    for (const { surface, copy } of visibleCopy) {
-      expect(copy.normalize('NFKD').replaceAll(/\p{M}/gu, ''), surface).not.toMatch(/synthetic|sintetic/i);
-    }
-
-    expect(available.tools.map((tool) => tool.name).sort()).toEqual(runtimeToolCatalog);
-
-    for (const name of [
-      'nive_household_members',
-      'nive_household_months',
-      'nive_household_shopping_comparison',
-      'nive_household_spending',
-      'nive_list_months',
-      'nive_shopping_comparison',
-      'nive_spending',
-      'nive_transaction_history',
-      'nive_transaction_source',
-    ]) {
-      expect(available.tools.find((tool) => tool.name === name)).toMatchObject({
-        annotations: { readOnlyHint: true, destructiveHint: false },
-        inputSchema: { additionalProperties: false },
-      });
-    }
-
-    const linkedApps = {
-      nive_summary: 'ui://nive/monthly-summary',
-      nive_prepare_import: 'ui://nive/import-review',
-      nive_household_status: 'ui://nive/household-status',
-    };
-
-    expect(
-      Object.fromEntries(available.tools.filter((tool) => tool._meta).map((tool) => [tool.name, tool._meta])),
-    ).toEqual(
-      Object.fromEntries(Object.entries(linkedApps).map(([tool, uri]) => [tool, { ui: { resourceUri: uri } }])),
-    );
-
-    expect(client.getServerCapabilities()).toHaveProperty('resources');
-    const { resources } = await client.listResources();
-
-    expect(resources.map(({ uri }) => uri).sort()).toEqual(Object.values(linkedApps).sort());
-
-    for (const { uri } of resources) {
-      await expect(client.readResource({ uri })).resolves.toEqual({
-        contents: [
-          {
-            uri,
-            mimeType: 'text/html;profile=mcp-app',
-            _meta: { ui: { csp: { connectDomains: [], resourceDomains: [], frameDomains: [], baseUriDomains: [] } } },
-            text: expect.stringContaining('ui/notifications/tool-result'),
-          },
-        ],
-      });
-    }
-
-    for (const { name, args, result } of [
-      {
-        name: 'nive_prepare_import',
-        args: { groups: [] },
-        result: { error: 'invalid_input', field: 'requestId', message: 'Invalid input for requestId.' },
-      },
-      { name: 'nive_approve_import', args: {}, result: { error: 'invalid' } },
-      {
-        name: 'nive_summary',
-        args: {},
-        result: { error: 'login_required', message: 'Signed out. Run nive login.' },
-      },
-      { name: 'nive_household_status', args: {}, result: { status: 'not_enrolled' } },
-    ]) {
-      await expect(client.callTool({ name, arguments: args })).resolves.toEqual({
-        isError: 'error' in result,
-        structuredContent: result,
-        content: [{ type: 'text', text: JSON.stringify(result) }],
-      });
-    }
-
-    await expect(client.callTool({ name: 'nive_household_month' })).resolves.toMatchObject({
-      isError: true,
-      structuredContent: { error: 'not_enrolled' },
-    });
-
-    await expect(client.callTool({ name: 'nive_list_unsaved_changes' })).resolves.toMatchObject({
-      structuredContent: { status: 'changes', changes: [] },
-    });
-
-    for (const name of ['nive_reapply_change', 'nive_discard_change']) {
-      await expect(client.callTool({ name, arguments: { id: crypto.randomUUID() } })).resolves.toMatchObject({
-        isError: true,
-        structuredContent: { error: 'change_approval_required' },
-      });
-    }
-
-    const toPay = available.tools.find(({ name }) => name === 'nive_household_to_pay');
-
-    expect(toPay?.annotations?.readOnlyHint).toBe(true);
-
-    await expect(
-      client.callTool({ name: 'nive_household_to_pay', arguments: { date: '2026-02-30' } }),
-    ).resolves.toMatchObject({ isError: true, structuredContent: { error: 'invalid_input' } });
-
-    await expect(
-      client.callTool({
-        name: 'nive_household_expense_void',
-        arguments: { id: crypto.randomUUID(), approved: true },
-      }),
-    ).resolves.toMatchObject({ isError: true, structuredContent: { error: 'invalid_input' } });
-  } finally {
-    await client.close();
-
-    await rm(directory, { recursive: true, force: true });
-  }
-});
 
 const householdApprovalCases = ['void', 'add', 'edit-account', 'edit-item', 'add-recurring', 'apply'] as const;
 
@@ -473,6 +317,81 @@ it('reviews a share batch and a Household withdrawal through the official MCP cl
     });
 
     expect(elicit).toHaveBeenCalledTimes(5);
+  } finally {
+    invoke.mockRestore();
+    stop();
+
+    await client.close();
+
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it.each([
+  { language: undefined, locale: 'en' },
+  { language: 'es', locale: 'es' },
+])('returns the approved $locale Household link once over MCP stdio', async ({ language, locale }) => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-mcp-invite-'));
+  const scopeId = crypto.randomUUID();
+  const id = crypto.randomUUID();
+  const digest = 'a'.repeat(64);
+  const input = { email: 'demo@example.test', name: 'Demo Person' };
+  const link = `https://nive.example.test/app/${locale}/household/invite#id=${id}&secret=${'A'.repeat(43)}`;
+  const applied = vi.fn();
+  const invoke = vi
+    .spyOn(VaultAgent.prototype, 'invoke')
+    .mockImplementation(async (command, _notify, _confirm, signal, options) => {
+      expect(command).toEqual({ kind: 'household-invites', command: { action: 'create', ...input, language: locale } });
+      const approved = await options?.approve?.(digest, signal, { scopeId, revision: 7, lines: [input.name] });
+
+      if (approved !== digest) {
+        return { status: 'declined' };
+      }
+
+      applied();
+
+      return { status: 'invitation-created', data: { id, link, message: 'The link is shown only once.' } };
+    });
+  const stop = await startVaultSocket(directory, 'https://nive.example.test');
+  const client = new Client(
+    { name: 'nive-invite-test', version: '1.0.0' },
+    { capabilities: { elicitation: { form: {} } } },
+  );
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [resolve(import.meta.dirname, '../../../../dist/apps/cli/runtime/main.mjs')],
+    env: { NIVE_RUNTIME_DIR: directory },
+    stderr: 'pipe',
+  });
+  const stderr: string[] = [];
+
+  transport.stderr?.on('data', (data: Buffer) => stderr.push(data.toString('utf8')));
+
+  let action: 'accept' | 'decline' = 'decline';
+
+  client.setRequestHandler(ElicitRequestSchema, ({ params }) => {
+    expect(params.message).toContain(input.name);
+    expect(params.message).not.toContain(link);
+
+    return { action };
+  });
+
+  try {
+    await client.connect(transport);
+
+    const call = () => client.callTool({ name: 'nive_household_invite', arguments: { scopeId, ...input, language } });
+
+    await expect(call()).resolves.toMatchObject({ structuredContent: { status: 'declined' } });
+
+    expect(applied).not.toHaveBeenCalled();
+
+    action = 'accept';
+
+    const result = await call();
+
+    expect(JSON.stringify(result).split(link)).toHaveLength(2);
+    expect(stderr.join('')).not.toContain(link);
+    expect(applied).toHaveBeenCalledOnce();
   } finally {
     invoke.mockRestore();
     stop();

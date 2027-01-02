@@ -1,3 +1,4 @@
+import { incompleteInvitation } from './household-invite-protocol';
 import { spawnRuntime } from './runtime-process';
 import { doNotTrack, runtimeTelemetryEnabled } from './telemetry-consent';
 import { sendRuntimeActivity } from './telemetry-transport';
@@ -21,7 +22,8 @@ export function runtimeCommandName([group, action, subcommand]: readonly string[
   }
 
   if (group === 'household') {
-    const name = householdGroups.has(action) ? `household ${action} ${subcommand}` : `household ${action}`;
+    const nested = householdGroups.has(action) || (action === 'invite' && subcommand === 'cancel');
+    const name = nested ? `household ${action} ${subcommand}` : `household ${action}`;
 
     return commands.has(name) ? name : undefined;
   }
@@ -114,6 +116,10 @@ export function runtimeResultOutcome(result: object, signal: AbortSignal): Runti
   }
 
   if ('status' in result && typeof result.status === 'string') {
+    if (incompleteInvitation(result.status)) {
+      return 'error';
+    }
+
     if (rejectedStatuses.has(result.status)) {
       return 'rejected';
     }

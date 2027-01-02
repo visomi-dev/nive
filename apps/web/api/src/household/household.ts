@@ -1,10 +1,10 @@
-import { randomBytes, randomUUID } from 'node:crypto';
-
 import {
   householdDirectorySchema,
   householdParticipantsBody,
   householdParticipantsSchema,
   householdSelfSchema,
+  runtimeHouseholdInvitesBody,
+  type RuntimeHouseholdInvitesRequest,
 } from '@nive/household/access';
 import { persistenceSchema, vaultSchema } from '@visomi-stack/backend-db';
 import {
@@ -18,21 +18,32 @@ import {
   type PairingOrigin,
 } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
-import { and, eq, gt, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import { and, eq, gt, ne, or, sql } from 'drizzle-orm';
 
 import type { AccessTarget } from '../access/contracts';
 import type { Access, ScopeAccess, SessionActor } from '../access/service';
+import { normalizeEmail } from '../auth/email/normalization';
 import type { Transaction } from '../auth/shared/identity';
 import { requireHouseholdHistoryCapacity } from '../db/device-history';
 import { enrollmentChallenge, publicHash, verifyDeviceProof } from '../db/device-proof';
 import { appendMembership, requireBrowserSigner } from '../db/membership';
 import { authorizeSyncDevice } from '../db/sync-device';
-import { requireProductAware } from '../db/vault-product';
 import { VaultAccess } from '../db/vault-access';
+import { requireProductAware } from '../db/vault-product';
 
 import { householdDomain, type HouseholdEnrollmentStep } from './contracts';
+import {
+  existingHouseholdMember,
+  inviteUnavailable,
+  issueInvite,
+  pendingInvites,
+  relay,
+  requireInviteApproval,
+  requireProof,
+  revokePendingInvite,
+} from './invitations';
 import { removeHouseholdMember, reviewHouseholdRemoval, setHouseholdRole } from './members';
-import { deny, scopeInvites, verifiedEmail } from './scope';
+import { activeMembers, deny, householdRole, scopeInvites, verifiedEmail } from './scope';
 
 const { householdInvites: invites } = vaultSchema;
 const { memberships, grants, scopes } = persistenceSchema;
@@ -42,87 +53,6 @@ const now = sql`clock_timestamp()`;
 type Invite = typeof invites.$inferSelect;
 type InviteTarget = AccessTarget & { id: string };
 type InviteScope = Pick<ScopeAccess, 'tx' | 'target'>;
-
-function inviteUnavailable(): never {
-  throw new HttpError(404, 'household_invite_unavailable');
-}
-
-function householdRole({ tenant, membership, scope }: ScopeAccess) {
-  if (tenant.vaultKind !== 'family' || !scope.objectBackup || !membership.householdRole) {
-    deny();
-  }
-
-  return membership.householdRole;
-}
-
-const activeMembers = (tenantId: string) =>
-  and(eq(memberships.tenantId, tenantId), isNull(memberships.revokedAt), isNotNull(memberships.householdRole));
-
-function requireProof(row: Invite): DeviceProof {
-  const proof = row.proof;
-
-  if (!proof || Date.parse(proof.expiresAt) <= Date.now()) {
-    inviteUnavailable();
-  }
-
-  return proof;
-}
-
-async function relay(tx: Transaction, row: Invite, message?: PairingCodeMessage) {
-  const exchange = { r1: row.pairingR1, a1: row.pairingA1, r2: row.pairingR2 };
-
-  if (!message) {
-    return exchange;
-  }
-
-  switch (message.step) {
-    case 'r1':
-      if (exchange.r1) {
-        break;
-      }
-
-      await tx.update(invites).set({ pairingR1: message.r1 }).where(eq(invites.id, row.id));
-
-      return { ...exchange, r1: message.r1 };
-    case 'a1':
-      if (exchange.a1 || !exchange.r1) {
-        break;
-      }
-
-      await tx.update(invites).set({ pairingA1: message.a1 }).where(eq(invites.id, row.id));
-
-      return { ...exchange, a1: message.a1 };
-    case 'r2':
-      if (exchange.r2 || !exchange.a1) {
-        break;
-      }
-
-      await tx.update(invites).set({ pairingR2: message.r2 }).where(eq(invites.id, row.id));
-
-      return { ...exchange, r2: message.r2 };
-  }
-
-  throw new HttpError(409, 'device_state_conflict');
-}
-
-function requireInviteApproval(row: Invite, record: MembershipRecord, proof: DeviceProof, approver: string) {
-  const { change, signer, previous } = record.payload;
-  const authenticated = row.pairingA1?.signer;
-
-  if (
-    change.kind !== 'approve' ||
-    change.memberKind !== 'device' ||
-    !row.pairingR2 ||
-    authenticated?.deviceId !== signer ||
-    authenticated.membership.checkpoint !== previous ||
-    authenticated.membership.epoch + 1 !== record.payload.epoch ||
-    proof.ownerId === approver ||
-    deviceProofMessage(change.proof) !== deviceProofMessage(proof) ||
-    change.proof.proof !== proof.proof
-  ) {
-    throw new HttpError(400, 'device_proof_invalid');
-  }
-}
 
 export class HouseholdVault {
   private readonly vault: VaultAccess;
@@ -171,77 +101,60 @@ export class HouseholdVault {
         .where(activeMembers(target.tenantId))
         .orderBy(memberships.householdId);
 
-      const pending = await (role === 'member'
-        ? []
-        : tx
-            .select({
-              id: invites.id,
-              expiresAt: invites.expiresAt,
-              proof: invites.proof,
-              r1: invites.pairingR1,
-            })
-            .from(invites)
-            .where(and(scopeInvites(target), gt(invites.expiresAt, now)))
-            .orderBy(invites.expiresAt));
+      const pending = await (role === 'member' ? [] : pendingInvites(context));
 
       return householdDirectorySchema.parse({
         role,
         self: membership.householdId,
         members: rows,
-        invites: pending.map(({ id, expiresAt, proof, r1 }) => ({
-          id,
-          expiresAt: expiresAt.toISOString(),
-          enrollmentReady: Boolean(proof && r1 && Date.parse(proof.expiresAt) > Date.now()),
-        })),
+        invites: pending.map(({ id, expiresAt, enrollmentReady }) => ({ id, expiresAt, enrollmentReady })),
       });
     });
   }
 
   createInvite(actor: SessionActor, target: AccessTarget, { email }: { email: string }) {
-    return this.admin(actor, target, async (context) => {
-      const { key, registry } = await this.registry(context);
-
-      await requireHouseholdHistoryCapacity(context, key);
-
-      this.requireReady(registry.phase);
-
-      const { tx } = context;
-
-      await tx.delete(invites).where(and(scopeInvites(target), lte(invites.expiresAt, now)));
-
-      const pending = await tx.select({ id: invites.id }).from(invites).where(scopeInvites(target)).limit(32);
-
-      if (pending.length >= 32) {
-        throw new HttpError(429, 'household_invite_quota');
-      }
-
-      const id = randomUUID();
-      const secret = randomBytes(32).toString('base64url');
-
-      await tx.insert(invites).values({
-        ...target,
-        id,
-        digest: publicHash(secret),
-        email,
-        expiresAt: new Date(Date.now() + 7 * 86_400_000),
-      });
-
-      return { id, secret };
-    });
+    return this.admin(actor, target, (context) => this.createPendingInvite(context, email));
   }
 
   revokeInvite(actor: SessionActor, target: InviteTarget) {
-    return this.admin(actor, target, async ({ tx }) => {
-      const [revoked] = await tx
-        .delete(invites)
-        .where(and(scopeInvites(target), eq(invites.id, target.id), gt(invites.expiresAt, now)))
-        .returning({ id: invites.id });
+    return this.admin(actor, target, (context) => revokePendingInvite(context, target.id));
+  }
 
-      if (!revoked) {
-        inviteUnavailable();
+  runtimeInvites(
+    actor: SessionActor,
+    target: AccessTarget,
+    { version, command, authorization }: RuntimeHouseholdInvitesRequest,
+    csrf?: string,
+  ) {
+    return this.admin(actor, target, async (context) => {
+      const policy = this.vault.policy(householdDomain);
+      const body = runtimeHouseholdInvitesBody(version, command, csrf);
+      const { registry, localAgent } = await authorizeSyncDevice(this.vault, context, policy, { authorization, body });
+
+      if (!localAgent) {
+        throw new HttpError(403, 'device_approval_required');
       }
 
-      return changed;
+      this.requireReady(registry.phase);
+      const base = { version, action: command.action };
+
+      switch (command.action) {
+        case 'list': {
+          const pending = await pendingInvites(context);
+
+          return { ...base, invites: pending.map(({ id, expiresAt, requested }) => ({ id, expiresAt, requested })) };
+        }
+        case 'create': {
+          const invite = await this.createPendingInvite(context, normalizeEmail(command.email));
+
+          return { ...base, ...invite };
+        }
+        case 'cancel': {
+          const result = await revokePendingInvite(context, command.id, command.expected);
+
+          return { ...base, ...result };
+        }
+      }
     });
   }
 
@@ -309,7 +222,7 @@ export class HouseholdVault {
   origin(actor: SessionActor, target: InviteTarget) {
     return this.admin(actor, target, async (context) => {
       const { row, proof } = await this.reviewable(context, target.id);
-      const member = await this.existing(context.tx, target.tenantId, proof.ownerId);
+      const member = await existingHouseholdMember(context.tx, target.tenantId, proof.ownerId);
 
       return { origin: row.pairingOrigin, memberId: member?.householdId ?? row.id };
     });
@@ -349,7 +262,7 @@ export class HouseholdVault {
         inviteUnavailable();
       }
 
-      const member = await this.existing(tx, target.tenantId, proof.ownerId);
+      const member = await existingHouseholdMember(tx, target.tenantId, proof.ownerId);
 
       if (member && !member.revokedAt) {
         inviteUnavailable();
@@ -465,6 +378,16 @@ export class HouseholdVault {
     });
   }
 
+  private async createPendingInvite(context: ScopeAccess, email: string) {
+    const { key, registry } = await this.registry(context);
+
+    await requireHouseholdHistoryCapacity(context, key);
+
+    this.requireReady(registry.phase);
+
+    return issueInvite(context, email);
+  }
+
   private registry(context: Parameters<VaultAccess['registry']>[0]) {
     return this.vault.registry(context, this.vault.policy(householdDomain), true);
   }
@@ -507,7 +430,7 @@ export class HouseholdVault {
     key: KeyDomain,
     { device, origin }: { device: Pick<DeviceProof, 'deviceId' | 'keys'>; origin: PairingOrigin },
   ) {
-    const member = await this.existing(tx, target.tenantId, account);
+    const member = await existingHouseholdMember(tx, target.tenantId, account);
 
     if (member && !member.revokedAt) {
       inviteUnavailable();
@@ -537,14 +460,5 @@ export class HouseholdVault {
       .where(eq(invites.id, row.id));
 
     return challenge;
-  }
-
-  private async existing(tx: Transaction, tenantId: string, userId: string) {
-    const [member] = await tx
-      .select()
-      .from(memberships)
-      .where(and(eq(memberships.tenantId, tenantId), eq(memberships.userId, userId)));
-
-    return member;
   }
 }

@@ -61,6 +61,12 @@ Read a Personal transaction’s import source with `nive tx source --id <movemen
 Use `nive household members` or `nive_household_members` to see active participants,
 the owner and your own role. These reads require an unlocked vault and run without approval.
 
+Household owners and co-admins can use `nive household invites`, `nive household invite --email <email> --name <name> [--language en|es]`,
+or `nive household invite cancel --id <id>`. The MCP equivalents are `nive_household_invites`,
+`nive_household_invite`, and `nive_household_invite_cancel`. Creating and cancelling require human approval.
+The link opens in English by default. Use `--language es` or MCP `language: "es"` to open it in Spanish.
+Share the link from the result yourself. Review requests to join in the Nive app.
+
 List Personal accounts with `nive accounts list` or `nive_list_accounts`. Confirm the
 account with the person before changing it. Set today’s balance with
 `nive accounts set-balance --account <id> --balance-minor=-2500` or

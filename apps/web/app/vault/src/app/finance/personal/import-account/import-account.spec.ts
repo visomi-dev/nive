@@ -246,8 +246,8 @@ it('labels the statement and movement dates when previewing a link to an archive
 
   const preview = host.querySelector('li')?.textContent?.replaceAll(/\s+/g, ' ');
 
-  expect(preview).toContain('Statement date Nov 4, 2026');
-  expect(preview).toContain('Movement date Nov 2, 2026');
+  expect(preview).toContain('Nov 4, 2026 · Synthetic checking → Synthetic card');
+  expect(preview).toContain('Matched to Synthetic card payment, Nov 2, 2026');
 });
 
 it('offers a CFDI link to a planned bank post with its date and note, even when the invoice comes first', async () => {
@@ -347,7 +347,7 @@ it.each([false, true])('shows the expense settlement with link confirmation = %s
   );
 });
 
-it('names each link radio with its bank and CFDI references and shows the selected reference in the preview', async () => {
+it('names link radios with their bank and CFDI references and shows the selected reference in details', async () => {
   const otherId = crypto.randomUUID();
   const movement = {
     accountId,
@@ -377,10 +377,16 @@ it('names each link radio with its bank and CFDI references and shows the select
 
   await fixture.componentInstance.review({ isTrusted: true, preventDefault: vi.fn() } as unknown as Event);
 
-  await vi.waitFor(() => {
-    fixture.detectChanges();
-    expect(host.querySelector('li')?.textContent).toContain('Bank reference TEST-2');
-  });
+  await fixture.whenStable();
+
+  const details = host.querySelector<HTMLDetailsElement>('li details')!;
+
+  details.open = true;
+  details.dispatchEvent(new Event('toggle'));
+
+  await fixture.whenStable();
+
+  expect([...details.querySelectorAll('dd')].map(({ textContent }) => textContent)).toContain('TEST-2');
 });
 
 it('prefills Add movement for complete CSV values with an empty category', async () => {

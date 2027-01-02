@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 
+import { runHouseholdInvites } from './household-invites';
 import { readHouseholdSession, runHouseholdLedger } from './household-ledger';
 import { runHouseholdProfile } from './household-profile';
 import { runInvoiceLinkCommand } from './vault-invoice-links';
@@ -24,7 +25,7 @@ export function checkHouseholdCommand(
   household: boolean,
   custody?: RuntimeCustody,
 ) {
-  if (isHouseholdLedgerCommand(value) && (!household || !custody)) {
+  if ((value.kind === 'household-invites' || isHouseholdLedgerCommand(value)) && (!household || !custody)) {
     throw new Error(household ? localVaultLockState(storage) : 'invalid');
   }
 }
@@ -99,9 +100,13 @@ export async function runVaultRuntimeCommand(
     );
   }
 
-  if (isHouseholdLedgerCommand(value)) {
+  if (value.kind === 'household-invites' || isHouseholdLedgerCommand(value)) {
     if (!household) {
       throw new Error('invalid');
+    }
+
+    if (value.kind === 'household-invites') {
+      return runHouseholdInvites(value.command, session, approve);
     }
 
     if (value.kind === 'household-profile') {

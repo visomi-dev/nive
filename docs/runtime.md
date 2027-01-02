@@ -473,6 +473,30 @@ still use `vault.json`. `nive logout` locks all vaults in the runtime directory.
 removes you from the Household, the runtime loses access and clears its local Household snapshot
 on reconciliation.
 
+### Manage Household invitations
+
+With a linked, unlocked Household, owners and co-admins can list, create, or cancel pending invitations.
+
+| CLI                                                                                    | MCP                                                                   |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `nive household invites`                                                               | `nive_household_invites`                                              |
+| `nive household invite --email person@example.test --name "Demo person" --language es` | `nive_household_invite` with `email`, `name`, and optional `language` |
+| `nive household invite cancel --id <invite-id>`                                        | `nive_household_invite_cancel` with `id` from the list                |
+
+Add `--scope <id>` to select a Household and `--json` for JSON output. MCP accepts `scopeId`.
+Creating and cancelling require approval in an interactive terminal or an MCP client with form approval.
+The list shows the saved name, expiry, and whether someone already asked to join.
+Choose the invitee’s language, or use the language of the conversation if you’re unsure.
+The invitation opens in English (`en`) by default. Choose `es` for Spanish. The approval shows the link language.
+
+Nive shows the invitation link once, in the result. Share it yourself with the invited person.
+The link lets that email address ask to join for seven days. Review and approve the request
+in the Nive app. Manage roles and remove members in the app.
+
+An MCP client receives the link in the tool result and may keep it in chat history, logs, or model
+context. Use the terminal if you want to keep the link out of your assistant. If Nive can’t confirm
+an invitation change or save the name, check pending invitations in the app before trying again.
+
 ### Set up your Household profile
 
 Once your Household vault is linked and unlocked, the owner can create the first profile or change
@@ -1428,6 +1452,8 @@ before enabling merchant writes. Older Personal clients reject the newer index. 
 | `nive_link_expense_merchant`   | After rollout. `requestId`, `expenseId` and `merchantId`.                                                               |
 | `nive_unlink_expense_merchant` | After rollout. `requestId` and `expenseId`.                                                                             |
 | `nive_apply_merchant_matches`  | After rollout. `requestId` and up to 100 `links`. Each has `expenseId` and a `merchantId` or `null`. Requires approval. |
+
+See the Household invitation tools in [Manage Household invitations](#manage-household-invitations).
 
 ### MCP tool reference
 
