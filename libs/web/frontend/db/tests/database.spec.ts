@@ -328,6 +328,9 @@ it('removes only the selected review ciphertext when the source draft is gone', 
 
         await replica.saveLocalDraft(other, undefined, envelope, () => undefined, owner);
 
+        const pending = await replica.pending(owner);
+        const claimed = await replica.claimPending(owner);
+
         await replica.removeLocalDrafts([review], parent);
 
         const before = await replica.localDraft(review);
@@ -339,13 +342,18 @@ it('removes only the selected review ciphertext when the source draft is gone', 
         const after = await replica.localDraft(review);
         const foreign = await replica.localDraft(other);
 
-        return { before: Boolean(before), after: Boolean(after), foreign: Boolean(foreign) };
+        return {
+          before: Boolean(before),
+          after: Boolean(after),
+          foreign: Boolean(foreign),
+          queued: Boolean(pending ?? claimed),
+        };
       } finally {
         replica.close();
       }
     }, loadVector.data);
 
-    expect(retained).toEqual({ before: true, after: false, foreign: true });
+    expect(retained).toEqual({ before: true, after: false, foreign: true, queued: false });
   } finally {
     await page.close();
   }

@@ -30,6 +30,7 @@ import {
   setupPersonalVault,
   vaultSync,
 } from './support/ledger';
+import { expectEmptyPersonalOutbox } from './support/personal-draft';
 
 const account = 'Synthetic paired checking';
 const movement = 'Synthetic notebooks';
@@ -287,6 +288,8 @@ test(
       await discardKeptChange(page);
 
       await expect(conflict).toHaveCount(0);
+
+      await expectEmptyPersonalOutbox(page);
 
       await expect(local).toHaveCount(0);
 

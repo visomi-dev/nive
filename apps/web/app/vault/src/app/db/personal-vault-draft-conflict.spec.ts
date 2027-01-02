@@ -19,6 +19,7 @@ import {
 import {
   encodeBytes,
   membershipCrypto,
+  replicaId,
   WebCryptoCipher,
   webCryptoDigest,
   type DeviceCustody,
@@ -30,6 +31,7 @@ import { DatabaseHttp } from '../shared/db/http';
 import { VaultSession } from '../shared/vault/vault-session';
 
 import type { VaultRoster } from './example-membership';
+import { PersonalVaultDraft } from './personal-vault-draft';
 import { vaultLocalKey } from './vault-contracts';
 import { VaultResource, vaultWorkspaceUse } from './vault-resource';
 
@@ -237,9 +239,18 @@ it('keeps the Personal offline draft after a competing write until the user choo
 
   const saved = draft();
   const shown = resource.object();
+  const replica = replicaId(binding.ownerId, binding.key, binding.key.scope);
+  const review = new PersonalVaultDraft(storage, custody, replica, binding, {
+    crypto,
+    current: () => undefined,
+    reviewObjectId: target.objectId,
+  });
+  const savedCopy = await review.read();
 
   expect(saved).toBeDefined();
   expect(shown).toMatchObject({ draft: expect.any(String), text: JSON.stringify(local) });
+  expect(JSON.parse(savedCopy?.text ?? 'null')).toEqual({ id: shown?.draft, base: emptyLedger(), proposal: local });
+  expect(JSON.stringify(savedCopy?.envelope).includes('Device A draft')).toBe(false);
   expect(api.vault).not.toHaveBeenCalled();
 
   await expect(resource.synchronize(target)).rejects.toMatchObject({ code: 'revision-conflict' });
@@ -256,8 +267,10 @@ it('keeps the Personal offline draft after a competing write until the user choo
   await resource.useSynchronized(target);
 
   const synced = resource.object();
+  const discardedCopy = await review.read();
 
   expect(draft()).toBeUndefined();
+  expect(discardedCopy).toBeUndefined();
   expect(synced).toMatchObject({ revision: 1 });
   expect(JSON.parse(synced?.text ?? 'null')).toEqual(remote);
   expect(resource.pending()).toBe(false);
