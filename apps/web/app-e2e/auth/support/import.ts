@@ -10,6 +10,17 @@ import { discardKeptChange, keptChangeDialog, keptChangeNotice } from './kept-ch
 import { completeVaultPull, personalTopic, vaultSync } from './ledger';
 import type { RuntimeFixture } from './runtime';
 
+const xml = (
+  note: string,
+  folio: string,
+) => `<c:Comprobante xmlns:c="http://www.sat.gob.mx/cfd/4" Version="4.0" TipoDeComprobante="I"
+    MetodoPago="PUE" Total="42.00" Moneda="MXN" Fecha="2026-12-14T12:00:00">
+    <c:Emisor Rfc="ZZZ010101Z90"/><c:Receptor Rfc="QQQ010101Q90"/>
+    <c:Conceptos><c:Concepto Descripcion="${note}"/></c:Conceptos>
+    <c:Complemento><t:TimbreFiscalDigital xmlns:t="http://www.sat.gob.mx/TimbreFiscalDigital"
+      UUID="${folio}"/></c:Complemento>
+  </c:Comprobante>`;
+
 export async function openStatementDetails(review: Locator): Promise<void> {
   const disclosures = await review
     .locator('summary')
@@ -31,18 +42,18 @@ export async function expectKeptInvoiceImport(
   file: string,
   saveOnPeer: () => Promise<void>,
 ) {
-  const note = 'Synthetic invoice kept for review';
-  const invoice = `<c:Comprobante xmlns:c="http://www.sat.gob.mx/cfd/4" Version="4.0" TipoDeComprobante="I"
-    MetodoPago="PUE" Total="42.00" Moneda="MXN" Fecha="2026-12-14T12:00:00">
-    <c:Emisor Rfc="ZZZ010101Z90"/><c:Receptor Rfc="QQQ010101Q90"/>
-    <c:Conceptos><c:Concepto Descripcion="${note}"/></c:Conceptos>
-    <c:Complemento><t:TimbreFiscalDigital xmlns:t="http://www.sat.gob.mx/TimbreFiscalDigital"
-      UUID="4d683209-2819-4c3a-bba2-74b5bd40adb5"/></c:Complemento>
-  </c:Comprobante>`;
+  const invoices = [
+    { path: file, note: 'Synthetic notebook invoice', folio: '4d683209-2819-4c3a-bba2-74b5bd40adb5' },
+    {
+      path: join(dirname(file), 'second-conflicted-invoice.xml'),
+      note: 'Synthetic pencil invoice',
+      folio: '4d683209-2819-4c3a-bba2-74b5bd40adb6',
+    },
+  ];
 
   await mkdir(dirname(file), { recursive: true });
 
-  await writeFile(file, invoice, { mode: 0o600 });
+  await Promise.all(invoices.map(({ path, note, folio }) => writeFile(path, xml(note, folio), { mode: 0o600 })));
 
   await openLocalImporter(page);
 
@@ -50,7 +61,7 @@ export async function expectKeptInvoiceImport(
   const review = importer.locator('app-import-review');
   const rfc = importer.getByLabel('Your RFC', { exact: true });
 
-  await importer.getByLabel('Local file', { exact: true }).setInputFiles(file);
+  await importer.getByLabel('Local file', { exact: true }).setInputFiles(invoices.map(({ path }) => path));
 
   await expect(rfc).toBeVisible();
 
@@ -63,17 +74,20 @@ export async function expectKeptInvoiceImport(
 
   await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-  const account = review.getByRole('combobox', { name: 'Account', exact: true });
-  const [selected] = await account.selectOption({ label: `${accountName} (MXN)` }, { timeout: 10_000 });
-  const income = review.getByRole('radio', { name: /^Add as new income/ });
+  for (const [index, { note }] of invoices.entries()) {
+    await expect(review.getByText(`Invoice ${index + 1} of ${invoices.length}`, { exact: true })).toBeVisible();
 
-  await expect(account).toHaveValue(selected);
+    const editor = review.locator('app-import-account.block');
+    const account = editor.getByRole('combobox', { name: 'Account', exact: true });
 
-  await expect(income).toBeVisible();
+    await expect(editor).toContainText(note);
 
-  await income.check();
+    await account.selectOption({ label: `${accountName} (MXN)` }, { timeout: 10_000 });
 
-  await review.getByRole('button', { name: 'Review', exact: true }).click();
+    await editor.getByRole('radio', { name: /^Add as new income/ }).check();
+
+    await review.getByRole('button', { name: index === 0 ? 'Next invoice' : 'Review all', exact: true }).click();
+  }
 
   await expect(review.getByRole('heading', { name: 'Review before saving' })).toBeVisible();
 
@@ -94,13 +108,17 @@ export async function expectKeptInvoiceImport(
   const notice = keptChangeNotice(page);
   const dialog = keptChangeDialog(page);
 
-  await expect(notice).toContainText(note, { timeout: 45_000 });
+  for (const { note } of invoices) {
+    await expect(notice).toContainText(note, { timeout: 45_000 });
+  }
 
-  await notice.getByRole('button', { name: 'Review change', exact: true }).click();
+  await notice.getByRole('button', { name: 'Review changes', exact: true }).click();
 
-  await expect(dialog).toContainText(note);
+  for (const { note } of invoices) {
+    await expect(dialog).toContainText(note);
+  }
 
-  await expect(dialog.getByRole('button', { name: 'Save change', exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: /^Save changes?$/ })).toHaveCount(0);
 
   await dialog.getByRole('button', { name: 'Close review', exact: true }).click();
 
@@ -138,7 +156,7 @@ export async function openLocalImporter(page: Page): Promise<void> {
 
     await page.getByRole('link', { name: 'Add movement', exact: true }).click();
 
-    await page.getByRole('link', { name: 'Import bank statement', exact: true }).click();
+    await page.getByRole('link', { name: 'Import files', exact: true }).click();
   }
 
   await expect(importer.getByLabel('Local file', { exact: true })).toBeVisible();

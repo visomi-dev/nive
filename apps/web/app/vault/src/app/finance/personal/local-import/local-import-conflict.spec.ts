@@ -1,13 +1,14 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { classifyImportReconciliation, emptyLedger, validateImportReconciliation } from '@nive/finance';
+import { addAccount, classifyImportReconciliation, emptyLedger, validateImportReconciliation } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
 import { ImportReview } from '../import-review/import-review';
 import { LedgerStore } from '../ledger-store';
 
 import { LocalImport } from './local-import';
+import { invoiceFile, invoiceFixture, invoiceIssuer, invoiceRecipient } from './local-import.fixture';
 
 const ready = () => true;
 
@@ -90,98 +91,150 @@ it('hashes the original file bytes and requires a new review when the vault revi
 });
 
 it.each([
-  { changeRfc: true, result: 'requires selecting the CFDI again after an RFC change' },
-  { changeRfc: false, result: 'keeps the CFDI review after an unrelated change' },
-])('$result', async ({ changeRfc }) => {
-  const issuer = 'ZZZ010101Z90';
-  const recipient = 'QQQ010101Q90';
-  const ledger = signal({ ...emptyLedger(), ownerRfc: issuer });
-  const revision = signal(4);
-  const update = vi.fn(async () => {
-    ledger.set({ ...emptyLedger(), ownerRfc: changeRfc ? recipient : issuer });
-    revision.set(5);
+  { changeRfc: true, count: 1 },
+  { changeRfc: false, count: 1 },
+  { changeRfc: true, count: 2 },
+  { changeRfc: false, count: 2 },
+])('handles a revision conflict (changed RFC: $changeRfc, invoices: $count)', async ({ changeRfc, count }) => {
+  const openingMinor = '0';
+  const accountId = '10000000-0000-4000-8000-000000000001';
+  const newAccountId = '10000000-0000-4000-8000-000000000002';
+  const initial = addAccount({ ...emptyLedger(), ownerRfc: invoiceIssuer }, accountId, {
+    name: 'Initial checking',
+    currency: 'MXN',
+    openingMinor,
+  });
+  const f = await invoiceFixture(initial);
+  const files = [invoiceFile()];
+
+  if (count === 2) {
+    files.push(
+      invoiceFile('90.00', { name: 'second.xml', folio: '10000000-0000-4000-8000-000000000006', currency: 'USD' }),
+    );
+  }
+
+  const reads = files.map((file) => vi.spyOn(file, 'arrayBuffer'));
+  const currentRfc = changeRfc ? invoiceRecipient : invoiceIssuer;
+  const next = addAccount({ ...emptyLedger(), ownerRfc: currentRfc }, newAccountId, {
+    name: 'Current checking',
+    currency: 'MXN',
+    openingMinor,
+  });
+
+  f.update.mockImplementationOnce(async () => {
+    f.ledger.set(next);
+    f.revision.set(5);
 
     throw new VaultError('revision-conflict');
   });
 
-  TestBed.configureTestingModule({
-    providers: [{ provide: LedgerStore, useValue: { ready, ledger, revision, update, guardReady: () => ready } }],
-  });
-
-  const fixture = TestBed.createComponent(LocalImport);
-
-  await fixture.whenStable();
-
-  const xml = `<c:Comprobante xmlns:c="http://www.sat.gob.mx/cfd/4" Version="4.0" TipoDeComprobante="I"
-    MetodoPago="PUE" Total="250.00" Moneda="MXN" Fecha="2026-12-14T12:00:00">
-    <c:Emisor Rfc="${issuer}"/><c:Receptor Rfc="${recipient}"/>
-    <c:Complemento><t:TimbreFiscalDigital xmlns:t="http://www.sat.gob.mx/TimbreFiscalDigital"
-      UUID="10000000-0000-4000-8000-000000000005"/></c:Complemento>
-    </c:Comprobante>`;
-  const select = () =>
-    fixture.debugElement.query(By.css('input[type=file]')).triggerEventHandler('change', {
-      isTrusted: true,
-      target: { files: [new File([xml], 'invoice.xml')] },
-    });
-  const review = () =>
-    fixture.debugElement.query(By.directive(ImportReview))?.componentInstance as ImportReview | undefined;
-
-  select();
+  f.select(...files);
 
   await vi.waitFor(() => {
-    fixture.detectChanges();
-    expect(review()?.batch().groups[0].rows[0].kind).toBe('income');
+    f.fixture.detectChanges();
+    expect(f.review()?.visible()).toBe(true);
   });
 
-  const draft = review()!;
-  const sourceFile = draft.options()[0].file;
-  const accountId = '10000000-0000-4000-8000-000000000001';
+  const original = f.review()!;
+  const groups = original.batch().groups;
+  const options = original.options();
+  const accountIds = [accountId, newAccountId].slice(0, count);
   const batch = {
-    ...draft.batch(),
-    groups: [
-      {
-        ...draft.batch().groups[0],
-        account: { name: 'Synthetic account', currency: 'MXN' as const, openingMinor: '0' },
-      },
-    ],
+    ...original.batch(),
+    groups: groups.map((group, index) => ({
+      ...group,
+      account: index === 0 ? { id: accountId } : { name: 'Dollar account', currency: 'USD' as const, openingMinor },
+    })),
   };
-  const classified = await classifyImportReconciliation(draft.before(), batch, draft.options());
-  const plan = await validateImportReconciliation(draft.before(), {
+  const classified = await classifyImportReconciliation(initial, batch, options);
+  const plan = await validateImportReconciliation(initial, {
     ...classified,
     rows: classified.rows.map((entry) => ({ ...entry, decision: { action: 'post' } })),
   });
+  const view = f.fixture.nativeElement as HTMLElement;
+  const alert = () => view.querySelector('[role=alert]')?.textContent;
+  const progress = () => view.querySelector('#import-invoice-progress')?.textContent;
+  const destination = () => view.querySelector<HTMLSelectElement>('app-import-account.block select');
 
-  draft.approved.emit({ plan, accountIds: [accountId] });
-
-  if (!changeRfc) {
+  if (!changeRfc && count > 1) {
     await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(fixture.debugElement.query(By.css('[role=alert]'))?.nativeElement.textContent).toContain(
-        'Your data changed. Review the rows again before saving.',
-      );
-
-      expect(review()?.before()).toBe(ledger());
-      expect(review()?.options()[0].file).toEqual(sourceFile);
-      expect(review()?.batch().groups[0].rows[0].kind).toBe('income');
+      f.fixture.detectChanges();
+      expect([...(destination()?.options ?? [])].map(({ value }) => value)).toContain(accountId);
     });
 
-    return;
+    destination()!.value = accountId;
+    destination()!.dispatchEvent(new Event('change'));
+
+    const income = () =>
+      [...view.querySelectorAll<HTMLInputElement>('app-import-account.block input[type=radio]')].find((input) =>
+        input.labels?.[0].textContent?.includes('Add as new income'),
+      );
+
+    await vi.waitFor(() => {
+      f.fixture.detectChanges();
+      expect(income()).toBeDefined();
+    });
+
+    income()!.click();
+
+    f.fixture.detectChanges();
+
+    const nextInvoiceButton = f.fixture.debugElement
+      .queryAll(By.css('button'))
+      .find((button) => (button.nativeElement as HTMLButtonElement).textContent?.trim() === 'Next invoice');
+
+    nextInvoiceButton?.triggerEventHandler('click', { isTrusted: true, preventDefault: vi.fn() });
+
+    await vi.waitFor(() => {
+      f.fixture.detectChanges();
+      expect(progress()).toContain('Invoice 2 of 2');
+    });
+  }
+
+  original.approved.emit({ plan, accountIds });
+
+  if (changeRfc) {
+    await vi.waitFor(() => {
+      f.fixture.detectChanges();
+      expect(alert()).toContain(count === 1 ? 'Select the XML file again' : 'Select the invoices again');
+      expect(f.review()).toBeUndefined();
+      expect(view.querySelector('input[name=rfc]')).toBeNull();
+    });
+
+    f.select(...files);
   }
 
   await vi.waitFor(() => {
-    fixture.detectChanges();
-    expect(fixture.debugElement.query(By.css('[role=alert]'))?.nativeElement.textContent).toContain(
-      'Select the XML file again to review it with your current RFC.',
+    f.fixture.detectChanges();
+    const review = f.review();
+
+    expect(review?.visible()).toBe(true);
+    expect(review?.before()).toBe(next);
+    expect(review?.batch().groups.map(({ rows }) => rows[0].kind)).toEqual(
+      files.map(() => (changeRfc ? 'expense' : 'income')),
     );
 
-    expect(review()).toBeUndefined();
+    if (!changeRfc) {
+      expect(alert()).toContain('Your data changed. Review the rows again before saving.');
+      expect(review?.options()).toEqual(options);
+    }
+
+    if (count <= 1) {
+      return;
+    }
+
+    expect(review?.invoiceFiles()).toEqual(files.map(({ name }) => name));
+    expect(progress()).toContain('Invoice 1 of 2');
+    const choices = [...(destination()?.options ?? [])].map(({ value }) => value);
+
+    expect(destination()?.value).toBe('');
+    expect(choices).toContain(newAccountId);
+    expect(choices).not.toContain(accountId);
   });
 
-  select();
+  for (const read of reads) {
+    expect(read).toHaveBeenCalledTimes(changeRfc ? 2 : 1);
+  }
 
-  await vi.waitFor(() => {
-    fixture.detectChanges();
-    expect(review()?.batch().groups[0].rows[0].kind).toBe('expense');
-    expect(review()?.before().ownerRfc).toBe(recipient);
-  });
+  expect(f.applied).not.toHaveBeenCalled();
 });

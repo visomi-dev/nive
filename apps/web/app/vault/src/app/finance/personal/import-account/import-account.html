@@ -1,14 +1,7 @@
-@if (showPreview() && preview(); as review) {
+@if (previewMode() === 'inline' && preview(); as review) {
   <section class="grid gap-3">
-    @if (previewAccount(); as destination) {
-      <p>
-        {{ destination.name }} · {{ destination.currency }}
-        @if (review.applyEffects && account() === 'new') {
-          ·
-          <span i18n="@@personalAccountOpening">Opening amount</span>
-          {{ format(destination.openingMinor, destination.currency) }}
-        }
-      </p>
+    @if (previewAccount()) {
+      <p><ng-container *ngTemplateOutlet="previewHeading" /></p>
     }
 
     @for (line of review.applyEffects ? review.plan.group.budgets : []; track $index) {
@@ -31,76 +24,7 @@
     }
 
     <ul class="workspace-list-card">
-      @for (entry of rowView.previewRows(review.plan.rows, review.plan.group); track entry.position.row) {
-        @let i = entry.position.row - 1;
-        @let row = review.plan.group.rows[i];
-        @let kind = entry.paymentKind ?? row.kind;
-        @let invoice = row.source.format === 'cfdi';
-        @let canChange = invoice && !rowView.invoiceAlreadyRecorded(entry) && entry.allowedChoices.length > 0;
-        @let saves = entry.decision && entry.decision.action !== 'skip';
-        @let total = row.amountMinor && row.currency ? format(row.amountMinor, row.currency) : '';
-        <li class="border-b border-(--nive-muted)/25 py-2 last:border-b-0">
-          <div class="grid grid-cols-[minmax(0,1fr)_fit-content(45%)] items-start gap-x-3">
-            @if (invoice) {
-              <div class="min-w-0">
-                <p class="font-semibold">{{ rowView.invoiceTitle(row) }}</p>
-
-                <p class="workspace-entry-context">
-                  <span>{{ rowView.invoiceResult(entry, row, targets(), locale) }}</span>
-
-                  @if (entry.decision?.action === 'post' && row.date) {
-                    · {{ rowView.shortDate(row.date, locale) }}
-                  }
-                </p>
-              </div>
-            } @else {
-              <div class="min-w-0">
-                <ng-container *ngTemplateOutlet="exactValues; context: { $implicit: row, entry, kind }" />
-              </div>
-            }
-
-            @if (total) {
-              <p class="workspace-entry-value">
-                {{ paymentAmount(total, saves ? entry.settlementAmountMinor : undefined) }}
-              </p>
-            }
-          </div>
-
-          @if (invoice && (saves || canChange)) {
-            <div class="grid grid-cols-[minmax(0,1fr)_fit-content(45%)] items-start gap-x-3">
-              <div class="min-w-0">
-                @if (saves) {
-                  <details>
-                    <summary class="import-disclosure invoice-details ui-focus-ring">
-                      <span class="workspace-entry-context underline" i18n="@@importViewDetails">View details</span>
-                    </summary>
-
-                    <div class="space-y-2 pb-2 text-sm">
-                      <ng-container *ngTemplateOutlet="invoiceFacts; context: { $implicit: row }" />
-
-                      <ng-container *ngTemplateOutlet="exactValues; context: { $implicit: row, entry, kind }" />
-                    </div>
-                  </details>
-                }
-              </div>
-
-              @if (canChange) {
-                <button
-                  appUI
-                  variant="ghost"
-                  type="button"
-                  class="min-h-11 min-w-11 px-1! text-sm! whitespace-normal text-(--nive-brand)!"
-                  [disabled]="busy()"
-                  (click)="changeRow.emit(i)"
-                  i18n="@@importChange"
-                >
-                  Change
-                </button>
-              }
-            </div>
-          }
-        </li>
-      }
+      <ng-container *ngTemplateOutlet="previewRows" />
     </ul>
 
     @if (hasStatementRows() || group().budgets.length) {
@@ -117,25 +41,11 @@
       </button>
     }
   </section>
-} @else if (showPreview() && replayOnly() && !hasStatementRows()) {
+} @else if (previewMode() === 'inline' && replayOnly() && !hasStatementRows()) {
   <ul class="workspace-list-card">
-    @for (row of group().rows; track $index) {
-      <li
-        class="grid grid-cols-[minmax(0,1fr)_fit-content(45%)] items-start gap-x-3 border-b border-(--nive-muted)/25 py-3 last:border-b-0"
-      >
-        <div class="min-w-0">
-          <p class="font-semibold">{{ rowView.invoiceTitle(row) }}</p>
-
-          <p class="workspace-entry-context" i18n="@@importAlreadySaved">Already saved</p>
-        </div>
-
-        @if (row.amountMinor && row.currency) {
-          <p class="workspace-entry-value">{{ format(row.amountMinor, row.currency) }}</p>
-        }
-      </li>
-    }
+    <ng-container *ngTemplateOutlet="previewRows" />
   </ul>
-} @else {
+} @else if (previewMode() !== 'grouped') {
   <form #editor (submit)="$event.preventDefault()" ngNoForm class="grid min-w-0 gap-4">
     @if (invoiceRow() === null && !replayOnly() && (hasStatementRows() || needsAccountSetup())) {
       <div class="workspace-form-card grid gap-3">
@@ -197,9 +107,15 @@
               </summary>
 
               <div class="grid gap-3 pb-3">
-                <p class="workspace-entry-context" i18n="@@importAccountScope">
-                  This account applies to all invoices in this file.
-                </p>
+                @if (invoiceCurrency(); as code) {
+                  <p class="workspace-entry-context" i18n="@@importInvoiceAccountCurrency">
+                    Choose a {{ code }} account for this invoice.
+                  </p>
+                } @else if (invoiceCurrency() === undefined) {
+                  <p class="workspace-entry-context" i18n="@@importAccountScope">
+                    This account applies to all invoices in this file.
+                  </p>
+                }
 
                 <ng-container *ngTemplateOutlet="accountFields" />
               </div>
@@ -325,6 +241,109 @@
   </form>
 }
 
+<ng-template #previewHeading>
+  @if (previewAccount(); as destination) {
+    @let fromProposal = account() === 'new' || (previewMode() === 'grouped' && sharedAccount());
+    {{ destination.name }} · {{ destination.currency }}
+    @if (preview()?.applyEffects && fromProposal) {
+      ·
+      <span i18n="@@personalAccountOpening">Opening amount</span>
+      {{ format(destination.openingMinor, destination.currency) }}
+    }
+  }
+</ng-template>
+
+<ng-template #previewRows>
+  @if (preview(); as review) {
+    @for (entry of rowView.previewRows(review.plan.rows, review.plan.group); track entry.position.row) {
+      @let i = entry.position.row - 1;
+      @let row = review.plan.group.rows[i];
+      @let kind = entry.paymentKind ?? row.kind;
+      @let invoice = row.source.format === 'cfdi';
+      @let canChange = invoice && !rowView.invoiceAlreadyRecorded(entry) && entry.allowedChoices.length > 0;
+      @let saves = entry.decision && entry.decision.action !== 'skip';
+      @let total = row.amountMinor && row.currency ? format(row.amountMinor, row.currency) : '';
+      <li class="border-b border-(--nive-muted)/25 py-2 last:border-b-0">
+        <div class="grid grid-cols-[minmax(0,1fr)_fit-content(45%)] items-start gap-x-3">
+          @if (invoice) {
+            <div class="min-w-0">
+              <p class="font-semibold">{{ rowView.invoiceTitle(row) }}</p>
+
+              <p class="workspace-entry-context">
+                <span>{{ rowView.invoiceResult(entry, row, targets(), locale) }}</span>
+
+                @if (entry.decision?.action === 'post' && row.date) {
+                  · {{ rowView.shortDate(row.date, locale) }}
+                }
+              </p>
+            </div>
+          } @else {
+            <div class="min-w-0">
+              <ng-container *ngTemplateOutlet="exactValues; context: { $implicit: row, entry, kind }" />
+            </div>
+          }
+
+          @if (total) {
+            <p class="workspace-entry-value">
+              {{ paymentAmount(total, saves ? entry.settlementAmountMinor : undefined) }}
+            </p>
+          }
+        </div>
+
+        @if (invoice && (saves || canChange)) {
+          <div class="grid grid-cols-[minmax(0,1fr)_fit-content(45%)] items-start gap-x-3">
+            <div class="min-w-0">
+              @if (saves) {
+                <details>
+                  <summary class="import-disclosure invoice-details ui-focus-ring">
+                    <span class="workspace-entry-context underline" i18n="@@importViewDetails">View details</span>
+                  </summary>
+
+                  <div class="space-y-2 pb-2 text-sm">
+                    <ng-container *ngTemplateOutlet="invoiceFacts; context: { $implicit: row }" />
+
+                    <ng-container *ngTemplateOutlet="exactValues; context: { $implicit: row, entry, kind }" />
+                  </div>
+                </details>
+              }
+            </div>
+
+            @if (canChange) {
+              <button
+                appUI
+                variant="ghost"
+                type="button"
+                class="min-h-11 min-w-11 px-1! text-sm! whitespace-normal text-(--nive-brand)!"
+                [disabled]="busy()"
+                (click)="changeRow.emit(i)"
+                i18n="@@importChange"
+              >
+                Change
+              </button>
+            }
+          </div>
+        }
+      </li>
+    }
+  } @else if (replayOnly() && !hasStatementRows()) {
+    @for (row of group().rows; track $index) {
+      <li
+        class="grid grid-cols-[minmax(0,1fr)_fit-content(45%)] items-start gap-x-3 border-b border-(--nive-muted)/25 py-3 last:border-b-0"
+      >
+        <div class="min-w-0">
+          <p class="font-semibold">{{ rowView.invoiceTitle(row) }}</p>
+
+          <p class="workspace-entry-context" i18n="@@importAlreadySaved">Already saved</p>
+        </div>
+
+        @if (row.amountMinor && row.currency) {
+          <p class="workspace-entry-value">{{ format(row.amountMinor, row.currency) }}</p>
+        }
+      </li>
+    }
+  }
+</ng-template>
+
 <ng-template #accountFields>
   @let data = draft();
   <label>
@@ -340,6 +359,12 @@
             ·
             <ng-container i18n="@@personalAccountArchived">Archived</ng-container>
           }
+        </option>
+      }
+
+      @for (item of otherProposals(); track item.id) {
+        <option [value]="item.id" i18n="@@importUseProposedAccount">
+          {{ item.account.name }} ({{ item.account.currency }}, new)
         </option>
       }
 
@@ -361,8 +386,12 @@
         <select appUI [(ngModel)]="data.code" (ngModelChange)="reclassify()" required>
           <option value=""></option>
 
-          @for (c of currencies; track c) {
-            <option>{{ c }}</option>
+          @if (invoiceCurrency(); as code) {
+            <option>{{ code }}</option>
+          } @else {
+            @for (c of currencies; track c) {
+              <option>{{ c }}</option>
+            }
           }
         </select>
       </label>

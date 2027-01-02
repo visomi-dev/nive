@@ -4,6 +4,7 @@ import {
   type ElementRef,
   type OnInit,
   LOCALE_ID,
+  TemplateRef,
   computed,
   inject,
   input,
@@ -28,7 +29,6 @@ import {
   formatMoney,
   importAccountLabel,
   importReconciliationTargets,
-  isCfdiPaymentGroup,
   LedgerMovementLimit,
   merchantMatcher,
   needsImportDestination,
@@ -52,6 +52,7 @@ import { formatLedgerMoney, ledgerCurrencyDisplay, LedgerDate } from '../ledger-
 
 import { ImportOption } from './import-option/import-option';
 import {
+  draftAccount,
   draftImportRow,
   draftMinor,
   importRowFromDraft,
@@ -66,6 +67,8 @@ export type ReviewedImportAccount = {
   group: ImportGroup;
   rows: ImportReconciliationRow[];
 };
+
+type ImportProposedAccount = NonNullable<ReturnType<typeof draftAccount>>;
 
 type ImportAccountPreview = { plan: ReviewedImportAccount; applyEffects: boolean; after?: Ledger };
 type ImportBatchContext = { groupNumber: number; plan: ImportReconciliationPlan | null; error: Error | undefined };
@@ -86,11 +89,12 @@ export class ImportAccount implements OnInit {
 
   readonly before = input.required<Ledger>();
   readonly group = input.required<ImportGroup>();
-  protected readonly accounts = computed(() => {
-    const settlementOnly = isCfdiPaymentGroup(this.group());
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly invoiceCurrency = input<Currency | null | undefined>(undefined, { alias: 'invoice-currency' });
 
-    return this.before().accounts.filter(({ archived }) => !archived || settlementOnly);
-  });
+  protected readonly accounts = computed(() =>
+    rowView.availableImportAccounts(this.before(), this.group(), this.invoiceCurrency()),
+  );
   protected readonly account = linkedSignal(() => {
     const proposed = this.group().account;
     const existing = this.accounts();
@@ -101,21 +105,10 @@ export class ImportAccount implements OnInit {
 
     return proposed ? 'new' : '';
   });
-
-  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
-  readonly invoiceRow = input<number | null>(null, { alias: 'invoice-row' });
-
-  protected readonly invoiceAccountOpen = linkedSignal(() => {
-    this.invoiceRow();
-    this.group();
-    const account = untracked(this.account);
-
-    return !account || account === 'new';
-  });
   protected readonly draft = linkedSignal(() => {
     const batch = this.group();
     const account = batch.account && 'name' in batch.account ? batch.account : null;
-    const code: Currency | '' = account?.currency ?? '';
+    const code: Currency | '' = account?.currency ?? this.invoiceCurrency() ?? '';
 
     return {
       id: crypto.randomUUID(),
@@ -132,6 +125,16 @@ export class ImportAccount implements OnInit {
       rows: batch.rows.map(draftImportRow),
     };
   });
+
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly invoiceRow = input<number | null>(null, { alias: 'invoice-row' });
+  protected readonly invoiceAccountOpen = linkedSignal(() => {
+    this.invoiceRow();
+    this.group();
+    const account = untracked(this.account);
+
+    return !account || account === 'new';
+  });
   protected readonly displayedRows = linkedSignal({
     source: () => this.matched()?.rows.filter(({ position }) => position.group === this.groupNumber()),
     computation: (rows, previous): ImportReconciliationRow[] => rows ?? previous?.value ?? [],
@@ -141,6 +144,15 @@ export class ImportAccount implements OnInit {
   protected readonly reviewError = signal<string | null>(null);
   protected readonly reviewing = signal(false);
 
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
+  readonly proposedAccounts = input<readonly ImportProposedAccount[]>([], { alias: 'proposed-accounts' });
+  protected readonly otherProposals = computed(() => {
+    const code = this.invoiceCurrency();
+    const own = this.draft().id;
+
+    return this.proposedAccounts().filter(({ id, account }) => id !== own && (!code || code === account.currency));
+  });
+  protected readonly sharedAccount = computed(() => this.otherProposals().find(({ id }) => id === this.account()));
   protected readonly shownRows = computed(() =>
     this.draft()
       .rows.map((row, index) => ({ row, index }))
@@ -156,23 +168,6 @@ export class ImportAccount implements OnInit {
       this.destinationCurrency(),
       ...this.draft().rows.map(({ code }) => code || undefined),
     ]);
-  });
-  protected readonly previewAccount = computed(() => {
-    const preview = this.preview();
-
-    if (!preview?.plan.accountId) {
-      return undefined;
-    }
-
-    const { account } = preview.plan.group;
-
-    if (preview.applyEffects && account && 'name' in account) {
-      return accountInput.parse(account);
-    }
-
-    const existing = this.accounts().find(({ id }) => id === preview.plan.accountId);
-
-    return existing && { ...existing, name: this.accountLabel(existing) };
   });
 
   readonly batch = input<ImportBatchContext>();
@@ -222,7 +217,7 @@ export class ImportAccount implements OnInit {
 
     const account = this.accounts().find(({ id }) => id === this.account());
 
-    return account ? this.accountLabel(account) : '';
+    return account ? this.accountLabel(account) : (this.sharedAccount()?.account.name ?? '');
   });
 
   protected readonly incompleteDetails = incompleteDetails;
@@ -234,7 +229,7 @@ export class ImportAccount implements OnInit {
   protected readonly budgetPeriod = budgetLinePeriod;
 
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
-  readonly showPreview = input(true, { alias: 'show-preview' });
+  readonly previewMode = input<'edit' | 'inline' | 'grouped'>('inline', { alias: 'preview-mode' });
   // eslint-disable-next-line @angular-eslint/no-input-rename -- Template inputs use kebab-case.
   readonly fileName = input('', { alias: 'file-name' });
   readonly changeRow = output<number>();
@@ -242,6 +237,8 @@ export class ImportAccount implements OnInit {
   readonly request = input.required<string>();
   readonly busy = input(false);
   readonly reviewed = output<ReviewedImportAccount | null>();
+  readonly previewHeadingTemplate = viewChild('previewHeading', { read: TemplateRef });
+  readonly previewRowsTemplate = viewChild('previewRows', { read: TemplateRef });
 
   readonly initialized = signal(false);
 
@@ -288,10 +285,33 @@ export class ImportAccount implements OnInit {
       }) ?? false
     );
   });
+  readonly proposedAccount = computed((): ImportProposedAccount | undefined => {
+    this.edits();
+    const creating = this.invoiceCurrency() !== undefined && this.account() === 'new';
+
+    return creating ? draftAccount(this.draft()) : undefined;
+  });
   readonly statementGroup = computed(() => {
     this.edits();
 
     return this.groupValue();
+  });
+  readonly previewAccount = computed(() => {
+    const preview = this.preview();
+
+    if (!preview?.plan.accountId) {
+      return undefined;
+    }
+
+    const { account } = preview.plan.group;
+
+    if (preview.applyEffects && account && 'name' in account) {
+      return accountInput.parse(account);
+    }
+
+    const existing = this.accounts().find(({ id }) => id === preview.plan.accountId);
+
+    return existing && { ...existing, name: this.accountLabel(existing) };
   });
 
   ngOnInit(): void {
@@ -322,11 +342,7 @@ export class ImportAccount implements OnInit {
     event.preventDefault();
     const plan = this.matched();
 
-    if (!event.isTrusted || !plan || this.reviewing() || this.busy()) {
-      return false;
-    }
-
-    if (!this.checkEditor()) {
+    if (!event.isTrusted || !plan || this.reviewing() || this.busy() || !this.checkEditor()) {
       return false;
     }
 
@@ -391,7 +407,7 @@ export class ImportAccount implements OnInit {
   }
 
   protected format(amount: string, code: Currency): string {
-    if (this.showPreview() && (this.preview() || this.replayOnly())) {
+    if (this.previewMode() !== 'edit' && (this.preview() || this.replayOnly())) {
       const accountCurrency = this.previewAccount()?.currency ?? this.destinationCurrency();
 
       return formatLedgerMoney(amount, code, this.locale, code === accountCurrency ? 'own' : 'code', true);
@@ -523,7 +539,7 @@ export class ImportAccount implements OnInit {
   private destinationCurrency(): Currency | undefined {
     return this.account() === 'new'
       ? this.draft().code || undefined
-      : this.accounts().find(({ id }) => id === this.account())?.currency;
+      : (this.accounts().find(({ id }) => id === this.account())?.currency ?? this.sharedAccount()?.account.currency);
   }
 
   private async previewGroup(plan: ImportReconciliationPlan): Promise<ImportAccountPreview> {
@@ -597,18 +613,9 @@ export class ImportAccount implements OnInit {
 
   private groupValue(): ImportGroup {
     const id = this.account();
-    const draft = this.draft();
-    let destination: ImportGroup['account'] = id ? { id } : null;
+    const account =
+      id === 'new' ? draftAccount(this.draft())?.account : (this.sharedAccount()?.account ?? (id ? { id } : null));
 
-    if (id === 'new') {
-      destination =
-        accountInput.safeParse({
-          name: draft.name,
-          currency: draft.code,
-          openingMinor: draftMinor(draft.opening, draft.code),
-        }).data ?? null;
-    }
-
-    return { account: destination, rows: draft.rows.map(importRowFromDraft), budgets: [] };
+    return { account: account ?? null, rows: this.draft().rows.map(importRowFromDraft), budgets: [] };
   }
 }

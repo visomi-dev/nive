@@ -60,10 +60,15 @@
     </header>
   }
 
+  @if (fileNotices().length && (activeInvoice() === 0 || !invoices().length)) {
+    <app-import-file-notices [notices]="fileNotices()" />
+  }
+
   @for (group of batch().groups; track group; let i = $index) {
+    @let visibleGroup = !groupedFinal() && showGroup(i);
     <app-import-account
-      [class.hidden]="!showGroup(i)"
-      [class.block]="showGroup(i)"
+      [class.hidden]="!visibleGroup"
+      [class.block]="visibleGroup"
       [group]="group"
       [request]="batch().requestId"
       [options]="optionsByGroup()[i]"
@@ -71,11 +76,33 @@
       [batch]="batchContexts()[i]"
       [busy]="busy() || validating()"
       [invoice-row]="invoiceForGroup(i)"
-      [show-preview]="page() === 'final'"
-      [file-name]="fileName()"
+      [preview-mode]="groupedFinal() ? 'grouped' : page() === 'final' ? 'inline' : 'edit'"
+      [file-name]="invoiceFiles()[i] ?? fileName()"
+      [invoice-currency]="invoiceFiles()[i] ? group.rows[0].currency : undefined"
+      [proposed-accounts]="proposedAccounts()"
       (reviewed)="record(i, $event)"
       (changeRow)="change(i, $event)"
     />
+  }
+
+  @if (groupedFinal()) {
+    @for (editors of finalAccountGroups(); track editors[0]) {
+      <section class="grid gap-3">
+        @if (editors[0].previewAccount()) {
+          @if (standalone()) {
+            <h2><ng-container *ngTemplateOutlet="editors[0].previewHeadingTemplate()" /></h2>
+          } @else {
+            <h3><ng-container *ngTemplateOutlet="editors[0].previewHeadingTemplate()" /></h3>
+          }
+        }
+
+        <ul class="workspace-list-card">
+          @for (editor of editors; track editor) {
+            <ng-container *ngTemplateOutlet="editor.previewRowsTemplate()" />
+          }
+        </ul>
+      </section>
+    }
   }
 
   @if (reviewError(); as message) {
