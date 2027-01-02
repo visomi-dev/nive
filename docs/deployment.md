@@ -213,7 +213,8 @@ query Jaeger set it in their own environment.
 2. Install workspace dependencies with `pnpm install --frozen-lockfile` and link
    the Nive production environment. Use Railway CLI 5.74 or later. Save the
    redacted plan for review, keeping the JSON artifact in a private directory
-   outside the checkout.
+   outside the checkout. Before asking for approval, review every plan for
+   removed variables, replaced volumes, and removed backup schedules.
 
    ```sh
    umask 077
@@ -608,7 +609,7 @@ reset. Each completed stage can be repeated against empty storage.
 ### Clear Jaeger before reopening
 
 The `jaeger` service stores Badger keys and values under `/badger/keys` and
-`/badger/values` on the persistent `jaeger-data` volume. Stop the Jaeger
+`/badger/values` on the persistent `jaeger-volume` volume. Stop the Jaeger
 deployment, remove that volume and its retained snapshots, and attach a fresh
 empty volume at `/badger`. Restart Jaeger and check its health before restarting
 the gateway. Restarting with the same volume retains traces.
