@@ -927,28 +927,31 @@ it.each([
   expect(f.resource.object()?.household).toEqual({ ...f.ledger, version: 3 });
 });
 
-it('discards a held Household edit as soon as its push loses scope access', async () => {
-  const f = await householdFixture('blocks', { blocksEnabled: true });
+it.each(['scope_access_denied', 'device_approval_required'])(
+  'discards a held Household edit as soon as its signed push returns %s',
+  async (code) => {
+    const f = await householdFixture('blocks', { blocksEnabled: true });
 
-  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+    await f.resource.unlock(f.target, 'synthetic.example.test', false);
 
-  const request = f.api.vault.getMockImplementation()!;
-  const denial = new HttpErrorResponse({ status: 403, error: { error: 'scope_access_denied' } });
+    const request = f.api.vault.getMockImplementation()!;
+    const denial = new HttpErrorResponse({ status: 403, error: { error: code } });
 
-  f.database.volatileWrite.mockReturnValue(true);
-  f.api.vault
-    .mockClear()
-    .mockImplementation((path, body) => (path.endsWith('/push') ? Promise.reject(denial) : request(path, body)));
+    f.database.volatileWrite.mockReturnValue(true);
+    f.api.vault
+      .mockClear()
+      .mockImplementation((path, body) => (path.endsWith('/push') ? Promise.reject(denial) : request(path, body)));
 
-  const save = f.resource.save(f.target, JSON.stringify({ ...f.ledger, name: 'Synthetic rejected Household' }), 1);
+    const save = f.resource.save(f.target, JSON.stringify({ ...f.ledger, name: 'Synthetic rejected Household' }), 1);
 
-  await expect(save).rejects.toBeDefined();
+    await expect(save).rejects.toBeDefined();
 
-  expect(f.api.vault.mock.calls.map(([path]) => path.split('/').at(-1))).toEqual(['push']);
-  expect(f.database.discardReplica).toHaveBeenCalledExactlyOnceWith(f.binding.ownerId, f.binding.key);
-  expect(f.vault.lockContext).toHaveBeenCalledWith(f.binding);
-  expect(f.resource.object()).toBeNull();
-});
+    expect(f.api.vault.mock.calls.map(([path]) => path.split('/').at(-1))).toEqual(['push']);
+    expect(f.database.discardReplica).toHaveBeenCalledExactlyOnceWith(f.binding.ownerId, f.binding.key);
+    expect(f.vault.lockContext).toHaveBeenCalledWith(f.binding);
+    expect(f.resource.object()).toBeNull();
+  },
+);
 
 it('shows the reloaded Household after a signed publish loses a revision race', async () => {
   const f = await householdFixture('blocks', { blocksEnabled: true });
@@ -1608,6 +1611,69 @@ it('locks Household custody immediately when the server denies membership access
   expect(f.resource.object()).toBeNull();
 });
 
+describe.each(['personal', 'household'] as const)('a held %s change after a 403', (use) => {
+  const denials = [
+    { code: 'scope_access_denied', signed: true, roster: true },
+    { code: 'device_approval_required', signed: true, roster: false },
+    { code: 'csrf_invalid', signed: false, roster: false },
+    { code: 'account_verification_required', signed: false, roster: false },
+    { code: 'forbidden', signed: false, roster: false },
+  ];
+
+  it.each(
+    denials.flatMap(({ code, signed, roster }) => [
+      { code, endpoint: '/sync/pull', discarded: signed },
+      { code, endpoint: '/devices', discarded: roster },
+    ]),
+  )('handles $code from $endpoint with discard=$discarded', async ({ code, endpoint, discarded }) => {
+    const offlinePersonal = use === 'personal';
+    const f = await fixture(1, 1, true, false, { use, offlinePersonal, product: niveVaultProduct });
+
+    await f.resource.resume(f.target, f.binding, 'synthetic.example.test', true);
+
+    const pending = pendingBatch(f);
+
+    f.storage.pending.mockResolvedValue(pending);
+    f.storage.pendingEntry.mockResolvedValue({ version: 2, value: pending, seen: false });
+    f.storage.requiresRebase.mockResolvedValue(true);
+    f.database.volatileWrite.mockReturnValue(true);
+    f.database.discardReplica.mockImplementation(() => {
+      f.storage.pending.mockResolvedValue(undefined);
+    });
+
+    const request = f.api.vault.getMockImplementation()!;
+    const denial = new HttpErrorResponse({
+      status: 403,
+      error: { error: code },
+      headers: new HttpHeaders({ [vaultProductHeader]: vaultProductProtocol }),
+    });
+
+    f.api.vault
+      .mockClear()
+      .mockImplementation((path, body) => (path.endsWith(endpoint) ? Promise.reject(denial) : request(path, body)));
+
+    const result = f.resource.synchronize(f.target);
+
+    if (offlinePersonal) {
+      await expect(result).rejects.toMatchObject({ code: 'recovery-required' });
+    } else {
+      await expect(result).rejects.toBe(denial);
+    }
+
+    const lastRequest = f.api.vault.mock.lastCall;
+
+    expect(lastRequest?.[0].endsWith(endpoint)).toBe(true);
+    expect(f.storage.acknowledged).not.toHaveBeenCalled();
+    expect(f.database.discardReplica).toHaveBeenCalledTimes(discarded ? 1 : 0);
+    expect(f.vault.lockContext).toHaveBeenCalledTimes(offlinePersonal || endpoint === '/devices' || discarded ? 1 : 0);
+    expect(f.forgetOfflineEligibility).toHaveBeenCalledTimes(offlinePersonal ? 1 : 0);
+
+    const remaining = await f.storage.pending(replicaId(f.binding.ownerId, f.binding.key, f.binding.key.scope));
+
+    expect(remaining).toBe(discarded ? undefined : pending);
+  });
+});
+
 describe.each(['roster', 'pull'] as const)('Personal access denied during %s', (stage) => {
   it.each([
     { product: legacyVaultProduct, marked: false, revoked: true },
@@ -1643,7 +1709,7 @@ describe.each(['roster', 'pull'] as const)('Personal access denied during %s', (
 
       expect(f.vault.lockContext).toHaveBeenCalledWith(f.binding);
       expect(f.forgetOfflineEligibility).toHaveBeenCalledTimes(revoked ? 1 : 0);
-      expect(f.database.discardReplica).toHaveBeenCalledTimes(revoked ? 1 : 0);
+      expect(f.database.discardReplica).not.toHaveBeenCalled();
       expect(f.resource.membership()).toBeNull();
       expect(f.resource.object()).toBeNull();
       expect(Object.keys(localStorage).some((key) => key.endsWith(`:${f.target.scopeId}`))).toBe(revoked);

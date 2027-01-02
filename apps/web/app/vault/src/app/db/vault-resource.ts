@@ -715,7 +715,7 @@ export class VaultResource {
       ? { registry: openingRegistry }
       : this.refreshMembership(target, undefined, allowPasskey).catch((error: unknown) => {
           if (flush) {
-            this.noteVolatileSendFailure(error, abortSignal);
+            this.noteVolatileSendFailure(error, abortSignal, false);
           }
 
           throw error;
@@ -1668,7 +1668,7 @@ export class VaultResource {
     this.database.discardReplica?.(binding.ownerId, binding.key);
   }
 
-  private noteVolatileSendFailure(error: unknown, abortSignal: AbortSignal): void {
+  private noteVolatileSendFailure(error: unknown, abortSignal: AbortSignal, signedSync = true): void {
     const id = this.activeReplicaId();
 
     const sameSession = this.session.operationVersion() === this.version;
@@ -1677,7 +1677,7 @@ export class VaultResource {
       return;
     }
 
-    if (this.lostVolatileAccess(error) && this.database.volatileWrite?.(id)) {
+    if (this.lostVolatileAccess(error, signedSync) && this.database.volatileWrite?.(id)) {
       if (this.offlinePersonal) {
         this.lockRevokedPersonal();
       } else {
@@ -1691,27 +1691,36 @@ export class VaultResource {
     this.database.volatileSendFailed?.(id, shouldRetryVolatileSend(error));
   }
 
-  private lostVolatileAccess(error: unknown): boolean {
+  private lostVolatileAccess(error: unknown, signedSync: boolean): boolean {
     if (error instanceof VaultError) {
       return error.code === 'stale-operation';
     }
 
     const product = this.binding?.key.product;
 
-    return Boolean(
-      product &&
-      error instanceof HttpErrorResponse &&
-      error.status === 403 &&
-      error.error?.error === 'scope_access_denied' &&
-      !rollbackVaultDenial(error, product),
-    );
+    if (
+      !product ||
+      !(error instanceof HttpErrorResponse) ||
+      error.status !== 403 ||
+      rollbackVaultDenial(error, product)
+    ) {
+      return false;
+    }
+
+    const code = error.error?.error;
+
+    // Only signed sync distinguishes a missing current device from missing device authorization.
+    return code === 'scope_access_denied' || (signedSync && code === 'device_approval_required');
   }
 
-  private lockRevokedPersonal(): Error {
+  private lockRevokedPersonal(discardReplica = true): Error {
     const hadStoredDraft = this.localDraftId !== undefined && !this.volatileWrite();
 
     if (this.binding) {
-      this.discardActiveReplica();
+      if (discardReplica) {
+        this.discardActiveReplica();
+      }
+
       rememberRevokedDevice(this.document.defaultView, this.binding);
       this.session.forgetOfflineEligibility?.();
       this.lockScope();
@@ -1737,16 +1746,25 @@ export class VaultResource {
   private rejectDeniedSync(error: unknown, product: VaultTarget['product']): void {
     this.rejectRollbackDenial(error, product);
 
-    if (!(error instanceof HttpErrorResponse && error.status === 403)) {
-      return;
+    if (error instanceof HttpErrorResponse && error.status === 403) {
+      this.lockDeniedScope(error, true);
     }
+  }
+
+  private lockDeniedScope(error: HttpErrorResponse, signedSync: boolean): void {
+    const lostAccess = this.lostVolatileAccess(error, signedSync);
 
     if (this.offlinePersonal) {
-      throw this.lockRevokedPersonal();
+      throw this.lockRevokedPersonal(lostAccess);
     }
 
-    this.discardActiveReplica();
-    this.lockScope();
+    if (lostAccess) {
+      this.discardActiveReplica();
+    }
+
+    if (lostAccess || !signedSync) {
+      this.lockScope();
+    }
   }
 
   private async open(
@@ -2100,12 +2118,7 @@ export class VaultResource {
         error instanceof HttpErrorResponse &&
         error.status === 403
       ) {
-        if (this.offlinePersonal) {
-          throw this.lockRevokedPersonal();
-        }
-
-        this.discardActiveReplica();
-        this.lockScope();
+        this.lockDeniedScope(error, false);
 
         throw error;
       }
