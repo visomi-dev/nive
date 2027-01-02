@@ -17,6 +17,7 @@ import { runTestCompose, testPostgres } from '@visomi-stack/dev-testing/postgres
 import { eq } from 'drizzle-orm';
 import { Redis } from 'ioredis';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import { generateVAPIDKeys } from 'web-push';
 
 import { inventedBudget, syntheticGrant, maximum, verifiedAssistantUser } from './support/assistant-budget';
 import {
@@ -412,9 +413,11 @@ it('runs the fake model for startup and periodic sweeps through the compiled wor
 it('reaps a different built child for every consecutive and concurrent job', async () => {
   const owners = await Promise.all([user(), user(), user(), user()]);
   const gate = await checkpointGate(database);
+  const { publicKey, privateKey } = generateVAPIDKeys();
   const parent = spawnWorker({
     ASSISTANT_JOB_CONCURRENCY: '4',
-    WEB_PUSH_PRIVATE_KEY: 'synthetic-parent-only',
+    WEB_PUSH_PUBLIC_KEY: publicKey,
+    WEB_PUSH_PRIVATE_KEY: privateKey,
     PRIVATE_S3_ACCESS_KEY: 'synthetic-parent-only',
     PRIVATE_S3_SECRET_KEY: 'synthetic-parent-only',
     NODE_OPTIONS: '--max-old-space-size=512',

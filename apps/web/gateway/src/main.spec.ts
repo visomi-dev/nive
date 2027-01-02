@@ -86,7 +86,6 @@ beforeEach(() => {
   vi.stubEnv('SITE_APP_PATH', '/synthetic/compiled/site/server/entry.mjs');
   vi.stubEnv('APPLICATION_APP_PATH', '/synthetic/compiled/app/server/server.mjs');
   vi.stubEnv('AUTH_TRUST_PROXY', '');
-  vi.stubEnv('PAYMENT_REMINDERS', '');
   vi.stubEnv('HOST', '127.0.0.1');
   vi.stubEnv('PORT', '3456');
   vi.stubEnv('NODE_ENV', 'test');
@@ -155,17 +154,14 @@ async function start() {
 }
 
 describe('gateway executable ownership', () => {
-  it('passes the payment opt-in and compiled API push configuration to the gateway app', async () => {
+  it('passes compiled API Web Push configuration to the gateway app', async () => {
     const webPush = { subject: 'https://example.test', publicKey: 'synthetic-public', privateKey: 'synthetic-private' };
 
-    vi.stubEnv('PAYMENT_REMINDERS', 'on');
     boundary.api.webPushConfig.mockReturnValue(webPush);
 
     await start();
 
-    expect(boundary.createGatewayApp).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ webPush, paymentReminders: true }),
-    );
+    expect(boundary.createGatewayApp).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ webPush }));
   });
 
   it('starts and closes the compiled Vault backup transport', async () => {
@@ -469,7 +465,6 @@ describe('gateway executable ownership', () => {
       site: boundary.site,
       application: boundary.application,
       webPush: undefined,
-      paymentReminders: false,
       auth: undefined,
       observability: boundary.observability,
       browserTelemetry: boundary.browserTelemetry.mock.results[0].value,

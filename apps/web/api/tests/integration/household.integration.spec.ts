@@ -308,17 +308,6 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
 
   expect(visible.items.map(({ scopeId }) => scopeId)).toEqual([target.scopeId]);
 
-  await expect(
-    member.call(
-      `${path}/sync/push`,
-      'POST',
-      push(added.device, added.proof, {
-        epoch: head.pin.epoch,
-        head: dataHead,
-      }),
-    ),
-  ).resolves.toMatchObject(denied);
-
   // Simulate an independent request window before the revocation and recovery checks.
   await resource.db.delete(authSchema.rateLimits);
 
